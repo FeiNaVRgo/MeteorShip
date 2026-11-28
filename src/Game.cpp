@@ -242,9 +242,11 @@ namespace ms
 
             update(elapsed);
 
-            mainWindow.popGLStates();
+            // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
+            // can't save those (they only cover the old attribute stack), so instead we
+            // let Nuklear draw and then tell SFML to re-apply all of its own GL state.
             nk_sfml_render(NK_ANTI_ALIASING_ON, MAX_VERTEX_BUFFER, MAX_ELEMENT_BUFFER);//actual render of ui
-            mainWindow.pushGLStates();
+            mainWindow.resetGLStates();
 
 
             mainWindow.display();
