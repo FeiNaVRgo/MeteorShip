@@ -1,5 +1,11 @@
 {
   "health": 100,
+  "invulnerability_time": 0.75,
+  "thrust": 320,
+  "reverse_thrust": 140,
+  "turn_rate": 180,
+  "max_speed": 280,
+  "drag": 1.2,
   "turret_mounts": [
     { "x": 8, "y": 8 },
     { "x": 24, "y": 8 },

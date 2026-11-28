@@ -307,7 +307,9 @@ namespace ms::scripting {
             "sprite", [](Drawable& value) -> utility::AnimatedSprite* {
                 return value.sprite ? &*value.sprite : nullptr;
             });
-        lua.new_usertype<Enemy>("Enemy", sol::constructors<sol::types<>>());
+        lua.new_usertype<Enemy>("Enemy", sol::constructors<sol::types<>>(),
+            "contact_damage", &Enemy::contactDamage,
+            "score_value", &Enemy::scoreValue);
         lua.new_usertype<OBB2D>("OBB2D",
             sol::constructors<sol::types<const sf::FloatRect&>,
                               sol::types<sf::Vector2f, sf::Vector2f, sf::Angle>>(),
@@ -324,7 +326,11 @@ namespace ms::scripting {
                 value.rectangles.push_back(rectangle);
             },
             "clear", [](Hitbox& value) { value.rectangles.clear(); });
-        lua.new_usertype<Player>("Player", sol::constructors<sol::types<>>());
+        lua.new_usertype<Player>("Player", sol::constructors<sol::types<>>(),
+            "thrust", &Player::thrust,
+            "reverse_thrust", &Player::reverseThrust,
+            "turn_rate", &Player::turnRate,
+            "max_speed", &Player::maxSpeed);
         lua.new_usertype<utility::AnimatedSprite>("AnimatedSprite", sol::no_constructor,
             "sprite", &utility::AnimatedSprite::sprite,
             "rect", &utility::AnimatedSprite::rect,

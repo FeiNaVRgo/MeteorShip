@@ -6,7 +6,13 @@
 #define METEORSHIP_PLAYER_H
 
 namespace ms::components {
-    struct Player {};
+    // Ship handling, read from assets/ships/player_ship.json.
+    struct Player {
+        float thrust = 320.f;        // px/s² forward while W is held
+        float reverseThrust = 140.f; // px/s² backward while S is held
+        float turnRate = 180.f;      // degrees per second for A / D
+        float maxSpeed = 280.f;      // px/s
+    };
 }
 
 #endif //METEORSHIP_PLAYER_H

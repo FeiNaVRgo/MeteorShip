@@ -8,35 +8,46 @@
 
 #include "Components/Health.h"
 #include "Components/Player.h"
+#include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
 #include "Utility/UtiFuncs.h"
 
 namespace ms::systems {
+    // Thrust-based ship handling: W/S push the ship's Rigidbody forward/back, A/D
+    // turn it, and the Rigidbody's drag lets it glide to a stop. MovementSystem
+    // moves the ship.
     class PlayerSystem : public ecs::System {
     public:
         void update(float deltaTime) override {
-            getWorld().getECS().view<components::Player, components::Transform>()
-                .each([this, deltaTime](ecs::Entity const& entity,
-                                        components::Player&,
-                                        components::Transform& transform)
+            auto& ecs = getWorld().getECS();
+            ecs.view<components::Player, components::Transform, components::Rigidbody>()
+                .each([&ecs, deltaTime](ecs::Entity const& entity,
+                                        components::Player& player,
+                                        components::Transform& transform,
+                                        components::Rigidbody& body)
                 {
                     // a destroyed ship takes no more input
-                    auto& ecs = getWorld().getECS();
                     if (const auto* health = ecs.tryGetComponent<components::Health>(entity);
                         health && health->dead) {
                         return;
                     }
-                    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
-                        auto const offset = utility::angleToVector(transform.getRotation()).normalized();
-                        transform.move(offset * deltaTime * 50.f);
-                    }
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
-                        transform.rotate(sf::degrees(-1.f) * deltaTime * 20.f);
+                        transform.rotate(sf::degrees(-player.turnRate * deltaTime));
                     }
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) {
-                        transform.rotate(sf::degrees(1.f) * deltaTime * 20.f);
+                        transform.rotate(sf::degrees(player.turnRate * deltaTime));
+                    }
+                    const auto forward = utility::angleToVector(transform.getRotation()).normalized();
+                    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
+                        body.velocity += forward * player.thrust * deltaTime;
+                    }
+                    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) {
+                        body.velocity -= forward * player.reverseThrust * deltaTime;
+                    }
+                    if (body.velocity.lengthSquared() > player.maxSpeed * player.maxSpeed) {
+                        body.velocity = body.velocity.normalized() * player.maxSpeed;
                     }
                 }
             );
