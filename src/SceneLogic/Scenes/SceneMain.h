@@ -51,6 +51,11 @@ namespace ms::scene_logic::scenes {
         std::vector<boost::signals2::connection> connections;
         utility::Starfield starfield;
 
+        // reused every frame by drawEnemyIndicators
+        std::vector<sf::Vector2f> indicatorPositions;
+
+        // arrows on the window edge pointing at enemies outside the view
+        void drawEnemyIndicators();
         // moves the world camera towards the player; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
         // one fixed simulation step: systems, waves, then the events they raised

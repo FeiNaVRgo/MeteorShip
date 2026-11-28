@@ -46,6 +46,7 @@
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Log.h"
 #include "Utility/LuaCall.h"
+#include "Utility/OffscreenIndicators.h"
 #include "nuklear_config.h"
 
 namespace ms::scene_logic::scenes {
@@ -298,8 +299,18 @@ namespace ms::scene_logic::scenes {
         starfield.draw(window, world->getCamera());
         if (world->debugDraw) world->getQuadtree().draw(window);
         world->getECS().render();
+        drawEnemyIndicators();
 
         dispatchWorldEvents();
+    }
+
+    void SceneMain::drawEnemyIndicators() {
+        indicatorPositions.clear();
+        world->getECS().view<components::Enemy, components::Transform>().each(
+            [this](const ecs::Entity, const components::Enemy&, const components::Transform& transform) {
+                indicatorPositions.push_back(transform.getPosition());
+            });
+        utility::drawOffscreenIndicators(game.getMainWindow(), world->getCamera(), indicatorPositions);
     }
 
     void SceneMain::step(const float deltaTime) {
