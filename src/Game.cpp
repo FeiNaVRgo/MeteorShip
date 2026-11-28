@@ -92,8 +92,7 @@ namespace ms
 
         //necessary for nuklear ui to work
         if(!gladLoadGL()) {
-            printf("Failed to load OpenGL extensions!\n");
-            return;
+            throw std::runtime_error("Failed to load OpenGL functions (gladLoadGL)");
         }
         glViewport(0, 0, mainWindow.getSize().x, mainWindow.getSize().y);
         ctx = nk_sfml_init(&mainWindow);
