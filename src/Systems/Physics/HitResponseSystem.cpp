@@ -53,6 +53,7 @@ namespace ms::systems {
             if (health.dead) {
                 return;
             }
+            health.lastAttacker = projectile.owner;
             health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount);
         }
 

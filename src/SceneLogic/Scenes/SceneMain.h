@@ -24,6 +24,7 @@ namespace ms::scene_logic::scenes {
         std::vector<utility::CustomEnemyDefinition> enemyDefinitions;
         float simulationAccumulator = 0.f;
         std::optional<ecs::Entity> playerEntity;
+        bool playerDead = false;
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::connection> connections;
         utility::Starfield starfield;

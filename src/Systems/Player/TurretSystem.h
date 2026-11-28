@@ -14,6 +14,7 @@
 
 #include "Components/Drawable.h"
 #include "Components/Enemy.h"
+#include "Components/Health.h"
 #include "Components/Player.h"
 #include "Components/TurretMountLayout.h"
 #include "Components/Transform.h"
@@ -53,6 +54,12 @@ namespace ms::systems {
                     const components::Drawable& playerDrawable,
                     const components::TurretMountLayout& mountLayout) {
                     if (!playerDrawable.sprite) return;
+                    // a destroyed ship's turrets stop aiming and firing
+                    auto& ecs = getWorld().getECS();
+                    if (ecs.hasComponent<components::Health>(playerEntity) &&
+                        ecs.getComponent<components::Health>(playerEntity).dead) {
+                        return;
+                    }
                     updatePlayerTurrets(playerEntity, playerTransform, playerDrawable,
                                         mountLayout, mouseTarget, elapsedTime, firing, shots);
                 });

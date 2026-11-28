@@ -156,11 +156,19 @@ namespace ms::scene_logic::scenes {
         // every run starts from an empty world, whatever the last run left behind
         world->clear();
         simulationAccumulator = 0.f;
+        playerDead = false;
 
         auto& events = game.getEventHandler();
         connections.push_back(utility::EventSignalFactory::createEventSignal<Event::RemoveEntity>(
             events,
             [this](Event::RemoveEntity const& e) { world->getECS().destroyEntity(e.entity); }));
+        connections.push_back(utility::EventSignalFactory::createEventSignal<Event::PlayerDied>(
+            events,
+            [this](Event::PlayerDied const&) {
+                if (playerDead) return;
+                playerDead = true;
+                logging::info("Player ship destroyed");
+            }));
         createPlayer();
         // start centred on the ship so enemies spawn around it and the first frame
         // doesn't swoop in from the old view
@@ -186,6 +194,7 @@ namespace ms::scene_logic::scenes {
         connections.clear();
         world->clear();
         playerEntity.reset();
+        playerDead = false;
         // other scenes draw with the plain window view
         game.getMainWindow().setView(game.getMainWindow().getDefaultView());
     }

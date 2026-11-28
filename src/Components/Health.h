@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+#include "ECS/ECS.h"
+
 namespace ms::components {
     struct Health {
         float current = 100.f;
@@ -10,6 +12,8 @@ namespace ms::components {
         // set by HealthSystem once removal has been requested, so a dead entity
         // is only queued for removal once even across several simulation steps
         bool dead = false;
+        // who dealt the most recent damage (the projectile's owner); NullEntity if unknown
+        ecs::Entity lastAttacker = ecs::NullEntity;
 
         void applyDamage(const float amount) {
             current = std::max(0.f, current - amount);

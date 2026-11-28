@@ -413,13 +413,17 @@ namespace ms::scripting {
         new_reflected_view<Event::RemoveEntity>(lua, "RemoveEntityEvent");
         new_reflected_view<Event::CollisionDetected>(lua, "CollisionDetectedEvent");
         new_reflected_view<Event::HitDetected>(lua, "HitDetectedEvent");
+        new_reflected_view<Event::EntityDied>(lua, "EntityDiedEvent");
+        new_reflected_view<Event::PlayerDied>(lua, "PlayerDiedEvent");
         lua.new_usertype<Event>("Event", sol::no_constructor,
             "kind", [](const Event& value) {
                 return std::visit([](const auto& event) -> std::string {
                     using T = std::decay_t<decltype(event)>;
                     if constexpr (std::is_same_v<T, Event::RemoveEntity>) return "remove_entity";
                     if constexpr (std::is_same_v<T, Event::CollisionDetected>) return "collision_detected";
-                    return "hit_detected";
+                    if constexpr (std::is_same_v<T, Event::HitDetected>) return "hit_detected";
+                    if constexpr (std::is_same_v<T, Event::EntityDied>) return "entity_died";
+                    return "player_died";
                 }, value.event_data);
             },
             "remove_entity", [](const Event& value) -> std::optional<Event::RemoveEntity> {
@@ -460,7 +464,8 @@ namespace ms::scripting {
             sf::Event::JoystickButtonPressed, sf::Event::JoystickButtonReleased, sf::Event::JoystickMoved,
             sf::Event::JoystickConnected, sf::Event::JoystickDisconnected, sf::Event::TouchBegan,
             sf::Event::TouchMoved, sf::Event::TouchEnded, sf::Event::SensorChanged,
-            Event::RemoveEntity, Event::CollisionDetected, Event::HitDetected>(eventHandling);
+            Event::RemoveEntity, Event::CollisionDetected, Event::HitDetected,
+            Event::EntityDied, Event::PlayerDied>(eventHandling);
 
         lua.new_usertype<systems::Quadtree>("Quadtree", sol::no_constructor,
             "world_bounds", &systems::Quadtree::worldBounds,
@@ -538,6 +543,14 @@ namespace ms::scripting {
         gameEvents["RemoveEntity"] = lua.get<sol::object>("RemoveEntityEvent");
         gameEvents["CollisionDetected"] = lua.get<sol::object>("CollisionDetectedEvent");
         gameEvents["HitDetected"] = lua.get<sol::object>("HitDetectedEvent");
+        gameEvents["EntityDied"] = lua.get<sol::object>("EntityDiedEvent");
+        gameEvents["PlayerDied"] = lua.get<sol::object>("PlayerDiedEvent");
+
+        // log.info / log.warn / log.error write to game.log like the engine does
+        auto logTable = lua.create_named_table("log");
+        logTable["info"] = [](const std::string& message) { logging::info("[lua] {}", message); };
+        logTable["warn"] = [](const std::string& message) { logging::warn("[lua] {}", message); };
+        logTable["error"] = [](const std::string& message) { logging::error("[lua] {}", message); };
         lua["game"] = &game;
     }
 }

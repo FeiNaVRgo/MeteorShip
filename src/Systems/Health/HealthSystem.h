@@ -2,13 +2,16 @@
 #define METEORSHIP_HEALTHSYSTEM_H
 
 #include "Components/Health.h"
+#include "Components/Player.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
 #include "Events/Event.h"
 
 namespace ms::systems {
-    // Queues every entity whose health ran out for removal. Damage itself is
-    // applied elsewhere (HitResponseSystem, Lua), so any damage source kills.
+    // Reports every entity whose health ran out. Damage itself is applied elsewhere
+    // (HitResponseSystem, Lua), so any damage source kills. Enemies and other
+    // entities get EntityDied and are removed; the player gets EntityDied and
+    // PlayerDied and stays in the world so the scene can show game over.
     class HealthSystem : public ecs::System {
     public:
         void update(float) override {
@@ -19,7 +22,13 @@ namespace ms::systems {
                         return;
                     }
                     health.dead = true;
-                    world.getEventDispatcher().push(Event::RemoveEntity(entity));
+                    auto& dispatcher = world.getEventDispatcher();
+                    dispatcher.push(Event::EntityDied{.entity = entity, .killer = health.lastAttacker});
+                    if (world.getECS().hasComponent<components::Player>(entity)) {
+                        dispatcher.push(Event::PlayerDied{.entity = entity});
+                    } else {
+                        dispatcher.push(Event::RemoveEntity(entity));
+                    }
                 });
         }
     };
