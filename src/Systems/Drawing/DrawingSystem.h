@@ -88,7 +88,6 @@ namespace ms::systems {
                     if (drawable.sprite.has_value()) {
                         auto& animated_sprite = drawable.sprite.value();
                         renderWindow.draw(animated_sprite.sprite, states);
-                        animated_sprite.update();
                     }
             });
 

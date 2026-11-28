@@ -329,6 +329,9 @@ namespace ms::scripting {
             "sprite", &utility::AnimatedSprite::sprite,
             "rect", &utility::AnimatedSprite::rect,
             "number_of_sprites", &utility::AnimatedSprite::number_of_sprites,
+            "frame_duration", &utility::AnimatedSprite::frameDuration,
+            "loop", &utility::AnimatedSprite::loop,
+            "finished", sol::readonly_property([](const utility::AnimatedSprite& value) { return value.finished; }),
             "update", &utility::AnimatedSprite::update,
             "create_instance", &utility::AnimatedSprite::createInstance);
         lua.new_usertype<Projectile>("Projectile", sol::constructors<sol::types<>>(),

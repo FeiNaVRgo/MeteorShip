@@ -36,6 +36,7 @@
 #include "Systems/Player/PlayerSystem.h"
 #include "Systems/Player/TurretSystem.h"
 #include "Systems/SpatialHashing/SpatialHash.h"
+#include "Systems/Drawing/AnimationSystem.h"
 #include "Systems/Drawing/DrawingSystem.h"
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Log.h"
@@ -109,6 +110,7 @@ namespace ms::scene_logic::scenes {
         world->registerSystem<systems::HitResponseSystem>(game.getEventHandler());
         world->registerSystem<systems::HealthSystem>();
         world->registerSystem<systems::TurretSystem>(inventory);
+        world->registerSystem<systems::AnimationSystem>();
         world->registerSystem<systems::DrawingSystem>();
 
         ui.root = std::make_unique<ui::UINode>();

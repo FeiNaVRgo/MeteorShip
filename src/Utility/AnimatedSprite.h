@@ -10,7 +10,6 @@
 #include <vector>
 
 #include <SFML/Graphics/Sprite.hpp>
-#include <SFML/System/Clock.hpp>
 #include <SFML/System/Time.hpp>
 
 namespace ms::utility {
@@ -18,9 +17,14 @@ namespace ms::utility {
         sf::Sprite sprite;
         sf::IntRect rect;
         int number_of_sprites;
-        sf::Clock clock;
         std::optional<std::vector<int>> order_of_sprites;
         int i = 0;
+        // seconds each frame is shown, from the sprite JSON's "frame_duration"
+        float frameDuration = 0.1f;
+        // false for one-shot effects (explosions); the entity is removed when done
+        bool loop = true;
+        bool finished = false;
+        float elapsed = 0.f;
 
         //TODO:
         //one sprite sheet
@@ -29,11 +33,15 @@ namespace ms::utility {
         AnimatedSprite(sf::Texture const& texture,
                        sf::IntRect const _rect,
                        int const _number_of_sprites,
-                       std::optional<std::vector<int>> const& _order_of_sprites)
+                       std::optional<std::vector<int>> const& _order_of_sprites,
+                       float const _frameDuration = 0.1f,
+                       bool const _loop = true)
             : sprite(texture),
               rect(_rect),
               number_of_sprites(_number_of_sprites),
-              order_of_sprites(_order_of_sprites)
+              order_of_sprites(_order_of_sprites),
+              frameDuration(_frameDuration > 0.f ? _frameDuration : 0.1f),
+              loop(_loop)
         {
             if (order_of_sprites && !order_of_sprites->empty()) {
                 rect.position.x = rect.size.x * order_of_sprites->front();
@@ -43,34 +51,43 @@ namespace ms::utility {
         }
 
         AnimatedSprite createInstance() const {
-            return AnimatedSprite(sprite.getTexture(), rect, number_of_sprites, order_of_sprites);
+            return AnimatedSprite(sprite.getTexture(), rect, number_of_sprites, order_of_sprites,
+                                  frameDuration, loop);
         }
 
-        void update() {
-            if (number_of_sprites <= 1 ||
+        // Advances by simulation time; called from AnimationSystem every fixed step.
+        void update(const float deltaTime) {
+            if (finished || number_of_sprites <= 1 ||
                 (order_of_sprites && order_of_sprites->empty())) {
                 return;
             }
-            if (clock.getElapsedTime().asSeconds() > 1.0f) {
-                if (!order_of_sprites.has_value()) {
-                    if (rect.position.x == rect.size.x * ( number_of_sprites - 1)) {
-                        rect.position.x = 0;
-                    } else {
-                        rect.position.x += rect.size.x;
-                    }
-                } else {
-                    auto const& vec = order_of_sprites.value();
-                    rect.position.x = rect.size.x * vec[i];
-                    if (i == vec.size() - 1) {
-                        i = 0;
-                    } else {
-                        i++;
-                    }
-                }
-
-                sprite.setTextureRect(rect);
-                clock.restart();
+            elapsed += deltaTime;
+            while (elapsed >= frameDuration && !finished) {
+                elapsed -= frameDuration;
+                advanceFrame();
             }
+        }
+
+    private:
+        void advanceFrame() {
+            if (!order_of_sprites.has_value()) {
+                if (rect.position.x >= rect.size.x * (number_of_sprites - 1)) {
+                    if (!loop) { finished = true; return; }
+                    rect.position.x = 0;
+                } else {
+                    rect.position.x += rect.size.x;
+                }
+            } else {
+                auto const& vec = order_of_sprites.value();
+                if (i + 1 >= static_cast<int>(vec.size())) {
+                    if (!loop) { finished = true; return; }
+                    i = 0;
+                } else {
+                    i++;
+                }
+                rect.position.x = rect.size.x * vec[i];
+            }
+            sprite.setTextureRect(rect);
         }
     };
 }
