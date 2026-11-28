@@ -160,9 +160,17 @@ namespace ms::scene_logic::scenes {
         // start centred on the ship so enemies spawn around it and the first frame
         // doesn't swoop in from the old view
         updateCamera(0.f, true);
-        const auto it = std::ranges::find_if(enemyDefinitions, [](auto const& p) {
+        if (enemyDefinitions.empty()) {
+            logging::warn("No enemy definitions loaded; the main scene starts without enemies");
+            return;
+        }
+        auto it = std::ranges::find_if(enemyDefinitions, [](auto const& p) {
             return p.id == "scout";
         });
+        if (it == enemyDefinitions.end()) {
+            logging::warn("No enemy called 'scout'; spawning '{}' instead", enemyDefinitions.front().id);
+            it = enemyDefinitions.begin();
+        }
         for (int i = 0 ; i < 20; i++) {
             createEnemy(*it);
         }
