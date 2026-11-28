@@ -124,27 +124,6 @@ namespace ms
         worldBox.registerComponent<components::Scene>();
 
         sceneManager.changeScene("main_menu");
-
-        // should SaveState be based on scenes? worlds?
-        /*
-        if (st.load_from_file("path").has_value()) {
-             // do something with loaded values from file
-        } else {
-             // create necessary default vals
-        }
-        */
-        //somehow works lmao
-        components::Transform t;
-        components::Rigidbody r;
-        t.setPosition({1.f, 5.f});
-        r.velocity.x = 2.f;
-        r.velocity.y = 11.f;
-        auto e = st.bind_scoped("trs", t);
-        auto er = st.bind_scoped("rgb", r);
-        std::cout << st.dump() << std::endl;
-        t.move({1.f, 0.4f});
-        r.velocity += t.getPosition();
-        std::cout << st.dump() << std::endl;
     }
 
     Game::~Game() {
