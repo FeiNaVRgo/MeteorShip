@@ -60,6 +60,11 @@ namespace ms::systems {
             inventory.updateUI();
         }
 
+        void reset() override {
+            turretEntities.clear();
+            suppressFiringUntilRelease = false;
+        }
+
     private:
         bool suppressFiringUntilRelease = false;
         std::vector<std::optional<ecs::Entity>> turretEntities;

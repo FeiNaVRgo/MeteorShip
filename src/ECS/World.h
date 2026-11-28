@@ -37,6 +37,10 @@ namespace ms {
         [[nodiscard]] sf::RenderWindow& getMainWindow() const;
         [[nodiscard]] systems::OpenCLCollisionDetector& getCollisionDetector() const;
 
+        // Empties the world for a fresh run: every entity, the spatial index, queued
+        // events and system caches, and puts the camera back on the window's view.
+        void clear();
+
         void update(const float deltaTime) {
             ecs.update(deltaTime);
         }

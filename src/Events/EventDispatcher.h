@@ -26,6 +26,10 @@ namespace ms {
             events.push(std::move(event));
         }
 
+        void clear() {
+            events = {};
+        }
+
         [[nodiscard]] constexpr bool empty() const {
             return events.empty();
         }

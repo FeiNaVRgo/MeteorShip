@@ -309,6 +309,16 @@ namespace ms {
                 return versionOf(entity);
             }
 
+            // handles of every live entity, in slot order
+            [[nodiscard]] std::vector<Entity> aliveEntities() const {
+                std::vector<Entity> result;
+                result.reserve(aliveCount);
+                for (uint32_t index = 0; index < entities.size(); ++index) {
+                    if (entities[index].alive) result.push_back(makeEntity(index, entities[index].version));
+                }
+                return result;
+            }
+
             [[nodiscard]] size_t getAliveCount() const { return aliveCount; }
             [[nodiscard]] size_t capacity() const { return entities.size(); }
         };
@@ -416,6 +426,8 @@ namespace ms {
 
             virtual void update(float deltaTime) {}
             virtual void render() {}
+            // drop any cached state (entity IDs, timers); called when the world is cleared
+            virtual void reset() {}
         };
 
         class ECS {
@@ -473,6 +485,16 @@ namespace ms {
             }
 
             [[nodiscard]] size_t getAliveCount() const { return entityManager.getAliveCount(); }
+
+            // destroys every entity and resets every system's cached state
+            void clear() {
+                for (const auto entity : entityManager.aliveEntities()) {
+                    destroyEntity(entity);
+                }
+                for (auto& system : systems) {
+                    system->reset();
+                }
+            }
 
             template<typename ... Components>
             View<Components...> view() {

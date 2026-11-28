@@ -6,6 +6,7 @@
 #define METEORSHIP_SCENEMAIN_H
 
 #include <optional>
+#include <vector>
 
 #include <boost/signals2/connection.hpp>
 
@@ -23,14 +24,14 @@ namespace ms::scene_logic::scenes {
         std::vector<utility::CustomEnemyDefinition> enemyDefinitions;
         float simulationAccumulator = 0.f;
         std::optional<ecs::Entity> playerEntity;
+        // every signal connection made in init(); all are dropped in destroy()
+        std::vector<boost::signals2::connection> connections;
         utility::Starfield starfield;
 
         // moves the world camera towards the player; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
 
     public:
-        boost::signals2::connection removeEntityConn;
-
         explicit SceneMain(Game& game, std::string name);
 
         void init() override;

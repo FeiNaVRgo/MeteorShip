@@ -392,6 +392,7 @@ namespace ms::scripting {
                 }
             },
             "is_entity_alive", &ecs::ECS::isEntityAlive,
+            "alive_count", &ecs::ECS::getAliveCount,
             "update", &ecs::ECS::update,
             "render", &ecs::ECS::render);
         bind_component_access<Rigidbody>(lua, ecsType, "rigidbody");

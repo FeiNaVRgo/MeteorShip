@@ -15,6 +15,13 @@ namespace ms {
 
     Game& World::getGame() const { return game; }
 
+    void World::clear() {
+        ecs.clear();
+        eventDispatcher.clear();
+        m_quadtree.clear();
+        camera = game.getMainWindow().getDefaultView();
+    }
+
     ecs::ECS& World::getECS() { return ecs; }
 
     systems::Quadtree& World::getQuadtree() { return m_quadtree; }
