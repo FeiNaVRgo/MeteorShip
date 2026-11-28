@@ -10,6 +10,6 @@
     "speed": 90,
     "patrol_speed": 30,
     "patrol_turn_rate": 1.2,
-    "sight_range": 300
+    "sight_range": 650
   }
 }

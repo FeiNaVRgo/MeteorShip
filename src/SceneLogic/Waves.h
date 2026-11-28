@@ -1,0 +1,89 @@
+#ifndef METEORSHIP_WAVES_H
+#define METEORSHIP_WAVES_H
+
+// Enemy waves, read from assets/waves/default.json. The WaveDirector only keeps
+// time and says what to spawn; the scene decides where and creates the enemies.
+
+#include <cstddef>
+#include <filesystem>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace ms::scene_logic {
+    enum class SpawnPattern {
+        Ring,      // one by one at random points just outside the view
+        Edge,      // one by one along one side of the view
+        Formation  // all at once, in a block just outside one side
+    };
+
+    struct WaveEntry {
+        std::string enemy;            // enemy definition id, e.g. "scout"
+        int count = 1;
+        float delay = 0.f;            // seconds after the wave starts
+        float interval = 0.3f;        // seconds between spawns (ring and edge)
+        SpawnPattern spawn = SpawnPattern::Ring;
+    };
+
+    struct Wave {
+        std::vector<WaveEntry> entries;
+        float pause = 3.f;            // seconds of calm before this wave starts
+    };
+
+    struct WavePlan {
+        std::vector<Wave> waves;
+        // after the last wave the list starts again, harder each time round
+        float loopHealthScale = 1.25f;
+        float loopCountScale = 1.25f;
+    };
+
+    // Throws std::runtime_error with the file name if the file is missing or malformed.
+    WavePlan loadWavePlan(const std::filesystem::path& path);
+
+    struct SpawnRequest {
+        std::string enemy;
+        SpawnPattern pattern = SpawnPattern::Ring;
+        int index = 0;                // position within the entry (formations lay out by it)
+        int groupSize = 1;            // how many this entry spawns in total
+        int side = 0;                 // 0 top, 1 right, 2 bottom, 3 left (edge and formation)
+        float healthScale = 1.f;
+    };
+
+    class WaveDirector {
+        struct EntryState {
+            int total = 0;
+            int spawned = 0;
+            float nextAt = 0.f;
+            int side = 0;
+        };
+
+        WavePlan plan;
+        std::mt19937 random{std::random_device{}()};
+        std::size_t waveIndex = 0;
+        int loop = 0;
+        int wavesStarted = 0;
+        bool inPause = true;
+        float pauseLeft = 0.f;
+        float waveTime = 0.f;
+        std::vector<EntryState> entries;
+
+        void startWave();
+        [[nodiscard]] bool everythingSpawned() const;
+
+    public:
+        // starts over from the first wave, with its pause
+        void reset(WavePlan newPlan);
+
+        // Advances the timers by one step. enemiesAlive is the number of enemies in
+        // the world right now; a wave ends once all of it has spawned and none is left.
+        void update(float deltaTime, std::size_t enemiesAlive, std::vector<SpawnRequest>& spawns);
+
+        [[nodiscard]] bool empty() const { return plan.waves.empty(); }
+        // 1 for the first wave, counting on through every loop; 0 before the first starts
+        [[nodiscard]] int waveNumber() const { return wavesStarted; }
+        [[nodiscard]] bool betweenWaves() const { return inPause; }
+        [[nodiscard]] float pauseRemaining() const { return inPause ? pauseLeft : 0.f; }
+    };
+}
+
+#endif //METEORSHIP_WAVES_H

@@ -41,6 +41,27 @@ reaches zero. The player ship's health is the `health` field in `assets/ships/pl
 (default 100). Lua can read and change health through `ecs:get_health(entity)`, which exposes
 `current`, `max`, `apply_damage(amount)`, `heal(amount)`, and `is_depleted()`.
 
+Enemies also take `contact_damage` (default 10), dealt to the player when they touch, and
+`score` (default 10), the points the kill is worth. After a hit the player ignores damage for
+`invulnerability_time` seconds (0.75 in `player_ship.json`) and is pushed away from the enemy.
+
+## Waves
+
+`assets/waves/default.json` decides which enemies appear and when. It holds a list of
+`waves`. Each wave has a `pause` (seconds of calm before it starts) and a list of `entries`:
+
+```json
+{ "enemy": "scout", "count": 6, "delay": 0, "interval": 0.4, "spawn": "edge" }
+```
+
+`enemy` is an enemy `id`, `delay` is the seconds after the wave starts, and `interval` is the
+time between two spawns. `spawn` is `ring` (random points just outside the screen), `edge`
+(along one side) or `formation` (a block just outside one side, all at once). Enemies never
+appear inside the view. The next wave starts once every enemy of this one is dead or has drifted
+too far away. After the last wave the list starts again, with health multiplied by
+`loop_health_scale` and counts by `loop_count_scale` each round. The file is read again on
+every Restart, so you can tune waves without restarting the game.
+
 Author the tree in Groot2 as usual. Register `LuaAction` or
 `LuaCondition` in the tree; each takes a `script` path, a Lua `function` name, optional
 `parameters`, and the `bt_context` blackboard input. This keeps tree structure and node

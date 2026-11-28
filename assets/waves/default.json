@@ -1,0 +1,34 @@
+{
+  "loop_health_scale": 1.25,
+  "loop_count_scale": 1.25,
+  "waves": [
+    {
+      "pause": 2,
+      "entries": [
+        { "enemy": "scout", "count": 5, "delay": 0, "interval": 0.6, "spawn": "ring" }
+      ]
+    },
+    {
+      "pause": 4,
+      "entries": [
+        { "enemy": "scout", "count": 6, "delay": 0, "interval": 0.4, "spawn": "edge" },
+        { "enemy": "scout", "count": 4, "delay": 5, "interval": 0.5, "spawn": "ring" }
+      ]
+    },
+    {
+      "pause": 4,
+      "entries": [
+        { "enemy": "scout", "count": 8, "delay": 0, "spawn": "formation" },
+        { "enemy": "scout", "count": 6, "delay": 6, "interval": 0.3, "spawn": "ring" }
+      ]
+    },
+    {
+      "pause": 5,
+      "entries": [
+        { "enemy": "scout", "count": 8, "delay": 0, "interval": 0.25, "spawn": "edge" },
+        { "enemy": "scout", "count": 8, "delay": 3, "interval": 0.25, "spawn": "edge" },
+        { "enemy": "scout", "count": 10, "delay": 8, "spawn": "formation" }
+      ]
+    }
+  ]
+}
