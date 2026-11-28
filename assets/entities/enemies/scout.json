@@ -5,7 +5,7 @@
   "behavior_tree": "BTreeXML/normal_enemy.xml",
   "health": 36,
   "parameters": {
-    "speed": 2000,
+    "speed": 90,
     "sight_range": 300
   }
 }
