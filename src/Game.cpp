@@ -146,6 +146,14 @@ namespace ms
         std::cout << st.dump() << std::endl;
     }
 
+    Game::~Game() {
+        // Tear the scene and the worlds down first, while the Lua state, assets and the
+        // BT factory are all still alive, so nothing depends on member order alone.
+        sceneManager.shutdown();
+        worldBox.getWorlds().clear();
+        logging::info("MeteorShip shut down");
+    }
+
     sf::RenderWindow& Game::getMainWindow() {
         return mainWindow;
     }

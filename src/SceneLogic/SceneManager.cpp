@@ -24,6 +24,11 @@ namespace ms::scene_logic {
     }
 
 
+    void SceneManager::shutdown() {
+        if (currentScene != nullptr) currentScene->destroy();
+        currentScene = nullptr;
+    }
+
     void SceneManager::addScene(std::unique_ptr<scenes::SceneBase> scene) {
         if (!scene) throw std::invalid_argument("Cannot register a null scene.");
         const auto name = scene->getName();

@@ -22,6 +22,8 @@ namespace ms::scene_logic {
         void updateCurrentScene(float elapsedTime) const;
         void changeScene(std::string const& name);
         void addScene(std::unique_ptr<scenes::SceneBase> scene);
+        // destroys the current scene (if any); used on shutdown
+        void shutdown();
 
         template<typename T, typename... Args>
         void addScene(Args&&... args) {

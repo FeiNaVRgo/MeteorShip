@@ -31,10 +31,13 @@ namespace ms {
         utility::SaveDirs save_dir_;
         utility::savestate::SaveState st;
         utility::Settings settings;
+        // The Lua state must stay declared above everything that stores Lua objects
+        // (worlds and their projectiles, event handlers, assets, BT nodes). Members are
+        // destroyed in reverse order, so those are gone before the state closes.
+        sol::state lua;
         WorldBox worldBox;
         sf::ContextSettings sfml_ctx_settings;
         sf::RenderWindow mainWindow;
-        sol::state lua;
         utility::EventHandling eventHandler;
         utility::AssetManager assetManager;
         scene_logic::SceneManager sceneManager;
@@ -48,6 +51,9 @@ namespace ms {
 
     public:
         Game();
+        ~Game();
+        Game(const Game&) = delete;
+        Game& operator=(const Game&) = delete;
 
         sf::RenderWindow &getMainWindow();
         [[nodiscard]] std::shared_ptr<World> getCurrentWorld() const {
