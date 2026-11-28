@@ -1,6 +1,9 @@
 #ifndef METEORSHIP_HITRESPONSESYSTEM_H
 #define METEORSHIP_HITRESPONSESYSTEM_H
 
+#include <cstdint>
+#include <unordered_set>
+
 #include <boost/signals2/connection.hpp>
 
 #include "ECS/ECS.h"
@@ -17,7 +20,16 @@ namespace ms::systems {
     public:
         explicit HitResponseSystem(utility::EventHandling& eventHandler);
 
+        void update(float deltaTime) override;
+        void reset() override;
+
     private:
+        // entity pairs that touched in the previous / current step
+        std::unordered_set<std::uint64_t> previousContacts;
+        std::unordered_set<std::uint64_t> currentContacts;
+
+        static std::uint64_t pairKey(ecs::Entity first, ecs::Entity second);
+
         void handleHitDetected(const Event::HitDetected& event);
     };
 }

@@ -1,5 +1,7 @@
 #include "HitResponseSystem.h"
 
+#include <algorithm>
+
 #include "Components/Damage.h"
 #include "Components/Enemy.h"
 #include "Components/Health.h"
@@ -114,11 +116,36 @@ namespace ms::systems {
                 [this](const Event::HitDetected& event) { handleHitDetected(event); });
     }
 
+    std::uint64_t HitResponseSystem::pairKey(const ecs::Entity first, const ecs::Entity second) {
+        const auto low = std::min(first, second);
+        const auto high = std::max(first, second);
+        return (static_cast<std::uint64_t>(low) << 32) | high;
+    }
+
+    void HitResponseSystem::update(float) {
+        // runs once per step after HitSystem; this step's hits are handled when the
+        // scene drains the event queue at the end of the step
+        previousContacts = std::move(currentContacts);
+        currentContacts.clear();
+    }
+
+    void HitResponseSystem::reset() {
+        previousContacts.clear();
+        currentContacts.clear();
+    }
+
     void HitResponseSystem::handleHitDetected(const Event::HitDetected& event) {
         auto& ecs = getWorld().getECS();
         const auto first = event.first;
         const auto second = event.second;
         if (!ecs.isEntityAlive(first) || !ecs.isEntityAlive(second)) {
+            return;
+        }
+        // Overlaps are reported every step. Only the first step of a contact counts,
+        // so knockback and on_collision hooks fire once per contact at any frame rate.
+        const auto key = pairKey(first, second);
+        currentContacts.insert(key);
+        if (previousContacts.contains(key)) {
             return;
         }
 

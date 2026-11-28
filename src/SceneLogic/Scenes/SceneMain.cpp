@@ -226,6 +226,9 @@ namespace ms::scene_logic::scenes {
 
         while (simulationAccumulator >= fixedTimeStep) {
             world->getECS().update(fixedTimeStep);
+            // hits, deaths and removals from this step are handled before the next
+            // step, so a destroyed projectile can't hit again in the same frame
+            dispatchWorldEvents();
             simulationAccumulator -= fixedTimeStep;
         }
 
@@ -236,6 +239,10 @@ namespace ms::scene_logic::scenes {
         world->getQuadtree().draw(window);
         world->getECS().render();
 
+        dispatchWorldEvents();
+    }
+
+    void SceneMain::dispatchWorldEvents() {
         while (const auto event = world->getEventDispatcher().poll()) {
             game.getEventHandler().handleEvent(event);
         }

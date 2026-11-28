@@ -42,6 +42,8 @@ namespace ms::scene_logic::scenes {
         void createPlayer();
 
         void createEnemy();
+        // hands every queued world event to its listeners (removals, hits, deaths)
+        void dispatchWorldEvents();
         void createEnemy(const utility::CustomEnemyDefinition& definition);
 
     };
