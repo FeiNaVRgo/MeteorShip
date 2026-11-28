@@ -24,6 +24,10 @@ namespace ms::ui {
         bool focusInput = false;
         std::vector<std::string> history;
         std::size_t historyCursor = 0;
+        // errors logged before the console was last open; newer ones show a red badge
+        std::size_t seenErrors = 0;
+
+        void drawErrorBadge(nk_context* ctx, sf::Vector2u windowSize) const;
 
         void run(sol::state& lua, std::string command);
 
@@ -33,7 +37,8 @@ namespace ms::ui {
         static bool isOpen() { return openFlag; }
         void toggle();
 
-        // call every frame between nk_input_end and rendering; draws nothing when closed
+        // call every frame between nk_input_end and rendering; when closed it only shows
+        // a small red counter if new errors were logged
         void draw(nk_context* ctx, sf::Vector2u windowSize, sol::state& lua);
     };
 }

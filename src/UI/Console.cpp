@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <format>
 
 #include <sol/sol.hpp>
 
@@ -12,6 +13,25 @@ namespace ms::ui {
     void Console::toggle() {
         openFlag = !openFlag;
         focusInput = openFlag;
+        seenErrors = logging::errorCount();
+    }
+
+    void Console::drawErrorBadge(nk_context* ctx, const sf::Vector2u windowSize) const {
+        const auto errors = logging::errorCount();
+        if (errors <= seenErrors) return;
+        const auto text = std::format("{} new error{} - F12 to see", errors - seenErrors,
+                                      errors - seenErrors == 1 ? "" : "s");
+        constexpr float width = 220.f;
+        const struct nk_rect bounds{(static_cast<float>(windowSize.x) - width) / 2.f, 8.f, width, 30.f};
+        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
+                                 nk_style_item_color(nk_rgba(120, 20, 20, 200)));
+        nk_window_set_bounds(ctx, "ErrorBadge", bounds);
+        if (nk_begin(ctx, "ErrorBadge", bounds, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
+            nk_layout_row_dynamic(ctx, 16.f, 1);
+            nk_label_colored(ctx, text.c_str(), NK_TEXT_CENTERED, nk_rgb(255, 230, 230));
+        }
+        nk_end(ctx);
+        nk_style_pop_style_item(ctx);
     }
 
     void Console::run(sol::state& lua, std::string command) {
@@ -49,7 +69,11 @@ namespace ms::ui {
     }
 
     void Console::draw(nk_context* ctx, const sf::Vector2u windowSize, sol::state& lua) {
-        if (!openFlag) return;
+        if (!openFlag) {
+            drawErrorBadge(ctx, windowSize);
+            return;
+        }
+        seenErrors = logging::errorCount();
         constexpr auto name = "Console";
         constexpr float lineHeight = 16.f;
         constexpr float inputHeight = 28.f;
