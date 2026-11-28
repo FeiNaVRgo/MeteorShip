@@ -63,3 +63,13 @@ A Lua error never closes the game. It is written once to `logs/game.log` in the 
 (`%LOCALAPPDATA%\MeteorShip` on Windows): a failing behavior node returns `FAILURE`, a failing
 spell or turret hook is switched off after its first error, and a definition file whose JSON or
 Lua function is broken is skipped at load time.
+
+## Component references
+
+`ecs:get_<component>(entity)` and `ecs:add_<component>(entity)` return a reference that looks
+the component up again on every access, so it is always safe to use. If the entity has died or
+lost the component, using the reference raises a Lua error; `ref:is_valid()` checks first.
+Fields that are small values (`sf.Vector2f`, rectangles, angles) are returned as copies:
+`body.velocity = v` works, but `body.velocity.x = 5` only changes the copy. Entity IDs are
+opaque handles; never do arithmetic on them. `ecs:destroy_entity(e)` queues the removal, which
+happens after the current step, and `for_each_<component>` may add or destroy entities safely.

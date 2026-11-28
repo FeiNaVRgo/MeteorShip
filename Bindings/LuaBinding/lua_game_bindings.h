@@ -30,14 +30,15 @@
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Utility/AssetManager.h"
+#include "Utility/LuaCall.h"
 
 namespace ms::scripting {
     template<typename T>
     auto make_event_subscriber() {
-        return [](utility::EventHandling& handler, sol::function callback) {
+        return [](utility::EventHandling& handler, sol::protected_function callback) {
             return handler.bindToSignal<T>([callback = std::move(callback)](void* data) mutable {
                 const T eventCopy = *static_cast<const T*>(data);
-                callback(eventCopy);
+                (void)checkLuaResult(callback(eventCopy), "event callback");
             });
         };
     }
@@ -48,19 +49,100 @@ namespace ms::scripting {
               make_event_subscriber<Events>()), ...);
     }
 
+    // What Lua gets from ecs:get_<name>(entity). It holds the entity, not a pointer:
+    // every field access looks the component up again, so a script can never touch
+    // memory that moved or was freed. If the entity or component is gone, the access
+    // raises a Lua error (logged by the caller, see Utility/LuaCall.h).
     template<typename T>
-    void bind_component_access(sol::usertype<ecs::ECS>& ecsType, const std::string& name) {
-        ecsType["add_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) -> T& {
-            return ecs.addComponent<T>(entity);
+    struct ComponentRef {
+        ecs::ECS* ecs = nullptr;
+        ecs::Entity entity = ecs::NullEntity;
+
+        [[nodiscard]] bool valid() const {
+            return ecs != nullptr && ecs->isEntityAlive(entity) && ecs->hasComponent<T>(entity);
+        }
+
+        T& get() const {
+            if (!valid()) {
+                throw std::runtime_error("stale component reference: entity " + std::to_string(entity) +
+                                         " no longer has this component");
+            }
+            return ecs->getComponent<T>(entity);
+        }
+    };
+
+    namespace detail {
+        // Small value types are handed to Lua as copies, so a script can't keep a
+        // pointer into a component. Writing ref.velocity = v still works (it goes
+        // through __newindex), but ref.velocity.x = 5 changes only the copy.
+        inline sol::object copyIfValueType(sol::state_view lua, const sol::object& value) {
+            if (value.get_type() == sol::type::userdata) {
+                if (value.is<sf::Vector2f>()) return sol::make_object(lua, value.as<sf::Vector2f>());
+                if (value.is<sf::FloatRect>()) return sol::make_object(lua, value.as<sf::FloatRect>());
+                if (value.is<sf::Angle>()) return sol::make_object(lua, value.as<sf::Angle>());
+            }
+            return value;
+        }
+    }
+
+    template<typename T>
+    void bind_component_ref(sol::state& lua, const std::string& name) {
+        using Ref = ComponentRef<T>;
+        auto refType = lua.new_usertype<Ref>("ComponentRef_" + name, sol::no_constructor);
+        refType["is_valid"] = &Ref::valid;
+        refType["entity"] = sol::readonly_property([](const Ref& ref) { return ref.entity; });
+        refType[sol::meta_function::index] =
+            [](const Ref& ref, sol::object key, sol::this_state state) -> sol::object {
+                sol::state_view view(state);
+                sol::userdata target = sol::make_object(view, &ref.get()).template as<sol::userdata>();
+                sol::object value = target[key];
+                if (value.get_type() == sol::type::function) {
+                    // a method: call it on the live component instead of on the proxy
+                    auto method = value.as<sol::protected_function>();
+                    return sol::make_object(view,
+                        [ref, method](sol::variadic_args args, sol::this_state callState) mutable {
+                            std::vector<sol::object> rest;
+                            for (std::size_t index = 1; index < args.size(); ++index) {
+                                rest.push_back(args.get<sol::object>(static_cast<int>(index)));
+                            }
+                            auto result = method(&ref.get(), sol::as_args(rest));
+                            if (!result.valid()) {
+                                const sol::error error = result;
+                                throw std::runtime_error(error.what());
+                            }
+                            sol::variadic_results values;
+                            for (auto&& item : result) values.push_back(item.template get<sol::object>());
+                            (void)callState;
+                            return values;
+                        });
+                }
+                return detail::copyIfValueType(view, value);
+            };
+        refType[sol::meta_function::new_index] =
+            [](const Ref& ref, sol::object key, sol::object value, sol::this_state state) {
+                sol::state_view view(state);
+                sol::userdata target = sol::make_object(view, &ref.get()).template as<sol::userdata>();
+                target[key] = value;
+            };
+    }
+
+    template<typename T>
+    void bind_component_access(sol::state& lua, sol::usertype<ecs::ECS>& ecsType, const std::string& name) {
+        using Ref = ComponentRef<T>;
+        bind_component_ref<T>(lua, name);
+        ecsType["add_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) -> Ref {
+            if (!ecs.isEntityAlive(entity)) throw std::runtime_error("add on a dead entity");
+            (void)ecs.addComponent<T>(entity);
+            return Ref{&ecs, entity};
         };
         ecsType["has_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) {
             return ecs.hasComponent<T>(entity);
         };
-        ecsType["get_" + name] = [name](ecs::ECS& ecs, ecs::Entity entity) -> T& {
-            if (!ecs.isEntityAlive(entity) || !ecs.hasComponent<T>(entity)) {
+        ecsType["get_" + name] = [name](ecs::ECS& ecs, ecs::Entity entity) -> Ref {
+            if (!ecs.hasComponent<T>(entity)) {
                 throw std::runtime_error("entity has no " + name + " component");
             }
-            return ecs.getComponent<T>(entity);
+            return Ref{&ecs, entity};
         };
         ecsType["remove_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) {
             ecs.removeComponent<T>(entity);
@@ -72,10 +154,21 @@ namespace ms::scripting {
             });
             return sol::as_table(entities);
         };
-        ecsType["for_each_" + name] = [](ecs::ECS& ecs, sol::function callback) {
-            ecs.forEach<T>([callback = std::move(callback)](ecs::Entity entity, T& component) mutable {
-                callback(entity, component);
+        // The entity list is copied first, so the callback may add or remove
+        // components and entities. Entities that died during the loop are skipped.
+        ecsType["for_each_" + name] = [name](ecs::ECS& ecs, sol::protected_function callback) {
+            std::vector<ecs::Entity> entities;
+            ecs.forEach<T>([&entities](ecs::Entity entity, T&) {
+                entities.push_back(entity);
             });
+            for (const auto entity : entities) {
+                if (!ecs.hasComponent<T>(entity)) continue;
+                const auto result = callback(entity, Ref{&ecs, entity});
+                if (!result.valid()) {
+                    const sol::error error = result;
+                    throw std::runtime_error("for_each_" + name + " callback failed: " + error.what());
+                }
+            }
         };
     }
 
@@ -104,24 +197,24 @@ namespace ms::scripting {
 
         auto hookType = lua.new_usertype<inventory::ProjectileModifierHook>("ProjectileModifierHook",
             sol::constructors<sol::types<>>(),
-            "set_on_init", [](inventory::ProjectileModifierHook& hook, sol::function callback) {
+            "set_on_init", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
                 hook.onInit = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    callback(context);
+                    (void)checkLuaResult(callback(context), "on_init hook");
                 };
             },
-            "set_on_update", [](inventory::ProjectileModifierHook& hook, sol::function callback) {
+            "set_on_update", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
                 hook.onUpdate = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    callback(context);
+                    (void)checkLuaResult(callback(context), "on_update hook");
                 };
             },
-            "set_on_collision", [](inventory::ProjectileModifierHook& hook, sol::function callback) {
+            "set_on_collision", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
                 hook.onCollision = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    callback(context);
+                    (void)checkLuaResult(callback(context), "on_collision hook");
                 };
             },
-            "set_on_death", [](inventory::ProjectileModifierHook& hook, sol::function callback) {
+            "set_on_death", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
                 hook.onDeath = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    callback(context);
+                    (void)checkLuaResult(callback(context), "on_death hook");
                 };
             });
         bind_reflected_methods(hookType);
@@ -289,24 +382,32 @@ namespace ms::scripting {
 
         auto ecsType = lua.new_usertype<ecs::ECS>("ECS", sol::no_constructor,
             "create_entity", &ecs::ECS::createEntity,
-            "destroy_entity", &ecs::ECS::destroyEntity,
+            // removal is queued and happens at the same safe point as everything else
+            "destroy_entity", [&game](ecs::ECS& ecs, ecs::Entity entity) {
+                if (!ecs.isEntityAlive(entity)) return;
+                if (const auto world = game.getCurrentWorld(); world && &world->getECS() == &ecs) {
+                    world->getEventDispatcher().push(Event(Event::RemoveEntity{entity}));
+                } else {
+                    ecs.destroyEntity(entity);
+                }
+            },
             "is_entity_alive", &ecs::ECS::isEntityAlive,
             "update", &ecs::ECS::update,
             "render", &ecs::ECS::render);
-        bind_component_access<Rigidbody>(ecsType, "rigidbody");
-        bind_component_access<BoundingBox>(ecsType, "bounding_box");
-        bind_component_access<CollisionShape>(ecsType, "collision_shape");
-        bind_component_access<Hitbox>(ecsType, "hitbox");
-        bind_component_access<Transform>(ecsType, "transform");
-        bind_component_access<Drawable>(ecsType, "drawable");
-        bind_component_access<Player>(ecsType, "player");
-        bind_component_access<BehaviorTree>(ecsType, "behavior_tree");
-        bind_component_access<Enemy>(ecsType, "enemy");
-        bind_component_access<TurretMountLayout>(ecsType, "turret_mount_layout");
-        bind_component_access<Projectile>(ecsType, "projectile");
-        bind_component_access<DamageAmount>(ecsType, "damage_amount");
-        bind_component_access<Health>(ecsType, "health");
-        bind_component_access<Scene>(ecsType, "scene");
+        bind_component_access<Rigidbody>(lua, ecsType, "rigidbody");
+        bind_component_access<BoundingBox>(lua, ecsType, "bounding_box");
+        bind_component_access<CollisionShape>(lua, ecsType, "collision_shape");
+        bind_component_access<Hitbox>(lua, ecsType, "hitbox");
+        bind_component_access<Transform>(lua, ecsType, "transform");
+        bind_component_access<Drawable>(lua, ecsType, "drawable");
+        bind_component_access<Player>(lua, ecsType, "player");
+        bind_component_access<BehaviorTree>(lua, ecsType, "behavior_tree");
+        bind_component_access<Enemy>(lua, ecsType, "enemy");
+        bind_component_access<TurretMountLayout>(lua, ecsType, "turret_mount_layout");
+        bind_component_access<Projectile>(lua, ecsType, "projectile");
+        bind_component_access<DamageAmount>(lua, ecsType, "damage_amount");
+        bind_component_access<Health>(lua, ecsType, "health");
+        bind_component_access<Scene>(lua, ecsType, "scene");
 
         new_reflected_view<Event::RemoveEntity>(lua, "RemoveEntityEvent");
         new_reflected_view<Event::CollisionDetected>(lua, "CollisionDetectedEvent");

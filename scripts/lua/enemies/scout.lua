@@ -29,7 +29,7 @@ function scout_chase(context, parameters)
 end
 
 function scout_patrol(context, parameters)
-    --somehow this piece of code crashes lua, something with sf::Vector2f, idk why its crashing lowk
-    --context.world.ecs:get_rigidbody(context.entity).velocity = sf.Vector2f(0.0, 18.0)
+    -- get_rigidbody now returns a safe reference, so writing velocity through it is fine
+    context.world.ecs:get_rigidbody(context.entity).velocity = sf.Vector2f(0.0, 18.0)
     return "SUCCESS"
 end
