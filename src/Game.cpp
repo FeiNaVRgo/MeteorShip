@@ -48,6 +48,7 @@
 #include "SceneLogic/Scenes/SceneSettings.h"
 #include "../Bindings/LuaBinding/lua_bindings.h"
 #include "Utility/SaveState/SavePath.h"
+#include "Utility/Log.h"
 
 
 namespace ms
@@ -61,6 +62,10 @@ namespace ms
                   eventHandler(*this),
                   sceneManager(worldBox.getWorlds()),
                   globalBlackboard(BT::Blackboard::create()) {
+        // if no save folder could be made, log next to the working directory instead
+        logging::open(save_dir_.logs.empty() ? std::filesystem::path("game.log") : save_dir_.logs / "game.log");
+        logging::info("MeteorShip starting");
+
         lua.open_libraries(sol::lib::base, sol::lib::package);
         scripting::lua_bind(lua, *this);
 
