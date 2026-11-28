@@ -20,6 +20,9 @@ namespace ms::systems {
     // A missing asset is logged once and nothing is spawned.
     void spawnEffect(World& world, std::string_view spriteName, sf::Vector2f position, float scale = 1.f);
 
+    // Plays a sound from assets/sounds through the game's AudioManager.
+    void playSound(World& world, std::string_view name, float volume = 1.f);
+
     // Starts the hit flash on an entity that has a Drawable.
     void flashEntity(World& world, ecs::Entity entity);
 }

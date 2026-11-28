@@ -111,7 +111,9 @@ void ms::ui::WidgetDrawer::operator()(widgets::TurretStatusWidget &w) const {
     }
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::SliderWidget &w) const { nk_slider_float(ctx, w.min, &w.value, w.max, w.step); }
+void ms::ui::WidgetDrawer::operator()(widgets::SliderWidget &w) const {
+    if (nk_slider_float(ctx, w.min, &w.value, w.max, w.step) && w.onChanged) w.onChanged(w.value);
+}
 
 void ms::ui::WidgetDrawer::operator()(widgets::CheckboxWidget &w) const { nk_checkbox_label(ctx, w.text.c_str(), &w.checked); }
 

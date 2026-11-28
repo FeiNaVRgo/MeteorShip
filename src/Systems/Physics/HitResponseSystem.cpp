@@ -54,6 +54,8 @@ namespace ms::systems {
             if (health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount)) {
                 health.lastAttacker = projectile.owner;
                 flashEntity(world, targetEntity);
+                if (ecs.hasComponent<components::Player>(targetEntity)) playSound(world, "player_hit", 0.8f);
+                else playSound(world, "hit", 0.5f);
                 // sparks where the shot landed (effects add entities, so take the
                 // position before that)
                 if (const auto* transform = ecs.tryGetComponent<components::Transform>(projectileEntity)) {
@@ -121,6 +123,7 @@ namespace ms::systems {
         if (!health->applyDamage(damage)) return; // invulnerable or already dead
         health->lastAttacker = enemy;
         flashEntity(world, player);
+        playSound(world, "player_hit", 0.8f);
         // shove the ship away from the enemy so it can escape
         auto* body = ecs.tryGetComponent<components::Rigidbody>(player);
         const auto* playerTransform = ecs.tryGetComponent<components::Transform>(player);

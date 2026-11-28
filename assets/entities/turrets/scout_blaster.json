@@ -2,6 +2,8 @@
   "id": "scout_blaster",
   "name": "Scout Blaster",
   "enemy_only": true,
+  "fire_sound": "enemy_shoot",
+  "fire_volume": 0.5,
   "spell_slots": 1,
   "stats": {
     "spells_per_cast": 1,

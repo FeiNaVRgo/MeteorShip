@@ -14,6 +14,7 @@
 #include <SFML/Graphics.hpp>
 #include <sol/state.hpp>
 
+#include "Audio/AudioManager.h"
 #include "Events/EventHandling.h"
 #include "Utility/AssetManager.h"
 #include "SceneLogic/SceneManager.h"
@@ -41,6 +42,7 @@ namespace ms {
         sf::RenderWindow mainWindow;
         utility::EventHandling eventHandler;
         utility::AssetManager assetManager;
+        audio::AudioManager audio;
         scene_logic::SceneManager sceneManager;
         systems::OpenCLCollisionDetector collisionDetector;
         nk_context *ctx;
@@ -65,6 +67,7 @@ namespace ms {
         void requestClose() { closeRequested = true; }
 
         utility::AssetManager &getAssetManager() { return assetManager; }
+        audio::AudioManager &getAudio() { return audio; }
         utility::Settings &getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made
         [[nodiscard]] const utility::SaveDirs &getSaveDirs() const { return save_dir_; }

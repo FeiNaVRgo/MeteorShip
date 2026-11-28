@@ -5,6 +5,7 @@
 #include <cmath>
 #include <utility>
 
+#include "Systems/Drawing/Effects.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::inventory {
@@ -52,6 +53,7 @@ namespace ms::inventory {
 
         Payload payload(this);
         auto& vec_payloads = payload.gatherPayloadedSpells();
+        bool fired = false;
 
         for (const auto& payloadGroup : vec_payloads) {
             const auto& spells = payloadGroup.resolvedSpells;
@@ -62,8 +64,10 @@ namespace ms::inventory {
                 float angle = (i < angles.size()) ? angles[i] : aimAngleRadians;
                 ms::systems::spawnProjectile(
                     world, owner, origin, angle, stats.speedMultiplier, spells[i]);
+                fired = true;
             }
         }
+        if (fired && !fireSound.empty()) ms::systems::playSound(world, fireSound, fireVolume);
     }
 
     bool Turret::setSpell(const std::size_t slot, Spell spell) {

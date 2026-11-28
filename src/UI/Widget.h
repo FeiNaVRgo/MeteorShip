@@ -48,6 +48,8 @@ namespace ms::ui {
             float min = 0.0f;
             float max = 1.0f;
             float step = 0.01f;
+            // called with the new value whenever the player moves the slider
+            std::function<void(float)> onChanged;
         };
 
         struct CheckboxWidget {

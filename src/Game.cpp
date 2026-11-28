@@ -42,6 +42,7 @@
 #include "Components/Hitbox.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
+#include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/Scene.h"
 #include "Events/EventDispatcher.h"
@@ -103,6 +104,8 @@ namespace ms
         nk_sfml_font_stash_end();
 
         assetManager.loadAssets();
+        audio.loadSounds("./assets/sounds");
+        audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
         //scenes need to be added before registration of components
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
@@ -119,6 +122,7 @@ namespace ms
         worldBox.registerComponent<components::BehaviorTree>();
         worldBox.registerComponent<components::Enemy>();
         worldBox.registerComponent<components::EnemyWeapons>();
+        worldBox.registerComponent<components::Pickup>();
         worldBox.registerComponent<components::TurretMountLayout>();
         worldBox.registerComponent<components::Projectile>();
         worldBox.registerComponent<components::DamageAmount>();

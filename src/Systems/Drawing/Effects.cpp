@@ -32,6 +32,10 @@ namespace ms::systems {
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
     }
 
+    void playSound(World& world, const std::string_view name, const float volume) {
+        world.getGame().getAudio().play(name, volume);
+    }
+
     void flashEntity(World& world, const ecs::Entity entity) {
         if (auto* drawable = world.getECS().tryGetComponent<components::Drawable>(entity)) {
             drawable->flashFor = HitFlashTime;

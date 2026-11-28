@@ -55,6 +55,8 @@ namespace ms::inventory {
         std::mt19937 randomEngine{std::random_device{}()}; //this is bs btw generation of random  numbers should be delegated to its own class (singleton i think)
         TurretTargetMode targetMode = TurretTargetMode::Automatic;
         std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> onFire;
+        std::string fireSound = "shoot";
+        float fireVolume = 0.4f;
 
     public:
 
@@ -119,6 +121,11 @@ namespace ms::inventory {
         }
         void shoot(World& world, ecs::Entity owner, sf::Vector2f origin,
                    float aimAngleRadians);
+        // sound played once per shot (a file name in assets/sounds; empty = silent)
+        void setFireSound(std::string sound, const float volume) {
+            fireSound = std::move(sound);
+            fireVolume = volume;
+        }
         void setOnFireHook(std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> hook) {
             onFire = std::move(hook);
         }
