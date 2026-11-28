@@ -11,7 +11,14 @@
 #include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <boost/json.hpp>
+#include <cmath>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include "AnimatedSprite.h"
+#include "Log.h"
 
 namespace ms::utility {
     class AssetManager {
@@ -30,18 +37,31 @@ namespace ms::utility {
             assetPath = "./assets";
         }
 
+        // number of asset files that failed to load in the last loadAssets()
+        std::size_t failedFiles = 0;
+
         void loadAssets() {
             using it = std::filesystem::recursive_directory_iterator;
+            failedFiles = 0;
 
             for (auto const& path : it(assetPath)) {
                 if (std::filesystem::exists(path)) {
                     if (std::filesystem::is_regular_file(path)) {
-                        loadSpritesFromJSON(path);
-                        loadShader(path);
+                        // one bad file is logged and skipped instead of aborting startup
+                        try {
+                            loadSpritesFromJSON(path);
+                            loadShader(path);
+                        } catch (const std::exception& error) {
+                            ++failedFiles;
+                            logging::error("{}: {}", path.path().string(), error.what());
+                        }
                     }
                 }
             }
             loadUIAssets();
+            if (failedFiles > 0) {
+                logging::warn("{} asset file(s) failed to load, see the errors above", failedFiles);
+            }
         }
 
     private:
@@ -69,57 +89,91 @@ namespace ms::utility {
             }
         }
 
+        // accepts 32 and 32.0; anything else is an error naming the field
+        static int toInt(const boost::json::value& value, std::string_view field) {
+            if (value.is_int64()) return static_cast<int>(value.as_int64());
+            if (value.is_uint64()) return static_cast<int>(value.as_uint64());
+            if (value.is_double()) {
+                const double number = value.as_double();
+                if (std::floor(number) == number) return static_cast<int>(number);
+            }
+            throw std::runtime_error("'" + std::string(field) + "' must be a whole number");
+        }
+
+        static const boost::json::value& requiredField(const boost::json::object& object, std::string_view key) {
+            const auto* value = object.if_contains(key);
+            if (!value) throw std::runtime_error("missing '" + std::string(key) + "'");
+            return *value;
+        }
+
         void loadSpritesFromJSON(std::filesystem::path const& path) {
-            if (path.extension() == ".json") {
-                std::ifstream file(path, std::ios::binary);
-                if (!file)
-                    throw std::runtime_error("Failed to open file: " + path.string());
+            if (path.extension() != ".json") return;
+            std::ifstream file(path, std::ios::binary);
+            if (!file)
+                throw std::runtime_error("Failed to open file: " + path.string());
 
-                std::stringstream ss;
-                ss << file.rdbuf();
+            std::stringstream ss;
+            ss << file.rdbuf();
 
-                const auto json = boost::json::parse(ss.str());
-                if (!json.is_array()) return;
+            const auto json = boost::json::parse(ss.str());
+            if (!json.is_array()) return; // not a sprite sheet config (e.g. an entity definition)
 
-                for (auto it : json.as_array()) {
-                    boost::json::object sprite_object = it.as_object();
+            for (const auto& entry : json.as_array()) {
+                if (!entry.is_object()) throw std::runtime_error("each sprite entry must be an object");
+                const auto& sprite_object = entry.as_object();
 
-                    boost::json::value name_as_val = sprite_object["name"];
-                    auto height_as_val = sprite_object["height"];
-                    auto width_as_val = sprite_object["width"];
+                const auto& name_value = requiredField(sprite_object, "name");
+                if (!name_value.is_string()) throw std::runtime_error("'name' must be a string");
+                const std::string name(name_value.as_string());
 
-                    boost::json::string name = name_as_val.as_string();
-
-                    const auto sheetName = sprite_object.if_contains("texture")
-                        ? sprite_object["texture"].as_string()
-                        : name_as_val.as_string();
-                    std::string png_sheet_name = std::string(sheetName.c_str()).append(".png");
-                    auto rect = sf::IntRect(
-                        {0, 0},
-                          {static_cast<int>(width_as_val.as_int64()), static_cast<int>(height_as_val.as_int64())}
-                          );
-
-                    auto try_order_of_sprites = sprite_object["order_of_sprites"].try_as_array();
-                    std::optional<std::vector<int>> order_of_sprites = std::nullopt;
-                    if (try_order_of_sprites.has_value()) {
-                        order_of_sprites = std::vector<int>();
-                        for (auto const& value : try_order_of_sprites.value()) {
-                            order_of_sprites.value().emplace_back(value.as_int64());
-                        }
-                    }
-
-                    auto& texture = textureMap.try_emplace(
-                        std::string(sheetName.c_str()),
-                        path.parent_path() / png_sheet_name
-                    ).first->second;
-
-                    spriteMap.try_emplace(std::string(name.c_str()), AnimatedSprite(
-                        texture,
-                        rect,
-                        static_cast<int>(sprite_object["number_of_sprites"].as_int64()),
-                        order_of_sprites
-                    ));
+                std::string sheetName = name;
+                if (const auto* texture = sprite_object.if_contains("texture")) {
+                    if (!texture->is_string()) throw std::runtime_error("'texture' must be a string");
+                    sheetName = std::string(texture->as_string());
                 }
+                const auto rect = sf::IntRect(
+                    {0, 0},
+                    {toInt(requiredField(sprite_object, "width"), "width"),
+                     toInt(requiredField(sprite_object, "height"), "height")});
+
+                std::optional<std::vector<int>> order_of_sprites = std::nullopt;
+                if (const auto* order = sprite_object.if_contains("order_of_sprites")) {
+                    if (!order->is_array()) throw std::runtime_error("'order_of_sprites' must be an array");
+                    order_of_sprites = std::vector<int>();
+                    for (auto const& value : order->as_array()) {
+                        order_of_sprites->push_back(toInt(value, "order_of_sprites[]"));
+                    }
+                }
+
+                float frameDuration = 0.1f;
+                if (const auto* value = sprite_object.if_contains("frame_duration")) {
+                    if (!value->is_number()) throw std::runtime_error("'frame_duration' must be a number");
+                    frameDuration = static_cast<float>(value->to_number<double>());
+                }
+                bool loop = true;
+                if (const auto* value = sprite_object.if_contains("loop")) {
+                    if (!value->is_bool()) throw std::runtime_error("'loop' must be true or false");
+                    loop = value->as_bool();
+                }
+
+                const auto texturePath = path.parent_path() / (sheetName + ".png");
+                auto textureIt = textureMap.find(sheetName);
+                if (textureIt == textureMap.end()) {
+                    sf::Texture texture;
+                    if (!texture.loadFromFile(texturePath)) {
+                        throw std::runtime_error("failed to load texture " + texturePath.string());
+                    }
+                    textureIt = textureMap.emplace(sheetName, std::move(texture)).first;
+                }
+
+                spriteMap.try_emplace(name, AnimatedSprite(
+                    textureIt->second,
+                    rect,
+                    toInt(requiredField(sprite_object, "number_of_sprites"), "number_of_sprites"),
+                    order_of_sprites,
+                    frameDuration,
+                    loop
+                ));
             }
         }
     };
