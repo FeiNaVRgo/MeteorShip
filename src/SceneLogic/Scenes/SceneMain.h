@@ -43,6 +43,10 @@ namespace ms::scene_logic::scenes {
             inventory::DefaultTurretMountCount
         };
         std::vector<utility::CustomEnemyDefinition> enemyDefinitions;
+        // every loaded spell by id (loot and turret decks copy from here)
+        std::unordered_map<std::string, inventory::Spell> spellsById;
+        int announcedWave = 0;
+        bool warnedInventoryFull = false;
         // every loaded turret with its spells in place, by id; enemies get copies
         std::unordered_map<std::string, inventory::Turret> enemyTurrets;
         float simulationAccumulator = 0.f;
@@ -76,7 +80,12 @@ namespace ms::scene_logic::scenes {
         void spawnWaveEnemies();
         [[nodiscard]] sf::Vector2f spawnPosition(const SpawnRequest& request);
         [[nodiscard]] const utility::CustomEnemyDefinition* findEnemyDefinition(const std::string& id) const;
-        void onEnemyKilled(ecs::Entity enemy);
+        // score, kill count and the loot roll
+        void onEnemyKilled(ecs::Entity enemy, const utility::CustomEnemyDefinition* definition,
+                           std::optional<sf::Vector2f> position);
+        void spawnPickup(const std::string& spellId, sf::Vector2f position);
+        // spins, expires and collects dropped spells
+        void updatePickups(float deltaTime);
         void enterGameOver();
         void setPaused(bool paused);
         void runPendingAction();

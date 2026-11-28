@@ -29,6 +29,8 @@ namespace ms::utility {
         inventory::Turret turret;
         std::vector<std::string> spells;
         bool enemyOnly = false;        // JSON "enemy_only": never mounted on the player
+        std::string fireSound = "shoot"; // JSON "fire_sound", a file in assets/sounds
+        float fireVolume = 0.4f;       // JSON "fire_volume", 0..1
     };
 
     struct CustomEnemyDefinition {
@@ -44,6 +46,9 @@ namespace ms::utility {
         int score = 10;                // JSON "score"
         std::vector<std::string> turrets; // JSON "turrets": turret ids the enemy fires
         float fireRange = 320.f;       // JSON "fire_range", px
+        std::string deathSound = "explosion"; // JSON "death_sound", a file in assets/sounds
+        float dropChance = 0.f;        // JSON "drop_chance", 0..1
+        std::vector<std::string> loot; // JSON "loot": spell ids, one is picked per drop
     };
 
     class CustomEntityLoader {

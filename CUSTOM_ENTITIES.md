@@ -51,6 +51,18 @@ An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]
 shooter's own side, even after the shooter dies. Spells and turrets marked
 `"enemy_only": true` are kept out of the player's inventory and mounts.
 
+Enemies can drop spells: `drop_chance` (0 to 1) is rolled on each kill, and on a hit one spell
+id from `loot` is dropped where the enemy died. Flying over it adds the spell to the
+inventory (if there is room). Drops blink and vanish after 15 seconds.
+
+## Sounds
+
+Every `.wav`, `.ogg` or `.flac` file in `assets/sounds` is loaded at startup and named after
+its file, without the extension. Turrets play `fire_sound` (default `shoot`) at `fire_volume`
+(default 0.4) when they fire. Enemies play `death_sound` (default `explosion`) when they die.
+Add your own file and put its name in the JSON. The game also uses `hit`, `player_hit`,
+`wave` and `pickup`. The master volume is the slider in Settings.
+
 ## Waves
 
 `assets/waves/default.json` decides which enemies appear and when. It holds a list of

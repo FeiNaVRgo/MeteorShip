@@ -28,6 +28,7 @@
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Projectile.h"
+#include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
@@ -151,7 +152,6 @@ namespace ms::scene_logic::scenes {
 
         inventory.buildUI(*ui.root);
         utility::CustomEntityLoader loader{this->game};
-        std::unordered_map<std::string, inventory::Spell> spellsById;
         for (auto& definition : loader.loadSpells()) {
             spellsById.emplace(definition.id, definition.spell);
             if (definition.enemyOnly) continue;
@@ -207,6 +207,8 @@ namespace ms::scene_logic::scenes {
         pendingAction = PendingAction::None;
         stats = {};
         newBestScore = false;
+        announcedWave = 0;
+        warnedInventoryFull = false;
         spawnRequests.clear();
         loadBestScore();
 
@@ -221,11 +223,21 @@ namespace ms::scene_logic::scenes {
                 // so its components can still be read here
                 auto& ecs = world->getECS();
                 if (!ecs.isEntityAlive(e.entity)) return;
-                if (ecs.hasComponent<components::Enemy>(e.entity)) onEnemyKilled(e.entity);
+                // copy what's needed first: spawning drops and effects adds components
+                std::optional<sf::Vector2f> position;
                 if (const auto* transform = ecs.tryGetComponent<components::Transform>(e.entity)) {
-                    const auto position = transform->getPosition();
-                    systems::spawnEffect(*world, "Explosion", position, 2.5f);
+                    position = transform->getPosition();
                 }
+                std::string deathSound = "explosion";
+                float deathVolume = 1.f;
+                if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(e.entity)) {
+                    const auto* definition = findEnemyDefinition(enemy->definitionId);
+                    if (definition) deathSound = definition->deathSound;
+                    deathVolume = 0.6f;
+                    onEnemyKilled(e.entity, definition, position);
+                }
+                if (position) systems::spawnEffect(*world, "Explosion", *position, 2.5f);
+                if (!deathSound.empty()) systems::playSound(*world, deathSound, deathVolume);
             }));
         connections.push_back(utility::EventSignalFactory::createEventSignal<Event::PlayerDied>(
             events,
@@ -357,7 +369,12 @@ namespace ms::scene_logic::scenes {
         world->getECS().view<components::Enemy>().each(
             [&enemiesAlive](const ecs::Entity, const components::Enemy&) { ++enemiesAlive; });
         waves.update(deltaTime, enemiesAlive, spawnRequests);
+        if (waves.waveNumber() != announcedWave) {
+            announcedWave = waves.waveNumber();
+            systems::playSound(*world, "wave", 0.7f);
+        }
         spawnWaveEnemies();
+        updatePickups(deltaTime);
     }
 
     const utility::CustomEnemyDefinition* SceneMain::findEnemyDefinition(const std::string& id) const {
@@ -426,10 +443,91 @@ namespace ms::scene_logic::scenes {
         return center + sf::Vector2f(half.x, 0.f);
     }
 
-    void SceneMain::onEnemyKilled(const ecs::Entity enemy) {
+    void SceneMain::onEnemyKilled(const ecs::Entity enemy, const utility::CustomEnemyDefinition* definition,
+                                  const std::optional<sf::Vector2f> position) {
         if (state == GameState::GameOver) return;
         stats.score += world->getECS().getComponent<components::Enemy>(enemy).scoreValue;
         ++stats.kills;
+
+        if (!definition || !position || definition->loot.empty() || definition->dropChance <= 0.f) return;
+        std::uniform_real_distribution<float> roll(0.f, 1.f);
+        if (roll(random) >= definition->dropChance) return;
+        std::uniform_int_distribution<std::size_t> pick(0, definition->loot.size() - 1);
+        spawnPickup(definition->loot[pick(random)], *position);
+    }
+
+    void SceneMain::spawnPickup(const std::string& spellId, const sf::Vector2f position) {
+        const auto spell = spellsById.find(spellId);
+        if (spell == spellsById.end()) {
+            if (scripting::firstFailure("loot " + spellId)) {
+                logging::warn("Loot names unknown spell '{}'", spellId);
+            }
+            return;
+        }
+        const sf::Sprite* icon = spell->second.getIcon();
+        auto& ecs = world->getECS();
+        const auto entity = ecs.createEntity();
+        auto& transform = ecs.addComponent<components::Transform>(entity);
+        transform.setPosition(position);
+        transform.setScale({2.f, 2.f});
+        if (icon) {
+            components::Drawable drawable;
+            drawable.sprite.emplace(icon->getTexture(), icon->getTextureRect(), 1, std::nullopt);
+            ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        }
+        ecs.addComponent<components::Pickup>(entity, components::Pickup{.spellId = spellId});
+    }
+
+    void SceneMain::updatePickups(const float deltaTime) {
+        auto& ecs = world->getECS();
+        std::optional<sf::Vector2f> shipPosition;
+        if (playerEntity) {
+            const auto* health = ecs.tryGetComponent<components::Health>(*playerEntity);
+            const auto* transform = ecs.tryGetComponent<components::Transform>(*playerEntity);
+            if (transform && !(health && health->dead)) shipPosition = transform->getPosition();
+        }
+
+        constexpr float pickupRadius = 30.f;
+        constexpr float blinkTime = 3.f; // pickups blink for this long before they vanish
+        std::vector<ecs::Entity> touched;
+        ecs.view<components::Pickup, components::Transform>().each(
+            [&](const ecs::Entity entity, components::Pickup& pickup, components::Transform& transform) {
+                if (pickup.taken) return;
+                pickup.lifeLeft -= deltaTime;
+                transform.rotate(sf::degrees(90.f * deltaTime));
+                if (auto* drawable = ecs.tryGetComponent<components::Drawable>(entity); drawable && drawable->sprite) {
+                    const bool dim = pickup.lifeLeft < blinkTime && static_cast<int>(pickup.lifeLeft * 6.f) % 2 == 1;
+                    drawable->sprite->sprite.setColor(sf::Color(255, 255, 255, dim ? 70 : 255));
+                }
+                if (pickup.lifeLeft <= 0.f) {
+                    pickup.taken = true;
+                    world->getEventDispatcher().push(Event::RemoveEntity(entity));
+                    return;
+                }
+                if (shipPosition &&
+                    (transform.getPosition() - *shipPosition).lengthSquared() <= pickupRadius * pickupRadius) {
+                    touched.push_back(entity);
+                }
+            });
+
+        for (const auto entity : touched) {
+            auto* pickup = ecs.tryGetComponent<components::Pickup>(entity);
+            if (!pickup || pickup->taken) continue;
+            const auto spell = spellsById.find(pickup->spellId);
+            if (spell == spellsById.end()) continue;
+            if (!inventory.storeSpell(spell->second)) {
+                // stays where it is until there's room (or it times out)
+                if (!warnedInventoryFull) {
+                    logging::info("Spell inventory is full; make room to pick up '{}'", spell->second.getName());
+                    warnedInventoryFull = true;
+                }
+                continue;
+            }
+            pickup->taken = true;
+            world->getEventDispatcher().push(Event::RemoveEntity(entity));
+            systems::playSound(*world, "pickup", 0.8f);
+            logging::info("Picked up {}", spell->second.getName());
+        }
     }
 
     void SceneMain::enterGameOver() {
@@ -752,7 +850,9 @@ namespace ms::scene_logic::scenes {
         // and stall the wave, so it is removed again before the error goes on
         try {
             world->getECS().addComponent<components::Enemy>(
-                enemy, components::Enemy{.contactDamage = definition.contactDamage, .scoreValue = definition.score});
+                enemy, components::Enemy{.definitionId = definition.id,
+                                         .contactDamage = definition.contactDamage,
+                                         .scoreValue = definition.score});
             if (!definition.turrets.empty()) {
                 components::EnemyWeapons weapons{.turrets = {}, .range = definition.fireRange};
                 for (const auto& id : definition.turrets) {

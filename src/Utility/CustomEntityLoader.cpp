@@ -440,8 +440,14 @@ namespace ms::utility {
                     spellIds.push_back(stringValue(spell, "spells[]", path));
                 }
             }
-            definitions.push_back({id, std::move(turret), std::move(spellIds),
-                                   optionalBool(definition, "enemy_only", false, path)});
+            CustomTurretDefinition result{id, std::move(turret), std::move(spellIds),
+                                          optionalBool(definition, "enemy_only", false, path)};
+            if (const auto* sound = definition.if_contains("fire_sound")) {
+                result.fireSound = stringValue(*sound, "fire_sound", path);
+            }
+            result.fireVolume = std::clamp(optionalNumber(definition, "fire_volume", result.fireVolume, path), 0.f, 1.f);
+            result.turret.setFireSound(result.fireSound, result.fireVolume);
+            definitions.push_back(std::move(result));
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());
@@ -493,6 +499,14 @@ namespace ms::utility {
                 }
             }
             enemy.fireRange = optionalNumber(definition, "fire_range", enemy.fireRange, path);
+            if (const auto* sound = definition.if_contains("death_sound")) {
+                enemy.deathSound = stringValue(*sound, "death_sound", path);
+            }
+            enemy.dropChance = std::clamp(optionalNumber(definition, "drop_chance", 0.f, path), 0.f, 1.f);
+            if (const auto* value = definition.if_contains("loot")) {
+                if (!value->is_array()) throw std::runtime_error("'loot' must be an array in " + path.string());
+                for (const auto& spell : value->as_array()) enemy.loot.push_back(stringValue(spell, "loot[]", path));
+            }
             if (enemy.fireRange < 0.f) {
                 throw std::runtime_error("'fire_range' must not be negative in " + path.string());
             }
