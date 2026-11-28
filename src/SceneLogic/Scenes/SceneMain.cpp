@@ -203,7 +203,9 @@ namespace ms::scene_logic::scenes {
         playerEntity.reset();
         playerDead = false;
         // other scenes draw with the plain window view
-        game.getMainWindow().setView(game.getMainWindow().getDefaultView());
+        // (sized to the current window, so menus aren't stretched after a resize)
+        auto& window = game.getMainWindow();
+        window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
     }
 
     void SceneMain::updateCamera(const float elapsedTime, const bool snap) {

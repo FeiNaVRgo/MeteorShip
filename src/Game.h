@@ -63,6 +63,7 @@ namespace ms {
         void requestClose() { closeRequested = true; }
 
         utility::AssetManager &getAssetManager() { return assetManager; }
+        utility::Settings &getSettings() { return settings; }
         utility::EventHandling &getEventHandler() { return eventHandler; }
         BT::Blackboard::Ptr getGlobalBlackboard() { return globalBlackboard; }
         scene_logic::SceneManager &getSceneManager() { return sceneManager; }
