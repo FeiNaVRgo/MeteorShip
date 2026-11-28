@@ -25,10 +25,26 @@ namespace ms {
     constexpr static inline uint8_t MAX_COMPONENTS = 32;
 
     namespace ecs {
+        // An Entity is a handle: the low 20 bits are the slot index, the high 12 bits
+        // the slot's version. Destroying an entity bumps its slot's version, so an old
+        // handle never matches the entity that later reuses the slot.
         using Entity = uint32_t;
         using Version = uint32_t;
         using ComponentType = uint8_t;
         using Signature = std::bitset<MAX_COMPONENTS>;
+
+        inline constexpr uint32_t EntityIndexBits = 20;
+        inline constexpr uint32_t EntityVersionBits = 32 - EntityIndexBits;
+        inline constexpr uint32_t EntityIndexMask = (1u << EntityIndexBits) - 1u;
+        inline constexpr uint32_t EntityVersionMask = (1u << EntityVersionBits) - 1u;
+        inline constexpr uint32_t MaxEntityIndex = EntityIndexMask;   // one past the last usable slot
+        inline constexpr Version MaxEntityVersion = EntityVersionMask;
+
+        [[nodiscard]] constexpr uint32_t indexOf(const Entity entity) { return entity & EntityIndexMask; }
+        [[nodiscard]] constexpr Version versionOf(const Entity entity) { return entity >> EntityIndexBits; }
+        [[nodiscard]] constexpr Entity makeEntity(const uint32_t index, const Version version) {
+            return (version << EntityIndexBits) | (index & EntityIndexMask);
+        }
 
         inline ComponentType getNextComponentTypeId() {
             static ComponentType nextId = 0;
@@ -60,36 +76,44 @@ namespace ms {
         public:
             explicit SparseSet() = default;
 
+            // sparse is indexed by slot index; dense holds full handles, so a stale
+            // handle (old version) is rejected by the dense[pos] == entity check
             [[nodiscard]] bool has(Entity const entity) const override {
-                if (entity >= sparse.size()) return false;
-                const size_t pos = sparse[entity];
+                const auto index = indexOf(entity);
+                if (index >= sparse.size()) return false;
+                const size_t pos = sparse[index];
                 return pos != static_cast<Entity>(-1) && pos < dense.size() && dense[pos] == entity;
             }
 
             T& get(Entity const entity) {
                 assert(has(entity));
-                return components[sparse[entity]];
+                return components[sparse[indexOf(entity)]];
             }
 
             [[nodiscard]] const T& get(Entity const entity) const {
                 assert(has(entity));
-                return components[sparse[entity]];
+                return components[sparse[indexOf(entity)]];
             }
 
             template<typename ...Args>
             T& emplace(Entity const entity, Args&& ...args) {
                 if (has(entity)) {
-                    T& comp = components[sparse[entity]];
+                    T& comp = components[sparse[indexOf(entity)]];
                     comp = T(std::forward<Args>(args)...);
                     return comp;
                 }
 
-                if (entity >= sparse.size()) {
-                    sparse.resize(entity + 1, static_cast<Entity>(-1));
+                const auto index = indexOf(entity);
+                if (index >= sparse.size()) {
+                    sparse.resize(index + 1, static_cast<Entity>(-1));
+                }
+                // a component left behind by an older version of this slot is dropped
+                if (sparse[index] != static_cast<Entity>(-1)) {
+                    remove(dense[sparse[index]]);
                 }
 
                 const size_t pos = dense.size();
-                sparse[entity] = static_cast<Entity>(pos);
+                sparse[index] = static_cast<Entity>(pos);
                 dense.push_back(entity);
                 components.emplace_back(std::forward<Args>(args)...);
                 return components.back();
@@ -97,17 +121,19 @@ namespace ms {
 
             void remove(Entity const entity) override {
                 if (!has(entity)) return;
-                size_t pos = sparse[entity];
-                size_t lastPos = dense.size() - 1;
+                const size_t pos = sparse[indexOf(entity)];
+                const size_t lastPos = dense.size() - 1;
                 const auto lastEntity = dense[lastPos];
 
-                dense[pos] = lastEntity;
-                components[pos] = std::move(components[lastPos]);
-                sparse[lastEntity] = pos;
+                if (pos != lastPos) {
+                    dense[pos] = lastEntity;
+                    components[pos] = std::move(components[lastPos]);
+                    sparse[indexOf(lastEntity)] = static_cast<Entity>(pos);
+                }
 
                 dense.pop_back();
                 components.pop_back();
-                sparse[entity] = static_cast<Entity>(-1);
+                sparse[indexOf(entity)] = static_cast<Entity>(-1);
             }
 
             T* raw_data() { return components.data(); }
@@ -230,53 +256,53 @@ namespace ms {
                 bool alive = false;
             };
 
+            // one entry per slot; the vector never shrinks. Destroyed slots go on the
+            // free list with their version already bumped, so old handles are invalid
+            // while the slot waits to be reused.
             std::vector<EntityData> entities;
-            //entities vector will not shrink, if entity is to destroyed its only
-            //going to set alive to false and push free entity to use to stack
-            //using stack minimalizes amount of memory used at minimal cost
-            //versions are only there to count how many times an entity was
-            //reused, in other terms pulled from stack of free entities
-            std::stack<Entity> freeList;
+            std::stack<uint32_t> freeList;
             size_t aliveCount = 0;
 
         public:
             Entity create() {
-                Entity entity;
-
+                uint32_t index;
                 if (!freeList.empty()) {
-                    entity = freeList.top();
+                    index = freeList.top();
                     freeList.pop();
-                    entities[entity].alive = true;
-                    entities[entity].version++;
-                    aliveCount++;
                 } else {
-                    entity = entities.size();
-                    //it can reallocate too much memory if we operate on MANY entities
-                    //IDK how urgent it is tho, I could probably use a mix of allocate
-                    //and/or shrink_to_fit
+                    if (entities.size() >= MaxEntityIndex) {
+                        throw std::runtime_error("Too many entities (limit is 2^20 slots)");
+                    }
+                    index = static_cast<uint32_t>(entities.size());
                     entities.emplace_back();
-                    entities[entity].alive = true;
-                    entities[entity].version = 0;
-                    aliveCount++;
                 }
-
-                return entity;
+                entities[index].alive = true;
+                aliveCount++;
+                return makeEntity(index, entities[index].version);
             }
 
             void destroy(const Entity entity) {
-                if (entity >= entities.size() || !entities[entity].alive) return;
-
-                entities[entity].alive = false;
-                freeList.push(entity);
+                if (!isAlive(entity)) return;
+                auto& data = entities[indexOf(entity)];
+                data.alive = false;
                 aliveCount--;
+                if (data.version >= MaxEntityVersion) {
+                    // out of versions: retire the slot instead of wrapping around,
+                    // which would let a very old handle match again
+                    return;
+                }
+                data.version++;
+                freeList.push(indexOf(entity));
             }
 
             [[nodiscard]] bool isAlive(const Entity entity) const {
-                return entity < entities.size() && entities[entity].alive;
+                const auto index = indexOf(entity);
+                return index < entities.size() && entities[index].alive &&
+                       entities[index].version == versionOf(entity);
             }
 
             [[nodiscard]] Version getVersion(const Entity entity) const {
-                return entity < entities.size() ? entities[entity].version : 0;
+                return versionOf(entity);
             }
 
             [[nodiscard]] size_t getAliveCount() const { return aliveCount; }
@@ -402,17 +428,22 @@ namespace ms {
 
             template<typename T, typename ... Args>
             T& addComponent(Entity entity, Args&& ...args) {
+                assert(isEntityAlive(entity) && "addComponent on a dead or stale entity");
+                if (!isEntityAlive(entity)) {
+                    throw std::logic_error("addComponent called on a dead or stale entity");
+                }
                 T& component = componentManager.addComponent<T>(entity, std::forward<Args>(args)...);
                 return component;
             }
 
             template<typename T>
             bool hasComponent(const Entity entity) {
-                return componentManager.hasComponent<T>(entity);
+                return isEntityAlive(entity) && componentManager.hasComponent<T>(entity);
             }
 
             template<typename T>
             T& getComponent(const Entity entity) {
+                assert(isEntityAlive(entity) && "getComponent on a dead or stale entity");
                 return componentManager.getComponent<T>(entity);
             }
 
@@ -436,6 +467,8 @@ namespace ms {
             [[nodiscard]] bool isEntityAlive(Entity entity) const {
                 return entityManager.isAlive(entity);
             }
+
+            [[nodiscard]] size_t getAliveCount() const { return entityManager.getAliveCount(); }
 
             template<typename ... Components>
             View<Components...> view() {
