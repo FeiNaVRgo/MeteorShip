@@ -11,38 +11,31 @@
 #include "Components/Transform.h"
 #include "ECS/World.h"
 #include "Events/EventSignalFactory.h"
+#include "Systems/Drawing/Effects.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::systems {
     namespace {
-        bool sameFaction(
-            ecs::ECS& ecs,
-            const ecs::Entity first,
-            const ecs::Entity second) {
-            return (ecs.hasComponent<components::Player>(first) &&
-                    ecs.hasComponent<components::Player>(second)) ||
-                   (ecs.hasComponent<components::Enemy>(first) &&
-                    ecs.hasComponent<components::Enemy>(second));
-        }
-
         bool canProjectileHit(
             ecs::ECS& ecs,
             const components::Projectile& projectile,
             const ecs::Entity targetEntity) {
-            const bool ownerAlive = ecs.isEntityAlive(projectile.owner);
-            if (ownerAlive && targetEntity == projectile.owner) {
+            if (ecs.isEntityAlive(projectile.owner) && targetEntity == projectile.owner) {
                 return false;
             }
-            if (projectile.friendlyFire || !ownerAlive) {
+            if (projectile.friendlyFire || projectile.team == components::Team::Neutral) {
                 return true;
             }
-            return !sameFaction(ecs, projectile.owner, targetEntity);
+            // the projectile's team outlives its shooter, so a dead enemy's shots
+            // still can't hit other enemies
+            return projectile.team != components::teamOf(ecs, targetEntity);
         }
 
         void applyProjectileDamage(
-            ecs::ECS& ecs,
+            World& world,
             const ecs::Entity projectileEntity,
             const ecs::Entity targetEntity) {
+            auto& ecs = world.getECS();
             if (!ecs.hasComponent<components::DamageAmount>(projectileEntity) ||
                 !ecs.hasComponent<components::Health>(targetEntity)) {
                 return;
@@ -60,6 +53,13 @@ namespace ms::systems {
             // only a hit that actually landed (not during invulnerability) claims the kill
             if (health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount)) {
                 health.lastAttacker = projectile.owner;
+                flashEntity(world, targetEntity);
+                // sparks where the shot landed (effects add entities, so take the
+                // position before that)
+                if (const auto* transform = ecs.tryGetComponent<components::Transform>(projectileEntity)) {
+                    const auto position = transform->getPosition();
+                    spawnEffect(world, "Impact", position);
+                }
             }
         }
 
@@ -75,7 +75,7 @@ namespace ms::systems {
                 return;
             }
 
-            applyProjectileDamage(ecs, projectileEntity, targetEntity);
+            applyProjectileDamage(world, projectileEntity, targetEntity);
 
             const auto modifierHooks = projectile.modifierHooks;
             const bool survivesHit = projectile.piercing || projectile.penetrating;
@@ -120,6 +120,7 @@ namespace ms::systems {
         if (!health || damage <= 0.f) return;
         if (!health->applyDamage(damage)) return; // invulnerable or already dead
         health->lastAttacker = enemy;
+        flashEntity(world, player);
         // shove the ship away from the enemy so it can escape
         auto* body = ecs.tryGetComponent<components::Rigidbody>(player);
         const auto* playerTransform = ecs.tryGetComponent<components::Transform>(player);

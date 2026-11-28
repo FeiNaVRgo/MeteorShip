@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Impact",
+    "texture": "Impact-Ricochet-Spritesheet",
+    "width": 16,
+    "height": 16,
+    "number_of_sprites": 3,
+    "frame_duration": 0.05,
+    "loop": false
+  }
+]

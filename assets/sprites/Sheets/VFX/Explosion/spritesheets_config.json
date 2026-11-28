@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Explosion",
+    "texture": "Explosion-Spritesheet",
+    "width": 16,
+    "height": 16,
+    "number_of_sprites": 8,
+    "frame_duration": 0.06,
+    "loop": false
+  }
+]
