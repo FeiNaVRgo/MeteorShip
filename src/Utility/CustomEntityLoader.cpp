@@ -21,6 +21,8 @@
 #include "ECS/World.h"
 #include "Game.h"
 #include "Utility/AssetManager.h"
+#include "Utility/Log.h"
+#include "Utility/LuaCall.h"
 
 namespace ms::utility {
     namespace {
@@ -241,20 +243,26 @@ namespace ms::utility {
                 }
                 return object.as<sol::protected_function>();
             };
-            const auto assign = [](auto& hook, std::optional<sol::protected_function> function) {
+            // A hook that fails is logged once and then switched off. The flag is
+            // shared, so every projectile copied from this spell sees it.
+            const auto assign = [&path](auto& hook, std::optional<sol::protected_function> function,
+                                        std::string_view hookName) {
                 if (!function) return;
-                hook = [function = std::move(*function)](inventory::ModifierContext& context) mutable {
-                    const auto result = function(context);
-                    if (!result.valid()) {
-                        const sol::error error = result;
-                        throw std::runtime_error("Lua spell behavior failed: " + std::string(error.what()));
+                auto disabled = std::make_shared<bool>(false);
+                std::string what = "spell hook " + std::string(hookName) + " (" + path.string() + ")";
+                hook = [function = std::move(*function), disabled, what = std::move(what)](
+                           inventory::ModifierContext& context) mutable {
+                    if (*disabled) return;
+                    if (!scripting::checkLuaResult(function(context), what)) {
+                        *disabled = true;
+                        logging::warn("{} disabled after its first error", what);
                     }
                 };
             };
-            assign(hooks.onInit, loadFunction("on_init"));
-            assign(hooks.onUpdate, loadFunction("on_update"));
-            assign(hooks.onCollision, loadFunction("on_collision"));
-            assign(hooks.onDeath, loadFunction("on_death"));
+            assign(hooks.onInit, loadFunction("on_init"), "on_init");
+            assign(hooks.onUpdate, loadFunction("on_update"), "on_update");
+            assign(hooks.onCollision, loadFunction("on_collision"), "on_collision");
+            assign(hooks.onDeath, loadFunction("on_death"), "on_death");
             return hooks;
         }
 
@@ -290,7 +298,7 @@ namespace ms::utility {
     std::vector<CustomSpellDefinition> CustomEntityLoader::loadSpells() const {
         std::vector<CustomSpellDefinition> definitions;
         std::unordered_set<std::string> ids;
-        for (const auto& path : definitionFiles("spells")) {
+        for (const auto& path : definitionFiles("spells")) try {
             const auto definition = readDefinition(path);
             const auto id = stringValue(required(definition, "id", path), "id", path);
             const auto name = stringValue(required(definition, "name", path), "name", path);
@@ -339,14 +347,12 @@ namespace ms::utility {
                                              "' is not defined in " + path.string());
                 }
                 auto function = object.as<sol::protected_function>();
+                auto disabled = std::make_shared<bool>(false);
                 projectile = inventory::Utility{
-                    [function = std::move(function)]() mutable {
-                        const auto result = function();
-                        if (!result.valid()) {
-                            const sol::error error = result;
-                            throw std::runtime_error("Lua utility spell failed: " +
-                                                     std::string(error.what()));
-                        }
+                    [function = std::move(function), disabled,
+                     what = "utility spell '" + functionName + "'"]() mutable {
+                        if (*disabled) return;
+                        if (!scripting::checkLuaResult(function(), what)) *disabled = true;
                     },
                     stats
                 };
@@ -367,6 +373,9 @@ namespace ms::utility {
                 spell.setProjectileSprite(iterator->second);
             }
             definitions.push_back({id, std::move(spell)});
+        } catch (const std::exception& error) {
+            // one broken file skips that definition instead of aborting the whole load
+            logging::error("Skipping {}: {}", path.string(), error.what());
         }
         return definitions;
     }
@@ -374,7 +383,7 @@ namespace ms::utility {
     std::vector<CustomTurretDefinition> CustomEntityLoader::loadTurrets() const {
         std::vector<CustomTurretDefinition> definitions;
         std::unordered_set<std::string> ids;
-        for (const auto& path : definitionFiles("turrets")) {
+        for (const auto& path : definitionFiles("turrets")) try {
             const auto definition = readDefinition(path);
             const auto id = stringValue(required(definition, "id", path), "id", path);
             const auto name = stringValue(required(definition, "name", path), "name", path);
@@ -406,16 +415,19 @@ namespace ms::utility {
                                              "' is not defined in " + path.string());
                 }
                 auto function = object.as<sol::protected_function>();
+                auto disabled = std::make_shared<bool>(false);
                 turret.setOnFireHook(
-                    [function = std::move(function)](World& world, ecs::Entity owner,
-                                                     sf::Vector2f origin, float aimAngle) mutable {
+                    [function = std::move(function), disabled,
+                     what = "turret on_fire '" + functionName + "'"](
+                        World& world, ecs::Entity owner, sf::Vector2f origin, float aimAngle) mutable {
+                        // on error the turret simply doesn't fire
+                        if (*disabled) return false;
                         const auto result = function(&world, owner, origin, aimAngle);
-                        if (!result.valid()) {
-                            const sol::error error = result;
-                            throw std::runtime_error("Lua turret behavior failed: " +
-                                                     std::string(error.what()));
+                        if (!scripting::checkLuaResult(result, what)) {
+                            *disabled = true;
+                            return false;
                         }
-                        return result.get<bool>();
+                        return result.get_type() == sol::type::boolean && result.get<bool>();
                     });
             }
 
@@ -429,6 +441,9 @@ namespace ms::utility {
                 }
             }
             definitions.push_back({id, std::move(turret), std::move(spellIds)});
+        } catch (const std::exception& error) {
+            // one broken file skips that definition instead of aborting the whole load
+            logging::error("Skipping {}: {}", path.string(), error.what());
         }
         return definitions;
     }
@@ -436,7 +451,7 @@ namespace ms::utility {
     std::vector<CustomEnemyDefinition> CustomEntityLoader::loadEnemies() const {
         std::vector<CustomEnemyDefinition> definitions;
         std::unordered_set<std::string> ids;
-        for (const auto& path : definitionFiles("enemies")) {
+        for (const auto& path : definitionFiles("enemies")) try {
             const auto definition = readDefinition(path);
             const auto id = stringValue(required(definition, "id", path), "id", path);
             const auto name = stringValue(required(definition, "name", path), "name", path);
@@ -459,6 +474,9 @@ namespace ms::utility {
                 throw std::runtime_error("'health' must be greater than zero in " + path.string());
             }
             definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters), health});
+        } catch (const std::exception& error) {
+            // one broken file skips that definition instead of aborting the whole load
+            logging::error("Skipping {}: {}", path.string(), error.what());
         }
         return definitions;
     }

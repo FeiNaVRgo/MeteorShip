@@ -168,6 +168,16 @@ namespace ms
     }
 
     void Game::run() {
+        try {
+            runLoop();
+        } catch (const std::exception& error) {
+            logging::error("Unhandled exception, the game is closing: {}", error.what());
+        } catch (...) {
+            logging::error("Unhandled non-standard exception, the game is closing");
+        }
+    }
+
+    void Game::runLoop() {
         sf::Clock clock;
         sf::Time fpsSampleTime = sf::Time::Zero;
         unsigned int fpsSampleFrames = 0;
@@ -177,7 +187,11 @@ namespace ms
         nk_colorf bg{};
         bg.r = 0.10f, bg.g = 0.18f, bg.b = 0.24f, bg.a = 1.0f;
 
-        loadLuaScript("scripts/lua/main.lua");
+        try {
+            loadLuaScript("scripts/lua/main.lua");
+        } catch (const std::exception& error) {
+            logging::error("{}", error.what());
+        }
 
 
         while (mainWindow.isOpen()) {

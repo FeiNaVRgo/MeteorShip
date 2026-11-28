@@ -69,7 +69,11 @@ namespace ms {
 
         void handleEvents();
 
+        // runs the main loop; anything thrown out of it is logged instead of terminating
         void run();
+
+    private:
+        void runLoop();
     };
 } // ms
 

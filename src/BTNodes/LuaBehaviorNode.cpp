@@ -10,6 +10,8 @@
 #include "BTContext.h"
 #include "ECS/World.h"
 #include "Game.h"
+#include "Utility/Log.h"
+#include "Utility/LuaCall.h"
 
 namespace ms::bt_nodes {
     namespace {
@@ -85,19 +87,33 @@ namespace ms::bt_nodes {
             return result;
         }
 
+        // Converts a Lua action's return value. Anything other than one of the three
+        // status strings is reported and treated as FAILURE.
         BT::NodeStatus luaStatus(const sol::protected_function_result& result,
                                  const std::string& functionName) {
-            if (!result.valid()) {
-                const sol::error error = result;
-                throw std::runtime_error("Lua behavior function '" + functionName + "' failed: " +
-                                         error.what());
+            if (!scripting::checkLuaResult(result, "behavior function '" + functionName + "'")) {
+                return BT::NodeStatus::FAILURE;
             }
-            const std::string status = result.get<std::string>();
-            if (status == "SUCCESS") return BT::NodeStatus::SUCCESS;
-            if (status == "FAILURE") return BT::NodeStatus::FAILURE;
-            if (status == "RUNNING") return BT::NodeStatus::RUNNING;
-            throw std::runtime_error("Lua behavior function '" + functionName +
-                                     "' must return SUCCESS, FAILURE, or RUNNING.");
+            if (result.get_type() == sol::type::string) {
+                const std::string status = result.get<std::string>();
+                if (status == "SUCCESS") return BT::NodeStatus::SUCCESS;
+                if (status == "FAILURE") return BT::NodeStatus::FAILURE;
+                if (status == "RUNNING") return BT::NodeStatus::RUNNING;
+            }
+            if (scripting::firstFailure("status:" + functionName)) {
+                logging::error("Lua behavior function '{}' must return \"SUCCESS\", \"FAILURE\" or \"RUNNING\"",
+                               functionName);
+            }
+            return BT::NodeStatus::FAILURE;
+        }
+
+        // Logs a failure of a behavior node once per node kind + function, then stays quiet.
+        BT::NodeStatus reportNodeFailure(const std::string_view node, const std::string& functionName,
+                                         const std::string_view message) {
+            if (scripting::firstFailure(std::string(node) + ":" + functionName + ":" + std::string(message))) {
+                logging::error("{} '{}': {}", node, functionName, message);
+            }
+            return BT::NodeStatus::FAILURE;
         }
 
         class LuaAction final : public BT::StatefulActionNode {
@@ -118,20 +134,25 @@ namespace ms::bt_nodes {
             }
 
             BT::NodeStatus run() {
-                const auto context = getInput<BTContext>("bt_context");
-                const auto bt_parameters = getInput<std::string>("bt_parameters");
-                const auto script = getInput<std::string>("script");
                 const auto functionName = getInput<std::string>("function");
-                const auto parameters = getInput<std::string>("parameters");
-                if (!context || !script || !functionName || !parameters) {
-                    throw std::runtime_error("LuaAction is missing a required input port.");
+                const std::string name = functionName ? functionName.value() : std::string("<no function>");
+                try {
+                    const auto context = getInput<BTContext>("bt_context");
+                    const auto bt_parameters = getInput<std::string>("bt_parameters");
+                    const auto script = getInput<std::string>("script");
+                    const auto parameters = getInput<std::string>("parameters");
+                    if (!context || !bt_parameters || !script || !functionName || !parameters) {
+                        return reportNodeFailure("LuaAction", name, "missing a required input port");
+                    }
+                    game.loadLuaScript(script.value());
+                    auto& lua = game.getLuaState();
+                    auto function = getFunction(lua, name);
+                    auto luaContext = makeContext(lua, context.value());
+                    auto luaParameters = getParameters(lua, bt_parameters.value(), parameters.value());
+                    return luaStatus(function(luaContext, luaParameters), name);
+                } catch (const std::exception& error) {
+                    return reportNodeFailure("LuaAction", name, error.what());
                 }
-                game.loadLuaScript(script.value());
-                auto& lua = game.getLuaState();
-                auto function = getFunction(lua, functionName.value());
-                auto luaContext = makeContext(lua, context.value());
-                auto luaParameters = getParameters(lua, bt_parameters.value(),parameters.value());
-                return luaStatus(function(luaContext, luaParameters), functionName.value());
             }
 
             BT::NodeStatus onStart() override { return run(); }
@@ -157,26 +178,32 @@ namespace ms::bt_nodes {
             }
 
             BT::NodeStatus tick() override {
-                const auto context = getInput<BTContext>("bt_context");
-                const auto bt_parameters = getInput<std::string>("bt_parameters");
-                const auto script = getInput<std::string>("script");
                 const auto functionName = getInput<std::string>("function");
-                const auto parameters = getInput<std::string>("parameters");
-                if (!context || !script || !functionName || !parameters) {
-                    throw std::runtime_error("LuaCondition is missing a required input port.");
+                const std::string name = functionName ? functionName.value() : std::string("<no function>");
+                try {
+                    const auto context = getInput<BTContext>("bt_context");
+                    const auto bt_parameters = getInput<std::string>("bt_parameters");
+                    const auto script = getInput<std::string>("script");
+                    const auto parameters = getInput<std::string>("parameters");
+                    if (!context || !bt_parameters || !script || !functionName || !parameters) {
+                        return reportNodeFailure("LuaCondition", name, "missing a required input port");
+                    }
+                    game.loadLuaScript(script.value());
+                    auto& lua = game.getLuaState();
+                    auto function = getFunction(lua, name);
+                    auto luaContext = makeContext(lua, context.value());
+                    auto luaParameters = getParameters(lua, bt_parameters.value(), parameters.value());
+                    const auto result = function(luaContext, luaParameters);
+                    if (!scripting::checkLuaResult(result, "condition '" + name + "'")) {
+                        return BT::NodeStatus::FAILURE;
+                    }
+                    if (result.get_type() != sol::type::boolean) {
+                        return reportNodeFailure("LuaCondition", name, "must return true or false");
+                    }
+                    return result.get<bool>() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+                } catch (const std::exception& error) {
+                    return reportNodeFailure("LuaCondition", name, error.what());
                 }
-                game.loadLuaScript(script.value());
-                auto& lua = game.getLuaState();
-                auto function = getFunction(lua, functionName.value());
-                auto luaContext = makeContext(lua, context.value());
-                auto luaParameters = getParameters(lua,bt_parameters.value(), parameters.value());
-                const auto result = function(luaContext, luaParameters);
-                if (!result.valid()) {
-                    const sol::error error = result;
-                    throw std::runtime_error("Lua behavior function '" + functionName.value() +
-                                             "' failed: " + error.what());
-                }
-                return result.get<bool>() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
             }
         };
     }

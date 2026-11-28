@@ -52,3 +52,14 @@ or `"RUNNING"`. A condition returns a boolean. The context contains the current 
 encoded as `json:{...}` in the XML attribute (for example
 `parameters="json:{&quot;speed&quot;:45}"`). The `scout.json`, `normal_enemy.xml`, and
 `scout.lua` files show a complete Groot2-authored tree using Lua nodes.
+
+## Units and errors
+
+Velocity is in pixels per second and the engine applies delta time when it moves things, so
+never multiply a velocity by `delta_time`. Use `delta_time` only when you change a position or
+a timer yourself.
+
+A Lua error never closes the game. It is written once to `logs/game.log` in the save folder
+(`%LOCALAPPDATA%\MeteorShip` on Windows): a failing behavior node returns `FAILURE`, a failing
+spell or turret hook is switched off after its first error, and a definition file whose JSON or
+Lua function is broken is skipped at load time.

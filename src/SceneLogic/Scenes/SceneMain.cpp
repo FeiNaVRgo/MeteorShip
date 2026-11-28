@@ -38,6 +38,7 @@
 #include "Systems/SpatialHashing/SpatialHash.h"
 #include "Systems/Drawing/DrawingSystem.h"
 #include "Utility/CustomEntityLoader.h"
+#include "Utility/Log.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
@@ -118,28 +119,32 @@ namespace ms::scene_logic::scenes {
         for (auto& definition : loader.loadSpells()) {
             spellsById.emplace(definition.id, definition.spell);
             if (!inventory.storeSpell(std::move(definition.spell))) {
-                throw std::runtime_error("The custom spell inventory exceeds its available slots.");
+                logging::warn("Spell inventory is full; '{}' was not added", definition.id);
             }
         }
         std::size_t turretIndex = 0;
         for (auto& definition : loader.loadTurrets()) {
             if (turretIndex >= inventory.turretMountCount()) {
-                throw std::runtime_error("There are more custom turrets than available player mounts.");
+                logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted",
+                              definition.id);
+                break;
             }
             if (!inventory.setTurret(turretIndex, std::move(definition.turret))) {
-                throw std::runtime_error("Failed to mount custom turret: " + definition.id);
+                logging::warn("Failed to mount turret '{}'", definition.id);
+                continue;
             }
             for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
                 const auto spell = spellsById.find(definition.spells[slot]);
                 if (spell == spellsById.end()) {
-                    throw std::runtime_error("Turret '" + definition.id + "' references unknown spell '" +
-                                             definition.spells[slot] + "'.");
+                    logging::warn("Turret '{}' references unknown spell '{}'", definition.id,
+                                  definition.spells[slot]);
+                    continue;
                 }
                 if (slot >= inventory.turretSpellSlotCount(turretIndex) ||
                     !inventory.setSpell({inventory::SlotCollection::TurretSpell, slot, turretIndex},
                                         spell->second)) {
-                    throw std::runtime_error("Turret '" + definition.id +
-                                             "' does not have enough spell slots for its deck.");
+                    logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
+                    break;
                 }
             }
             ++turretIndex;
