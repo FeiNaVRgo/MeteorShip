@@ -1,6 +1,7 @@
 function knockback_modifier_on_collision(context)
     local ecs = context.world.ecs
-    if ecs:is_entity_alive(context.target_entity)
+    if context.target_entity
+        and ecs:is_entity_alive(context.target_entity)
         and ecs:has_rigidbody(context.target_entity)
         and ecs:has_transform(context.target_entity) then
         local projectile_position = ecs:get_transform(context.projectile_entity).position

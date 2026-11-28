@@ -153,7 +153,10 @@ namespace ms::scripting {
         lua.new_usertype<inventory::ModifierContext>("ModifierContext", sol::no_constructor,
             "world", sol::property([](inventory::ModifierContext& context) -> World& { return context.world; }),
             "projectile_entity", &inventory::ModifierContext::projectileEntity,
-            "target_entity", &inventory::ModifierContext::targetEntity,
+            // nil when there is no target (spawn, update, expiry)
+            "target_entity", sol::readonly_property([](const inventory::ModifierContext& context) {
+                return context.targetEntity;
+            }),
             "hit_normal", &inventory::ModifierContext::hitNormal,
             "delta_time", &inventory::ModifierContext::deltaTime);
 

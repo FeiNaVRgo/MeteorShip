@@ -17,7 +17,7 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
 Modifier spells can provide a `script` and a `behavior` object with any of `on_init`,
 `on_update`, `on_collision`, and `on_death` set to global Lua function names. Each function
 receives a `ModifierContext` (`world`, `projectile_entity`, `target_entity`, `hit_normal`,
-`delta_time`). Projectile and static-projectile spells can also use those hooks. A multicast
+`delta_time`); `target_entity` is `nil` except in `on_collision`. Projectile and static-projectile spells can also use those hooks. A multicast
 spell accepts `draw` and optional `formation` (`spread`, `bi_directional`, `tri_directional`,
 `above_and_below`, `hexagonal`, `behind`, or `none`), plus `spread_angle_degrees`. A utility
 spell uses a Lua `function` name; that function is called without arguments.

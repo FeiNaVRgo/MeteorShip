@@ -189,7 +189,7 @@ namespace ms::inventory {
             sf::Vector2f myPos = tf.getPosition();
 
             // Find closest enemy within search radius
-            ecs::Entity closestEnemy = 0;
+            std::optional<ecs::Entity> closestEnemy;
             float closestDistSq = searchRadius * searchRadius;
 
             ecs.view<components::Enemy, components::Transform>().each(
@@ -203,8 +203,8 @@ namespace ms::inventory {
                 }
             );
 
-            if (closestEnemy != 0 && ecs.isEntityAlive(closestEnemy)) {
-                sf::Vector2f targetPos = ecs.getComponent<components::Transform>(closestEnemy).getPosition();
+            if (closestEnemy && ecs.isEntityAlive(*closestEnemy)) {
+                sf::Vector2f targetPos = ecs.getComponent<components::Transform>(*closestEnemy).getPosition();
                 sf::Vector2f diff = targetPos - myPos;
                 float currentSpeed = std::hypot(rb.velocity.x, rb.velocity.y);
                 if (currentSpeed > 1e-4f) {

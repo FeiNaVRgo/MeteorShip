@@ -40,6 +40,10 @@ namespace ms {
         inline constexpr uint32_t MaxEntityIndex = EntityIndexMask;   // one past the last usable slot
         inline constexpr Version MaxEntityVersion = EntityVersionMask;
 
+        // A handle that is never alive. Use it (or std::optional) for "no entity";
+        // 0 is a real entity, normally the player.
+        inline constexpr Entity NullEntity = 0xFFFFFFFFu;
+
         [[nodiscard]] constexpr uint32_t indexOf(const Entity entity) { return entity & EntityIndexMask; }
         [[nodiscard]] constexpr Version versionOf(const Entity entity) { return entity >> EntityIndexBits; }
         [[nodiscard]] constexpr Entity makeEntity(const uint32_t index, const Version version) {

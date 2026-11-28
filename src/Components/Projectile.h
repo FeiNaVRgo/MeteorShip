@@ -8,7 +8,7 @@
 
 namespace ms::components {
     struct Projectile {
-        ecs::Entity owner{};
+        ecs::Entity owner = ecs::NullEntity;
         float lifeTime = 1.f; //seconds
         float age = 0.f;
         float speedMultiplier = 1.f;

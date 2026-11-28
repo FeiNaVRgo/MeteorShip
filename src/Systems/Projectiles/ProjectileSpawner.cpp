@@ -83,7 +83,7 @@ namespace ms::systems {
         inventory::ModifierContext context{
             .world = world,
             .projectileEntity = entity,
-            .targetEntity = 0,
+            .targetEntity = std::nullopt,
             .hitNormal = {},
             .deltaTime = 0.f
         };

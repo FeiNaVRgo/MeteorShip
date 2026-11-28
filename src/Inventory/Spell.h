@@ -52,7 +52,7 @@ namespace ms::inventory {
     struct ModifierContext {
         World& world;
         ecs::Entity projectileEntity{};
-        ecs::Entity targetEntity = 0; // Valid on collision / hit
+        std::optional<ecs::Entity> targetEntity; // set only on collision / hit
         sf::Vector2f hitNormal{};
         float deltaTime = 0.f;
     };
