@@ -90,9 +90,25 @@ namespace ms::systems {
             return result;
         }
 
+        // Entities whose bounds overlap the circle (a box query, then filtered by the
+        // distance from the circle centre to the closest point of each bounds).
         [[nodiscard]] std::vector<ecs::Entity> query(const float radius, const sf::Vector2f point) const {
-            const sf::Vector2f half = {radius, -radius};
-            return query(sf::FloatRect(point - half, {2.f * radius, 2.f * radius}));
+            const sf::Vector2f half = {radius, radius};
+            const sf::FloatRect box(point - half, {2.f * radius, 2.f * radius});
+            std::vector<EntityBounds> candidates;
+            std::unordered_set<ecs::Entity> seen;
+            queryEntries(box, root.get(), candidates, seen);
+            std::vector<ecs::Entity> result;
+            for (const auto& [entity, bounds] : candidates) {
+                const sf::Vector2f closest{
+                    std::clamp(point.x, bounds.position.x, bounds.position.x + bounds.size.x),
+                    std::clamp(point.y, bounds.position.y, bounds.position.y + bounds.size.y)};
+                const auto offset = closest - point;
+                if (offset.x * offset.x + offset.y * offset.y <= radius * radius) {
+                    result.push_back(entity);
+                }
+            }
+            return result;
         }
 
         [[nodiscard]] std::vector<ecs::Entity> queryPotential(
@@ -243,6 +259,25 @@ namespace ms::systems {
             }
             for (const auto& child : node->children) {
                 query(bounds, child.get(), result, seen);
+            }
+        }
+
+        static void queryEntries(
+            const sf::FloatRect& bounds,
+            const Node* node,
+            std::vector<EntityBounds>& result,
+            std::unordered_set<ecs::Entity>& seen) {
+            if (!node->bounds.findIntersection(bounds)) {
+                return;
+            }
+            for (const auto& entry : node->entities) {
+                if (entry.bounds.findIntersection(bounds) &&
+                    seen.insert(entry.entity).second) {
+                    result.push_back(entry);
+                }
+            }
+            for (const auto& child : node->children) {
+                queryEntries(bounds, child.get(), result, seen);
             }
         }
 
