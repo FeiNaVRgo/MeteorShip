@@ -55,6 +55,30 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         sol2::sol2
 )
 
+# ---- Unit tests (run with ctest, or the MeteorShipTests target in CLion) ----
+option(METEORSHIP_BUILD_TESTS "Build the unit tests" ON)
+if(METEORSHIP_BUILD_TESTS)
+    enable_testing()
+    file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/*.cpp")
+    add_executable(MeteorShipTests
+            ${TEST_SOURCES}
+            "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Waves.cpp"
+    )
+    target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_options(MeteorShipTests PRIVATE -freflection)
+    target_link_libraries(MeteorShipTests PRIVATE Boost::json SFML::Graphics SFML::Window SFML::System)
+    add_test(NAME MeteorShipTests COMMAND MeteorShipTests)
+    if(WIN32)
+        add_custom_command(TARGET MeteorShipTests POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E
+                $<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:MeteorShipTests>>,copy,true>
+                $<TARGET_RUNTIME_DLLS:MeteorShipTests>
+                $<TARGET_FILE_DIR:MeteorShipTests>
+                COMMAND_EXPAND_LISTS
+        )
+    endif()
+endif()
+
 # ---- Runtime libraries: make the exe runnable outside the IDE ----
 if(WIN32)
     # 1) Copy every dependent DLL (SFML, Lua, Boost, ...) next to the exe.

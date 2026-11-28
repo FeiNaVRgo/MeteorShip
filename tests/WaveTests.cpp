@@ -1,0 +1,104 @@
+#include "TestFramework.h"
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "SceneLogic/Waves.h"
+
+using namespace ms::scene_logic;
+
+namespace {
+    std::filesystem::path writeTempFile(const std::string& name, const std::string& contents) {
+        const auto path = std::filesystem::temp_directory_path() / name;
+        std::ofstream(path) << contents;
+        return path;
+    }
+
+    WavePlan twoWavePlan() {
+        WavePlan plan;
+        plan.loopHealthScale = 2.f;
+        plan.loopCountScale = 2.f;
+        plan.waves.push_back({.entries = {{.enemy = "scout", .count = 3, .delay = 0.f, .interval = 1.f,
+                                           .spawn = SpawnPattern::Ring}},
+                              .pause = 1.f});
+        plan.waves.push_back({.entries = {{.enemy = "scout", .count = 4, .delay = 0.f, .interval = 0.f,
+                                           .spawn = SpawnPattern::Formation}},
+                              .pause = 1.f});
+        return plan;
+    }
+
+    // advances the director in 0.1 s steps; returns how many spawns it asked for
+    int run(WaveDirector& director, const float seconds, const std::size_t enemiesAlive,
+            std::vector<SpawnRequest>* last = nullptr) {
+        int spawned = 0;
+        for (int step = 0; step < static_cast<int>(seconds * 10.f + 0.5f); ++step) {
+            std::vector<SpawnRequest> spawns;
+            director.update(0.1f, enemiesAlive, spawns);
+            spawned += static_cast<int>(spawns.size());
+            if (last && !spawns.empty()) *last = spawns;
+        }
+        return spawned;
+    }
+}
+
+TEST(wave_file_is_read) {
+    const auto path = writeTempFile("meteorship_waves_ok.json", R"({
+        "loop_health_scale": 1.5,
+        "waves": [ { "pause": 2, "entries": [
+            { "enemy": "scout", "count": 4, "delay": 1, "interval": 0.5, "spawn": "edge" } ] } ]
+    })");
+    const auto plan = loadWavePlan(path);
+    CHECK(plan.waves.size() == 1);
+    CHECK(plan.loopHealthScale == 1.5f);
+    CHECK(plan.waves[0].pause == 2.f);
+    CHECK(plan.waves[0].entries[0].count == 4);
+    CHECK(plan.waves[0].entries[0].spawn == SpawnPattern::Edge);
+}
+
+TEST(bad_wave_files_throw) {
+    CHECK_THROWS(loadWavePlan(std::filesystem::temp_directory_path() / "meteorship_no_such_file.json"));
+    const auto badPattern = writeTempFile("meteorship_waves_bad.json", R"({
+        "waves": [ { "entries": [ { "enemy": "scout", "spawn": "spiral" } ] } ] })");
+    CHECK_THROWS(loadWavePlan(badPattern));
+}
+
+TEST(wave_waits_for_its_pause_then_spawns_on_schedule) {
+    WaveDirector director;
+    director.reset(twoWavePlan());
+    CHECK(director.betweenWaves());
+    CHECK(run(director, 0.5f, 0) == 0);   // still in the 1 s pause
+    CHECK(run(director, 0.6f, 0) == 1);   // wave 1 starts, first scout at once
+    CHECK(director.waveNumber() == 1);
+    CHECK(run(director, 2.f, 1) == 2);    // the other two, one per second
+    CHECK(run(director, 3.f, 1) == 0);    // all spawned, but one is still alive
+    CHECK(!director.betweenWaves());
+}
+
+TEST(next_wave_starts_once_everything_is_dead) {
+    WaveDirector director;
+    director.reset(twoWavePlan());
+    run(director, 4.f, 1);                // wave 1 fully spawned, enemies alive
+    run(director, 0.1f, 0);               // all dead: pause before wave 2
+    CHECK(director.betweenWaves());
+    std::vector<SpawnRequest> last;
+    CHECK(run(director, 1.5f, 1, &last) == 4); // the formation arrives in one go
+    CHECK(director.waveNumber() == 2);
+    CHECK(last.size() == 4);
+    CHECK(last.back().pattern == SpawnPattern::Formation);
+}
+
+TEST(waves_loop_harder) {
+    WaveDirector director;
+    director.reset(twoWavePlan());
+    run(director, 4.f, 1);
+    run(director, 0.1f, 0);
+    run(director, 1.5f, 1);
+    run(director, 0.1f, 0);               // wave 2 cleared: back to wave 1, round 2
+    std::vector<SpawnRequest> last;
+    const int spawned = run(director, 10.f, 1, &last);
+    CHECK(spawned == 6);                  // 3 scouts x count scale 2
+    CHECK(last.back().healthScale == 2.f);
+    CHECK(director.waveNumber() == 3);
+}
