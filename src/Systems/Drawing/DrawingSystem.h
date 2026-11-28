@@ -92,6 +92,8 @@ namespace ms::systems {
                     }
             });
 
+            if (!getWorld().debugDraw) return;
+
             auto& entityManager = getWorld().getECS();
             entityManager.view<components::BoundingBox>().each(
                 [&renderWindow](

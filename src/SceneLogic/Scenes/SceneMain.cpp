@@ -169,6 +169,11 @@ namespace ms::scene_logic::scenes {
                 playerDead = true;
                 logging::info("Player ship destroyed");
             }));
+        connections.push_back(utility::EventSignalFactory::createEventSignal<sf::Event::KeyPressed>(
+            events,
+            [this](sf::Event::KeyPressed const& key) {
+                if (key.code == sf::Keyboard::Key::F1) world->debugDraw = !world->debugDraw;
+            }));
         createPlayer();
         // start centred on the ship so enemies spawn around it and the first frame
         // doesn't swoop in from the old view
@@ -236,7 +241,7 @@ namespace ms::scene_logic::scenes {
         auto& window = game.getMainWindow();
         window.setView(world->getCamera());
         starfield.draw(window, world->getCamera());
-        world->getQuadtree().draw(window);
+        if (world->debugDraw) world->getQuadtree().draw(window);
         world->getECS().render();
 
         dispatchWorldEvents();

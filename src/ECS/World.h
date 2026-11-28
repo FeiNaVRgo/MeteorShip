@@ -26,6 +26,9 @@ namespace ms {
         // what the player sees; the spatial index and projectile culling are centred on it
         sf::View camera;
     public:
+        // draw collision outlines and the quadtree; toggled with F1 in the main scene
+        bool debugDraw = false;
+
         explicit World(Game& game);
 
         [[nodiscard]] Game& getGame() const;
