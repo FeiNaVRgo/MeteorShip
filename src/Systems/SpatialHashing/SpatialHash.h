@@ -6,8 +6,8 @@
 #define METEORSHIP_SPATIALHASH_H
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
-#include <unordered_set>
 #include <vector>
 
 #include "Quadtree.h"
@@ -15,6 +15,7 @@
 #include "ECS/World.h"
 #include "Components/BoundingBox.h"
 #include "Components/CollisionShape.h"
+#include "Components/Enemy.h"
 #include "Components/Hitbox.h"
 #include "Components/Projectile.h"
 #include "Components/Transform.h"
@@ -27,6 +28,9 @@ namespace ms::systems {
         // Physics, hits and turret targeting only see entities inside this band,
         // and projectiles that leave it are removed.
         static constexpr float ActiveMarginInScreens = 1.f;
+        // Enemies whose centre is farther than this many screens from the camera
+        // centre are removed (measured per axis, in screen widths / heights).
+        static constexpr float EnemyDespawnDistanceInScreens = 5.f;
 
         void update(float deltaTime) override {
             auto& world = getWorld();
@@ -37,9 +41,11 @@ namespace ms::systems {
             const auto& camera = world.getCamera();
             const auto activeSize = camera.getSize() * (1.f + 2.f * ActiveMarginInScreens);
             world.getQuadtree().reset({camera.getCenter() - activeSize / 2.f, activeSize});
+            const auto cameraCenter = camera.getCenter();
+            const auto despawnHalfSize = camera.getSize() * EnemyDespawnDistanceInScreens;
 
             entityManager.view<components::BoundingBox, components::Transform>().each(
-                [this](const ecs::Entity entity,
+                [this, cameraCenter, despawnHalfSize](const ecs::Entity entity,
                        components::BoundingBox& boundingBox,
                        const components::Transform& transform) {
                     auto& entityManager = getWorld().getECS();
@@ -99,6 +105,13 @@ namespace ms::systems {
                     if (entityManager.hasComponent<components::Projectile>(entity) &&
                         !quadtree.worldBounds.findIntersection(boundingBox.bounds)) {
                         world.getEventDispatcher().push(Event::RemoveEntity(entity));
+                    } else if (entityManager.hasComponent<components::Enemy>(entity)) {
+                        // enemies left far behind are despawned; the wave system spawns new ones
+                        const auto offset = transform.getPosition() - cameraCenter;
+                        if (std::abs(offset.x) > despawnHalfSize.x ||
+                            std::abs(offset.y) > despawnHalfSize.y) {
+                            world.getEventDispatcher().push(Event::RemoveEntity(entity));
+                        }
                     }
                 });
         }
