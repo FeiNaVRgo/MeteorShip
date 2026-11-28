@@ -56,8 +56,8 @@ namespace ms::systems {
                     if (!playerDrawable.sprite) return;
                     // a destroyed ship's turrets stop aiming and firing
                     auto& ecs = getWorld().getECS();
-                    if (ecs.hasComponent<components::Health>(playerEntity) &&
-                        ecs.getComponent<components::Health>(playerEntity).dead) {
+                    if (const auto* health = ecs.tryGetComponent<components::Health>(playerEntity);
+                        health && health->dead) {
                         return;
                     }
                     updatePlayerTurrets(playerEntity, playerTransform, playerDrawable,

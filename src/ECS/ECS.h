@@ -18,6 +18,7 @@
 #include <functional>
 #include <iostream>
 #include <stack>
+#include <typeinfo>
 
 namespace ms {
     class World;
@@ -89,14 +90,28 @@ namespace ms {
                 return pos != static_cast<Entity>(-1) && pos < dense.size() && dense[pos] == entity;
             }
 
+            // Throws in every build when the component is missing; a Release build
+            // would otherwise read some other entity's component (or past the end).
             T& get(Entity const entity) {
                 assert(has(entity));
+                if (!has(entity)) throwMissing(entity);
                 return components[sparse[indexOf(entity)]];
             }
 
             [[nodiscard]] const T& get(Entity const entity) const {
                 assert(has(entity));
+                if (!has(entity)) throwMissing(entity);
                 return components[sparse[indexOf(entity)]];
+            }
+
+            // nullptr when the entity has no such component; one lookup instead of has + get
+            T* tryGet(Entity const entity) {
+                return has(entity) ? &components[sparse[indexOf(entity)]] : nullptr;
+            }
+
+            [[noreturn]] static void throwMissing(Entity const entity) {
+                throw std::out_of_range("entity " + std::to_string(entity) + " has no component " +
+                                        typeid(T).name());
             }
 
             template<typename ...Args>
@@ -230,6 +245,11 @@ namespace ms {
             template<typename T>
             T& getComponent(Entity entity) {
                 return getPool<T>().get(entity);
+            }
+
+            template<typename T>
+            T* tryGetComponent(Entity entity) {
+                return getPool<T>().tryGet(entity);
             }
 
             template<typename T>
@@ -461,6 +481,12 @@ namespace ms {
             T& getComponent(const Entity entity) {
                 assert(isEntityAlive(entity) && "getComponent on a dead or stale entity");
                 return componentManager.getComponent<T>(entity);
+            }
+
+            // nullptr if the entity is dead or lacks the component
+            template<typename T>
+            T* tryGetComponent(const Entity entity) {
+                return isEntityAlive(entity) ? componentManager.tryGetComponent<T>(entity) : nullptr;
             }
 
             template<typename T>

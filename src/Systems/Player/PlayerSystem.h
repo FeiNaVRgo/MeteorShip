@@ -24,8 +24,8 @@ namespace ms::systems {
                 {
                     // a destroyed ship takes no more input
                     auto& ecs = getWorld().getECS();
-                    if (ecs.hasComponent<components::Health>(entity) &&
-                        ecs.getComponent<components::Health>(entity).dead) {
+                    if (const auto* health = ecs.tryGetComponent<components::Health>(entity);
+                        health && health->dead) {
                         return;
                     }
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
