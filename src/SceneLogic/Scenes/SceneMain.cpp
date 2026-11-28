@@ -7,6 +7,7 @@
 #include "Utility/UtiFuncs.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -23,14 +24,17 @@
 #include "Components/BoundingBox.h"
 #include "Components/CollisionShape.h"
 #include "Components/Enemy.h"
+#include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
+#include "Components/Projectile.h"
 #include "Components/Player.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "Components/TurretMountLayout.h"
 #include "Events/EventSignalFactory.h"
 #include "Systems/Behavior/BehaviorSystem.h"
+#include "Systems/Enemy/EnemyWeaponSystem.h"
 #include "Systems/Health/HealthSystem.h"
 #include "Systems/Physics/CollisionSystem.h"
 #include "Systems/Physics/CollisionResponseSystem.h"
@@ -42,6 +46,7 @@
 #include "Systems/Player/TurretSystem.h"
 #include "Systems/SpatialHashing/SpatialHash.h"
 #include "Systems/Drawing/AnimationSystem.h"
+#include "Systems/Drawing/Effects.h"
 #include "Systems/Drawing/DrawingSystem.h"
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Log.h"
@@ -138,7 +143,8 @@ namespace ms::scene_logic::scenes {
         world->registerSystem<systems::HitResponseSystem>(game.getEventHandler());
         world->registerSystem<systems::HealthSystem>();
         world->registerSystem<systems::TurretSystem>(inventory);
-        world->registerSystem<systems::AnimationSystem>();
+        world->registerSystem<systems::EnemyWeaponSystem>();
+        animationSystem = &world->registerSystem<systems::AnimationSystem>();
         world->registerSystem<systems::DrawingSystem>();
 
         ui.root = std::make_unique<ui::UINode>();
@@ -148,12 +154,23 @@ namespace ms::scene_logic::scenes {
         std::unordered_map<std::string, inventory::Spell> spellsById;
         for (auto& definition : loader.loadSpells()) {
             spellsById.emplace(definition.id, definition.spell);
+            if (definition.enemyOnly) continue;
             if (!inventory.storeSpell(std::move(definition.spell))) {
                 logging::warn("Spell inventory is full; '{}' was not added", definition.id);
             }
         }
         std::size_t turretIndex = 0;
         for (auto& definition : loader.loadTurrets()) {
+            // every turret, loaded with its spells, can be handed to enemies
+            inventory::Turret armed = definition.turret;
+            for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
+                if (const auto spell = spellsById.find(definition.spells[slot]); spell != spellsById.end()) {
+                    armed.setSpell(slot, spell->second);
+                }
+            }
+            enemyTurrets.insert_or_assign(definition.id, std::move(armed));
+
+            if (definition.enemyOnly) continue;
             if (turretIndex >= inventory.turretMountCount()) {
                 logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted",
                               definition.id);
@@ -203,8 +220,11 @@ namespace ms::scene_logic::scenes {
                 // the entity is removed by a RemoveEntity queued after this event,
                 // so its components can still be read here
                 auto& ecs = world->getECS();
-                if (ecs.isEntityAlive(e.entity) && ecs.hasComponent<components::Enemy>(e.entity)) {
-                    onEnemyKilled(e.entity);
+                if (!ecs.isEntityAlive(e.entity)) return;
+                if (ecs.hasComponent<components::Enemy>(e.entity)) onEnemyKilled(e.entity);
+                if (const auto* transform = ecs.tryGetComponent<components::Transform>(e.entity)) {
+                    const auto position = transform->getPosition();
+                    systems::spawnEffect(*world, "Explosion", position, 2.5f);
                 }
             }));
         connections.push_back(utility::EventSignalFactory::createEventSignal<Event::PlayerDied>(
@@ -278,6 +298,7 @@ namespace ms::scene_logic::scenes {
         runPendingAction();
         // "Main menu" switched scenes: this scene is torn down, draw nothing more
         if (game.getSceneManager().getCurrentScene() != this) return;
+        averageFrameTime += (elapsedTime - averageFrameTime) * 0.05f;
 
         if (state == GameState::Playing) {
             simulationAccumulator += std::min(elapsedTime, maximumFrameTime);
@@ -289,6 +310,14 @@ namespace ms::scene_logic::scenes {
                     simulationAccumulator = 0.f;
                     break;
                 }
+            }
+        } else if (state == GameState::GameOver) {
+            // the world is frozen, but explosions still play out and clean up after themselves
+            simulationAccumulator += std::min(elapsedTime, maximumFrameTime);
+            while (simulationAccumulator >= fixedTimeStep) {
+                animationSystem->update(fixedTimeStep);
+                dispatchWorldEvents();
+                simulationAccumulator -= fixedTimeStep;
             }
         }
 
@@ -314,7 +343,10 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::step(const float deltaTime) {
+        const auto stepStart = std::chrono::steady_clock::now();
         world->getECS().update(deltaTime);
+        const std::chrono::duration<float> stepTime = std::chrono::steady_clock::now() - stepStart;
+        averageStepTime += (stepTime.count() - averageStepTime) * 0.05f;
         // hits, deaths and removals from this step are handled before the next
         // step, so a destroyed projectile can't hit again in the same frame
         dispatchWorldEvents();
@@ -473,7 +505,44 @@ namespace ms::scene_logic::scenes {
     void SceneMain::drawUI(nk_context* ctx) {
         SceneBase::drawUI(ctx); // the inventory
         drawHud(ctx);
+        if (world->debugDraw) drawDebugOverlay(ctx);
         if (state != GameState::Playing) drawMenuPanel(ctx);
+    }
+
+    void SceneMain::drawDebugOverlay(nk_context* ctx) const {
+        auto& ecs = world->getECS();
+        std::size_t projectiles = 0;
+        ecs.view<components::Projectile>().each(
+            [&projectiles](const ecs::Entity, const components::Projectile&) { ++projectiles; });
+        std::size_t enemies = 0;
+        ecs.view<components::Enemy>().each(
+            [&enemies](const ecs::Entity, const components::Enemy&) { ++enemies; });
+
+        const std::string lines[] = {
+            std::format("Frame  {:.2f} ms ({:.0f} fps)", averageFrameTime * 1000.f,
+                        averageFrameTime > 0.f ? 1.f / averageFrameTime : 0.f),
+            std::format("Step   {:.2f} ms", averageStepTime * 1000.f),
+            std::format("Entities    {}", ecs.getAliveCount()),
+            std::format("Enemies     {}", enemies),
+            std::format("Projectiles {}", projectiles),
+            std::format("Quadtree    {} nodes", world->getQuadtree().nodeCount()),
+            std::format("Errors      {}", logging::errorCount()),
+        };
+        constexpr float lineHeight = 16.f;
+        // each row also takes the window's row spacing, plus padding above and below
+        const auto& window = ctx->style.window;
+        const float height = static_cast<float>(std::size(lines)) * (lineHeight + window.spacing.y) +
+                             window.padding.y * 2.f + 4.f;
+        const struct nk_rect bounds{12.f, 150.f, 230.f, height};
+        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
+                                 nk_style_item_color(nk_rgba(0, 0, 0, 150)));
+        nk_window_set_bounds(ctx, "DebugOverlay", bounds);
+        if (nk_begin(ctx, "DebugOverlay", bounds, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
+            nk_layout_row_dynamic(ctx, lineHeight, 1);
+            for (const auto& line : lines) nk_label(ctx, line.c_str(), NK_TEXT_LEFT);
+        }
+        nk_end(ctx);
+        nk_style_pop_style_item(ctx);
     }
 
     void SceneMain::drawHud(nk_context* ctx) const {
@@ -682,9 +751,19 @@ namespace ms::scene_logic::scenes {
         // a half-built enemy (missing sprite, bad tree) would count as alive forever
         // and stall the wave, so it is removed again before the error goes on
         try {
-
             world->getECS().addComponent<components::Enemy>(
                 enemy, components::Enemy{.contactDamage = definition.contactDamage, .scoreValue = definition.score});
+            if (!definition.turrets.empty()) {
+                components::EnemyWeapons weapons{.turrets = {}, .range = definition.fireRange};
+                for (const auto& id : definition.turrets) {
+                    if (const auto turret = enemyTurrets.find(id); turret != enemyTurrets.end()) {
+                        weapons.turrets.push_back(turret->second);
+                    } else if (scripting::firstFailure("enemy turret " + id)) {
+                        logging::warn("Enemy '{}' uses unknown turret '{}'", definition.id, id);
+                    }
+                }
+                world->getECS().addComponent<components::EnemyWeapons>(enemy, std::move(weapons));
+            }
             world->getECS().addComponent<components::BehaviorTree>(
                 enemy, utility::CustomEntityLoader::createEnemyBehaviorTree(
                            game, world, enemy, definition.behaviorTree, definition.parameters));

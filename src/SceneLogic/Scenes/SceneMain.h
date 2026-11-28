@@ -7,6 +7,8 @@
 
 #include <optional>
 #include <random>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
@@ -16,6 +18,10 @@
 #include "SceneLogic/Waves.h"
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Starfield.h"
+
+namespace ms::systems {
+    class AnimationSystem;
+}
 
 namespace ms::scene_logic::scenes {
     enum class GameState { Playing, Paused, GameOver };
@@ -37,6 +43,8 @@ namespace ms::scene_logic::scenes {
             inventory::DefaultTurretMountCount
         };
         std::vector<utility::CustomEnemyDefinition> enemyDefinitions;
+        // every loaded turret with its spells in place, by id; enemies get copies
+        std::unordered_map<std::string, inventory::Turret> enemyTurrets;
         float simulationAccumulator = 0.f;
         std::optional<ecs::Entity> playerEntity;
         GameState state = GameState::Playing;
@@ -50,6 +58,11 @@ namespace ms::scene_logic::scenes {
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::connection> connections;
         utility::Starfield starfield;
+        // smoothed timings for the debug overlay, in seconds
+        float averageFrameTime = 0.f;
+        float averageStepTime = 0.f;
+        // owned by the world; stepped on its own during game over
+        systems::AnimationSystem* animationSystem = nullptr;
 
         // reused every frame by drawEnemyIndicators
         std::vector<sf::Vector2f> indicatorPositions;
@@ -72,6 +85,8 @@ namespace ms::scene_logic::scenes {
         void saveBestScore() const;
 
         void drawHud(struct nk_context* ctx) const;
+        // F1: numbers for chasing performance problems, next to the outlines
+        void drawDebugOverlay(struct nk_context* ctx) const;
         void drawMenuPanel(struct nk_context* ctx);
 
     public:

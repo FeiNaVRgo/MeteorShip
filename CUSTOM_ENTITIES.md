@@ -45,6 +45,12 @@ Enemies also take `contact_damage` (default 10), dealt to the player when they t
 `score` (default 10), the points the kill is worth. After a hit the player ignores damage for
 `invulnerability_time` seconds (0.75 in `player_ship.json`) and is pushed away from the enemy.
 
+An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]`) and set
+`fire_range` in pixels (default 320). It fires each turret, loaded with that turret's
+`spells`, at the player whenever it is on screen and within range. Shots never hurt the
+shooter's own side, even after the shooter dies. Spells and turrets marked
+`"enemy_only": true` are kept out of the player's inventory and mounts.
+
 ## Waves
 
 `assets/waves/default.json` decides which enemies appear and when. It holds a list of
@@ -94,3 +100,11 @@ Fields that are small values (`sf.Vector2f`, rectangles, angles) are returned as
 `body.velocity = v` works, but `body.velocity.x = 5` only changes the copy. Entity IDs are
 opaque handles; never do arithmetic on them. `ecs:destroy_entity(e)` queues the removal, which
 happens after the current step, and `for_each_<component>` may add or destroy entities safely.
+
+## Debugging
+
+F1 shows hitbox outlines and a panel with frame and step times, entity, enemy, projectile and
+quadtree node counts, and the number of logged errors. F12 opens a console with the latest
+log lines. Lua typed into it runs in the game's Lua state, so you can inspect or change
+things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier
+commands, and Escape or F12 closes it.

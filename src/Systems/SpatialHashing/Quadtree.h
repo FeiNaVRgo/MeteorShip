@@ -1,6 +1,7 @@
 #ifndef METEORSHIP_QUADTREE_H
 #define METEORSHIP_QUADTREE_H
 
+#include <cstddef>
 #include <algorithm>
 #include <list>
 #include <memory>
@@ -145,7 +146,16 @@ namespace ms::systems {
             draw(root.get(), renderTarget);
         }
 
+        // number of nodes in the tree, root included (for the debug overlay)
+        [[nodiscard]] std::size_t nodeCount() const { return nodeCount(root.get()); }
+
     private:
+        static std::size_t nodeCount(const Node* node) {
+            std::size_t count = 1;
+            for (const auto& child : node->children) count += nodeCount(child.get());
+            return count;
+        }
+
         void resetRoot() {
             root = std::make_unique<Node>();
             root->bounds = worldBounds;
