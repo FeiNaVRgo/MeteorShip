@@ -1,6 +1,8 @@
 #ifndef METEORSHIP_HEALTHSYSTEM_H
 #define METEORSHIP_HEALTHSYSTEM_H
 
+#include <algorithm>
+
 #include "Components/Health.h"
 #include "Components/Player.h"
 #include "ECS/ECS.h"
@@ -14,10 +16,13 @@ namespace ms::systems {
     // PlayerDied and stays in the world so the scene can show game over.
     class HealthSystem : public ecs::System {
     public:
-        void update(float) override {
+        void update(const float deltaTime) override {
             auto& world = getWorld();
             world.getECS().view<components::Health>().each(
-                [&world](const ecs::Entity entity, components::Health& health) {
+                [&world, deltaTime](const ecs::Entity entity, components::Health& health) {
+                    if (health.invulnerableFor > 0.f) {
+                        health.invulnerableFor = std::max(0.f, health.invulnerableFor - deltaTime);
+                    }
                     if (health.dead || !health.isDepleted()) {
                         return;
                     }

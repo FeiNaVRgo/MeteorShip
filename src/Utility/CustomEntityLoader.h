@@ -38,6 +38,8 @@ namespace ms::utility {
         float health = 30.f;
         float drag = 0.f;              // JSON "drag", per second
         float maxAcceleration = 0.f;   // JSON "max_acceleration", px/s per second
+        float contactDamage = 10.f;    // JSON "contact_damage"
+        int score = 10;                // JSON "score"
     };
 
     class CustomEntityLoader {

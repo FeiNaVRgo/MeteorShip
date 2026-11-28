@@ -9,6 +9,10 @@
 #include "ECS/ECS.h"
 #include "Events/Event.h"
 
+namespace ms {
+    class World;
+}
+
 namespace ms::utility {
     class EventHandling;
 }
@@ -29,6 +33,10 @@ namespace ms::systems {
         std::unordered_set<std::uint64_t> currentContacts;
 
         static std::uint64_t pairKey(ecs::Entity first, ecs::Entity second);
+
+        // speed (px/s) added to the ship, away from an enemy that touches it
+        static constexpr float ContactKnockback = 220.f;
+        static void applyContactDamage(World& world, ecs::Entity player, ecs::Entity enemy, float damage);
 
         void handleHitDetected(const Event::HitDetected& event);
     };

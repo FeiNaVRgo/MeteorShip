@@ -478,8 +478,11 @@ namespace ms::utility {
             if (drag < 0.f || maxAcceleration < 0.f) {
                 throw std::runtime_error("'drag' and 'max_acceleration' must not be negative in " + path.string());
             }
+            const float contactDamage = optionalNumber(definition, "contact_damage", 10.f, path);
+            const auto score = optionalSize(definition, "score", 10, path);
             definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters), health,
-                                   drag, maxAcceleration});
+                                   drag, maxAcceleration, contactDamage,
+                                   static_cast<int>(std::min<std::size_t>(score, 1'000'000))});
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());

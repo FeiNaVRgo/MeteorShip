@@ -15,8 +15,17 @@ namespace ms::components {
         // who dealt the most recent damage (the projectile's owner); NullEntity if unknown
         ecs::Entity lastAttacker = ecs::NullEntity;
 
-        void applyDamage(const float amount) {
+        // After taking damage the entity ignores further damage for this many
+        // seconds (0 = never invulnerable). HealthSystem counts invulnerableFor down.
+        float invulnerabilityTime = 0.f;
+        float invulnerableFor = 0.f;
+
+        // returns false when the damage was ignored (dead or invulnerable)
+        bool applyDamage(const float amount) {
+            if (dead || invulnerableFor > 0.f) return false;
             current = std::max(0.f, current - amount);
+            invulnerableFor = invulnerabilityTime;
+            return true;
         }
 
         void heal(const float amount) {

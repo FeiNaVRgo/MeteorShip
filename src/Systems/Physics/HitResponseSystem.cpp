@@ -7,6 +7,8 @@
 #include "Components/Health.h"
 #include "Components/Player.h"
 #include "Components/Projectile.h"
+#include "Components/Rigidbody.h"
+#include "Components/Transform.h"
 #include "ECS/World.h"
 #include "Events/EventSignalFactory.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
@@ -55,8 +57,10 @@ namespace ms::systems {
             if (health.dead) {
                 return;
             }
-            health.lastAttacker = projectile.owner;
-            health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount);
+            // only a hit that actually landed (not during invulnerability) claims the kill
+            if (health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount)) {
+                health.lastAttacker = projectile.owner;
+            }
         }
 
         void handleProjectileHit(
@@ -109,6 +113,23 @@ namespace ms::systems {
         }
     }
 
+    void HitResponseSystem::applyContactDamage(World& world, const ecs::Entity player,
+                                               const ecs::Entity enemy, const float damage) {
+        auto& ecs = world.getECS();
+        auto* health = ecs.tryGetComponent<components::Health>(player);
+        if (!health || damage <= 0.f) return;
+        if (!health->applyDamage(damage)) return; // invulnerable or already dead
+        health->lastAttacker = enemy;
+        // shove the ship away from the enemy so it can escape
+        auto* body = ecs.tryGetComponent<components::Rigidbody>(player);
+        const auto* playerTransform = ecs.tryGetComponent<components::Transform>(player);
+        const auto* enemyTransform = ecs.tryGetComponent<components::Transform>(enemy);
+        if (body && playerTransform && enemyTransform) {
+            const auto away = playerTransform->getPosition() - enemyTransform->getPosition();
+            if (away.lengthSquared() > 0.f) body->velocity += away.normalized() * ContactKnockback;
+        }
+    }
+
     HitResponseSystem::HitResponseSystem(utility::EventHandling& eventHandler) {
         hitDetectedConnection =
             utility::EventSignalFactory::createEventSignal<Event::HitDetected>(
@@ -140,6 +161,18 @@ namespace ms::systems {
         const auto second = event.second;
         if (!ecs.isEntityAlive(first) || !ecs.isEntityAlive(second)) {
             return;
+        }
+        // Enemy touching the player: damage every step of the contact; the player's
+        // invulnerability time keeps it from draining health 60 times a second.
+        const bool firstIsPlayer = ecs.hasComponent<components::Player>(first);
+        const bool secondIsPlayer = ecs.hasComponent<components::Player>(second);
+        if (firstIsPlayer != secondIsPlayer) {
+            const auto player = firstIsPlayer ? first : second;
+            const auto other = firstIsPlayer ? second : first;
+            if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(other)) {
+                applyContactDamage(getWorld(), player, other, enemy->contactDamage);
+                return;
+            }
         }
         // Overlaps are reported every step. Only the first step of a contact counts,
         // so knockback and on_collision hooks fire once per contact at any frame rate.
