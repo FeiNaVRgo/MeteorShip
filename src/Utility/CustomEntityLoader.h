@@ -21,12 +21,14 @@ namespace ms::utility {
     struct CustomSpellDefinition {
         std::string id;
         inventory::Spell spell;
+        bool enemyOnly = false;        // JSON "enemy_only": kept out of the player's inventory
     };
 
     struct CustomTurretDefinition {
         std::string id;
         inventory::Turret turret;
         std::vector<std::string> spells;
+        bool enemyOnly = false;        // JSON "enemy_only": never mounted on the player
     };
 
     struct CustomEnemyDefinition {
@@ -40,6 +42,8 @@ namespace ms::utility {
         float maxAcceleration = 0.f;   // JSON "max_acceleration", px/s per second
         float contactDamage = 10.f;    // JSON "contact_damage"
         int score = 10;                // JSON "score"
+        std::vector<std::string> turrets; // JSON "turrets": turret ids the enemy fires
+        float fireRange = 320.f;       // JSON "fire_range", px
     };
 
     class CustomEntityLoader {

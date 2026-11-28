@@ -3,12 +3,15 @@
 
 #include <unordered_set>
 #include <vector>
+#include "Components/Team.h"
 #include "ECS/ECS.h"
 #include "Inventory/Spell.h"
 
 namespace ms::components {
     struct Projectile {
         ecs::Entity owner = ecs::NullEntity;
+        // side of whoever fired it; same-team targets are not hit unless friendlyFire
+        Team team = Team::Neutral;
         float lifeTime = 1.f; //seconds
         float age = 0.f;
         float speedMultiplier = 1.f;

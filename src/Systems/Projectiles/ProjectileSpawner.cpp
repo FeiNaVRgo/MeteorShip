@@ -38,6 +38,7 @@ namespace ms::systems {
         sf::Vector2f boundsSize(8.f, 8.f);
         auto& projectile = ecs.addComponent<components::Projectile>(entity);
         projectile.owner = owner;
+        projectile.team = components::teamOf(ecs, owner);
         projectile.speedMultiplier = speedMultiplier;
         projectile.lifeTime = spellInfo.finalStats.lifeTime;
         projectile.friendlyFire = spellInfo.finalStats.friendlyFire;
@@ -109,6 +110,8 @@ namespace ms::systems {
         auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
 
         const auto owner = projectile.owner;
+        // the shooter may be gone by now, so the fragments inherit the parent's team
+        const auto team = projectile.team;
         const auto speedMultiplier = projectile.speedMultiplier;
         const auto payload = projectile.payload;
         const auto& transform = ecs.getComponent<components::Transform>(projectileEntity);
@@ -125,7 +128,9 @@ namespace ms::systems {
             const float payloadAngle = index < payloadAngles.size()
                                            ? payloadAngles[index]
                                            : angleRadians;
-            spawnProjectile(world, owner, origin, payloadAngle, speedMultiplier, payload[index]);
+            const auto child =
+                spawnProjectile(world, owner, origin, payloadAngle, speedMultiplier, payload[index]);
+            ecs.getComponent<components::Projectile>(child).team = team;
         }
     }
 }

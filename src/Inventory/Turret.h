@@ -123,6 +123,9 @@ namespace ms::inventory {
             onFire = std::move(hook);
         }
         void resetDeck();
+        // puts a spell into a slot (for turrets that live outside the Inventory, such
+        // as enemy weapons); false if the slot doesn't exist
+        bool setSpell(std::size_t slot, Spell spell);
         std::size_t addSpellSlot();
         bool removeSpellSlot(std::size_t index);
         bool resizeSpellSlots(std::size_t count);

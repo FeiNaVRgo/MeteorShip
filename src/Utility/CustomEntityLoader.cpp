@@ -372,7 +372,7 @@ namespace ms::utility {
                 }
                 spell.setProjectileSprite(iterator->second);
             }
-            definitions.push_back({id, std::move(spell)});
+            definitions.push_back({id, std::move(spell), optionalBool(definition, "enemy_only", false, path)});
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());
@@ -440,7 +440,8 @@ namespace ms::utility {
                     spellIds.push_back(stringValue(spell, "spells[]", path));
                 }
             }
-            definitions.push_back({id, std::move(turret), std::move(spellIds)});
+            definitions.push_back({id, std::move(turret), std::move(spellIds),
+                                   optionalBool(definition, "enemy_only", false, path)});
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());
@@ -480,9 +481,22 @@ namespace ms::utility {
             }
             const float contactDamage = optionalNumber(definition, "contact_damage", 10.f, path);
             const auto score = optionalSize(definition, "score", 10, path);
-            definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters), health,
-                                   drag, maxAcceleration, contactDamage,
-                                   static_cast<int>(std::min<std::size_t>(score, 1'000'000))});
+            CustomEnemyDefinition enemy{id, name, sprite, behaviorTree, std::move(parameters), health,
+                                        drag, maxAcceleration, contactDamage,
+                                        static_cast<int>(std::min<std::size_t>(score, 1'000'000))};
+            if (const auto* value = definition.if_contains("turrets")) {
+                if (!value->is_array()) {
+                    throw std::runtime_error("'turrets' must be an array in " + path.string());
+                }
+                for (const auto& turret : value->as_array()) {
+                    enemy.turrets.push_back(stringValue(turret, "turrets[]", path));
+                }
+            }
+            enemy.fireRange = optionalNumber(definition, "fire_range", enemy.fireRange, path);
+            if (enemy.fireRange < 0.f) {
+                throw std::runtime_error("'fire_range' must not be negative in " + path.string());
+            }
+            definitions.push_back(std::move(enemy));
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());

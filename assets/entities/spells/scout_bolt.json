@@ -1,0 +1,13 @@
+{
+  "id": "scout_bolt",
+  "name": "Scout Bolt",
+  "type": "projectile",
+  "enemy_only": true,
+  "icon": "Frost-projectile",
+  "projectile_sprite": "Frost-projectile",
+  "stats": {
+    "damage": 6,
+    "speed": 260,
+    "life_time": 3
+  }
+}

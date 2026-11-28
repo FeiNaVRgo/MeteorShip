@@ -6,6 +6,8 @@
   "health": 36,
   "drag": 1.5,
   "max_acceleration": 240,
+  "turrets": ["scout_blaster"],
+  "fire_range": 320,
   "parameters": {
     "speed": 90,
     "patrol_speed": 30,

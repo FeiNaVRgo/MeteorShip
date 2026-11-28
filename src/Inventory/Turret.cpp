@@ -66,6 +66,13 @@ namespace ms::inventory {
         }
     }
 
+    bool Turret::setSpell(const std::size_t slot, Spell spell) {
+        if (slot >= spellOrder.size()) return false;
+        spellOrder[slot] = std::move(spell);
+        resetDeck();
+        return true;
+    }
+
     std::size_t Turret::addSpellSlot() {
         if (spellOrder.size() >= stats.capacity) return spellOrder.size();
         spellOrder.emplace_back(std::nullopt);

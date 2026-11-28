@@ -1,0 +1,18 @@
+{
+  "id": "scout_blaster",
+  "name": "Scout Blaster",
+  "enemy_only": true,
+  "spell_slots": 1,
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0,
+    "recharge_time": 1.6,
+    "mana_max": 100,
+    "mana_charge_speed": 20,
+    "capacity": 1,
+    "speed_multiplier": 1
+  },
+  "spells": [
+    "scout_bolt"
+  ]
+}
