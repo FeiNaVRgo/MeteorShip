@@ -3,6 +3,7 @@
   "name": "Scout",
   "sprite": "JetFighter-Var2-Spritesheet",
   "behavior_tree": "BTreeXML/normal_enemy.xml",
+  "health": 36,
   "parameters": {
     "speed": 2000,
     "sight_range": 300

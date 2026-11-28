@@ -14,7 +14,6 @@ Before building, ensure you have:
 - **GCC 16+** (`gcc` and `g++`)
 - **CMake >= 4.0.2**
 - **Git**
-- **Python 3.14+** (with development headers/libraries)
 - **vcpkg** (Microsoft C++ package manager)
 - **OpenCL 1.2+ Drivers / ICD Loader** *(Optional: if no OpenCL GPU is found, the engine automatically falls back to CPU SAT collision detection)*
 - **OpenGL 3.3+** compatible graphics driver
@@ -31,20 +30,20 @@ Before building, ensure you have:
   ```bash
   sudo apt update
   sudo apt install -y build-essential cmake ninja-build git curl zip unzip tar \
-      pkg-config python3-dev libopencl-clhpp-headers ocl-icd-opencl-dev \
+      pkg-config libopencl-clhpp-headers ocl-icd-opencl-dev \
       libgl1-mesa-dev libx11-dev libxrandr-dev libxcursor-dev libxi-dev libudev-dev
   ```
 
 - **Arch Linux**:
   ```bash
   sudo pacman -S --needed base-devel cmake ninja git curl zip unzip tar \
-      python ocl-icd opencl-headers mesa libx11 libxrandr libxcursor libxi systemd
+      ocl-icd opencl-headers mesa libx11 libxrandr libxcursor libxi systemd
   ```
 
 - **Fedora**:
   ```bash
   sudo dnf install -y gcc-c++ cmake ninja-build git curl zip unzip tar \
-      python3-devel ocl-icd-devel opencl-headers mesa-libGL-devel \
+      ocl-icd-devel opencl-headers mesa-libGL-devel \
       libX11-devel libXrandr-devel libXcursor-devel libXi-devel systemd-devel
   ```
 
@@ -89,7 +88,7 @@ pacman -Syu
 *(If MSYS2 prompts you to close the terminal window to update core runtime packages, close the window, relaunch **MSYS2 UCRT64**, and run `pacman -Syu` once more until everything is fully up to date).*
 
 ##### 3. Install the Toolchain & Build Utilities
-Install the UCRT64 GCC compiler, CMake, Ninja, Python, OpenCL headers, and archive tools required by vcpkg:
+Install the UCRT64 GCC compiler, CMake, Ninja, OpenCL headers, and archive tools required by vcpkg:
 ```bash
 pacman -S --needed \
     base-devel \
@@ -97,8 +96,6 @@ pacman -S --needed \
     mingw-w64-ucrt-x86_64-gcc \
     mingw-w64-ucrt-x86_64-cmake \
     mingw-w64-ucrt-x86_64-ninja \
-    mingw-w64-ucrt-x86_64-python \
-    mingw-w64-ucrt-x86_64-pybind11 \
     mingw-w64-ucrt-x86_64-opencl-headers \
     mingw-w64-ucrt-x86_64-opencl-icd \
     zip unzip tar pkg-config
@@ -160,7 +157,7 @@ Windows needs access to the runtime DLLs:
 1. Install [Homebrew](https://brew.sh/) if not already present.
 2. Install build tools:
    ```bash
-   brew install cmake ninja git python@3.14
+   brew install cmake ninja git
    ```
 3. Install GCC 16:
    ```bash
@@ -195,7 +192,7 @@ export VCPKG_ROOT=~/vcpkg
 ```
 
 ### 3. Configure with CMake
-MeteorShip uses `vcpkg.json` (manifest mode). CMake will automatically download, compile, and configure all dependencies (`SFML`, `Boost`, `sol2`, `lua`, `behaviortree-cpp`, `glad`, `imgui`, `nuklear`, `pybind11`, `opencl`):
+MeteorShip uses `vcpkg.json` (manifest mode). CMake will automatically download, compile, and configure all dependencies (`SFML`, `Boost`, `sol2`, `lua`, `behaviortree-cpp`, `glad`, `imgui`, `nuklear`, `opencl`):
 
 *(Note: On Windows using MSYS2, follow the specific configuration command in [Option B](#option-b-msys2-native-mingw-w64--ucrt64) to pass the MinGW triplet).*
 

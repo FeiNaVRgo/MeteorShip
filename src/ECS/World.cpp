@@ -10,7 +10,8 @@ namespace ms {
         : game(game),
           m_quadtree({{0.f, 0.f}, {
               static_cast<float>(game.getMainWindow().getSize().x),
-              static_cast<float>(game.getMainWindow().getSize().y)}}) {}
+              static_cast<float>(game.getMainWindow().getSize().y)}}),
+          camera(game.getMainWindow().getDefaultView()) {}
 
     Game& World::getGame() const { return game; }
 
@@ -19,6 +20,10 @@ namespace ms {
     systems::Quadtree& World::getQuadtree() { return m_quadtree; }
 
     EventDispatcher& World::getEventDispatcher() { return eventDispatcher; }
+
+    sf::View& World::getCamera() { return camera; }
+
+    const sf::View& World::getCamera() const { return camera; }
 
     sf::RenderWindow& World::getMainWindow() const {
         return game.getMainWindow();

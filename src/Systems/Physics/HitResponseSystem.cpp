@@ -1,6 +1,8 @@
 #include "HitResponseSystem.h"
 
+#include "Components/Damage.h"
 #include "Components/Enemy.h"
+#include "Components/Health.h"
 #include "Components/Player.h"
 #include "Components/Projectile.h"
 #include "ECS/World.h"
@@ -33,6 +35,27 @@ namespace ms::systems {
             return !sameFaction(ecs, projectile.owner, targetEntity);
         }
 
+        void applyProjectileDamage(
+            ecs::ECS& ecs,
+            const ecs::Entity projectileEntity,
+            const ecs::Entity targetEntity) {
+            if (!ecs.hasComponent<components::DamageAmount>(projectileEntity) ||
+                !ecs.hasComponent<components::Health>(targetEntity)) {
+                return;
+            }
+            auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
+            // hits are reported every step while overlapping; piercing projectiles
+            // would otherwise deal damage every frame they pass through a target
+            if (!projectile.damagedEntities.insert(targetEntity).second) {
+                return;
+            }
+            auto& health = ecs.getComponent<components::Health>(targetEntity);
+            if (health.dead) {
+                return;
+            }
+            health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount);
+        }
+
         void handleProjectileHit(
             World& world,
             const ecs::Entity projectileEntity,
@@ -44,6 +67,8 @@ namespace ms::systems {
                 !projectile.hitEntities.insert(targetEntity).second) {
                 return;
             }
+
+            applyProjectileDamage(ecs, projectileEntity, targetEntity);
 
             const auto modifierHooks = projectile.modifierHooks;
             const bool survivesHit = projectile.piercing || projectile.penetrating;

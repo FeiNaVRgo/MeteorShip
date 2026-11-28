@@ -22,6 +22,7 @@ namespace ms::components {
         std::vector<inventory::ShootableSpell> payload;
         std::vector<inventory::ProjectileModifierHook> modifierHooks;
         std::unordered_set<ecs::Entity> hitEntities;
+        std::unordered_set<ecs::Entity> damagedEntities;
     };
 }
 

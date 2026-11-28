@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <utility>
+#include <SFML/Graphics/View.hpp>
 #include "ECS.h"
 #include "Events/EventDispatcher.h"
 #include "Systems/SpatialHashing/Quadtree.h"
@@ -22,6 +23,8 @@ namespace ms {
         ecs::ECS ecs;
         systems::Quadtree m_quadtree;
         EventDispatcher eventDispatcher;
+        // what the player sees; the spatial index and projectile culling are centred on it
+        sf::View camera;
     public:
         explicit World(Game& game);
 
@@ -29,6 +32,8 @@ namespace ms {
         ecs::ECS& getECS();
         systems::Quadtree& getQuadtree();
         EventDispatcher& getEventDispatcher();
+        sf::View& getCamera();
+        [[nodiscard]] const sf::View& getCamera() const;
         [[nodiscard]] sf::RenderWindow& getMainWindow() const;
         [[nodiscard]] systems::OpenCLCollisionDetector& getCollisionDetector() const;
 

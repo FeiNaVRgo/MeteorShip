@@ -79,7 +79,11 @@ namespace ms::systems {
 
         void synchronizeTurretEntities() {
             auto& entityManager = getWorld().getECS();
-            const auto mountCount = inventory.turretMountCount();
+            // once the player ship is destroyed its turrets go with it
+            bool playerAlive = false;
+            entityManager.view<components::Player>().each(
+                [&playerAlive](const ecs::Entity, const components::Player&) { playerAlive = true; });
+            const auto mountCount = playerAlive ? inventory.turretMountCount() : 0;
             while (turretEntities.size() > mountCount) {
                 if (turretEntities.back() && entityManager.isEntityAlive(*turretEntities.back())) {
                     entityManager.destroyEntity(*turretEntities.back());
@@ -208,7 +212,9 @@ namespace ms::systems {
         std::optional<sf::Vector2f> findNearestEnemy(
             const ecs::Entity playerEntity, const sf::Vector2f origin) const {
             const auto& quadtree = getWorld().getQuadtree();
-            const auto& bounds = quadtree.worldBounds;
+            // auto turrets only aim at what is on screen, not the whole tracked area
+            const auto& camera = getWorld().getCamera();
+            const sf::FloatRect bounds(camera.getCenter() - camera.getSize() / 2.f, camera.getSize());
             const float maxRadius = std::max({
                 std::abs(origin.x - bounds.position.x),
                 std::abs(origin.x - (bounds.position.x + bounds.size.x)),
@@ -226,7 +232,8 @@ namespace ms::systems {
                     sf::Vector2f(radius * 2.f, radius * 2.f));
                 for (const auto entity : quadtree.query(searchBounds)) {
                     if (checked.insert(entity).second) {
-                        considerEnemy(entity, playerEntity, origin, closest, closestDistanceSquared);
+                        considerEnemy(entity, playerEntity, origin, bounds, closest,
+                                      closestDistanceSquared);
                     }
                 }
 
@@ -242,6 +249,7 @@ namespace ms::systems {
             const ecs::Entity entity,
             const ecs::Entity playerEntity,
             const sf::Vector2f origin,
+            const sf::FloatRect& visibleArea,
             std::optional<sf::Vector2f>& closest,
             float& closestDistanceSquared) const {
             auto& entityManager = getWorld().getECS();
@@ -253,6 +261,7 @@ namespace ms::systems {
 
             const auto position =
                 entityManager.getComponent<components::Transform>(entity).getPosition();
+            if (!visibleArea.contains(position)) return;
             const float distanceSquared = utility::squaredDistance(position, origin);
             if (distanceSquared < closestDistanceSquared) {
                 closestDistanceSquared = distanceSquared;

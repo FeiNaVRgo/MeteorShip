@@ -37,6 +37,7 @@
 #include "Components/Damage.h"
 #include "Components/Drawable.h"
 #include "Components/Enemy.h"
+#include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
@@ -113,6 +114,7 @@ namespace ms
         worldBox.registerComponent<components::TurretMountLayout>();
         worldBox.registerComponent<components::Projectile>();
         worldBox.registerComponent<components::DamageAmount>();
+        worldBox.registerComponent<components::Health>();
         worldBox.registerComponent<components::Scene>();
 
         sceneManager.changeScene("main_menu");
@@ -169,22 +171,6 @@ namespace ms
 
         nk_colorf bg{};
         bg.r = 0.10f, bg.g = 0.18f, bg.b = 0.24f, bg.a = 1.0f;
-
-        /*
-        py::scoped_interpreter guard{};
-        auto cppModule = py::module_::import("CPPModule");
-
-        std::ifstream file("./scripts/example.py");
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-        std::string scriptSource = buffer.str();
-
-        py::dict globals = cppModule.attr("__dict__");
-
-        py::exec(scriptSource, globals);
-        py::object updateFunc = globals["func"];
-        updateFunc();
-        */
 
         loadLuaScript("scripts/lua/main.lua");
 

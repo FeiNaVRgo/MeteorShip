@@ -16,28 +16,27 @@
 #include "Components/BoundingBox.h"
 #include "Components/CollisionShape.h"
 #include "Components/Hitbox.h"
+#include "Components/Projectile.h"
 #include "Components/Transform.h"
 #include "Events/EventDispatcher.h"
 
 namespace ms::systems {
     class SpatialHash : public ecs::System {
     public:
+        // How far past the camera's edges, in screen sizes, entities stay indexed.
+        // Physics, hits and turret targeting only see entities inside this band,
+        // and projectiles that leave it are removed.
+        static constexpr float ActiveMarginInScreens = 1.f;
+
         void update(float deltaTime) override {
             auto& world = getWorld();
             auto& entityManager = world.getECS();
-            std::unordered_set<ecs::Entity> currentEntities;
-            entityManager.view<components::BoundingBox>().each(
-                [&currentEntities](const ecs::Entity entity, components::BoundingBox&) {
-                    currentEntities.insert(entity);
-                });
 
-            auto& quadtree = world.getQuadtree();
-            std::unordered_set<ecs::Entity> indexedEntities;
-            for (const auto entity : quadtree.queryAll()) {
-                if (indexedEntities.insert(entity).second && !currentEntities.contains(entity)) {
-                    quadtree.remove(entity);
-                }
-            }
+            // rebuilt from scratch every step around the camera, so the indexed area
+            // follows the player instead of staying fixed to the startup window
+            const auto& camera = world.getCamera();
+            const auto activeSize = camera.getSize() * (1.f + 2.f * ActiveMarginInScreens);
+            world.getQuadtree().reset({camera.getCenter() - activeSize / 2.f, activeSize});
 
             entityManager.view<components::BoundingBox, components::Transform>().each(
                 [this](const ecs::Entity entity,
@@ -93,9 +92,12 @@ namespace ms::systems {
                     boundingBox.bounds = {minimum, maximum - minimum};
 
                     auto& world = getWorld();
-                    world.getQuadtree().update(entity, boundingBox.bounds);
-                    if (!world.getQuadtree().worldBounds.findIntersection(
-                            boundingBox.bounds)) {
+                    auto& quadtree = world.getQuadtree();
+                    quadtree.insertNew(entity, boundingBox.bounds);
+                    // only projectiles are culled; ships, enemies and anything else
+                    // keep existing when they are far from the camera
+                    if (entityManager.hasComponent<components::Projectile>(entity) &&
+                        !quadtree.worldBounds.findIntersection(boundingBox.bounds)) {
                         world.getEventDispatcher().push(Event::RemoveEntity(entity));
                     }
                 });

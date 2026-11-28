@@ -34,8 +34,14 @@ Returning `false` skips the built-in deck shot; return `true` to allow it.
 
 ## Enemies and Lua behavior trees
 
-Enemies have `id`, `name`, a `sprite` asset name, and a `behavior_tree` path to a
-BehaviorTree.CPP XML file. Author the tree in Groot2 as usual. Register `LuaAction` or
+Enemies have `id`, `name`, a `sprite` asset name, a `behavior_tree` path to a
+BehaviorTree.CPP XML file, and an optional `health` (default 30). Projectile hits subtract the
+spell's `damage` from it, once per projectile per target, and the enemy is removed when it
+reaches zero. The player ship's health is the `health` field in `assets/ships/player_ship.json`
+(default 100). Lua can read and change health through `ecs:get_health(entity)`, which exposes
+`current`, `max`, `apply_damage(amount)`, `heal(amount)`, and `is_depleted()`.
+
+Author the tree in Groot2 as usual. Register `LuaAction` or
 `LuaCondition` in the tree; each takes a `script` path, a Lua `function` name, optional
 `parameters`, and the `bt_context` blackboard input. This keeps tree structure and node
 placement in Groot2's XML while letting Lua implement the actual behavior.

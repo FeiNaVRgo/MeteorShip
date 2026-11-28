@@ -15,6 +15,7 @@
 #include "Components/Damage.h"
 #include "Components/Drawable.h"
 #include "Components/Enemy.h"
+#include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Player.h"
 #include "Components/Projectile.h"
@@ -266,6 +267,9 @@ namespace ms::scripting {
             "mark_hit_entity", [](Projectile& value, ecs::Entity entity) { value.hitEntities.insert(entity); },
             "clear_hit_entities", [](Projectile& value) { value.hitEntities.clear(); });
         new_reflected_usertype<Rigidbody>(lua, "Rigidbody", sol::constructors<sol::types<>>());
+        auto health = new_reflected_usertype_snake_case<Health>(
+            lua, "Health", sol::constructors<sol::types<>>());
+        bind_reflected_methods(health);
         lua.new_usertype<Scene>("SceneComponent", sol::constructors<sol::types<>>());
         lua.new_usertype<Transform>("Transform", sol::constructors<sol::types<>>(),
             sol::base_classes, sol::bases<sf::Transformable>());
@@ -298,6 +302,7 @@ namespace ms::scripting {
         bind_component_access<TurretMountLayout>(ecsType, "turret_mount_layout");
         bind_component_access<Projectile>(ecsType, "projectile");
         bind_component_access<DamageAmount>(ecsType, "damage_amount");
+        bind_component_access<Health>(ecsType, "health");
         bind_component_access<Scene>(ecsType, "scene");
 
         new_reflected_view<Event::RemoveEntity>(lua, "RemoveEntityEvent");
@@ -414,6 +419,7 @@ namespace ms::scripting {
         componentTypes["DamageAmount"] = lua.get<sol::object>("DamageAmount");
         componentTypes["Drawable"] = lua.get<sol::object>("DrawableComponent");
         componentTypes["Enemy"] = lua.get<sol::object>("Enemy");
+        componentTypes["Health"] = lua.get<sol::object>("Health");
         componentTypes["Hitbox"] = lua.get<sol::object>("Hitbox");
         componentTypes["Player"] = lua.get<sol::object>("Player");
         componentTypes["Projectile"] = lua.get<sol::object>("Projectile");

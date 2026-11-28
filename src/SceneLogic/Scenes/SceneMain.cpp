@@ -18,6 +18,7 @@
 #include "Components/BoundingBox.h"
 #include "Components/CollisionShape.h"
 #include "Components/Enemy.h"
+#include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Player.h"
 #include "Components/Rigidbody.h"
@@ -25,6 +26,7 @@
 #include "Components/TurretMountLayout.h"
 #include "Events/EventSignalFactory.h"
 #include "Systems/Behavior/BehaviorSystem.h"
+#include "Systems/Health/HealthSystem.h"
 #include "Systems/Physics/CollisionSystem.h"
 #include "Systems/Physics/CollisionResponseSystem.h"
 #include "Systems/Physics/HitSystem.h"
@@ -39,17 +41,39 @@
 
 namespace ms::scene_logic::scenes {
     namespace {
-        std::vector<sf::Vector2f> loadTurretMountOffsets() {
-            constexpr auto configPath = "./assets/ships/player_ship.json";
-            std::ifstream configFile(configPath);
+        constexpr auto shipConfigPath = "./assets/ships/player_ship.json";
+
+        boost::json::object loadShipConfig() {
+            std::ifstream configFile(shipConfigPath);
             if (!configFile) {
-                throw std::runtime_error("Failed to open ship layout: " + std::string(configPath));
+                throw std::runtime_error("Failed to open ship layout: " + std::string(shipConfigPath));
             }
 
             std::stringstream contents;
             contents << configFile.rdbuf();
-            const auto config = boost::json::parse(contents.str());
-            const auto& mounts = config.as_object().at("turret_mounts").as_array();
+            return boost::json::parse(contents.str()).as_object();
+        }
+
+        float loadPlayerMaxHealth() {
+            constexpr float defaultHealth = 100.f;
+            const auto config = loadShipConfig();
+            const auto* value = config.if_contains("health");
+            if (!value) {
+                return defaultHealth;
+            }
+            if (!value->is_number()) {
+                throw std::runtime_error("'health' must be a number in " + std::string(shipConfigPath));
+            }
+            const auto health = static_cast<float>(value->to_number<double>());
+            if (health <= 0.f) {
+                throw std::runtime_error("'health' must be greater than zero in " + std::string(shipConfigPath));
+            }
+            return health;
+        }
+
+        std::vector<sf::Vector2f> loadTurretMountOffsets() {
+            const auto config = loadShipConfig();
+            const auto& mounts = config.at("turret_mounts").as_array();
             std::vector<sf::Vector2f> offsets;
             offsets.reserve(mounts.size());
             const auto coordinate = [](const boost::json::value& value) {
@@ -82,6 +106,7 @@ namespace ms::scene_logic::scenes {
         collisionSystem.setCollisionResponseSystem(&collisionResponse);
         world->registerSystem<systems::HitSystem>();
         world->registerSystem<systems::HitResponseSystem>(game.getEventHandler());
+        world->registerSystem<systems::HealthSystem>();
         world->registerSystem<systems::TurretSystem>(inventory);
         world->registerSystem<systems::DrawingSystem>();
 
@@ -127,6 +152,9 @@ namespace ms::scene_logic::scenes {
             game.getEventHandler(),
             [this](Event::RemoveEntity const& e) { world->getECS().destroyEntity(e.entity); });
         createPlayer();
+        // start centred on the ship so enemies spawn around it and the first frame
+        // doesn't swoop in from the old view
+        updateCamera(0.f, true);
         const auto it = std::ranges::find_if(enemyDefinitions, [](auto const& p) {
             return p.id == "scout";
         });
@@ -137,11 +165,31 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::destroy() {
         removeEntityConn.disconnect();
+        playerEntity.reset();
+        // other scenes draw with the plain window view
+        game.getMainWindow().setView(game.getMainWindow().getDefaultView());
+    }
+
+    void SceneMain::updateCamera(const float elapsedTime, const bool snap) {
+        auto& ecs = world->getECS();
+        auto& camera = world->getCamera();
+        // one world unit per pixel, so resizing shows more of the world instead of stretching it
+        const auto windowSize = game.getMainWindow().getSize();
+        camera.setSize({static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)});
+
+        if (!playerEntity || !ecs.isEntityAlive(*playerEntity) ||
+            !ecs.hasComponent<components::Transform>(*playerEntity)) {
+            return; // no ship: the camera stays where it last was
+        }
+
+        // fraction of the remaining distance closed per second; higher = tighter follow
+        constexpr float followRate = 8.f;
+        const auto target = ecs.getComponent<components::Transform>(*playerEntity).getPosition();
+        const float blend = snap ? 1.f : std::min(1.f, followRate * elapsedTime);
+        camera.setCenter(camera.getCenter() + (target - camera.getCenter()) * blend);
     }
 
     void SceneMain::update(float elapsedTime) {
-        world->getQuadtree().draw(game.getMainWindow());
-
         constexpr float fixedTimeStep = 1.f / 60.f;
         constexpr float maximumFrameTime = 0.25f;
 
@@ -152,6 +200,11 @@ namespace ms::scene_logic::scenes {
             simulationAccumulator -= fixedTimeStep;
         }
 
+        updateCamera(elapsedTime, false);
+        auto& window = game.getMainWindow();
+        window.setView(world->getCamera());
+        starfield.draw(window, world->getCamera());
+        world->getQuadtree().draw(window);
         world->getECS().render();
 
         while (const auto event = world->getEventDispatcher().poll()) {
@@ -160,6 +213,7 @@ namespace ms::scene_logic::scenes {
     }
     void SceneMain::createPlayer() {
         auto const player = world->getECS().createEntity();
+        playerEntity = player;
 
         world->getECS().addComponent<components::Player>(player);
         world->getECS().addComponent<components::TurretMountLayout>(
@@ -211,6 +265,9 @@ namespace ms::scene_logic::scenes {
         world->getECS().addComponent<components::Hitbox>(
             player, components::Hitbox{{localBounds}});
         world->getECS().addComponent<components::Rigidbody>(player, rigidbody);
+        const float playerHealth = loadPlayerMaxHealth();
+        world->getECS().addComponent<components::Health>(
+            player, components::Health{.current = playerHealth, .max = playerHealth});
 
         world->getQuadtree().insert(player, boundingBox.bounds);
     }
@@ -237,15 +294,18 @@ namespace ms::scene_logic::scenes {
 
         components::Transform transform{};
         transform.setRotation(sf::degrees(0));
-        const auto windowSize = game.getMainWindow().getSize();
+        // the formation sits a quarter screen to the right of the camera centre
+        const auto& camera = world->getCamera();
+        const sf::Vector2f spawnCenter =
+            camera.getCenter() + sf::Vector2f(camera.getSize().x * 0.25f, 0.f);
         constexpr std::size_t spawnColumns = 8;
         constexpr float spawnSpacing = 48.f;
         const auto column = enemyIndex % spawnColumns;
         const auto row = enemyIndex / spawnColumns;
         transform.setPosition({
-            windowSize.x * 0.75f +
+            spawnCenter.x +
                 (static_cast<float>(column) - (spawnColumns - 1) / 2.f) * spawnSpacing,
-            windowSize.y / 2.f +
+            spawnCenter.y +
                 (static_cast<float>(row) - 3.f) * spawnSpacing
         });
         world->getECS().addComponent<components::Transform>(enemy, transform);
@@ -307,6 +367,8 @@ namespace ms::scene_logic::scenes {
                     {halfSize.x * 0.35f, halfSize.y * 0.35f})
             }});
         world->getECS().addComponent<components::Rigidbody>(enemy, rigidbody);
+        world->getECS().addComponent<components::Health>(
+            enemy, components::Health{.current = definition.health, .max = definition.health});
 
         world->getQuadtree().insert(enemy, boundingBox.bounds);
 

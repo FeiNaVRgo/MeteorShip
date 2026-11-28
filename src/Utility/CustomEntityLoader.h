@@ -35,6 +35,7 @@ namespace ms::utility {
         std::string sprite;
         std::string behaviorTree;
         boost::json::object parameters;
+        float health = 30.f;
     };
 
     class CustomEntityLoader {

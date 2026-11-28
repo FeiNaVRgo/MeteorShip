@@ -111,6 +111,20 @@ namespace ms::systems {
             resetRoot();
         }
 
+        // Empties the tree and moves it to new bounds. Pair with insertNew() to rebuild it.
+        void reset(const sf::FloatRect& bounds) {
+            worldBounds = bounds;
+            resetRoot();
+        }
+
+        // Like insert(), but skips the whole-tree remove() walk. Only valid when the
+        // entity is not in the tree yet, e.g. right after reset().
+        void insertNew(const ecs::Entity entity, const sf::FloatRect& bounds) {
+            if (root->bounds.findIntersection(bounds)) {
+                insert({entity, bounds}, root.get());
+            }
+        }
+
         void draw(sf::RenderTarget& renderTarget) const {
             draw(root.get(), renderTarget);
         }

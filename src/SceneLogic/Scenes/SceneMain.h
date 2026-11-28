@@ -5,11 +5,14 @@
 #ifndef METEORSHIP_SCENEMAIN_H
 #define METEORSHIP_SCENEMAIN_H
 
+#include <optional>
+
 #include <boost/signals2/connection.hpp>
 
 #include "Inventory/Inventory.h"
 #include "SceneBase.h"
 #include "Utility/CustomEntityLoader.h"
+#include "Utility/Starfield.h"
 
 namespace ms::scene_logic::scenes {
     class SceneMain : public SceneBase {
@@ -19,6 +22,11 @@ namespace ms::scene_logic::scenes {
         };
         std::vector<utility::CustomEnemyDefinition> enemyDefinitions;
         float simulationAccumulator = 0.f;
+        std::optional<ecs::Entity> playerEntity;
+        utility::Starfield starfield;
+
+        // moves the world camera towards the player; snap jumps straight there
+        void updateCamera(float elapsedTime, bool snap);
 
     public:
         boost::signals2::connection removeEntityConn;

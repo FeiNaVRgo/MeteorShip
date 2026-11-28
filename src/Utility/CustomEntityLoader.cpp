@@ -454,7 +454,11 @@ namespace ms::utility {
             if (const auto* value = find(definition, "parameters")) {
                 parameters = objectValue(*value, "parameters", path);
             }
-            definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters)});
+            const float health = optionalNumber(definition, "health", 30.f, path);
+            if (health <= 0.f) {
+                throw std::runtime_error("'health' must be greater than zero in " + path.string());
+            }
+            definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters), health});
         }
         return definitions;
     }
