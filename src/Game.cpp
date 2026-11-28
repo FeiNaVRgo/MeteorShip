@@ -37,6 +37,7 @@
 #include "Components/Damage.h"
 #include "Components/Drawable.h"
 #include "Components/Enemy.h"
+#include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Rigidbody.h"
@@ -117,6 +118,7 @@ namespace ms
         worldBox.registerComponent<components::Player>();
         worldBox.registerComponent<components::BehaviorTree>();
         worldBox.registerComponent<components::Enemy>();
+        worldBox.registerComponent<components::EnemyWeapons>();
         worldBox.registerComponent<components::TurretMountLayout>();
         worldBox.registerComponent<components::Projectile>();
         worldBox.registerComponent<components::DamageAmount>();
@@ -145,7 +147,20 @@ namespace ms
     void Game::handleEvents() {
         nk_input_begin(ctx);
         while (auto event = mainWindow.pollEvent()) {
-            eventHandler.handleEvent(event);
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
+                if (key->code == sf::Keyboard::Key::F12 ||
+                    (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
+                    console.toggle();
+                    continue;
+                }
+            }
+            // while the console is open, keys and clicks only go to it, so typing
+            // doesn't steer the ship or pause the game
+            const bool forConsoleOnly = ui::Console::isOpen() &&
+                (event->is<sf::Event::KeyPressed>() || event->is<sf::Event::KeyReleased>() ||
+                 event->is<sf::Event::TextEntered>() || event->is<sf::Event::MouseButtonPressed>() ||
+                 event->is<sf::Event::MouseButtonReleased>());
+            if (!forConsoleOnly) eventHandler.handleEvent(event);
             if (event.has_value()) nk_sfml_handle_event(&event.value());
         }
         nk_input_end(ctx);
@@ -198,6 +213,7 @@ namespace ms
             if (closeRequested) break;//very not elegant qwp
 
             sceneManager.getCurrentScene()->drawUI(ctx); // render of ui, puts stuff into nuklear buffer that will be drawn later
+            console.draw(ctx, mainWindow.getSize(), lua);
             const auto windowSize = mainWindow.getSize();
             const struct nk_rect fpsBounds{
                 static_cast<float>(windowSize.x) - 100.0f,

@@ -21,6 +21,7 @@
 #include "ECS/ECS.h"
 #include "ECS/World.h"
 #include "Inventory/Inventory.h"
+#include "UI/Console.h"
 #include "Utility/UtiFuncs.h"
 
 namespace ms::systems {
@@ -77,7 +78,8 @@ namespace ms::systems {
         std::vector<std::optional<ecs::Entity>> turretEntities;
 
         bool isFiring() {
-            const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
+            const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) &&
+                                   !ui::Console::isOpen();
             auto& window = getWorld().getMainWindow();
             const auto mousePosition = sf::Mouse::getPosition(window);
             if (mouseDown && inventory.isPointerOverInteractiveWidget({

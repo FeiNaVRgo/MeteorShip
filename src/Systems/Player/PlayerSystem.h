@@ -12,6 +12,7 @@
 #include "Components/Transform.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
+#include "UI/Console.h"
 #include "Utility/UtiFuncs.h"
 
 namespace ms::systems {
@@ -21,6 +22,8 @@ namespace ms::systems {
     class PlayerSystem : public ecs::System {
     public:
         void update(float deltaTime) override {
+            // keys typed into the console don't fly the ship
+            if (ui::Console::isOpen()) return;
             auto& ecs = getWorld().getECS();
             ecs.view<components::Player, components::Transform, components::Rigidbody>()
                 .each([&ecs, deltaTime](ecs::Entity const& entity,

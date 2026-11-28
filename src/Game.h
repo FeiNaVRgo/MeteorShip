@@ -19,6 +19,7 @@
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneMain.h"
 #include "Systems/Physics/OpenCLCollisionDetector.h"
+#include "UI/Console.h"
 #include "Utility/SaveState/SavePath.h"
 #include "Utility/SaveState/Settings/Settings.h"
 #include "Utility/SaveState/SaveState.h"
@@ -48,6 +49,7 @@ namespace ms {
         BT::BehaviorTreeFactory factory;
         std::unordered_set<std::string> loadedLuaScripts;
         bool closeRequested = false;
+        ui::Console console;
 
     public:
         Game();
