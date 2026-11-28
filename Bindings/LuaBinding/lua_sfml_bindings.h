@@ -16,6 +16,8 @@ namespace ms::scripting {
     void bind_vector2(sol::state& lua, const char* name) {
         auto vectorType = new_reflected_usertype<Vector>(lua, name,
             sol::constructors<sol::types<>, sol::types<Scalar, Scalar>>());
+        // lets scripts write sf.Vector2f(x, y) as well as sf.Vector2f.new(x, y)
+        vectorType[sol::call_constructor] = sol::constructors<sol::types<>, sol::types<Scalar, Scalar>>();
         vectorType["__add"] = [](const Vector& lhs, const Vector& rhs) { return lhs + rhs; };
         vectorType["__sub"] = [](const Vector& lhs, const Vector& rhs) { return lhs - rhs; };
         vectorType["__mul"] = [](const Vector& value, Scalar scale) { return value * scale; };
@@ -36,6 +38,7 @@ namespace ms::scripting {
 
         auto floatRect = new_reflected_usertype<FloatRect>(lua, "FloatRect",
             sol::constructors<sol::types<>, sol::types<Vector2f, Vector2f>>());
+        floatRect[sol::call_constructor] = sol::constructors<sol::types<>, sol::types<Vector2f, Vector2f>>();
         floatRect["find_intersection"] = [](const FloatRect& lhs, const FloatRect& rhs) {
             return lhs.findIntersection(rhs);
         };
