@@ -64,6 +64,8 @@ namespace ms {
 
         utility::AssetManager &getAssetManager() { return assetManager; }
         utility::Settings &getSettings() { return settings; }
+        // folders under the save directory; all paths are empty if none could be made
+        [[nodiscard]] const utility::SaveDirs &getSaveDirs() const { return save_dir_; }
         utility::EventHandling &getEventHandler() { return eventHandler; }
         BT::Blackboard::Ptr getGlobalBlackboard() { return globalBlackboard; }
         scene_logic::SceneManager &getSceneManager() { return sceneManager; }

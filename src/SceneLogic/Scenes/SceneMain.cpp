@@ -6,7 +6,12 @@
 #include "Game.h"
 #include "Utility/UtiFuncs.h"
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <format>
 #include <fstream>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
@@ -40,6 +45,8 @@
 #include "Systems/Drawing/DrawingSystem.h"
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Log.h"
+#include "Utility/LuaCall.h"
+#include "nuklear_config.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
@@ -56,25 +63,24 @@ namespace ms::scene_logic::scenes {
             return boost::json::parse(contents.str()).as_object();
         }
 
-        float loadPlayerMaxHealth() {
-            constexpr float defaultHealth = 100.f;
-            const auto config = loadShipConfig();
-            const auto* value = config.if_contains("health");
-            if (!value) {
-                return defaultHealth;
-            }
+        // a number from the ship file, or fallback when the key is missing
+        float shipNumber(const boost::json::object& config, const char* key, const float fallback,
+                         const bool mustBePositive) {
+            const auto* value = config.if_contains(key);
+            if (!value) return fallback;
             if (!value->is_number()) {
-                throw std::runtime_error("'health' must be a number in " + std::string(shipConfigPath));
+                throw std::runtime_error(std::string("'") + key + "' must be a number in " + shipConfigPath);
             }
-            const auto health = static_cast<float>(value->to_number<double>());
-            if (health <= 0.f) {
-                throw std::runtime_error("'health' must be greater than zero in " + std::string(shipConfigPath));
+            const auto number = static_cast<float>(value->to_number<double>());
+            if (mustBePositive ? number <= 0.f : number < 0.f) {
+                throw std::runtime_error(std::string("'") + key + "' must be " +
+                                         (mustBePositive ? "greater than zero" : "zero or more") +
+                                         " in " + shipConfigPath);
             }
-            return health;
+            return number;
         }
 
-        std::vector<sf::Vector2f> loadTurretMountOffsets() {
-            const auto config = loadShipConfig();
+        std::vector<sf::Vector2f> loadTurretMountOffsets(const boost::json::object& config) {
             const auto& mounts = config.at("turret_mounts").as_array();
             std::vector<sf::Vector2f> offsets;
             offsets.reserve(mounts.size());
@@ -95,6 +101,27 @@ namespace ms::scene_logic::scenes {
             return offsets;
         }
 
+        constexpr auto waveFilePath = "./assets/waves/default.json";
+        // how far outside the visible rect enemies appear
+        constexpr float spawnMargin = 64.f;
+        constexpr float formationSpacing = 48.f;
+        constexpr int formationColumns = 6;
+
+        // used when the wave file can't be read: one endless ring wave of the first enemy
+        WavePlan fallbackWavePlan(const std::string& enemy) {
+            WavePlan plan;
+            plan.waves.push_back(Wave{
+                .entries = {WaveEntry{.enemy = enemy, .count = 8, .delay = 0.f, .interval = 0.5f,
+                                      .spawn = SpawnPattern::Ring}},
+                .pause = 2.f
+            });
+            return plan;
+        }
+
+        std::string formatTime(const float seconds) {
+            const int total = static_cast<int>(seconds);
+            return std::format("{}:{:02}", total / 60, total % 60);
+        }
     }
 
     SceneMain::SceneMain(Game& game, std::string name) : SceneBase(game, std::move(name)) {
@@ -158,41 +185,56 @@ namespace ms::scene_logic::scenes {
         // every run starts from an empty world, whatever the last run left behind
         world->clear();
         simulationAccumulator = 0.f;
-        playerDead = false;
+        state = GameState::Playing;
+        pendingAction = PendingAction::None;
+        stats = {};
+        newBestScore = false;
+        spawnRequests.clear();
+        loadBestScore();
 
         auto& events = game.getEventHandler();
         connections.push_back(utility::EventSignalFactory::createEventSignal<Event::RemoveEntity>(
             events,
             [this](Event::RemoveEntity const& e) { world->getECS().destroyEntity(e.entity); }));
+        connections.push_back(utility::EventSignalFactory::createEventSignal<Event::EntityDied>(
+            events,
+            [this](Event::EntityDied const& e) {
+                // the entity is removed by a RemoveEntity queued after this event,
+                // so its components can still be read here
+                auto& ecs = world->getECS();
+                if (ecs.isEntityAlive(e.entity) && ecs.hasComponent<components::Enemy>(e.entity)) {
+                    onEnemyKilled(e.entity);
+                }
+            }));
         connections.push_back(utility::EventSignalFactory::createEventSignal<Event::PlayerDied>(
             events,
-            [this](Event::PlayerDied const&) {
-                if (playerDead) return;
-                playerDead = true;
-                logging::info("Player ship destroyed");
-            }));
+            [this](Event::PlayerDied const&) { enterGameOver(); }));
         connections.push_back(utility::EventSignalFactory::createEventSignal<sf::Event::KeyPressed>(
             events,
             [this](sf::Event::KeyPressed const& key) {
                 if (key.code == sf::Keyboard::Key::F1) world->debugDraw = !world->debugDraw;
+                if (key.code == sf::Keyboard::Key::Escape) {
+                    if (state == GameState::Playing) setPaused(true);
+                    else if (state == GameState::Paused) setPaused(false);
+                }
             }));
         createPlayer();
         // start centred on the ship so enemies spawn around it and the first frame
         // doesn't swoop in from the old view
         updateCamera(0.f, true);
+
         if (enemyDefinitions.empty()) {
             logging::warn("No enemy definitions loaded; the main scene starts without enemies");
+            waves.reset({});
             return;
         }
-        auto it = std::ranges::find_if(enemyDefinitions, [](auto const& p) {
-            return p.id == "scout";
-        });
-        if (it == enemyDefinitions.end()) {
-            logging::warn("No enemy called 'scout'; spawning '{}' instead", enemyDefinitions.front().id);
-            it = enemyDefinitions.begin();
-        }
-        for (int i = 0 ; i < 20; i++) {
-            createEnemy(*it);
+        // the file is read on every run, so wave edits show up on Restart
+        try {
+            waves.reset(loadWavePlan(waveFilePath));
+            if (waves.empty()) logging::warn("{} has no waves", waveFilePath);
+        } catch (const std::exception& error) {
+            logging::error("{}; using a single endless wave instead", error.what());
+            waves.reset(fallbackWavePlan(enemyDefinitions.front().id));
         }
     }
 
@@ -201,7 +243,8 @@ namespace ms::scene_logic::scenes {
         connections.clear();
         world->clear();
         playerEntity.reset();
-        playerDead = false;
+        spawnRequests.clear();
+        pendingAction = PendingAction::None;
         // other scenes draw with the plain window view
         // (sized to the current window, so menus aren't stretched after a resize)
         auto& window = game.getMainWindow();
@@ -231,16 +274,24 @@ namespace ms::scene_logic::scenes {
         constexpr float fixedTimeStep = 1.f / 60.f;
         constexpr float maximumFrameTime = 0.25f;
 
-        simulationAccumulator += std::min(elapsedTime, maximumFrameTime);
+        runPendingAction();
+        // "Main menu" switched scenes: this scene is torn down, draw nothing more
+        if (game.getSceneManager().getCurrentScene() != this) return;
 
-        while (simulationAccumulator >= fixedTimeStep) {
-            world->getECS().update(fixedTimeStep);
-            // hits, deaths and removals from this step are handled before the next
-            // step, so a destroyed projectile can't hit again in the same frame
-            dispatchWorldEvents();
-            simulationAccumulator -= fixedTimeStep;
+        if (state == GameState::Playing) {
+            simulationAccumulator += std::min(elapsedTime, maximumFrameTime);
+            while (simulationAccumulator >= fixedTimeStep) {
+                step(fixedTimeStep);
+                simulationAccumulator -= fixedTimeStep;
+                // the ship died (or Escape was pressed) during this step: stop here
+                if (state != GameState::Playing) {
+                    simulationAccumulator = 0.f;
+                    break;
+                }
+            }
         }
 
+        // paused and game over keep drawing the frozen world, so the wreck stays on screen
         updateCamera(elapsedTime, false);
         auto& window = game.getMainWindow();
         window.setView(world->getCamera());
@@ -251,18 +302,311 @@ namespace ms::scene_logic::scenes {
         dispatchWorldEvents();
     }
 
+    void SceneMain::step(const float deltaTime) {
+        world->getECS().update(deltaTime);
+        // hits, deaths and removals from this step are handled before the next
+        // step, so a destroyed projectile can't hit again in the same frame
+        dispatchWorldEvents();
+        if (state != GameState::Playing) return;
+
+        stats.timeSurvived += deltaTime;
+        std::size_t enemiesAlive = 0;
+        world->getECS().view<components::Enemy>().each(
+            [&enemiesAlive](const ecs::Entity, const components::Enemy&) { ++enemiesAlive; });
+        waves.update(deltaTime, enemiesAlive, spawnRequests);
+        spawnWaveEnemies();
+    }
+
+    const utility::CustomEnemyDefinition* SceneMain::findEnemyDefinition(const std::string& id) const {
+        const auto it = std::ranges::find_if(enemyDefinitions, [&id](auto const& d) { return d.id == id; });
+        if (it != enemyDefinitions.end()) return &*it;
+        if (enemyDefinitions.empty()) return nullptr;
+        if (scripting::firstFailure("wave enemy " + id)) {
+            logging::warn("Waves ask for unknown enemy '{}'; spawning '{}' instead", id,
+                          enemyDefinitions.front().id);
+        }
+        return &enemyDefinitions.front();
+    }
+
+    void SceneMain::spawnWaveEnemies() {
+        for (const auto& request : spawnRequests) {
+            const auto* definition = findEnemyDefinition(request.enemy);
+            if (!definition) break;
+            try {
+                createEnemy(*definition, spawnPosition(request), request.healthScale);
+            } catch (const std::exception& error) {
+                if (scripting::firstFailure("spawn " + definition->id)) {
+                    logging::error("Failed to spawn enemy '{}': {}", definition->id, error.what());
+                }
+            }
+        }
+        spawnRequests.clear();
+    }
+
+    sf::Vector2f SceneMain::spawnPosition(const SpawnRequest& request) {
+        const auto& camera = world->getCamera();
+        const sf::Vector2f center = camera.getCenter();
+        // half the visible rect plus the margin: anything on this rect is just off screen
+        const sf::Vector2f half = camera.getSize() / 2.f + sf::Vector2f(spawnMargin, spawnMargin);
+        std::uniform_real_distribution<float> unit(0.f, 1.f);
+
+        // outward direction and the direction along each side (top, right, bottom, left)
+        constexpr std::array<sf::Vector2f, 4> outward{{{0.f, -1.f}, {1.f, 0.f}, {0.f, 1.f}, {-1.f, 0.f}}};
+        constexpr std::array<sf::Vector2f, 4> along{{{1.f, 0.f}, {0.f, 1.f}, {1.f, 0.f}, {0.f, 1.f}}};
+        const auto side = static_cast<std::size_t>(request.side & 3);
+        const float sideDistance = side % 2 == 0 ? half.y : half.x;   // centre to this side
+        const float sideLength = side % 2 == 0 ? half.x : half.y;     // half the side's length
+
+        switch (request.pattern) {
+            case SpawnPattern::Ring: {
+                const float angle = unit(random) * 2.f * std::numbers::pi_v<float>;
+                const sf::Vector2f direction(std::cos(angle), std::sin(angle));
+                // stretch the direction until it meets the rect around the view
+                const float tx = direction.x != 0.f ? half.x / std::abs(direction.x) : INFINITY;
+                const float ty = direction.y != 0.f ? half.y / std::abs(direction.y) : INFINITY;
+                return center + direction * std::min(tx, ty);
+            }
+            case SpawnPattern::Edge: {
+                const float offset = (unit(random) * 2.f - 1.f) * sideLength;
+                return center + outward[side] * sideDistance + along[side] * offset;
+            }
+            case SpawnPattern::Formation: {
+                const int columns = std::min(formationColumns, std::max(1, request.groupSize));
+                const int column = request.index % columns;
+                const int row = request.index / columns;
+                const float offset = (static_cast<float>(column) - static_cast<float>(columns - 1) / 2.f) *
+                                     formationSpacing;
+                const float depth = sideDistance + static_cast<float>(row) * formationSpacing;
+                return center + outward[side] * depth + along[side] * offset;
+            }
+        }
+        return center + sf::Vector2f(half.x, 0.f);
+    }
+
+    void SceneMain::onEnemyKilled(const ecs::Entity enemy) {
+        if (state == GameState::GameOver) return;
+        stats.score += world->getECS().getComponent<components::Enemy>(enemy).scoreValue;
+        ++stats.kills;
+    }
+
+    void SceneMain::enterGameOver() {
+        if (state == GameState::GameOver) return;
+        state = GameState::GameOver;
+        simulationAccumulator = 0.f;
+        logging::info("Player ship destroyed: score {}, {} kills, survived {}, wave {}",
+                      stats.score, stats.kills, formatTime(stats.timeSurvived), waves.waveNumber());
+        if (stats.score > bestScore) {
+            bestScore = stats.score;
+            newBestScore = true;
+            saveBestScore();
+        }
+    }
+
+    void SceneMain::setPaused(const bool paused) {
+        if (paused && state == GameState::Playing) {
+            state = GameState::Paused;
+        } else if (!paused && state == GameState::Paused) {
+            state = GameState::Playing;
+            // don't make up for the paused time with a burst of steps
+            simulationAccumulator = 0.f;
+        }
+    }
+
+    void SceneMain::runPendingAction() {
+        const auto action = std::exchange(pendingAction, PendingAction::None);
+        switch (action) {
+            case PendingAction::None:
+                break;
+            case PendingAction::Resume:
+                setPaused(false);
+                break;
+            case PendingAction::Restart:
+                destroy();
+                init();
+                break;
+            case PendingAction::MainMenu:
+                game.getSceneManager().changeScene("main_menu");
+                break;
+        }
+    }
+
+    void SceneMain::loadBestScore() {
+        bestScore = 0;
+        const auto& saves = game.getSaveDirs().saves;
+        if (saves.empty()) return;
+        const auto path = saves / "best_score.json";
+        std::ifstream file(path);
+        if (!file) return; // no best score yet
+        try {
+            std::stringstream contents;
+            contents << file.rdbuf();
+            const auto json = boost::json::parse(contents.str()).as_object();
+            bestScore = static_cast<int>(json.at("best_score").to_number<std::int64_t>());
+        } catch (const std::exception& error) {
+            logging::warn("Could not read {}: {}", path.string(), error.what());
+        }
+    }
+
+    void SceneMain::saveBestScore() const {
+        const auto& saves = game.getSaveDirs().saves;
+        if (saves.empty()) return;
+        const auto path = saves / "best_score.json";
+        std::ofstream file(path, std::ios::trunc);
+        if (!file) {
+            logging::warn("Could not write {}", path.string());
+            return;
+        }
+        file << boost::json::serialize(boost::json::object{{"best_score", bestScore}}) << '\n';
+    }
+
+    void SceneMain::drawUI(nk_context* ctx) {
+        SceneBase::drawUI(ctx); // the inventory
+        drawHud(ctx);
+        if (state != GameState::Playing) drawMenuPanel(ctx);
+    }
+
+    void SceneMain::drawHud(nk_context* ctx) const {
+        constexpr float width = 300.f;
+        constexpr float height = 74.f;
+        // bottom centre, above the inventory's status line
+        constexpr float bottomGap = 40.f;
+        const auto windowSize = game.getMainWindow().getSize();
+        const struct nk_rect bounds{
+            (static_cast<float>(windowSize.x) - width) / 2.f,
+            static_cast<float>(windowSize.y) - height - bottomGap,
+            width, height
+        };
+
+        float healthFraction = 0.f;
+        nk_size current = 0;
+        nk_size maximum = 1;
+        if (playerEntity) {
+            if (const auto* health = world->getECS().tryGetComponent<components::Health>(*playerEntity)) {
+                current = static_cast<nk_size>(std::ceil(health->current));
+                maximum = std::max<nk_size>(1, static_cast<nk_size>(std::ceil(health->max)));
+                healthFraction = health->max > 0.f ? health->current / health->max : 0.f;
+            }
+        }
+        const struct nk_color barColor = healthFraction > 0.5f ? nk_rgb(70, 200, 90)
+                                : healthFraction > 0.25f ? nk_rgb(230, 190, 60)
+                                : nk_rgb(220, 60, 60);
+
+        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
+                                 nk_style_item_color(nk_rgba(0, 0, 0, 110)));
+        nk_style_push_style_item(ctx, &ctx->style.progress.cursor_normal, nk_style_item_color(barColor));
+        nk_window_set_bounds(ctx, "HUD", bounds);
+        if (nk_begin(ctx, "HUD", bounds, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
+            nk_layout_row_begin(ctx, NK_DYNAMIC, 18.f, 3);
+            nk_layout_row_push(ctx, 0.2f);
+            nk_label(ctx, "HULL", NK_TEXT_LEFT);
+            nk_layout_row_push(ctx, 0.55f);
+            nk_prog(ctx, current, maximum, nk_false);
+            nk_layout_row_push(ctx, 0.25f);
+            nk_label(ctx, std::format("{}/{}", current, maximum).c_str(), NK_TEXT_RIGHT);
+            nk_layout_row_end(ctx);
+
+            nk_layout_row_dynamic(ctx, 18.f, 3);
+            nk_label(ctx, std::format("Score {}", stats.score).c_str(), NK_TEXT_LEFT);
+            nk_label(ctx, std::format("Kills {}", stats.kills).c_str(), NK_TEXT_CENTERED);
+            nk_label(ctx, std::format("Best {}", bestScore).c_str(), NK_TEXT_RIGHT);
+
+            nk_layout_row_dynamic(ctx, 18.f, 2);
+            std::string waveText;
+            if (waves.empty()) waveText = "No waves";
+            else if (waves.betweenWaves()) {
+                waveText = std::format("Wave {} in {:.0f}s", waves.waveNumber() + 1,
+                                       std::ceil(waves.pauseRemaining()));
+            } else waveText = std::format("Wave {}", waves.waveNumber());
+            nk_label(ctx, waveText.c_str(), NK_TEXT_LEFT);
+            nk_label(ctx, formatTime(stats.timeSurvived).c_str(), NK_TEXT_RIGHT);
+        }
+        nk_end(ctx);
+        nk_style_pop_style_item(ctx);
+        nk_style_pop_style_item(ctx);
+    }
+
+    void SceneMain::drawMenuPanel(nk_context* ctx) {
+        constexpr auto name = "RunMenu";
+        constexpr float width = 260.f;
+        const bool gameOver = state == GameState::GameOver;
+        const float height = gameOver ? 290.f : 220.f;
+        const auto windowSize = game.getMainWindow().getSize();
+        const struct nk_rect bounds{
+            (static_cast<float>(windowSize.x) - width) / 2.f,
+            (static_cast<float>(windowSize.y) - height) / 2.f,
+            width, height
+        };
+
+        const auto& buttonTexture = game.getAssetManager().textureMap.at("red_button");
+        const auto buttonStyle = ui::nineSliceButtonStyle(buttonTexture);
+        const auto button = [ctx, &buttonStyle](const char* text) {
+            nk_style_push_style_item(ctx, &ctx->style.button.normal, buttonStyle.normal);
+            nk_style_push_style_item(ctx, &ctx->style.button.hover, buttonStyle.hover);
+            nk_style_push_style_item(ctx, &ctx->style.button.active, buttonStyle.active);
+            nk_style_push_float(ctx, &ctx->style.button.border, 0.f);
+            const bool clicked = nk_button_label(ctx, text);
+            nk_style_pop_float(ctx);
+            nk_style_pop_style_item(ctx);
+            nk_style_pop_style_item(ctx);
+            nk_style_pop_style_item(ctx);
+            return clicked;
+        };
+
+        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
+                                 nk_style_item_color(nk_rgba(12, 16, 24, 225)));
+        nk_window_set_bounds(ctx, name, bounds);
+        if (nk_begin(ctx, name, bounds, NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
+            nk_layout_row_dynamic(ctx, 30.f, 1);
+            nk_label(ctx, gameOver ? "GAME OVER" : "PAUSED", NK_TEXT_CENTERED);
+
+            if (gameOver) {
+                nk_layout_row_dynamic(ctx, 18.f, 2);
+                nk_label(ctx, "Score", NK_TEXT_LEFT);
+                nk_label(ctx, std::to_string(stats.score).c_str(), NK_TEXT_RIGHT);
+                nk_label(ctx, "Kills", NK_TEXT_LEFT);
+                nk_label(ctx, std::to_string(stats.kills).c_str(), NK_TEXT_RIGHT);
+                nk_label(ctx, "Time survived", NK_TEXT_LEFT);
+                nk_label(ctx, formatTime(stats.timeSurvived).c_str(), NK_TEXT_RIGHT);
+                nk_label(ctx, "Wave", NK_TEXT_LEFT);
+                nk_label(ctx, std::to_string(waves.waveNumber()).c_str(), NK_TEXT_RIGHT);
+                nk_layout_row_dynamic(ctx, 18.f, 1);
+                nk_label(ctx, newBestScore ? "New best score!" : std::format("Best {}", bestScore).c_str(),
+                         NK_TEXT_CENTERED);
+            }
+
+            nk_layout_row_dynamic(ctx, 8.f, 1);
+            nk_spacing(ctx, 1);
+            nk_layout_row_dynamic(ctx, 40.f, 1);
+            if (!gameOver && button("RESUME")) pendingAction = PendingAction::Resume;
+            if (button("RESTART")) pendingAction = PendingAction::Restart;
+            if (button("MAIN MENU")) pendingAction = PendingAction::MainMenu;
+        }
+        nk_end(ctx);
+        nk_style_pop_style_item(ctx);
+        // keep the panel above the full-screen inventory window so it gets the clicks
+        nk_window_set_focus(ctx, name);
+    }
+
     void SceneMain::dispatchWorldEvents() {
         while (const auto event = world->getEventDispatcher().poll()) {
             game.getEventHandler().handleEvent(event);
         }
     }
+
     void SceneMain::createPlayer() {
+        // handling and health come from the ship file, so they can be tuned without rebuilding
+        const auto config = loadShipConfig();
         auto const player = world->getECS().createEntity();
         playerEntity = player;
 
-        world->getECS().addComponent<components::Player>(player);
+        components::Player handling{};
+        handling.thrust = shipNumber(config, "thrust", handling.thrust, false);
+        handling.reverseThrust = shipNumber(config, "reverse_thrust", handling.reverseThrust, false);
+        handling.turnRate = shipNumber(config, "turn_rate", handling.turnRate, false);
+        handling.maxSpeed = shipNumber(config, "max_speed", handling.maxSpeed, true);
+        world->getECS().addComponent<components::Player>(player, handling);
         world->getECS().addComponent<components::TurretMountLayout>(
-            player, components::TurretMountLayout{loadTurretMountOffsets()});
+            player, components::TurretMountLayout{loadTurretMountOffsets(config)});
 
         components::Transform transform{};
         transform.setRotation(sf::degrees(0));
@@ -273,6 +617,7 @@ namespace ms::scene_logic::scenes {
         drawable.sprite = game.getAssetManager().spriteMap.at("JetFighter-Var3-Spritesheet");
         world->getECS().addComponent<components::Drawable>(player, drawable);
         components::Rigidbody rigidbody{};
+        rigidbody.drag = shipNumber(config, "drag", 1.2f, false);
         auto rect = drawable.sprite.value().sprite.getLocalBounds();
         const auto halfSize = rect.size / 2.f;
         const sf::FloatRect localBounds(-halfSize, rect.size);
@@ -310,115 +655,110 @@ namespace ms::scene_logic::scenes {
         world->getECS().addComponent<components::Hitbox>(
             player, components::Hitbox{{localBounds}});
         world->getECS().addComponent<components::Rigidbody>(player, rigidbody);
-        const float playerHealth = loadPlayerMaxHealth();
+        const float playerHealth = shipNumber(config, "health", 100.f, true);
         world->getECS().addComponent<components::Health>(
-            player, components::Health{.current = playerHealth, .max = playerHealth});
+            player, components::Health{
+                .current = playerHealth,
+                .max = playerHealth,
+                .invulnerabilityTime = shipNumber(config, "invulnerability_time", 0.75f, false)});
 
         world->getQuadtree().insert(player, boundingBox.bounds);
     }
 
-    void SceneMain::createEnemy() {
-        if (enemyDefinitions.empty()) {
-            throw std::runtime_error("No custom enemy definitions were loaded.");
-        }
-        createEnemy(enemyDefinitions.front());
-    }
-
-    void SceneMain::createEnemy(const utility::CustomEnemyDefinition& definition) {
+    void SceneMain::createEnemy(const utility::CustomEnemyDefinition& definition, const sf::Vector2f position,
+                                const float healthScale) {
         auto const enemy = world->getECS().createEntity();
-        std::size_t enemyIndex = 0;
-        world->getECS().view<components::Enemy>().each(
-            [&enemyIndex](const ecs::Entity, const components::Enemy&) {
-                ++enemyIndex;
-            });
+        // a half-built enemy (missing sprite, bad tree) would count as alive forever
+        // and stall the wave, so it is removed again before the error goes on
+        try {
 
-        world->getECS().addComponent<components::Enemy>(enemy);
-        world->getECS().addComponent<components::BehaviorTree>(
-            enemy, utility::CustomEntityLoader::createEnemyBehaviorTree(
-                       game, world, enemy, definition.behaviorTree, definition.parameters));
+            world->getECS().addComponent<components::Enemy>(
+                enemy, components::Enemy{.contactDamage = definition.contactDamage, .scoreValue = definition.score});
+            world->getECS().addComponent<components::BehaviorTree>(
+                enemy, utility::CustomEntityLoader::createEnemyBehaviorTree(
+                           game, world, enemy, definition.behaviorTree, definition.parameters));
 
-        components::Transform transform{};
-        transform.setRotation(sf::degrees(0));
-        // the formation sits a quarter screen to the right of the camera centre
-        const auto& camera = world->getCamera();
-        const sf::Vector2f spawnCenter =
-            camera.getCenter() + sf::Vector2f(camera.getSize().x * 0.25f, 0.f);
-        constexpr std::size_t spawnColumns = 8;
-        constexpr float spawnSpacing = 48.f;
-        const auto column = enemyIndex % spawnColumns;
-        const auto row = enemyIndex / spawnColumns;
-        transform.setPosition({
-            spawnCenter.x +
-                (static_cast<float>(column) - (spawnColumns - 1) / 2.f) * spawnSpacing,
-            spawnCenter.y +
-                (static_cast<float>(row) - 3.f) * spawnSpacing
-        });
-        world->getECS().addComponent<components::Transform>(enemy, transform);
+            components::Transform transform{};
+            transform.setPosition(position);
+            // face the ship, so enemies arrive nose first
+            sf::Angle facing = sf::degrees(0);
+            if (playerEntity) {
+                if (const auto* target = world->getECS().tryGetComponent<components::Transform>(*playerEntity)) {
+                    if (const auto toPlayer = target->getPosition() - position; toPlayer.lengthSquared() > 0.f) {
+                        facing = utility::rotationFromDirection(toPlayer);
+                    }
+                }
+            }
+            transform.setRotation(facing);
+            world->getECS().addComponent<components::Transform>(enemy, transform);
 
-        components::Drawable drawable{};
-        drawable.sprite = game.getAssetManager().spriteMap.at(definition.sprite);
-        world->getECS().addComponent<components::Drawable>(enemy, drawable);
+            components::Drawable drawable{};
+            drawable.sprite = game.getAssetManager().spriteMap.at(definition.sprite);
+            world->getECS().addComponent<components::Drawable>(enemy, drawable);
 
-        components::Rigidbody rigidbody{};
-        rigidbody.drag = definition.drag;
-        rigidbody.maxAcceleration = definition.maxAcceleration;
-        auto rect = drawable.sprite.value().sprite.getLocalBounds();
-        const auto halfSize = rect.size / 2.f;
-        auto& boundingBox = world->getECS().addComponent<components::BoundingBox>(
-            enemy, components::BoundingBox{
-                utility::centeredRect(transform.getPosition(), rect.size)});
-        world->getECS().addComponent<components::CollisionShape>(
-            enemy, components::CollisionShape{{
-                {0.f, -halfSize.y},
-                {2.f, -15.f},
-                {3.f, -5.f},
-                {5.f, -4.f},
-                {6.f, -2.f},
-                {7.f, 0.f},
-                {9.f, 2.f},
-                {11.f, 4.f},
-                {13.f, 6.f},
-                {14.f, 7.f},
-                {14.f, 14.f},
-                {8.f, 15.f},
-                {4.f, halfSize.y},
-                {-4.f, halfSize.y},
-                {-8.f, 15.f},
-                {-14.f, 14.f},
-                {-14.f, 7.f},
-                {-13.f, 6.f},
-                {-11.f, 4.f},
-                {-9.f, 2.f},
-                {-7.f, 0.f},
-                {-6.f, -2.f},
-                {-5.f, -4.f},
-                {-3.f, -5.f},
-                {-2.f, -15.f}
-            }});
-        world->getECS().addComponent<components::Hitbox>(
-            enemy, components::Hitbox{{
-                sf::FloatRect(
-                    {-halfSize.x * 0.25f, -halfSize.y},
-                    {halfSize.x * 0.5f, rect.size.y}),
-                sf::FloatRect(
-                    {-halfSize.x, -halfSize.y * 0.1f},
-                    {halfSize.x * 0.35f, halfSize.y * 0.35f}),
-                sf::FloatRect(
-                    {-halfSize.x, halfSize.y * 0.25f},
-                    {halfSize.x * 0.35f, halfSize.y * 0.35f}),
-                sf::FloatRect(
-                    {halfSize.x * 0.65f, -halfSize.y * 0.1f},
-                    {halfSize.x * 0.35f, halfSize.y * 0.35f}),
-                sf::FloatRect(
-                    {halfSize.x * 0.65f, halfSize.y * 0.25f},
-                    {halfSize.x * 0.35f, halfSize.y * 0.35f})
-            }});
-        world->getECS().addComponent<components::Rigidbody>(enemy, rigidbody);
-        world->getECS().addComponent<components::Health>(
-            enemy, components::Health{.current = definition.health, .max = definition.health});
+            components::Rigidbody rigidbody{};
+            rigidbody.drag = definition.drag;
+            rigidbody.maxAcceleration = definition.maxAcceleration;
+            auto rect = drawable.sprite.value().sprite.getLocalBounds();
+            const auto halfSize = rect.size / 2.f;
+            auto& boundingBox = world->getECS().addComponent<components::BoundingBox>(
+                enemy, components::BoundingBox{
+                    utility::centeredRect(transform.getPosition(), rect.size)});
+            world->getECS().addComponent<components::CollisionShape>(
+                enemy, components::CollisionShape{{
+                    {0.f, -halfSize.y},
+                    {2.f, -15.f},
+                    {3.f, -5.f},
+                    {5.f, -4.f},
+                    {6.f, -2.f},
+                    {7.f, 0.f},
+                    {9.f, 2.f},
+                    {11.f, 4.f},
+                    {13.f, 6.f},
+                    {14.f, 7.f},
+                    {14.f, 14.f},
+                    {8.f, 15.f},
+                    {4.f, halfSize.y},
+                    {-4.f, halfSize.y},
+                    {-8.f, 15.f},
+                    {-14.f, 14.f},
+                    {-14.f, 7.f},
+                    {-13.f, 6.f},
+                    {-11.f, 4.f},
+                    {-9.f, 2.f},
+                    {-7.f, 0.f},
+                    {-6.f, -2.f},
+                    {-5.f, -4.f},
+                    {-3.f, -5.f},
+                    {-2.f, -15.f}
+                }});
+            world->getECS().addComponent<components::Hitbox>(
+                enemy, components::Hitbox{{
+                    sf::FloatRect(
+                        {-halfSize.x * 0.25f, -halfSize.y},
+                        {halfSize.x * 0.5f, rect.size.y}),
+                    sf::FloatRect(
+                        {-halfSize.x, -halfSize.y * 0.1f},
+                        {halfSize.x * 0.35f, halfSize.y * 0.35f}),
+                    sf::FloatRect(
+                        {-halfSize.x, halfSize.y * 0.25f},
+                        {halfSize.x * 0.35f, halfSize.y * 0.35f}),
+                    sf::FloatRect(
+                        {halfSize.x * 0.65f, -halfSize.y * 0.1f},
+                        {halfSize.x * 0.35f, halfSize.y * 0.35f}),
+                    sf::FloatRect(
+                        {halfSize.x * 0.65f, halfSize.y * 0.25f},
+                        {halfSize.x * 0.35f, halfSize.y * 0.35f})
+                }});
+            world->getECS().addComponent<components::Rigidbody>(enemy, rigidbody);
+            const float health = definition.health * healthScale;
+            world->getECS().addComponent<components::Health>(
+                enemy, components::Health{.current = health, .max = health});
 
-        world->getQuadtree().insert(enemy, boundingBox.bounds);
-
-
+            world->getQuadtree().insert(enemy, boundingBox.bounds);
+        } catch (...) {
+            world->getECS().destroyEntity(enemy);
+            throw;
+        }
     }
 }

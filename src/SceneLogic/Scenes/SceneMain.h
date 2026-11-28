@@ -6,17 +6,32 @@
 #define METEORSHIP_SCENEMAIN_H
 
 #include <optional>
+#include <random>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
 
 #include "Inventory/Inventory.h"
 #include "SceneBase.h"
+#include "SceneLogic/Waves.h"
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Starfield.h"
 
 namespace ms::scene_logic::scenes {
+    enum class GameState { Playing, Paused, GameOver };
+
+    // what this run has achieved so far; the game over panel shows it
+    struct RunStats {
+        int score = 0;
+        int kills = 0;
+        float timeSurvived = 0.f;
+    };
+
     class SceneMain : public SceneBase {
+        // a button pressed in drawUI, carried out at the start of the next update
+        // (so the scene is never torn down while Nuklear is still drawing it)
+        enum class PendingAction { None, Resume, Restart, MainMenu };
+
         inventory::Inventory inventory{
             inventory::DefaultSpellSlotCount,
             inventory::DefaultTurretMountCount
@@ -24,13 +39,35 @@ namespace ms::scene_logic::scenes {
         std::vector<utility::CustomEnemyDefinition> enemyDefinitions;
         float simulationAccumulator = 0.f;
         std::optional<ecs::Entity> playerEntity;
-        bool playerDead = false;
+        GameState state = GameState::Playing;
+        PendingAction pendingAction = PendingAction::None;
+        RunStats stats;
+        int bestScore = 0;
+        bool newBestScore = false;
+        WaveDirector waves;
+        std::vector<SpawnRequest> spawnRequests;
+        std::mt19937 random{std::random_device{}()};
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::connection> connections;
         utility::Starfield starfield;
 
         // moves the world camera towards the player; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
+        // one fixed simulation step: systems, waves, then the events they raised
+        void step(float deltaTime);
+        void spawnWaveEnemies();
+        [[nodiscard]] sf::Vector2f spawnPosition(const SpawnRequest& request);
+        [[nodiscard]] const utility::CustomEnemyDefinition* findEnemyDefinition(const std::string& id) const;
+        void onEnemyKilled(ecs::Entity enemy);
+        void enterGameOver();
+        void setPaused(bool paused);
+        void runPendingAction();
+
+        void loadBestScore();
+        void saveBestScore() const;
+
+        void drawHud(struct nk_context* ctx) const;
+        void drawMenuPanel(struct nk_context* ctx);
 
     public:
         explicit SceneMain(Game& game, std::string name);
@@ -38,13 +75,17 @@ namespace ms::scene_logic::scenes {
         void init() override;
         void destroy() override;
         void update(float elapsedTime) override;
+        void drawUI(nk_context* ctx) override;
+
+        [[nodiscard]] GameState getState() const { return state; }
+        [[nodiscard]] const RunStats& getStats() const { return stats; }
 
         void createPlayer();
 
-        void createEnemy();
         // hands every queued world event to its listeners (removals, hits, deaths)
         void dispatchWorldEvents();
-        void createEnemy(const utility::CustomEnemyDefinition& definition);
+        void createEnemy(const utility::CustomEnemyDefinition& definition, sf::Vector2f position,
+                         float healthScale = 1.f);
 
     };
 }

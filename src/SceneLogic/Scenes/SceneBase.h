@@ -31,7 +31,8 @@ namespace ms::scene_logic::scenes {
 
         std::string const& getName() { return name; }
         std::shared_ptr<World> getWorld() { return world; }
-        void drawUI(nk_context* ctx);
+        // scenes with their own panels (HUD, pause, game over) draw them on top
+        virtual void drawUI(nk_context* ctx);
 
         virtual void init() = 0;
         virtual void destroy() = 0;

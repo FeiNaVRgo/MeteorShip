@@ -1,6 +1,10 @@
 game.event_handler:on_key_pressed(function(event)
+    -- in the main scene Escape pauses instead (SceneMain handles that)
     if event.code == sf.Keyboard.Key.Escape then
-        game:request_close()
+        local scene = game.scene_manager.current_scene
+        if scene == nil or scene.name ~= "main" then
+            game:request_close()
+        end
     end
 
     -- TEMPORARY debug keys for testing the Phase 3 fixes; remove when done.
