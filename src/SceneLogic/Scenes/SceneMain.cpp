@@ -358,6 +358,8 @@ namespace ms::scene_logic::scenes {
         world->getECS().addComponent<components::Drawable>(enemy, drawable);
 
         components::Rigidbody rigidbody{};
+        rigidbody.drag = definition.drag;
+        rigidbody.maxAcceleration = definition.maxAcceleration;
         auto rect = drawable.sprite.value().sprite.getLocalBounds();
         const auto halfSize = rect.size / 2.f;
         auto& boundingBox = world->getECS().addComponent<components::BoundingBox>(

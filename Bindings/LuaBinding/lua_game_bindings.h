@@ -396,6 +396,16 @@ namespace ms::scripting {
             },
             "is_entity_alive", &ecs::ECS::isEntityAlive,
             "alive_count", &ecs::ECS::getAliveCount,
+            // AI movement: blend toward this velocity at the rigidbody's max_acceleration
+            "steer", [](ecs::ECS& ecs, ecs::Entity entity, const sf::Vector2f& velocity) {
+                if (!ecs.hasComponent<Rigidbody>(entity)) throw std::runtime_error("steer: entity has no rigidbody");
+                auto& body = ecs.getComponent<Rigidbody>(entity);
+                body.steering = true;
+                body.desiredVelocity = velocity;
+            },
+            "stop_steering", [](ecs::ECS& ecs, ecs::Entity entity) {
+                if (ecs.hasComponent<Rigidbody>(entity)) ecs.getComponent<Rigidbody>(entity).steering = false;
+            },
             "update", &ecs::ECS::update,
             "render", &ecs::ECS::render);
         bind_component_access<Rigidbody>(lua, ecsType, "rigidbody");

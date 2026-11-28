@@ -66,7 +66,9 @@ namespace ms
         logging::open(save_dir_.logs.empty() ? std::filesystem::path("game.log") : save_dir_.logs / "game.log");
         logging::info("MeteorShip starting");
 
-        lua.open_libraries(sol::lib::base, sol::lib::package);
+        // math, string and table are safe for mods; io, os and debug stay closed (see M13)
+        lua.open_libraries(sol::lib::base, sol::lib::package, sol::lib::math,
+                           sol::lib::string, sol::lib::table);
         scripting::lua_bind(lua, *this);
 
         {

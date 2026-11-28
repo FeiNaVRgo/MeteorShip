@@ -4,8 +4,12 @@
   "sprite": "JetFighter-Var2-Spritesheet",
   "behavior_tree": "BTreeXML/normal_enemy.xml",
   "health": 36,
+  "drag": 1.5,
+  "max_acceleration": 240,
   "parameters": {
     "speed": 90,
+    "patrol_speed": 30,
+    "patrol_turn_rate": 1.2,
     "sight_range": 300
   }
 }

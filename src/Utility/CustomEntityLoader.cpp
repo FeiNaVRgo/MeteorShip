@@ -473,7 +473,13 @@ namespace ms::utility {
             if (health <= 0.f) {
                 throw std::runtime_error("'health' must be greater than zero in " + path.string());
             }
-            definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters), health});
+            const float drag = optionalNumber(definition, "drag", 0.f, path);
+            const float maxAcceleration = optionalNumber(definition, "max_acceleration", 0.f, path);
+            if (drag < 0.f || maxAcceleration < 0.f) {
+                throw std::runtime_error("'drag' and 'max_acceleration' must not be negative in " + path.string());
+            }
+            definitions.push_back({id, name, sprite, behaviorTree, std::move(parameters), health,
+                                   drag, maxAcceleration});
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());

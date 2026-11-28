@@ -5,6 +5,8 @@
 #ifndef METEORSHIP_MOVEMENTSYSTEM_H
 #define METEORSHIP_MOVEMENTSYSTEM_H
 
+#include <cmath>
+
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/ECS.h"
@@ -20,7 +22,20 @@ namespace ms::systems {
                                 components::Rigidbody& rigidbody,
                                 components::Transform& transform)
                     {
+                        if (rigidbody.steering && rigidbody.maxAcceleration > 0.f) {
+                            auto change = rigidbody.desiredVelocity - rigidbody.velocity;
+                            const float maxChange = rigidbody.maxAcceleration * deltaTime;
+                            if (change.lengthSquared() > maxChange * maxChange) {
+                                change = change.normalized() * maxChange;
+                            }
+                            rigidbody.velocity += change;
+                        } else if (rigidbody.steering) {
+                            rigidbody.velocity = rigidbody.desiredVelocity;
+                        }
                         rigidbody.velocity += rigidbody.acceleration * deltaTime;
+                        if (rigidbody.drag > 0.f) {
+                            rigidbody.velocity *= std::exp(-rigidbody.drag * deltaTime);
+                        }
                         transform.move(rigidbody.velocity * deltaTime);
                     }
             );

@@ -36,6 +36,8 @@ namespace ms::utility {
         std::string behaviorTree;
         boost::json::object parameters;
         float health = 30.f;
+        float drag = 0.f;              // JSON "drag", per second
+        float maxAcceleration = 0.f;   // JSON "max_acceleration", px/s per second
     };
 
     class CustomEntityLoader {
