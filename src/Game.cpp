@@ -56,12 +56,24 @@
 
 namespace ms
 {
+    namespace {
+        // the window size from the settings, kept between 640x360 and the desktop size
+        sf::Vector2u windowSize(const utility::SettingsData::Window& window) {
+            const auto desktop = sf::VideoMode::getDesktopMode().size;
+            const auto clampSide = [](const int wanted, const unsigned minimum, const unsigned maximum) {
+                const auto upper = std::max(minimum, maximum);
+                return std::clamp(static_cast<unsigned>(std::max(wanted, 0)), minimum, upper);
+            };
+            return {clampSide(window.width, 640u, desktop.x), clampSide(window.height, 360u, desktop.y)};
+        }
+    }
+
     Game::Game():
                   save_dir_(utility::config_save_dir("MeteorShip").value_or({})),
                   settings(save_dir_.settings / "settings.json"),
                   worldBox(),
                   sfml_ctx_settings(24, 8, 4, 3, 3),
-                  mainWindow(sf::VideoMode({settings->window.width, settings->window.height}), "My window", sf::Style::Default, sf::State::Windowed, sfml_ctx_settings),
+                  mainWindow(sf::VideoMode(windowSize(settings->window)), "MeteorShip", sf::Style::Default, sf::State::Windowed, sfml_ctx_settings),
                   eventHandler(*this),
                   sceneManager(worldBox.getWorlds()),
                   globalBlackboard(BT::Blackboard::create()) {

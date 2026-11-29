@@ -36,8 +36,8 @@ namespace ms::ui {
             static_cast<float>(windowSize.x),
             static_cast<float>(windowSize.y)
         };
-        nk_window_set_bounds(ctx, "Demo", windowBounds);
-        if (nk_begin(ctx, "Demo", windowBounds, NK_WINDOW_NO_SCROLLBAR))
+        nk_window_set_bounds(ctx, "GameUI", windowBounds);
+        if (nk_begin(ctx, "GameUI", windowBounds, NK_WINDOW_NO_SCROLLBAR))
         {
             struct nk_rect content = nk_window_get_content_region(ctx);
             nk_layout_space_begin(ctx, NK_STATIC, content.h, INT_MAX);
