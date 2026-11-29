@@ -125,27 +125,11 @@ namespace ms
         audio.loadSounds(utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
-        //scenes need to be added before registration of components
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
         sceneManager.addScene<scene_logic::scenes::SceneMainMenu>(*this, "main_menu");
         sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
 
-        worldBox.registerComponent<components::Rigidbody>();
-        worldBox.registerComponent<components::BoundingBox>();
-        worldBox.registerComponent<components::CollisionShape>();
-        worldBox.registerComponent<components::Hitbox>();
-        worldBox.registerComponent<components::Transform>();
-        worldBox.registerComponent<components::Drawable>();
-        worldBox.registerComponent<components::Player>();
-        worldBox.registerComponent<components::BehaviorTree>();
-        worldBox.registerComponent<components::Enemy>();
-        worldBox.registerComponent<components::EnemyWeapons>();
-        worldBox.registerComponent<components::Pickup>();
-        worldBox.registerComponent<components::TurretMountLayout>();
-        worldBox.registerComponent<components::Projectile>();
-        worldBox.registerComponent<components::DamageAmount>();
-        worldBox.registerComponent<components::Health>();
-        worldBox.registerComponent<components::Scene>();
+        // component pools are made on first use, so nothing is registered here (L3)
 
         sceneManager.changeScene("main_menu");
     }

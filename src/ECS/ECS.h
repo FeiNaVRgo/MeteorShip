@@ -183,53 +183,55 @@ namespace ms {
         class ComponentManager {
         private:
             std::array<std::unique_ptr<IComponentPool>, MAX_COMPONENTS> componentPools{};
-            ComponentType numComponents = 0;
+            // one past the highest type id that has a pool. Ids are handed out across all
+            // worlds, so a world's pools can have gaps below this (L3)
+            ComponentType poolEnd = 0;
 
+            // Pools are made the first time a type is used, so every component type a
+            // world has ever seen is cleaned up by destroyEntity. Nothing needs registering.
             template<typename T>
             SparseSet<T>& getPool() {
                 const ComponentType id = ComponentTypeId<T>::get();
-
                 if (id >= MAX_COMPONENTS) {
-                    throw std::runtime_error("Component type ID out of range!");
+                    throw std::runtime_error(std::string("Too many component types (the limit is ") +
+                                             std::to_string(MAX_COMPONENTS) + "); can't add " +
+                                             typeid(T).name() + ". Raise MAX_COMPONENTS in ECS.h");
                 }
-
                 if (!componentPools[id]) {
                     componentPools[id] = std::make_unique<SparseSet<T>>();
+                    poolEnd = std::max<ComponentType>(poolEnd, static_cast<ComponentType>(id + 1));
                 }
-
                 return *static_cast<SparseSet<T>*>(componentPools[id].get());
             }
 
+            // a type this world has never used reads as an empty pool
             template<typename T>
             const SparseSet<T>& getPool() const {
                 const ComponentType id = ComponentTypeId<T>::get();
-                assert(id < numComponents && componentPools[id] != nullptr);
+                if (id >= MAX_COMPONENTS || !componentPools[id]) {
+                    static const SparseSet<T> empty;
+                    return empty;
+                }
                 return *static_cast<const SparseSet<T>*>(componentPools[id].get());
             }
         public:
             void removeComponentByType(const Entity entity, const ComponentType type) const {
-                if (type >= numComponents || !componentPools[type]) return;
+                if (type >= poolEnd || !componentPools[type]) return;
                 componentPools[type]->remove(entity);
             }
 
             void removeAllComponentsFromEntity(const Entity entity) const {
-                for (ComponentType type = 0; type < numComponents; ++type) {
+                for (ComponentType type = 0; type < poolEnd; ++type) {
                     if (componentPools[type] && componentPools[type]->has(entity)) {
                         componentPools[type]->remove(entity);
                     }
                 }
             }
 
+            // optional: makes the pool up front (it is made on first use anyway)
             template<typename T>
             void registerComponent() {
-                const ComponentType id = ComponentTypeId<T>::get();
-                if (id >= MAX_COMPONENTS) {
-                    throw std::runtime_error("Component type ID out of range!");
-                }
-                if (!componentPools[id]) {
-                    componentPools[id] = std::make_unique<SparseSet<T>>();
-                    numComponents++;
-                }
+                (void)getPool<T>();
             }
 
             template<typename T, typename... Args>

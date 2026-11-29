@@ -97,3 +97,24 @@ TEST(invulnerability_ignores_damage_until_it_runs_out) {
     health.heal(500.f);
     CHECK(health.current == health.max);
 }
+
+TEST(unregistered_component_is_removed_with_its_entity) {
+    struct Unregistered { int value = 0; };
+    ecs::ECS world; // nothing registered: pools are made on first use
+    const auto entity = world.createEntity();
+    world.addComponent<Unregistered>(entity, Unregistered{5});
+    world.addComponent<Speed>(entity);
+    CHECK(world.getComponent<Unregistered>(entity).value == 5);
+    world.destroyEntity(entity);
+    const auto reused = world.createEntity();
+    CHECK(ecs::indexOf(reused) == ecs::indexOf(entity));
+    CHECK(!world.hasComponent<Unregistered>(reused));
+    int left = 0;
+    world.view<Unregistered>().each([&left](ecs::Entity, Unregistered&) { ++left; });
+    CHECK(left == 0);
+    // a type the world never used reads as empty
+    struct NeverUsed {};
+    int none = 0;
+    world.view<NeverUsed>().each([&none](ecs::Entity, NeverUsed&) { ++none; });
+    CHECK(none == 0);
+}
