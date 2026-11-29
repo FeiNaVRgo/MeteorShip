@@ -72,6 +72,9 @@ namespace ms
         // if no save folder could be made, log next to the working directory instead
         logging::open(save_dir_.logs.empty() ? std::filesystem::path("game.log") : save_dir_.logs / "game.log");
         logging::info("MeteorShip starting, data folder {}", utility::dataRoot().string());
+        collisionDetector.setMinimumPairs(
+            static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
+        collisionDetector.useBackend(settings->collision.backend);
 
         setUpLuaSandbox();
         scripting::lua_bind(lua, *this);

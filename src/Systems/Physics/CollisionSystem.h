@@ -12,6 +12,7 @@
 #include "Components/CollisionShape.h"
 #include "ECS/ECS.h"
 #include "Systems/Physics/CollisionGeometry.h"
+#include "Systems/Physics/OpenCLCollisionDetector.h"
 
 namespace ms::systems {
     class CollisionResponseSystem;
@@ -45,10 +46,23 @@ namespace ms::systems {
         std::vector<std::vector<TransformedTriangle>> transformedTriangles;
         std::vector<char> needsTransform;
         std::vector<std::optional<collision_geometry::Contact>> contacts;
+        // the triangle pairs of one solver pass in one flat list, so the GPU can take
+        // them in a single call (M5); trianglePairOwner[i] is the index into pairs
+        std::vector<SatTrianglePair> trianglePairs;
+        std::vector<std::size_t> trianglePairOwner;
+        std::vector<SatContact> triangleContacts;
 
         void transformShape(std::size_t shapeIndex);
+        // fills triangleContacts for trianglePairs; returns true if the GPU did it
+        bool detectTriangles(OpenCLCollisionDetector& detector);
+        void detectAndResolve();
 
     public:
+        // for the F1 overlay
+        float lastUpdateSeconds = 0.f;
+        std::size_t lastTrianglePairs = 0; // in the first solver pass of the last step
+        bool lastUsedGpu = false;          // any pass of the last step ran on the GPU
+
         explicit CollisionSystem(CollisionResponseSystem& responseSystem)
             : collisionResponseSystem(&responseSystem) {}
         explicit CollisionSystem()

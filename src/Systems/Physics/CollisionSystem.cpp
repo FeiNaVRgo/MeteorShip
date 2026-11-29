@@ -1,6 +1,8 @@
 #include "CollisionSystem.h"
 
 #include <algorithm>
+#include <chrono>
+#include <span>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
@@ -47,8 +49,34 @@ namespace ms::systems {
         }
     }
 
+    bool CollisionSystem::detectTriangles(OpenCLCollisionDetector& detector) {
+        if (detector.isActive() && trianglePairs.size() >= detector.getMinimumPairs() &&
+            detector.detect(trianglePairs, triangleContacts)) {
+            return true;
+        }
+        triangleContacts.resize(trianglePairs.size());
+        for (std::size_t index = 0; index < trianglePairs.size(); ++index) {
+            const auto& pair = trianglePairs[index];
+            const auto contact = collision_geometry::intersectConvex(
+                std::span<const sf::Vector2f>(pair.first), std::span<const sf::Vector2f>(pair.second));
+            triangleContacts[index] = contact
+                ? SatContact{.intersects = true, .normal = contact->normal, .penetration = contact->penetration}
+                : SatContact{};
+        }
+        return false;
+    }
+
     void CollisionSystem::update(float) {
+        const auto start = std::chrono::steady_clock::now();
+        lastUsedGpu = false;
+        lastTrianglePairs = 0;
+        detectAndResolve();
+        lastUpdateSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    }
+
+    void CollisionSystem::detectAndResolve() {
         auto& world = getWorld();
+        auto& detector = world.getCollisionDetector();
         auto& entityManager = world.getECS();
         auto& quadtree = world.getQuadtree();
         if (!collisionResponseSystem) {
@@ -109,8 +137,9 @@ namespace ms::systems {
                 needsTransform[shapeIndex] = 0;
             }
 
-            contacts.assign(pairs.size(), std::nullopt);
-            bool foundContact = false;
+            // every pair of triangles whose bounds touch, from every shape pair
+            trianglePairs.clear();
+            trianglePairOwner.clear();
             for (std::size_t pairIndex = 0; pairIndex < pairs.size(); ++pairIndex) {
                 const auto& pair = pairs[pairIndex];
                 const auto& firstTriangles = transformedTriangles[pair.firstShape];
@@ -120,15 +149,27 @@ namespace ms::systems {
                         if (!firstTriangle.bounds.findIntersection(secondTriangle.bounds)) {
                             continue;
                         }
-                        const auto contact = collision_geometry::intersectConvex(
-                            firstTriangle.vertices, secondTriangle.vertices);
-                        auto& bestContact = contacts[pairIndex];
-                        if (contact && (!bestContact ||
-                                        contact->penetration > bestContact->penetration)) {
-                            bestContact = contact;
-                            foundContact = true;
-                        }
+                        trianglePairs.push_back({firstTriangle.vertices, secondTriangle.vertices});
+                        trianglePairOwner.push_back(pairIndex);
                     }
+                }
+            }
+            if (iteration == 0) lastTrianglePairs = trianglePairs.size();
+            if (trianglePairs.empty()) {
+                break;
+            }
+            if (detectTriangles(detector)) lastUsedGpu = true;
+
+            // the deepest triangle contact stands for the whole shape pair
+            contacts.assign(pairs.size(), std::nullopt);
+            bool foundContact = false;
+            for (std::size_t index = 0; index < triangleContacts.size(); ++index) {
+                const auto& contact = triangleContacts[index];
+                if (!contact.intersects) continue;
+                auto& bestContact = contacts[trianglePairOwner[index]];
+                if (!bestContact || contact.penetration > bestContact->penetration) {
+                    bestContact = collision_geometry::Contact{contact.normal, contact.penetration};
+                    foundContact = true;
                 }
             }
 

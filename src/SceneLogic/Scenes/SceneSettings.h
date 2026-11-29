@@ -9,6 +9,11 @@
 
 namespace ms::scene_logic::scenes {
     class SceneSettings : public SceneBase {
+        // the collision backend dropdown, owned by ui.root
+        ui::UINode* collisionDropdown = nullptr;
+        // points the dropdown at the backend really in use
+        void showActiveCollisionBackend();
+
     public:
         explicit SceneSettings(Game &game, const std::string &name);
 

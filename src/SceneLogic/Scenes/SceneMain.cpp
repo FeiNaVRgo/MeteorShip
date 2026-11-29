@@ -138,9 +138,9 @@ namespace ms::scene_logic::scenes {
         world->registerSystem<systems::MovementSystem>();
         behaviorSystem = &world->registerSystem<systems::BehaviorSystem>();
         world->registerSystem<systems::SpatialHash>();
-        auto& collisionSystem = world->registerSystem<systems::CollisionSystem>();
+        collisionSystem = &world->registerSystem<systems::CollisionSystem>();
         auto& collisionResponse = world->registerSystem<systems::CollisionResponseSystem>();
-        collisionSystem.setCollisionResponseSystem(&collisionResponse);
+        collisionSystem->setCollisionResponseSystem(&collisionResponse);
         world->registerSystem<systems::HitSystem>();
         world->registerSystem<systems::HitResponseSystem>(game.getEventHandler());
         world->registerSystem<systems::HealthSystem>();
@@ -361,6 +361,7 @@ namespace ms::scene_logic::scenes {
         const std::chrono::duration<float> stepTime = std::chrono::steady_clock::now() - stepStart;
         averageStepTime += (stepTime.count() - averageStepTime) * 0.05f;
         averageBehaviorTime += (behaviorSystem->lastUpdateSeconds - averageBehaviorTime) * 0.05f;
+        averageCollisionTime += (collisionSystem->lastUpdateSeconds - averageCollisionTime) * 0.05f;
         // hits, deaths and removals from this step are handled before the next
         // step, so a destroyed projectile can't hit again in the same frame
         dispatchWorldEvents();
@@ -623,6 +624,9 @@ namespace ms::scene_logic::scenes {
                         averageFrameTime > 0.f ? 1.f / averageFrameTime : 0.f),
             std::format("Step   {:.2f} ms", averageStepTime * 1000.f),
             std::format("  AI   {:.2f} ms", averageBehaviorTime * 1000.f),
+            std::format("  Coll {:.2f} ms", averageCollisionTime * 1000.f),
+            std::format("Tri pairs   {} ({})", collisionSystem->lastTrianglePairs,
+                        collisionSystem->lastUsedGpu ? "GPU" : "CPU"),
             std::format("Entities    {}", ecs.getAliveCount()),
             std::format("Enemies     {}", enemies),
             std::format("Projectiles {}", projectiles),

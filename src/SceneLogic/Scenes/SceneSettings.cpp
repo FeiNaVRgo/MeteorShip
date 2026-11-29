@@ -5,6 +5,11 @@
 #include "SceneSettings.h"
 
 #include "Game.h"
+#include "Systems/Physics/OpenCLCollisionDetector.h"
+
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace ms::scene_logic::scenes {
     SceneSettings::SceneSettings(Game &game, const std::string &name)
@@ -18,29 +23,38 @@ namespace ms::scene_logic::scenes {
                                     }, {400.f, 40.f});
         title.alignToParent(ui::Alignment::Center, {0.f, -160.f});
 
-        auto gpuOptions = game.getCollisionDetector().getAvailableDeviceNames();
-        if (gpuOptions.empty()) {
-            gpuOptions.push_back("CPU fallback");
-        }
+        // "CPU" first, then every OpenCL GPU; the choice is saved as collision.backend
+        auto& detector = game.getCollisionDetector();
+        std::vector<std::string> collisionOptions{
+            !systems::OpenCLCollisionDetector::builtWithOpenCL() ? "CPU (built without OpenCL)"
+            : detector.getAvailableDeviceNames().empty()           ? "CPU (no GPU found)"
+                                                                     : "CPU"};
+        for (const auto& device : detector.getAvailableDeviceNames()) collisionOptions.push_back(device);
 
         auto& gpuLabel = ui.root->add(ui::widgets::LabelWidget{
-                                          .text = "GPU",
+                                          .text = "COLLISION",
                                           .align = NK_TEXT_LEFT
                                       }, {120.f, 28.f});
         gpuLabel.alignTo(title, ui::Alignment::TopCenter, ui::Alignment::BottomCenter, {-110.f, 28.f});
 
         auto& gpuDropdown = ui.root->add(ui::widgets::DropdownWidget{
-                                            .options = gpuOptions,
-                                            .selected = 0,
+                                            .options = std::move(collisionOptions),
+                                            .selected = detector.activeIndex() + 1,
                                             .onSelectionChanged = [this](const int selected) {
-                                                const auto devices = this->game.getCollisionDetector().getAvailableDeviceNames();
-                                                if (devices.empty()) {
-                                                    return;
+                                                auto& collision = this->game.getCollisionDetector();
+                                                auto& settings = this->game.getSettings()->collision;
+                                                if (selected <= 0) {
+                                                    collision.useCpu();
+                                                    settings.backend = "cpu";
+                                                } else if (collision.selectDevice(static_cast<std::size_t>(selected - 1))) {
+                                                    settings.backend = collision.activeName();
                                                 }
-                                                this->game.getCollisionDetector().selectDevice(static_cast<std::size_t>(selected));
+                                                // a GPU that failed to start leaves the CPU in use; show that
+                                                showActiveCollisionBackend();
                                             },
                                             .itemHeight = 24
                                         }, {240.f, 28.f});
+        collisionDropdown = &gpuDropdown;
         gpuDropdown.alignTo(gpuLabel, ui::Alignment::CenterLeft, ui::Alignment::CenterRight, {8.f, 0.f});
 
         auto& volumeLabel = ui.root->add(ui::widgets::LabelWidget{
@@ -70,6 +84,14 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneSettings::init() {
+        showActiveCollisionBackend();
+    }
+
+    void SceneSettings::showActiveCollisionBackend() {
+        if (!collisionDropdown) return;
+        if (auto* dropdown = collisionDropdown->getWidget<ui::widgets::DropdownWidget>()) {
+            dropdown->selected = game.getCollisionDetector().activeIndex() + 1;
+        }
     }
 
     void SceneSettings::destroy() {

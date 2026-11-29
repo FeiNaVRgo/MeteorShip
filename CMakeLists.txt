@@ -13,7 +13,8 @@ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_VERSION VERSIO
 endif()
 
 # ---- Dependencies ----
-find_package(OpenCL REQUIRED)
+# OpenCL is optional: without it collision runs on the CPU only (see OpenCLCollisionDetector)
+find_package(OpenCL)
 find_package(glad CONFIG REQUIRED)
 find_package(SFML COMPONENTS Network Graphics Window Audio System CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
@@ -43,7 +44,6 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-        OpenCL::OpenCL
         glad::glad
         SFML::Network SFML::Graphics SFML::Window SFML::Audio SFML::System
         imgui::imgui
@@ -55,6 +55,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         sol2::sol2
 )
 
+if(OpenCL_FOUND)
+    target_link_libraries(${PROJECT_NAME} PRIVATE OpenCL::OpenCL)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE METEORSHIP_HAS_OPENCL)
+else()
+    message(STATUS "OpenCL not found: collision detection will run on the CPU only")
+endif()
+
 # ---- Unit tests (run with ctest, or the MeteorShipTests target in CLion) ----
 option(METEORSHIP_BUILD_TESTS "Build the unit tests" ON)
 if(METEORSHIP_BUILD_TESTS)
@@ -63,10 +70,18 @@ if(METEORSHIP_BUILD_TESTS)
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
             "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Waves.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Physics/OpenCLCollisionDetector.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Utility/DataPath.cpp"
     )
     target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_options(MeteorShipTests PRIVATE -freflection)
     target_link_libraries(MeteorShipTests PRIVATE Boost::json SFML::Graphics SFML::Window SFML::System)
+    # the tests read the OpenCL kernel straight from the source folder
+    target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    if(OpenCL_FOUND)
+        target_link_libraries(MeteorShipTests PRIVATE OpenCL::OpenCL)
+        target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_HAS_OPENCL)
+    endif()
     add_test(NAME MeteorShipTests COMMAND MeteorShipTests)
     if(WIN32)
         add_custom_command(TARGET MeteorShipTests POST_BUILD

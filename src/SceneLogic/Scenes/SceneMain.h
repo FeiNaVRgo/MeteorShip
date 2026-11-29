@@ -22,6 +22,7 @@
 namespace ms::systems {
     class AnimationSystem;
     class BehaviorSystem;
+    class CollisionSystem;
 }
 
 namespace ms::scene_logic::scenes {
@@ -67,9 +68,11 @@ namespace ms::scene_logic::scenes {
         float averageFrameTime = 0.f;
         float averageStepTime = 0.f;
         float averageBehaviorTime = 0.f;
+        float averageCollisionTime = 0.f;
         // owned by the world; stepped on its own during game over
         systems::AnimationSystem* animationSystem = nullptr;
         systems::BehaviorSystem* behaviorSystem = nullptr;
+        systems::CollisionSystem* collisionSystem = nullptr;
 
         // reused every frame by drawEnemyIndicators
         std::vector<sf::Vector2f> indicatorPositions;
