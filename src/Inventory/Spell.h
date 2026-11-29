@@ -326,14 +326,44 @@ namespace ms::inventory {
         }
     };
 
+    // A read-only list shared by every projectile fired from one cast. Spawning a
+    // projectile, or copying its hooks each step, copies one pointer instead of the
+    // whole spell tree (M9). push_back makes a new list, so others keep the old one.
+    template<typename T>
+    class SharedList {
+        std::shared_ptr<const std::vector<T>> items;
+
+    public:
+        SharedList() = default;
+        explicit SharedList(std::vector<T> values)
+            : items(values.empty() ? nullptr
+                                   : std::make_shared<const std::vector<T>>(std::move(values))) {}
+
+        [[nodiscard]] const std::vector<T>& all() const {
+            static const std::vector<T> none;
+            return items ? *items : none;
+        }
+        [[nodiscard]] std::size_t size() const { return items ? items->size() : 0; }
+        [[nodiscard]] bool empty() const { return size() == 0; }
+        const T& operator[](const std::size_t index) const { return all()[index]; }
+        auto begin() const { return all().begin(); }
+        auto end() const { return all().end(); }
+
+        void push_back(T value) {
+            std::vector<T> copy = all();
+            copy.push_back(std::move(value));
+            *this = SharedList(std::move(copy));
+        }
+    };
+
     struct ShootableSpell {
         Spell spell;
         ProjectileStats finalStats;
         SpellFormation payloadFormation;
-        std::vector<ProjectileModifierHook> modifierHooks;
+        SharedList<ProjectileModifierHook> modifierHooks;
         std::vector<UtilitySpellFunc> utility;
         // Nested payload: spells triggered on collision/timer/death
-        std::vector<ShootableSpell> payload;
+        SharedList<ShootableSpell> payload;
     };
 
     class SpellFactory {

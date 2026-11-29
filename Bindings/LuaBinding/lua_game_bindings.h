@@ -240,7 +240,8 @@ namespace ms::scripting {
             "final_stats", &inventory::ShootableSpell::finalStats,
             "payload_formation", &inventory::ShootableSpell::payloadFormation,
             "payload_count", [](const inventory::ShootableSpell& value) { return value.payload.size(); },
-            "get_payload", [](inventory::ShootableSpell& value, std::size_t index) -> inventory::ShootableSpell& {
+            // payloads are shared between projectiles, so scripts get a copy
+            "get_payload", [](const inventory::ShootableSpell& value, std::size_t index) -> inventory::ShootableSpell {
                 if (index >= value.payload.size()) throw std::out_of_range("spell payload index out of range");
                 return value.payload[index];
             },
@@ -360,7 +361,7 @@ namespace ms::scripting {
             "payload_formation", &Projectile::payloadFormation,
             "timer", &Projectile::timer,
             "payload_count", [](const Projectile& value) { return value.payload.size(); },
-            "get_payload", [](Projectile& value, std::size_t index) -> inventory::ShootableSpell& {
+            "get_payload", [](const Projectile& value, std::size_t index) -> inventory::ShootableSpell {
                 if (index >= value.payload.size()) throw std::out_of_range("projectile payload index out of range");
                 return value.payload[index];
             },
@@ -368,7 +369,7 @@ namespace ms::scripting {
                 value.payload.push_back(payload);
             },
             "modifier_hook_count", [](const Projectile& value) { return value.modifierHooks.size(); },
-            "get_modifier_hook", [](Projectile& value, std::size_t index) -> inventory::ProjectileModifierHook& {
+            "get_modifier_hook", [](const Projectile& value, std::size_t index) -> inventory::ProjectileModifierHook {
                 if (index >= value.modifierHooks.size()) throw std::out_of_range("projectile modifier hook index out of range");
                 return value.modifierHooks[index];
             },

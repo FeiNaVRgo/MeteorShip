@@ -2,6 +2,7 @@
 #define METEORSHIP_INVENTORY_H
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -76,6 +77,9 @@ namespace ms::inventory {
         std::vector<std::optional<Turret>> turrets;
         std::optional<SlotAddress> selectedSlot;
         bool uiInteractionPending = false;
+        // bumped by every edit (each one calls refreshUI), so others can tell when the
+        // deck or the mounts changed without comparing them
+        std::uint64_t editVersion = 0;
         ui::UINode* uiRoot = nullptr;
         ui::widgets::LabelWidget* statusWidget = nullptr;
         std::vector<SlotWidgetEntry> slotWidgets;
@@ -99,7 +103,10 @@ namespace ms::inventory {
         ui::UINode& addTurretModeToggle(std::size_t turretIndex, sf::Vector2f position);
         ui::UINode& addTurretStatus(std::size_t turretIndex, sf::Vector2f position);
         void ensureTurretColumnSlots();
+        // after an edit: every slot, label and mode button, plus the turret status
         void refreshUI();
+        // every frame: only mana and recharge, which change without an edit
+        void refreshTurretStatus();
         void handleSlotClick(const SlotAddress& address);
 
         Turret* mountedTurret(std::size_t turretIndex);
@@ -115,7 +122,8 @@ namespace ms::inventory {
                            std::size_t turretMountCount = DefaultTurretMountCount);
 
         void buildUI(ui::UINode& root);
-        void updateUI() { refreshUI(); }
+        void updateUI() { refreshTurretStatus(); }
+        [[nodiscard]] std::uint64_t getVersion() const { return editVersion; }
 
         std::size_t spellSlotCount() const { return spells.size(); }
         std::size_t turretMountCount() const { return turrets.size(); }

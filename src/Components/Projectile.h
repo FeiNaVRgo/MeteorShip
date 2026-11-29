@@ -22,8 +22,9 @@ namespace ms::components {
         inventory::TriggerType triggerType = inventory::TriggerType::None;
         inventory::SpellFormation payloadFormation;
         float timer = 0.f;
-        std::vector<inventory::ShootableSpell> payload;
-        std::vector<inventory::ProjectileModifierHook> modifierHooks;
+        // shared with every other projectile from the same cast; never edited in place
+        inventory::SharedList<inventory::ShootableSpell> payload;
+        inventory::SharedList<inventory::ProjectileModifierHook> modifierHooks;
         std::unordered_set<ecs::Entity> hitEntities;
         std::unordered_set<ecs::Entity> damagedEntities;
     };

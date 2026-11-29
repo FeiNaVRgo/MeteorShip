@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <unordered_set>
@@ -71,11 +72,14 @@ namespace ms::systems {
         void reset() override {
             turretEntities.clear();
             suppressFiringUntilRelease = false;
+            spritesForVersion.reset();
         }
 
     private:
         bool suppressFiringUntilRelease = false;
         std::vector<std::optional<ecs::Entity>> turretEntities;
+        // the inventory version the turret sprites were last copied from (M9)
+        std::optional<std::uint64_t> spritesForVersion;
 
         bool isFiring() {
             const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) &&
@@ -105,6 +109,9 @@ namespace ms::systems {
                 turretEntities.pop_back();
             }
             turretEntities.resize(mountCount);
+            // icons are copied again only after the inventory changed
+            const bool inventoryChanged = spritesForVersion != inventory.getVersion();
+            spritesForVersion = inventory.getVersion();
 
             for (std::size_t index = 0; index < mountCount; ++index) {
                 const auto* turret = inventory.turretAt(index);
@@ -117,10 +124,13 @@ namespace ms::systems {
                     continue;
                 }
 
+                bool created = false;
                 if (!entity || !entityManager.isEntityAlive(*entity)) {
                     entity = entityManager.createEntity();
                     entityManager.addComponent<components::Transform>(*entity);
+                    created = true;
                 }
+                if (!created && !inventoryChanged) continue;
 
                 const auto* icon = turret->getIcon();
                 if (icon) {

@@ -16,7 +16,7 @@ namespace ms::systems {
         void update(const float deltaTime) override {
             struct ExpiredProjectile {
                 ecs::Entity entity;
-                std::vector<inventory::ProjectileModifierHook> hooks;
+                inventory::SharedList<inventory::ProjectileModifierHook> hooks;
                 bool releasePayload;
             };
 
@@ -30,6 +30,8 @@ namespace ms::systems {
                         return;
                     }
 
+                    // a copy of the shared list (one pointer), so a hook that adds
+                    // entities can't pull the component out from under the loop
                     const auto hooks = projectile.modifierHooks;
                     inventory::ModifierContext context{
                         .world = world,

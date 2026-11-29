@@ -117,6 +117,7 @@ namespace ms::inventory {
     }
 
     void Inventory::refreshUI() {
+        ++editVersion;
         if (!uiRoot) return;
         ensureTurretColumnSlots();
 
@@ -143,7 +144,10 @@ namespace ms::inventory {
                 entry.widget->text = turret->getTargetMode() == TurretTargetMode::Automatic ? "A" : "M";
             }
         }
+        refreshTurretStatus();
+    }
 
+    void Inventory::refreshTurretStatus() {
         for (const auto& entry : turretStatusWidgets) {
             const auto* turret = turretAt(entry.turretIndex);
             entry.widget->visible = turret != nullptr;

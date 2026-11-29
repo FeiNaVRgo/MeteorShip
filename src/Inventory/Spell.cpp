@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 #include "Components/Enemy.h"
 #include "Components/Rigidbody.h"
@@ -192,16 +193,22 @@ namespace ms::inventory {
             std::optional<ecs::Entity> closestEnemy;
             float closestDistSq = searchRadius * searchRadius;
 
-            ecs.view<components::Enemy, components::Transform>().each(
-                [&](const ecs::Entity enemy, const components::Enemy&, const components::Transform& enemyTf) {
-                    if (!ecs.isEntityAlive(enemy)) return;
-                    float distSq = utility::squaredDistance(myPos, enemyTf.getPosition());
-                    if (distSq < closestDistSq) {
-                        closestDistSq = distSq;
-                        closestEnemy = enemy;
-                    }
+            // only what the quadtree has near the projectile, not every enemy (M8)
+            static std::vector<ecs::Entity> nearby;
+            nearby.clear();
+            ctx.world.getQuadtree().queryInto(searchRadius, myPos, nearby);
+            for (const auto enemy : nearby) {
+                if (!ecs.isEntityAlive(enemy) || !ecs.hasComponent<components::Enemy>(enemy) ||
+                    !ecs.hasComponent<components::Transform>(enemy)) {
+                    continue;
                 }
-            );
+                const float distSq = utility::squaredDistance(
+                    myPos, ecs.getComponent<components::Transform>(enemy).getPosition());
+                if (distSq < closestDistSq) {
+                    closestDistSq = distSq;
+                    closestEnemy = enemy;
+                }
+            }
 
             if (closestEnemy && ecs.isEntityAlive(*closestEnemy)) {
                 sf::Vector2f targetPos = ecs.getComponent<components::Transform>(*closestEnemy).getPosition();
@@ -431,13 +438,15 @@ namespace ms::inventory {
             shootable.spell = node.spell;
             shootable.finalStats = node.combinedStats;
             shootable.payloadFormation = node.payloadFormation;
-            shootable.modifierHooks = node.modifierHooks;
+            shootable.modifierHooks = SharedList<ProjectileModifierHook>(node.modifierHooks);
             shootable.utility = node.utility;
+            std::vector<ShootableSpell> payload;
             for (const auto& child : node.children) {
                 if (child) {
-                    shootable.payload.push_back(convertNodeToShootable(*child));
+                    payload.push_back(convertNodeToShootable(*child));
                 }
             }
+            shootable.payload = SharedList<ShootableSpell>(std::move(payload));
             return shootable;
         }
     }
