@@ -12,9 +12,7 @@ namespace ms::utility {
     public:
         template<typename T, typename F>
         static decltype(auto) createEventSignal(EventHandling& event_handling, F&& func) {
-            return event_handling.bindToSignal<T>([func](void* event) {
-                func(*static_cast<T*>(event));
-            });
+            return event_handling.bindToSignal<T>(std::function<void(const T&)>(std::forward<F>(func)));
         }
     };
 }

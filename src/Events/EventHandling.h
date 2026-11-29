@@ -5,7 +5,9 @@
 #ifndef METEORSHIP_EVENTHANDLING_H
 #define METEORSHIP_EVENTHANDLING_H
 
+#include <functional>
 #include <typeindex>
+#include <type_traits>
 #include <boost/signals2/signal.hpp>
 #include <SFML/Window/Event.hpp>
 #include <unordered_map>
@@ -19,7 +21,8 @@ namespace ms {
 namespace ms::utility {
     class EventHandling {
     private:
-        using Signature     = void(void*);
+        // the event is passed as a pointer to its exact type; bindToSignal casts it back
+        using Signature     = void(const void*);
         using Signal        = boost::signals2::signal<Signature>;
         using EventSignals  = std::unordered_map<std::type_index, Signal>;
 
@@ -93,13 +96,17 @@ namespace ms::utility {
 
             template<typename T>
             void operator()(T const& event) {
-                if (auto opt_sig = getEventSignal<std::remove_all_extents_t<T>>(); opt_sig.has_value()) {
+                if (auto opt_sig = getEventSignal<std::remove_cvref_t<T>>(); opt_sig.has_value()) {
                     auto& sig = opt_sig.value().get();
-                    sig((void*)(&event));
+                    sig(static_cast<const void*>(&event));
                 }
                 handle(event);
             }
         } visitor;
+
+        template<typename T>
+        static constexpr bool isKnownEvent =
+            IsVariantAlternative<T, SFMLEvents>::value || IsVariantAlternative<T, Event::events_t>::value;
 
     public:
         explicit EventHandling(Game& game) : visitor(eventSignals, game) {
@@ -107,14 +114,21 @@ namespace ms::utility {
             initEventSignalsFromV<Event::events_t>();//game events
         }
 
-        template<typename T, typename Func>
-        decltype(auto) bindToSignal(Func&& func) {
-            return eventSignals.at(typeid(T)).connect(std::forward<Func>(func));
+        // Calls func with every event of type T. The cast from the signal's pointer
+        // happens here, once, so subscribers get a typed reference (L10).
+        template<typename T>
+        boost::signals2::connection bindToSignal(std::function<void(const T&)> func) {
+            static_assert(isKnownEvent<T>,
+                          "bindToSignal: T must be one of the SFML events in SFMLEvents or a game event in Event::events_t");
+            return eventSignals.at(typeid(T)).connect([func = std::move(func)](const void* event) {
+                func(*static_cast<const T*>(event));
+            });
         }
 
-        template<typename Event>
-        decltype(auto) handleEvent(Event const& event) {
-            return event->visit(std::move(visitor)); // for sfml events and normal events
+        // for sfml events and game events; the visitor is reused, not moved from
+        template<typename EventType>
+        decltype(auto) handleEvent(EventType const& event) {
+            return event->visit(visitor);
         }
     private:
         template<typename V, std::size_t I = 0>

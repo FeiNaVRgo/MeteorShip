@@ -38,8 +38,8 @@ namespace ms::scripting {
     template<typename T>
     auto make_event_subscriber() {
         return [](utility::EventHandling& handler, sol::protected_function callback) {
-            auto connection = handler.bindToSignal<T>([callback = std::move(callback)](void* data) mutable {
-                const T eventCopy = *static_cast<const T*>(data);
+            auto connection = handler.bindToSignal<T>([callback = std::move(callback)](const T& event) mutable {
+                const T eventCopy = event;
                 (void)checkLuaResult(callback(eventCopy), "event callback");
             });
             // remembered by the script being run, so F5 can drop it before running the script again

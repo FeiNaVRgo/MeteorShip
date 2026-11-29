@@ -5,11 +5,20 @@
 #ifndef METEORSHIP_EVENT_H
 #define METEORSHIP_EVENT_H
 
+#include <type_traits>
+#include <utility>
 #include <variant>
 #include <SFML/System/Vector2.hpp>
 #include "ECS/ECS.h"
 
 namespace ms {
+    // true when T is one of the variant's alternatives
+    template<typename T, typename Variant>
+    struct IsVariantAlternative : std::false_type {};
+    template<typename T, typename... Alternatives>
+    struct IsVariantAlternative<T, std::variant<Alternatives...>>
+        : std::bool_constant<(std::is_same_v<T, Alternatives> || ...)> {};
+
     class Event {
     public:
         struct RemoveEntity {
@@ -42,8 +51,10 @@ namespace ms {
         using events_t = std::variant<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied>;
         events_t event_data;
 
-        template<typename TEventSubVariant> //I probably should check if the data type is in variant
-        constexpr Event(TEventSubVariant data) : event_data(data) {}
+        // only the event types listed in events_t (L10)
+        template<typename T>
+            requires IsVariantAlternative<std::remove_cvref_t<T>, events_t>::value
+        constexpr Event(T&& data) : event_data(std::forward<T>(data)) {}
 
         template <typename Visitor>
         decltype(auto) visit(Visitor&& visitor) const {
