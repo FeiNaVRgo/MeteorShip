@@ -50,6 +50,7 @@
 #include "Systems/Drawing/Effects.h"
 #include "Systems/Drawing/DrawingSystem.h"
 #include "Utility/CustomEntityLoader.h"
+#include "Utility/DataPath.h"
 #include "Utility/Log.h"
 #include "Utility/LuaCall.h"
 #include "Utility/OffscreenIndicators.h"
@@ -57,10 +58,10 @@
 
 namespace ms::scene_logic::scenes {
     namespace {
-        constexpr auto shipConfigPath = "./assets/ships/player_ship.json";
+        constexpr auto shipConfigPath = "assets/ships/player_ship.json";
 
         boost::json::object loadShipConfig() {
-            std::ifstream configFile(shipConfigPath);
+            std::ifstream configFile(utility::dataPath(shipConfigPath));
             if (!configFile) {
                 throw std::runtime_error("Failed to open ship layout: " + std::string(shipConfigPath));
             }
@@ -108,7 +109,7 @@ namespace ms::scene_logic::scenes {
             return offsets;
         }
 
-        constexpr auto waveFilePath = "./assets/waves/default.json";
+        constexpr auto waveFilePath = "assets/waves/default.json";
         // how far outside the visible rect enemies appear
         constexpr float spawnMargin = 64.f;
         constexpr float formationSpacing = 48.f;
@@ -135,7 +136,7 @@ namespace ms::scene_logic::scenes {
         world->registerSystem<systems::PlayerSystem>();
         world->registerSystem<systems::ProjectileSystem>();
         world->registerSystem<systems::MovementSystem>();
-        world->registerSystem<systems::BehaviorSystem>();
+        behaviorSystem = &world->registerSystem<systems::BehaviorSystem>();
         world->registerSystem<systems::SpatialHash>();
         auto& collisionSystem = world->registerSystem<systems::CollisionSystem>();
         auto& collisionResponse = world->registerSystem<systems::CollisionResponseSystem>();
@@ -263,7 +264,7 @@ namespace ms::scene_logic::scenes {
         }
         // the file is read on every run, so wave edits show up on Restart
         try {
-            waves.reset(loadWavePlan(waveFilePath));
+            waves.reset(loadWavePlan(utility::dataPath(waveFilePath)));
             if (waves.empty()) logging::warn("{} has no waves", waveFilePath);
         } catch (const std::exception& error) {
             logging::error("{}; using a single endless wave instead", error.what());
@@ -359,6 +360,7 @@ namespace ms::scene_logic::scenes {
         world->getECS().update(deltaTime);
         const std::chrono::duration<float> stepTime = std::chrono::steady_clock::now() - stepStart;
         averageStepTime += (stepTime.count() - averageStepTime) * 0.05f;
+        averageBehaviorTime += (behaviorSystem->lastUpdateSeconds - averageBehaviorTime) * 0.05f;
         // hits, deaths and removals from this step are handled before the next
         // step, so a destroyed projectile can't hit again in the same frame
         dispatchWorldEvents();
@@ -620,6 +622,7 @@ namespace ms::scene_logic::scenes {
             std::format("Frame  {:.2f} ms ({:.0f} fps)", averageFrameTime * 1000.f,
                         averageFrameTime > 0.f ? 1.f / averageFrameTime : 0.f),
             std::format("Step   {:.2f} ms", averageStepTime * 1000.f),
+            std::format("  AI   {:.2f} ms", averageBehaviorTime * 1000.f),
             std::format("Entities    {}", ecs.getAliveCount()),
             std::format("Enemies     {}", enemies),
             std::format("Projectiles {}", projectiles),

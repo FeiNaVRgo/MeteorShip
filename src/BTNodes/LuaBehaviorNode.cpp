@@ -4,6 +4,7 @@
 #include <sol/sol.hpp>
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -12,6 +13,7 @@
 #include "Game.h"
 #include "Utility/Log.h"
 #include "Utility/LuaCall.h"
+#include "Utility/LuaScripts.h"
 
 namespace ms::bt_nodes {
     namespace {
@@ -35,27 +37,6 @@ namespace ms::bt_nodes {
                 }
             }
             return sol::make_object(lua, table);
-        }
-
-        sol::table makeContext(sol::state& lua, const BTContext& context) {
-            const auto world = context.world.lock();
-            if (!world) throw std::runtime_error("Lua behavior node has no live world.");
-            sol::table result = lua.create_table();
-            result["world"] = world.get();
-            result["entity"] = context.entity;
-            result["player_entity"] = context.playerEntity
-                ? sol::make_object(lua, *context.playerEntity)
-                : sol::make_object(lua, sol::nil);
-            result["delta_time"] = context.deltaTime;
-            return result;
-        }
-
-        sol::protected_function getFunction(sol::state& lua, const std::string& name) {
-            const sol::object object = lua[name];
-            if (!object.valid() || object.get_type() != sol::type::function) {
-                throw std::runtime_error("Lua behavior function is not defined: " + name);
-            }
-            return object.as<sol::protected_function>();
         }
 
         sol::table parseJsonParameters(sol::state& lua, const std::string& jsonString) {
@@ -116,12 +97,106 @@ namespace ms::bt_nodes {
             return BT::NodeStatus::FAILURE;
         }
 
-        class LuaAction final : public BT::StatefulActionNode {
+        // What a Lua node keeps between ticks (M7). Each enemy's tree has its own
+        // nodes, so this is per entity: the function is looked up once (and again
+        // only after F5), the parameters are parsed once, and the context table is
+        // made once and only has its changed fields written each tick.
+        class LuaNodeState {
             Game& game;
+            const char* kind;
+            bool portsRead = false;
+            std::string scriptPath;
+            std::string functionName = "<no function>";
+            scripting::LuaFunctionRef function;
+            std::string parametersFrom; // the bt_parameters text the table was built from
+            std::string portParameters;
+            std::optional<sol::table> parameters;
+            std::optional<sol::table> context;
+            World* contextWorld = nullptr;
+            std::optional<ecs::Entity> contextEntity;
+            std::optional<ecs::Entity> contextPlayer;
+            bool playerWritten = false;
+
+        public:
+            LuaNodeState(Game& game, const char* kind) : game(game), kind(kind) {}
+
+            [[nodiscard]] const std::string& name() const { return functionName; }
+
+            BT::NodeStatus fail(const std::string_view message) const {
+                return reportNodeFailure(kind, functionName, message);
+            }
+
+            // Calls the function with (context, parameters). Returns nullopt after
+            // reporting a failure.
+            std::optional<sol::protected_function_result> call(const BT::TreeNode& node) {
+                if (!portsRead) {
+                    // script, function and parameters are fixed in the XML
+                    const auto script = node.getInput<std::string>("script");
+                    const auto name = node.getInput<std::string>("function");
+                    const auto ports = node.getInput<std::string>("parameters");
+                    if (!script || !name || !ports) {
+                        fail("missing a required input port");
+                        return std::nullopt;
+                    }
+                    scriptPath = script.value();
+                    functionName = name.value();
+                    portParameters = ports.value();
+                    portsRead = true;
+                }
+                const auto btContext = node.getInput<BTContext>("bt_context");
+                const auto btParameters = node.getInput<std::string>("bt_parameters");
+                if (!btContext || !btParameters) {
+                    fail("missing a required input port");
+                    return std::nullopt;
+                }
+
+                // a script that failed to load is not read again until F5
+                if (function.empty()) function = game.luaFunction(scriptPath, functionName);
+                auto* luaFunction = function.get();
+                if (!luaFunction) {
+                    fail("is not defined in " + scriptPath);
+                    return std::nullopt;
+                }
+
+                auto& lua = game.getLuaState();
+                if (!parameters || parametersFrom != btParameters.value()) {
+                    parameters = getParameters(lua, btParameters.value(), portParameters);
+                    parametersFrom = btParameters.value();
+                }
+
+                const auto world = btContext->world.lock();
+                if (!world) {
+                    fail("has no live world");
+                    return std::nullopt;
+                }
+                if (!context) context = lua.create_table();
+                auto& table = *context;
+                // userdata is only made again when the value really changed
+                if (contextWorld != world.get()) {
+                    table["world"] = world.get();
+                    contextWorld = world.get();
+                }
+                if (contextEntity != btContext->entity) {
+                    table["entity"] = btContext->entity;
+                    contextEntity = btContext->entity;
+                }
+                if (!playerWritten || contextPlayer != btContext->playerEntity) {
+                    if (btContext->playerEntity) table["player_entity"] = *btContext->playerEntity;
+                    else table["player_entity"] = sol::lua_nil;
+                    contextPlayer = btContext->playerEntity;
+                    playerWritten = true;
+                }
+                table["delta_time"] = btContext->deltaTime;
+                return (*luaFunction)(table, *parameters);
+            }
+        };
+
+        class LuaAction final : public BT::StatefulActionNode {
+            LuaNodeState state;
 
         public:
             LuaAction(const std::string& name, const BT::NodeConfig& config, Game& game)
-                : BT::StatefulActionNode(name, config), game(game) {}
+                : BT::StatefulActionNode(name, config), state(game, "LuaAction") {}
 
             static BT::PortsList providedPorts() {
                 return {
@@ -134,24 +209,12 @@ namespace ms::bt_nodes {
             }
 
             BT::NodeStatus run() {
-                const auto functionName = getInput<std::string>("function");
-                const std::string name = functionName ? functionName.value() : std::string("<no function>");
                 try {
-                    const auto context = getInput<BTContext>("bt_context");
-                    const auto bt_parameters = getInput<std::string>("bt_parameters");
-                    const auto script = getInput<std::string>("script");
-                    const auto parameters = getInput<std::string>("parameters");
-                    if (!context || !bt_parameters || !script || !functionName || !parameters) {
-                        return reportNodeFailure("LuaAction", name, "missing a required input port");
-                    }
-                    game.loadLuaScript(script.value());
-                    auto& lua = game.getLuaState();
-                    auto function = getFunction(lua, name);
-                    auto luaContext = makeContext(lua, context.value());
-                    auto luaParameters = getParameters(lua, bt_parameters.value(), parameters.value());
-                    return luaStatus(function(luaContext, luaParameters), name);
+                    const auto result = state.call(*this);
+                    if (!result) return BT::NodeStatus::FAILURE;
+                    return luaStatus(*result, state.name());
                 } catch (const std::exception& error) {
-                    return reportNodeFailure("LuaAction", name, error.what());
+                    return state.fail(error.what());
                 }
             }
 
@@ -161,11 +224,11 @@ namespace ms::bt_nodes {
         };
 
         class LuaCondition final : public BT::ConditionNode {
-            Game& game;
+            LuaNodeState state;
 
         public:
             LuaCondition(const std::string& name, const BT::NodeConfig& config, Game& game)
-                : BT::ConditionNode(name, config), game(game) {}
+                : BT::ConditionNode(name, config), state(game, "LuaCondition") {}
 
             static BT::PortsList providedPorts() {
                 return {
@@ -178,31 +241,18 @@ namespace ms::bt_nodes {
             }
 
             BT::NodeStatus tick() override {
-                const auto functionName = getInput<std::string>("function");
-                const std::string name = functionName ? functionName.value() : std::string("<no function>");
                 try {
-                    const auto context = getInput<BTContext>("bt_context");
-                    const auto bt_parameters = getInput<std::string>("bt_parameters");
-                    const auto script = getInput<std::string>("script");
-                    const auto parameters = getInput<std::string>("parameters");
-                    if (!context || !bt_parameters || !script || !functionName || !parameters) {
-                        return reportNodeFailure("LuaCondition", name, "missing a required input port");
-                    }
-                    game.loadLuaScript(script.value());
-                    auto& lua = game.getLuaState();
-                    auto function = getFunction(lua, name);
-                    auto luaContext = makeContext(lua, context.value());
-                    auto luaParameters = getParameters(lua, bt_parameters.value(), parameters.value());
-                    const auto result = function(luaContext, luaParameters);
-                    if (!scripting::checkLuaResult(result, "condition '" + name + "'")) {
+                    const auto result = state.call(*this);
+                    if (!result) return BT::NodeStatus::FAILURE;
+                    if (!scripting::checkLuaResult(*result, "condition '" + state.name() + "'")) {
                         return BT::NodeStatus::FAILURE;
                     }
-                    if (result.get_type() != sol::type::boolean) {
-                        return reportNodeFailure("LuaCondition", name, "must return true or false");
+                    if (result->get_type() != sol::type::boolean) {
+                        return state.fail("must return true or false");
                     }
-                    return result.get<bool>() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+                    return result->get<bool>() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
                 } catch (const std::exception& error) {
-                    return reportNodeFailure("LuaCondition", name, error.what());
+                    return state.fail(error.what());
                 }
             }
         };

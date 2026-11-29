@@ -21,6 +21,7 @@
 
 namespace ms::systems {
     class AnimationSystem;
+    class BehaviorSystem;
 }
 
 namespace ms::scene_logic::scenes {
@@ -65,8 +66,10 @@ namespace ms::scene_logic::scenes {
         // smoothed timings for the debug overlay, in seconds
         float averageFrameTime = 0.f;
         float averageStepTime = 0.f;
+        float averageBehaviorTime = 0.f;
         // owned by the world; stepped on its own during game over
         systems::AnimationSystem* animationSystem = nullptr;
+        systems::BehaviorSystem* behaviorSystem = nullptr;
 
         // reused every frame by drawEnemyIndicators
         std::vector<sf::Vector2f> indicatorPositions;
