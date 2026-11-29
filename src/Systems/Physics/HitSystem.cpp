@@ -27,8 +27,11 @@ namespace ms::systems {
             });
 
         std::vector<std::pair<ecs::Entity, ecs::Entity>> candidatePairs; //how much to reserve
+        std::vector<ecs::Entity> candidates; // reused for every query
         for (const auto& [entity, entityBounds] : bounds) {
-            for (const auto candidate : world.getQuadtree().queryPotential(entityBounds)) {
+            candidates.clear();
+            world.getQuadtree().queryInto(entityBounds, candidates);
+            for (const auto candidate : candidates) {
                 if (candidate == entity || !getWorld().getECS().hasComponent<components::Hitbox>(candidate)) {
                     continue;
                 }

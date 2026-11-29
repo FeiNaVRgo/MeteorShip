@@ -23,6 +23,9 @@
 
 namespace ms::systems {
     class SpatialHash : public ecs::System {
+        // one entity's corner points at a time, reused instead of allocated per entity
+        std::vector<sf::Vector2f> points;
+
     public:
         // How far past the camera's edges, in screen sizes, entities stay indexed.
         // Physics, hits and turret targeting only see entities inside this band,
@@ -49,9 +52,10 @@ namespace ms::systems {
                        components::BoundingBox& boundingBox,
                        const components::Transform& transform) {
                     auto& entityManager = getWorld().getECS();
-                    std::vector<sf::Vector2f> points;
-                    const auto transformPoint = [&transform, &points](const sf::Vector2f point) {
-                        points.push_back(transform.getTransform().transformPoint(point));
+                    points.clear();
+                    const auto& matrix = transform.getTransform();
+                    const auto transformPoint = [&matrix, this](const sf::Vector2f point) {
+                        points.push_back(matrix.transformPoint(point));
                     };
 
                     if (entityManager.hasComponent<components::CollisionShape>(entity)) {

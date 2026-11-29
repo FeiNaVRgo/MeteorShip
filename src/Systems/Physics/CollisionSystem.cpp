@@ -16,11 +16,6 @@
 
 namespace ms::systems {
     namespace {
-        struct TransformedTriangle {
-            components::CollisionShape::Triangle vertices;
-            sf::FloatRect bounds;
-        };
-
         sf::FloatRect getBounds(
             const components::CollisionShape::Triangle& triangle) {
             float minX = triangle[0].x;
@@ -37,6 +32,21 @@ namespace ms::systems {
         }
     }
 
+    void CollisionSystem::transformShape(const std::size_t shapeIndex) {
+        const auto& shape = shapes[shapeIndex];
+        const auto& transform =
+            getWorld().getECS().getComponent<components::Transform>(shape.entity).getTransform();
+        auto& transformed = transformedTriangles[shapeIndex];
+        transformed.clear();
+        for (const auto& triangle : shape.shape->getTriangles()) {
+            components::CollisionShape::Triangle worldTriangle;
+            for (std::size_t vertex = 0; vertex < 3; ++vertex) {
+                worldTriangle[vertex] = transform.transformPoint(triangle[vertex]);
+            }
+            transformed.push_back({worldTriangle, getBounds(worldTriangle)});
+        }
+    }
+
     void CollisionSystem::update(float) {
         auto& world = getWorld();
         auto& entityManager = world.getECS();
@@ -45,16 +55,11 @@ namespace ms::systems {
             throw std::logic_error("CollisionSystem requires a CollisionResponseSystem");
         }
 
-        struct ShapeData {
-            ecs::Entity entity;
-            sf::FloatRect bounds;
-            const components::CollisionShape* shape;
-        };
-        std::vector<ShapeData> shapes;
-        std::unordered_map<ecs::Entity, std::size_t> shapeIndices;
+        shapes.clear();
+        shapeIndices.clear();
         entityManager.view<
             components::CollisionShape, components::BoundingBox, components::Transform>()
-            .each([&shapes, &shapeIndices](
+            .each([this](
                 const ecs::Entity entity,
                 const components::CollisionShape& shape,
                 const components::BoundingBox& boundingBox,
@@ -63,57 +68,53 @@ namespace ms::systems {
                 shapes.push_back({entity, boundingBox.bounds, &shape});
             });
 
-        std::vector<std::pair<ecs::Entity, ecs::Entity>> candidatePairs;
+        entityPairs.clear();
         for (const auto& shape : shapes) {
             if (shape.shape->getTriangles().empty()) {
                 continue;
             }
-            for (const auto candidate : quadtree.queryPotential(shape.bounds)) {
+            candidates.clear();
+            quadtree.queryInto(shape.bounds, candidates);
+            for (const auto candidate : candidates) {
                 const auto candidateIndex = shapeIndices.find(candidate);
                 if (candidate == shape.entity || candidateIndex == shapeIndices.end() ||
                     shapes[candidateIndex->second].shape->getTriangles().empty()) {
                     continue;
                 }
-                candidatePairs.emplace_back(
+                entityPairs.emplace_back(
                     std::min(shape.entity, candidate), std::max(shape.entity, candidate));
             }
         }
-        std::ranges::sort(candidatePairs);
-        candidatePairs.erase(
-            std::ranges::unique(candidatePairs).begin(), candidatePairs.end());
+        std::ranges::sort(entityPairs);
+        entityPairs.erase(std::ranges::unique(entityPairs).begin(), entityPairs.end());
 
-        std::vector<std::vector<TransformedTriangle>>
-            transformedTriangles(shapes.size());
-
-        //function for transforming
-        const auto transformShape = [&](const std::size_t shapeIndex) {
-            const auto& shape = shapes[shapeIndex];
-            const auto& transform =
-                entityManager.getComponent<components::Transform>(shape.entity).getTransform();
-            auto& transformed = transformedTriangles[shapeIndex];
-            transformed.reserve(shape.shape->getTriangles().size());
-            for (const auto& triangle : shape.shape->getTriangles()) {
-                components::CollisionShape::Triangle worldTriangle;
-                for (std::size_t vertex = 0; vertex < 3; ++vertex) {
-                    worldTriangle[vertex] = transform.transformPoint(triangle[vertex]);
-                }
-                transformed.push_back({worldTriangle, getBounds(worldTriangle)});
-            }
-        };
+        // look the shapes up once per pair, not once per pair per solver pass
+        pairs.clear();
+        transformedTriangles.resize(shapes.size());
+        needsTransform.assign(shapes.size(), 0);
+        for (const auto& [first, second] : entityPairs) {
+            const auto firstShape = shapeIndices.at(first);
+            const auto secondShape = shapeIndices.at(second);
+            pairs.push_back({first, second, firstShape, secondShape});
+            // only shapes that can touch something are transformed at all
+            needsTransform[firstShape] = 1;
+            needsTransform[secondShape] = 1;
+        }
 
         constexpr std::size_t solverIterations = 8;
         for (std::size_t iteration = 0; iteration < solverIterations; ++iteration) {
             for (std::size_t shapeIndex = 0; shapeIndex < shapes.size(); ++shapeIndex) {
-                transformedTriangles[shapeIndex].clear();
+                if (!needsTransform[shapeIndex]) continue;
                 transformShape(shapeIndex);
+                needsTransform[shapeIndex] = 0;
             }
 
-            std::vector<std::optional<collision_geometry::Contact>> contacts(candidatePairs.size());
+            contacts.assign(pairs.size(), std::nullopt);
             bool foundContact = false;
-            for (std::size_t pairIndex = 0; pairIndex < candidatePairs.size(); ++pairIndex) {
-                const auto [first, second] = candidatePairs[pairIndex];
-                const auto& firstTriangles = transformedTriangles[shapeIndices.at(first)];
-                const auto& secondTriangles = transformedTriangles[shapeIndices.at(second)];
+            for (std::size_t pairIndex = 0; pairIndex < pairs.size(); ++pairIndex) {
+                const auto& pair = pairs[pairIndex];
+                const auto& firstTriangles = transformedTriangles[pair.firstShape];
+                const auto& secondTriangles = transformedTriangles[pair.secondShape];
                 for (const auto& firstTriangle : firstTriangles) {
                     for (const auto& secondTriangle : secondTriangles) {
                         if (!firstTriangle.bounds.findIntersection(secondTriangle.bounds)) {
@@ -136,18 +137,23 @@ namespace ms::systems {
             }
 
             bool correctedPosition = false;
-            for (std::size_t index = 0; index < candidatePairs.size(); ++index) {
+            for (std::size_t index = 0; index < pairs.size(); ++index) {
                 if (!contacts[index]) {
                     continue;
                 }
-                const auto [first, second] = candidatePairs[index];
-                correctedPosition |= collisionResponseSystem->resolveCollision(
-                    Event::CollisionDetected{
-                        .first = first,
-                        .second = second,
-                        .normal = contacts[index]->normal,
-                        .penetration = contacts[index]->penetration
-                    });
+                const auto& pair = pairs[index];
+                if (collisionResponseSystem->resolveCollision(
+                        Event::CollisionDetected{
+                            .first = pair.first,
+                            .second = pair.second,
+                            .normal = contacts[index]->normal,
+                            .penetration = contacts[index]->penetration
+                        })) {
+                    correctedPosition = true;
+                    // these two moved, so the next pass needs their new triangles
+                    needsTransform[pair.firstShape] = 1;
+                    needsTransform[pair.secondShape] = 1;
+                }
             }
             if (!correctedPosition) {
                 break;
