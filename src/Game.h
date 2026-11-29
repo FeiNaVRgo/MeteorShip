@@ -65,8 +65,8 @@ namespace ms {
         // require()d modules by name; cleared by F5
         std::unordered_map<std::string, sol::object> modules;
         std::unordered_set<std::string> modulesLoading;
-        // behavior tree XML by path, so spawning an enemy doesn't read the disk
-        std::unordered_map<std::string, std::string> behaviorTreeXml;
+        // behavior tree file -> the ID of its main tree, registered with the factory once
+        std::unordered_map<std::string, std::string> behaviorTreeIds;
         bool closeRequested = false;
         ui::Console console;
 
@@ -104,8 +104,9 @@ namespace ms {
         scripting::LuaFunctionRef luaFunction(const std::string& scriptPath, const std::string& name);
         // F5: runs every loaded script again. A script that fails keeps its old version.
         void reloadLuaScripts();
-        // the XML of a behavior tree file, read once
-        const std::string& getBehaviorTreeXml(const std::string& path);
+        // Parses a behavior tree file the first time it is asked for and registers its
+        // trees with the factory; returns the ID to pass to factory.createTree (L11).
+        const std::string& getBehaviorTreeId(const std::string& path);
 
         void update(sf::Time const &elapsed) const;
 

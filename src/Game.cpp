@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 #include <stdexcept>
 #include <string>
 
@@ -394,7 +395,9 @@ namespace ms
         modules.clear();
         modulesLoading.clear();
         failedScripts.clear();
-        behaviorTreeXml.clear();
+        // trees are parsed again on the next spawn; running trees keep their nodes
+        behaviorTreeIds.clear();
+        factory.clearRegisteredBehaviorTrees();
         scripting::resetFailures();
         std::size_t failed = 0;
         for (const auto& script : scriptLoadOrder) {
@@ -411,14 +414,41 @@ namespace ms
         logging::info("Reloaded {} Lua scripts, {} failed", scriptLoadOrder.size() - failed, failed);
     }
 
-    const std::string& Game::getBehaviorTreeXml(const std::string& path) {
+    const std::string& Game::getBehaviorTreeId(const std::string& path) {
         const auto key = utility::normalizedDataKey(path);
-        if (const auto found = behaviorTreeXml.find(key); found != behaviorTreeXml.end()) return found->second;
+        if (const auto found = behaviorTreeIds.find(key); found != behaviorTreeIds.end()) return found->second;
         const auto file = utility::modDataPath(key);
         std::ifstream stream(file, std::ios::binary);
         if (!stream) throw std::runtime_error("Failed to open behavior tree " + key);
         std::stringstream contents;
         contents << stream.rdbuf();
-        return behaviorTreeXml.emplace(key, contents.str()).first->second;
+        const std::string xml = contents.str();
+
+        // the main tree: main_tree_to_execute if the file names one, else its first tree
+        const auto attribute = [&xml](const std::string_view name, std::size_t from) -> std::string {
+            const auto at = xml.find(name, from);
+            if (at == std::string::npos) return {};
+            const auto open = xml.find_first_of("\"'", at + name.size());
+            if (open == std::string::npos) return {};
+            const auto close = xml.find(xml[open], open + 1);
+            return close == std::string::npos ? std::string{} : xml.substr(open + 1, close - open - 1);
+        };
+        std::string id = attribute("main_tree_to_execute", 0);
+        if (id.empty()) {
+            if (const auto tree = xml.find("<BehaviorTree"); tree != std::string::npos) id = attribute("ID", tree);
+        }
+        if (id.empty()) throw std::runtime_error(key + " has no <BehaviorTree ID=...>");
+
+        try {
+            factory.registerBehaviorTreeFromText(xml);
+        } catch (const std::exception& error) {
+            throw std::runtime_error("Failed to load behavior tree " + key + ": " + error.what());
+        }
+        const auto registered = factory.registeredBehaviorTrees();
+        if (std::ranges::find(registered, id) == registered.end()) {
+            throw std::runtime_error(key + ": tree '" + id + "' was not registered");
+        }
+        logging::info("Behavior tree {} loaded (main tree '{}')", key, id);
+        return behaviorTreeIds.emplace(key, std::move(id)).first->second;
     }
 } // ms

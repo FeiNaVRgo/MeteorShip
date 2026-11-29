@@ -547,9 +547,8 @@ namespace ms::utility {
             .playerEntity = playerEntity
         });
         blackboard->set("bt_parameters", boost::json::serialize(boost::json::value(parameters)));
-        // the XML is read once per file, not for every enemy that spawns
-        auto tree = game.getBehaviorTreeFactory().createTreeFromText(game.getBehaviorTreeXml(behaviorTree),
-                                                                     blackboard);
+        // the file is parsed once; each enemy only builds its own copy of the tree (L11)
+        auto tree = game.getBehaviorTreeFactory().createTree(game.getBehaviorTreeId(behaviorTree), blackboard);
         return {
             .BTTree = std::move(tree),
             .blackboard = std::move(blackboard)
