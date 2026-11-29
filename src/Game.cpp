@@ -224,7 +224,14 @@ namespace ms
             handleEvents();
             if (closeRequested) break;//very not elegant qwp
 
-            sceneManager.getCurrentScene()->drawUI(ctx); // render of ui, puts stuff into nuklear buffer that will be drawn later
+            auto isActiveWindow = mainWindow.setActive(true);
+            mainWindow.clear(sf::Color(bg.r * 255, bg.g * 255, bg.b * 255, bg.a * 255));
+
+            update(elapsed);
+
+            // the UI is built after the simulation step, so it shows this frame's state; its
+            // input was already gathered in handleEvents (L9)
+            sceneManager.getCurrentScene()->drawUI(ctx); // fills Nuklear's buffer, drawn below
             console.draw(ctx, mainWindow.getSize(), lua);
             const auto windowSize = mainWindow.getSize();
             const struct nk_rect fpsBounds{
@@ -244,11 +251,6 @@ namespace ms
             nk_end(ctx);
             nk_style_pop_color(ctx);
             nk_style_pop_style_item(ctx);
-
-            auto isActiveWindow = mainWindow.setActive(true);
-            mainWindow.clear(sf::Color(bg.r * 255, bg.g * 255, bg.b * 255, bg.a * 255));
-
-            update(elapsed);
 
             // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
             // can't save those (they only cover the old attribute stack), so instead we
