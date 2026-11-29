@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
 #include "Spell.h"
@@ -117,7 +118,16 @@ namespace ms::inventory {
         const std::optional<Turret>* turretSlot(const SlotAddress& address) const;
         bool moveOrSwap(const SlotAddress& source, const SlotAddress& destination);
 
+        // a screen rect another panel covers (the shop), so clicks there don't fire the turrets
+        std::optional<sf::FloatRect> pointerBlocker;
+
     public:
+        // every spell slot and turret mount, to put back with restoreLoadout when a run starts
+        struct Loadout {
+            std::vector<std::optional<Spell>> spells;
+            std::vector<std::optional<Turret>> turrets;
+        };
+
         explicit Inventory(std::size_t spellSlotCount = DefaultSpellSlotCount,
                            std::size_t turretMountCount = DefaultTurretMountCount);
 
@@ -148,6 +158,12 @@ namespace ms::inventory {
         const std::optional<SlotAddress>& selectedAddress() const { return selectedSlot; }
         SlotClickResult clickSlot(const SlotAddress& address);
         bool isPointerOverInteractiveWidget(sf::Vector2f position) const;
+        void setPointerBlocker(std::optional<sf::FloatRect> rect) { pointerBlocker = rect; }
+
+        [[nodiscard]] Loadout saveLoadout() const { return {spells, turrets}; }
+        void restoreLoadout(const Loadout& loadout);
+        [[nodiscard]] bool hasFreeSpellSlot() const;
+        [[nodiscard]] bool hasFreeTurretMount() const;
         bool consumeUiInteraction() {
             const bool pending = uiInteractionPending;
             uiInteractionPending = false;

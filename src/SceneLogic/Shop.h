@@ -1,0 +1,60 @@
+#ifndef METEORSHIP_SHOP_H
+#define METEORSHIP_SHOP_H
+
+// The shop between waves (F10): a few random spells and turrets, bought with the scrap
+// enemies drop. This class only keeps the offers and the prices; SceneMain draws the
+// panel and hands out what was bought.
+
+#include <cstddef>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace ms::scene_logic {
+    enum class ShopItemKind { Spell, Turret };
+
+    struct ShopItem {
+        ShopItemKind kind = ShopItemKind::Spell;
+        std::string id;      // spell or turret definition id
+        std::string name;    // shown in the panel
+        int price = 0;       // JSON "price" in the spell or turret file
+    };
+
+    struct ShopOffer {
+        ShopItem item;
+        bool sold = false;
+    };
+
+    class Shop {
+        std::vector<ShopItem> catalog;
+        std::vector<ShopOffer> offers;
+        int rerolls = 0;
+
+        void rollOffers(std::mt19937& random);
+
+    public:
+        static constexpr std::size_t OfferCount = 3;
+        static constexpr int RepairPrice = 20;
+        static constexpr float RepairFraction = 0.3f; // of the hull's maximum
+        static constexpr int FirstRerollPrice = 10;
+        static constexpr int RerollPriceStep = 5;     // each reroll in one visit costs this much more
+
+        // everything the shop can offer; items with a negative price are left out
+        void setCatalog(std::vector<ShopItem> items);
+        [[nodiscard]] bool empty() const { return catalog.empty(); }
+
+        // a new visit: fresh offers, and the reroll price starts over
+        void open(std::mt19937& random);
+        [[nodiscard]] const std::vector<ShopOffer>& getOffers() const { return offers; }
+
+        [[nodiscard]] bool canBuy(std::size_t index, int scrap) const;
+        // marks the offer sold and takes its price; false (nothing changes) if it can't be bought
+        bool buy(std::size_t index, int& scrap);
+
+        [[nodiscard]] int rerollPrice() const { return FirstRerollPrice + rerolls * RerollPriceStep; }
+        // new offers in the same visit; false (nothing changes) if the scrap isn't enough
+        bool reroll(int& scrap, std::mt19937& random);
+    };
+}
+
+#endif //METEORSHIP_SHOP_H

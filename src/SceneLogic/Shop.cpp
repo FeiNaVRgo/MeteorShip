@@ -1,0 +1,50 @@
+#include "Shop.h"
+
+#include <algorithm>
+#include <numeric>
+#include <utility>
+
+namespace ms::scene_logic {
+    void Shop::setCatalog(std::vector<ShopItem> items) {
+        std::erase_if(items, [](const ShopItem& item) { return item.price < 0; });
+        catalog = std::move(items);
+        offers.clear();
+        rerolls = 0;
+    }
+
+    void Shop::rollOffers(std::mt19937& random) {
+        // different items in every offer, as long as the catalog has enough
+        std::vector<std::size_t> order(catalog.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::ranges::shuffle(order, random);
+        offers.clear();
+        for (std::size_t i = 0; i < std::min(OfferCount, order.size()); ++i) {
+            offers.push_back({catalog[order[i]], false});
+        }
+    }
+
+    void Shop::open(std::mt19937& random) {
+        rerolls = 0;
+        rollOffers(random);
+    }
+
+    bool Shop::canBuy(const std::size_t index, const int scrap) const {
+        return index < offers.size() && !offers[index].sold && scrap >= offers[index].item.price;
+    }
+
+    bool Shop::buy(const std::size_t index, int& scrap) {
+        if (!canBuy(index, scrap)) return false;
+        scrap -= offers[index].item.price;
+        offers[index].sold = true;
+        return true;
+    }
+
+    bool Shop::reroll(int& scrap, std::mt19937& random) {
+        const int price = rerollPrice();
+        if (scrap < price || catalog.empty()) return false;
+        scrap -= price;
+        ++rerolls;
+        rollOffers(random);
+        return true;
+    }
+}

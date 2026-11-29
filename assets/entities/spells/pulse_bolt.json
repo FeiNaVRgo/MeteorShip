@@ -2,6 +2,7 @@
   "id": "pulse_bolt",
   "name": "Pulse Bolt",
   "type": "projectile",
+  "price": 25,
   "icon": "Fire-projectile",
   "projectile_sprite": "Fire-projectile",
   "stats": {

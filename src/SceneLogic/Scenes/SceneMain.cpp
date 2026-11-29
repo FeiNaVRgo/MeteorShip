@@ -130,6 +130,20 @@ namespace ms::scene_logic::scenes {
             const int total = static_cast<int>(seconds);
             return std::format("{}:{:02}", total / 60, total % 60);
         }
+
+        // a button with the menus' nine-slice look
+        bool styledButton(nk_context* ctx, const nk_style_button& style, const char* text) {
+            nk_style_push_style_item(ctx, &ctx->style.button.normal, style.normal);
+            nk_style_push_style_item(ctx, &ctx->style.button.hover, style.hover);
+            nk_style_push_style_item(ctx, &ctx->style.button.active, style.active);
+            nk_style_push_float(ctx, &ctx->style.button.border, 0.f);
+            const bool clicked = nk_button_label(ctx, text);
+            nk_style_pop_float(ctx);
+            nk_style_pop_style_item(ctx);
+            nk_style_pop_style_item(ctx);
+            nk_style_pop_style_item(ctx);
+            return clicked;
+        }
     }
 
     SceneMain::SceneMain(Game& game, std::string name) : SceneBase(game, std::move(name)) {
@@ -153,9 +167,11 @@ namespace ms::scene_logic::scenes {
 
         inventory.buildUI(*ui.root);
         utility::CustomEntityLoader loader{this->game};
+        std::vector<ShopItem> shopItems;
         for (auto& definition : loader.loadSpells()) {
             spellsById.emplace(definition.id, definition.spell);
             if (definition.enemyOnly) continue;
+            shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
             if (!inventory.storeSpell(std::move(definition.spell))) {
                 logging::warn("Spell inventory is full; '{}' was not added", definition.id);
             }
@@ -172,6 +188,7 @@ namespace ms::scene_logic::scenes {
             enemyTurrets.insert_or_assign(definition.id, std::move(armed));
 
             if (definition.enemyOnly) continue;
+            shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
             if (turretIndex >= inventory.turretMountCount()) {
                 logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted",
                               definition.id);
@@ -198,6 +215,8 @@ namespace ms::scene_logic::scenes {
             ++turretIndex;
         }
         enemyDefinitions = loader.loadEnemies();
+        shop.setCatalog(std::move(shopItems));
+        startingLoadout = inventory.saveLoadout();
     }
 
     void SceneMain::init() {
@@ -211,6 +230,13 @@ namespace ms::scene_logic::scenes {
         announcedWave = 0;
         warnedInventoryFull = false;
         spawnRequests.clear();
+        inventory.restoreLoadout(startingLoadout);
+        inventory.setPointerBlocker(std::nullopt);
+        scrap = 0;
+        shopOpen = false;
+        shopWave = 0;
+        shopMessage.clear();
+        pendingShopAction.reset();
         loadBestScore();
 
         auto& events = game.getEventHandler();
@@ -279,6 +305,9 @@ namespace ms::scene_logic::scenes {
         playerEntity.reset();
         spawnRequests.clear();
         pendingAction = PendingAction::None;
+        pendingShopAction.reset();
+        shopOpen = false;
+        inventory.setPointerBlocker(std::nullopt);
         // other scenes draw with the plain window view
         // (sized to the current window, so menus aren't stretched after a resize)
         auto& window = game.getMainWindow();
@@ -311,6 +340,7 @@ namespace ms::scene_logic::scenes {
         runPendingAction();
         // "Main menu" switched scenes: this scene is torn down, draw nothing more
         if (game.getSceneManager().getCurrentScene() != this) return;
+        runShopAction();
         averageFrameTime += (elapsedTime - averageFrameTime) * 0.05f;
 
         if (state == GameState::Playing) {
@@ -371,7 +401,11 @@ namespace ms::scene_logic::scenes {
         std::size_t enemiesAlive = 0;
         world->getECS().view<components::Enemy>().each(
             [&enemiesAlive](const ecs::Entity, const components::Enemy&) { ++enemiesAlive; });
-        waves.update(deltaTime, enemiesAlive, spawnRequests);
+        // a cleared wave opens the shop; the next wave waits until it is closed
+        if (!shopOpen && !shop.empty() && waves.betweenWaves() && waves.waveNumber() > shopWave) {
+            openShop();
+        }
+        if (!shopOpen) waves.update(deltaTime, enemiesAlive, spawnRequests);
         if (waves.waveNumber() != announcedWave) {
             announcedWave = waves.waveNumber();
             systems::playSound(*world, "wave", 0.7f);
@@ -451,6 +485,7 @@ namespace ms::scene_logic::scenes {
         if (state == GameState::GameOver) return;
         stats.score += world->getECS().getComponent<components::Enemy>(enemy).scoreValue;
         ++stats.kills;
+        if (definition && position && definition->scrap > 0) spawnScrap(definition->scrap, *position);
 
         if (!definition || !position || definition->loot.empty() || definition->dropChance <= 0.f) return;
         std::uniform_real_distribution<float> roll(0.f, 1.f);
@@ -481,6 +516,28 @@ namespace ms::scene_logic::scenes {
         ecs.addComponent<components::Pickup>(entity, components::Pickup{.spellId = spellId});
     }
 
+    void SceneMain::spawnScrap(const int value, const sf::Vector2f position) {
+        auto& ecs = world->getECS();
+        const auto entity = ecs.createEntity();
+        auto& transform = ecs.addComponent<components::Transform>(entity);
+        // a little off the wreck, so it doesn't sit under a dropped spell
+        std::uniform_real_distribution<float> offset(-12.f, 12.f);
+        transform.setPosition(position + sf::Vector2f(offset(random), offset(random)));
+
+        // a gold diamond, a bit bigger for more scrap
+        const float radius = 5.f + std::min(static_cast<float>(value), 20.f) * 0.3f;
+        sf::VertexArray diamond(sf::PrimitiveType::TriangleFan, 4);
+        diamond[0].position = {0.f, -radius};
+        diamond[1].position = {radius * 0.7f, 0.f};
+        diamond[2].position = {0.f, radius};
+        diamond[3].position = {-radius * 0.7f, 0.f};
+        for (std::size_t i = 0; i < 4; ++i) diamond[i].color = sf::Color(255, 205, 70);
+        components::Drawable drawable;
+        drawable.vertices = std::move(diamond);
+        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value});
+    }
+
     void SceneMain::updatePickups(const float deltaTime) {
         auto& ecs = world->getECS();
         std::optional<sf::Vector2f> shipPosition;
@@ -492,30 +549,51 @@ namespace ms::scene_logic::scenes {
 
         constexpr float pickupRadius = 30.f;
         constexpr float blinkTime = 3.f; // pickups blink for this long before they vanish
+        constexpr float magnetRadius = 180.f;
+        constexpr float magnetSpeed = 420.f; // px/s
         std::vector<ecs::Entity> touched;
         ecs.view<components::Pickup, components::Transform>().each(
             [&](const ecs::Entity entity, components::Pickup& pickup, components::Transform& transform) {
                 if (pickup.taken) return;
                 pickup.lifeLeft -= deltaTime;
                 transform.rotate(sf::degrees(90.f * deltaTime));
-                if (auto* drawable = ecs.tryGetComponent<components::Drawable>(entity); drawable && drawable->sprite) {
+                if (auto* drawable = ecs.tryGetComponent<components::Drawable>(entity)) {
                     const bool dim = pickup.lifeLeft < blinkTime && static_cast<int>(pickup.lifeLeft * 6.f) % 2 == 1;
-                    drawable->sprite->sprite.setColor(sf::Color(255, 255, 255, dim ? 70 : 255));
+                    const std::uint8_t alpha = dim ? 70 : 255;
+                    if (drawable->sprite) drawable->sprite->sprite.setColor(sf::Color(255, 255, 255, alpha));
+                    if (drawable->vertices) {
+                        for (std::size_t i = 0; i < drawable->vertices->getVertexCount(); ++i) {
+                            (*drawable->vertices)[i].color.a = alpha;
+                        }
+                    }
                 }
                 if (pickup.lifeLeft <= 0.f) {
                     pickup.taken = true;
                     world->getEventDispatcher().push(Event::RemoveEntity(entity));
                     return;
                 }
-                if (shipPosition &&
-                    (transform.getPosition() - *shipPosition).lengthSquared() <= pickupRadius * pickupRadius) {
+                if (!shipPosition) return;
+                const sf::Vector2f toShip = *shipPosition - transform.getPosition();
+                const float distanceSquared = toShip.lengthSquared();
+                if (distanceSquared <= pickupRadius * pickupRadius) {
                     touched.push_back(entity);
+                } else if (pickup.scrap > 0 && distanceSquared <= magnetRadius * magnetRadius) {
+                    // scrap drifts to a ship that comes close
+                    const float distance = std::sqrt(distanceSquared);
+                    transform.move(toShip / distance * std::min(distance, magnetSpeed * deltaTime));
                 }
             });
 
         for (const auto entity : touched) {
             auto* pickup = ecs.tryGetComponent<components::Pickup>(entity);
             if (!pickup || pickup->taken) continue;
+            if (pickup->scrap > 0) {
+                scrap += pickup->scrap;
+                pickup->taken = true;
+                world->getEventDispatcher().push(Event::RemoveEntity(entity));
+                systems::playSound(*world, "pickup", 0.35f);
+                continue;
+            }
             const auto spell = spellsById.find(pickup->spellId);
             if (spell == spellsById.end()) continue;
             if (!inventory.storeSpell(spell->second)) {
@@ -553,6 +631,63 @@ namespace ms::scene_logic::scenes {
             state = GameState::Playing;
             // don't make up for the paused time with a burst of steps
             simulationAccumulator = 0.f;
+        }
+    }
+
+    void SceneMain::openShop() {
+        shopOpen = true;
+        shopWave = waves.waveNumber();
+        shop.open(random);
+        shopMessage.clear();
+        systems::playSound(*world, "pickup", 0.8f);
+        logging::info("Wave {} cleared; shop open with {} scrap", shopWave, scrap);
+    }
+
+    void SceneMain::runShopAction() {
+        if (!pendingShopAction) return;
+        const auto action = *std::exchange(pendingShopAction, std::nullopt);
+        if (!shopOpen || state != GameState::Playing) return;
+
+        switch (action.kind) {
+            case ShopAction::Kind::Buy: {
+                if (!shop.canBuy(action.offer, scrap)) return;
+                const auto& item = shop.getOffers()[action.offer].item;
+                bool delivered = false;
+                if (item.kind == ShopItemKind::Spell) {
+                    if (const auto spell = spellsById.find(item.id); spell != spellsById.end()) {
+                        delivered = inventory.storeSpell(spell->second).has_value();
+                    }
+                } else if (const auto turret = enemyTurrets.find(item.id); turret != enemyTurrets.end()) {
+                    // comes with its usual spells loaded
+                    delivered = inventory.storeTurret(turret->second).has_value();
+                }
+                if (!delivered) {
+                    shopMessage = "No room for " + item.name;
+                    return;
+                }
+                shopMessage = "Bought " + item.name;
+                logging::info("Bought {} for {} scrap", item.name, item.price);
+                shop.buy(action.offer, scrap);
+                systems::playSound(*world, "pickup", 0.8f);
+                break;
+            }
+            case ShopAction::Kind::Repair: {
+                if (!playerEntity || scrap < Shop::RepairPrice) return;
+                auto* health = world->getECS().tryGetComponent<components::Health>(*playerEntity);
+                if (!health || health->dead || health->current >= health->max) return;
+                health->current = std::min(health->max, health->current + health->max * Shop::RepairFraction);
+                scrap -= Shop::RepairPrice;
+                shopMessage = "Hull repaired";
+                systems::playSound(*world, "pickup", 0.8f);
+                break;
+            }
+            case ShopAction::Kind::Reroll:
+                if (shop.reroll(scrap, random)) shopMessage.clear();
+                break;
+            case ShopAction::Kind::Close:
+                shopOpen = false;
+                inventory.setPointerBlocker(std::nullopt);
+                break;
         }
     }
 
@@ -607,6 +742,9 @@ namespace ms::scene_logic::scenes {
         SceneBase::drawUI(ctx); // the inventory
         drawHud(ctx);
         if (world->debugDraw) drawDebugOverlay(ctx);
+        const bool shopVisible = shopOpen && state == GameState::Playing;
+        if (shopVisible) drawShopPanel(ctx);
+        else inventory.setPointerBlocker(std::nullopt);
         if (state != GameState::Playing) drawMenuPanel(ctx);
     }
 
@@ -695,14 +833,16 @@ namespace ms::scene_logic::scenes {
             nk_label(ctx, std::format("Kills {}", stats.kills).c_str(), NK_TEXT_CENTERED);
             nk_label(ctx, std::format("Best {}", bestScore).c_str(), NK_TEXT_RIGHT);
 
-            nk_layout_row_dynamic(ctx, 18.f, 2);
+            nk_layout_row_dynamic(ctx, 18.f, 3);
             std::string waveText;
             if (waves.empty()) waveText = "No waves";
+            else if (shopOpen) waveText = "Shop open";
             else if (waves.betweenWaves()) {
                 waveText = std::format("Wave {} in {:.0f}s", waves.waveNumber() + 1,
                                        std::ceil(waves.pauseRemaining()));
             } else waveText = std::format("Wave {}", waves.waveNumber());
             nk_label(ctx, waveText.c_str(), NK_TEXT_LEFT);
+            nk_label(ctx, std::format("Scrap {}", scrap).c_str(), NK_TEXT_CENTERED);
             nk_label(ctx, formatTime(stats.timeSurvived).c_str(), NK_TEXT_RIGHT);
         }
         nk_end(ctx);
@@ -722,20 +862,8 @@ namespace ms::scene_logic::scenes {
             width, height
         };
 
-        const auto& buttonTexture = game.getAssetManager().textureMap.at("red_button");
-        const auto buttonStyle = ui::nineSliceButtonStyle(buttonTexture);
-        const auto button = [ctx, &buttonStyle](const char* text) {
-            nk_style_push_style_item(ctx, &ctx->style.button.normal, buttonStyle.normal);
-            nk_style_push_style_item(ctx, &ctx->style.button.hover, buttonStyle.hover);
-            nk_style_push_style_item(ctx, &ctx->style.button.active, buttonStyle.active);
-            nk_style_push_float(ctx, &ctx->style.button.border, 0.f);
-            const bool clicked = nk_button_label(ctx, text);
-            nk_style_pop_float(ctx);
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_style_item(ctx);
-            return clicked;
-        };
+        const auto buttonStyle = ui::nineSliceButtonStyle(game.getAssetManager().textureMap.at("red_button"));
+        const auto button = [ctx, &buttonStyle](const char* text) { return styledButton(ctx, buttonStyle, text); };
 
         nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
                                  nk_style_item_color(nk_rgba(12, 16, 24, 225)));
@@ -770,6 +898,90 @@ namespace ms::scene_logic::scenes {
         nk_style_pop_style_item(ctx);
         // keep the panel above the full-screen inventory window so it gets the clicks
         nk_window_set_focus(ctx, name);
+    }
+
+    void SceneMain::drawShopPanel(nk_context* ctx) {
+        constexpr auto name = "Shop";
+        constexpr float width = 320.f;
+        constexpr float height = 330.f;
+        const auto windowSize = game.getMainWindow().getSize();
+        // right edge, clear of the inventory on the left
+        const struct nk_rect bounds{
+            static_cast<float>(windowSize.x) - width - 16.f,
+            (static_cast<float>(windowSize.y) - height) / 2.f,
+            width, height
+        };
+        inventory.setPointerBlocker(sf::FloatRect({bounds.x, bounds.y}, {bounds.w, bounds.h}));
+
+        const auto buttonStyle = ui::nineSliceButtonStyle(game.getAssetManager().textureMap.at("red_button"));
+        const auto button = [ctx, &buttonStyle](const std::string& text) {
+            return styledButton(ctx, buttonStyle, text.c_str());
+        };
+
+        bool hullFull = true;
+        if (playerEntity) {
+            if (const auto* health = world->getECS().tryGetComponent<components::Health>(*playerEntity)) {
+                hullFull = health->dead || health->current >= health->max;
+            }
+        }
+        const bool spellRoom = inventory.hasFreeSpellSlot();
+        const bool mountRoom = inventory.hasFreeTurretMount();
+
+        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
+                                 nk_style_item_color(nk_rgba(12, 16, 24, 225)));
+        nk_window_set_bounds(ctx, name, bounds);
+        if (nk_begin(ctx, name, bounds, NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
+            nk_layout_row_dynamic(ctx, 26.f, 1);
+            nk_label(ctx, std::format("SHOP - wave {} cleared", shopWave).c_str(), NK_TEXT_CENTERED);
+            nk_layout_row_dynamic(ctx, 18.f, 1);
+            nk_label(ctx, std::format("Scrap: {}", scrap).c_str(), NK_TEXT_CENTERED);
+
+            const auto& offers = shop.getOffers();
+            for (std::size_t i = 0; i < offers.size(); ++i) {
+                const auto& [item, sold] = offers[i];
+                const bool spell = item.kind == ShopItemKind::Spell;
+                nk_layout_row_begin(ctx, NK_DYNAMIC, 34.f, 2);
+                nk_layout_row_push(ctx, 0.6f);
+                nk_label(ctx, std::format("{} ({})", item.name, spell ? "spell" : "turret").c_str(), NK_TEXT_LEFT);
+                nk_layout_row_push(ctx, 0.4f);
+                // only something that can be bought gets a button
+                if (sold) nk_label(ctx, "SOLD", NK_TEXT_CENTERED);
+                else if (!(spell ? spellRoom : mountRoom)) nk_label(ctx, spell ? "NO SLOT" : "NO MOUNT", NK_TEXT_CENTERED);
+                else if (scrap < item.price) nk_label(ctx, std::format("{} scrap", item.price).c_str(), NK_TEXT_CENTERED);
+                else if (button(std::format("BUY {}", item.price))) {
+                    pendingShopAction = ShopAction{ShopAction::Kind::Buy, i};
+                }
+                nk_layout_row_end(ctx);
+            }
+
+            nk_layout_row_begin(ctx, NK_DYNAMIC, 34.f, 2);
+            nk_layout_row_push(ctx, 0.6f);
+            nk_label(ctx, std::format("Hull repair +{:.0f}%", Shop::RepairFraction * 100.f).c_str(), NK_TEXT_LEFT);
+            nk_layout_row_push(ctx, 0.4f);
+            if (hullFull) nk_label(ctx, "HULL FULL", NK_TEXT_CENTERED);
+            else if (scrap < Shop::RepairPrice) nk_label(ctx, std::format("{} scrap", Shop::RepairPrice).c_str(), NK_TEXT_CENTERED);
+            else if (button(std::format("REPAIR {}", Shop::RepairPrice))) {
+                pendingShopAction = ShopAction{ShopAction::Kind::Repair};
+            }
+            nk_layout_row_end(ctx);
+
+            nk_layout_row_dynamic(ctx, 18.f, 1);
+            nk_label(ctx, shopMessage.c_str(), NK_TEXT_CENTERED);
+            nk_layout_row_dynamic(ctx, 40.f, 2);
+            if (scrap >= shop.rerollPrice()) {
+                if (button(std::format("REROLL {}", shop.rerollPrice()))) {
+                    pendingShopAction = ShopAction{ShopAction::Kind::Reroll};
+                }
+            } else {
+                nk_label(ctx, std::format("Reroll {}", shop.rerollPrice()).c_str(), NK_TEXT_CENTERED);
+            }
+            if (button("NEXT WAVE")) pendingShopAction = ShopAction{ShopAction::Kind::Close};
+        }
+        nk_end(ctx);
+        nk_style_pop_style_item(ctx);
+        // the inventory window covers the whole screen; bring the shop to the front
+        // while the mouse is over it, so its buttons get the clicks
+        if (nk_input_is_mouse_hovering_rect(&ctx->input, bounds)) nk_window_set_focus(ctx, name);
     }
 
     void SceneMain::dispatchWorldEvents() {

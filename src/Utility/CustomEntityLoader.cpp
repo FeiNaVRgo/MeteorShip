@@ -153,6 +153,14 @@ namespace ms::utility {
             return value ? nonNegativeIntegerValue(*value, std::string(key), path) : fallback;
         }
 
+        // "price": a whole number of scrap, or -1 for "not sold in the shop"
+        int shopPrice(const json::object& object, const int fallback, const std::filesystem::path& path) {
+            const auto* value = find(object, "price");
+            if (!value) return fallback;
+            if (value->is_int64() && value->as_int64() == -1) return -1;
+            return static_cast<int>(std::min<std::size_t>(nonNegativeIntegerValue(*value, "price", path), 1'000'000));
+        }
+
         const json::object& objectValue(const json::value& value, const std::string& field,
                                         const std::filesystem::path& path) {
             if (!value.is_object()) {
@@ -379,7 +387,9 @@ namespace ms::utility {
                 }
                 spell.setProjectileSprite(iterator->second);
             }
-            definitions.push_back({id, std::move(spell), optionalBool(definition, "enemy_only", false, path)});
+            CustomSpellDefinition result{id, std::move(spell), optionalBool(definition, "enemy_only", false, path)};
+            result.price = shopPrice(definition, result.price, path);
+            definitions.push_back(std::move(result));
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
             logging::error("Skipping {}: {}", path.string(), error.what());
@@ -448,6 +458,7 @@ namespace ms::utility {
             }
             result.fireVolume = std::clamp(optionalNumber(definition, "fire_volume", result.fireVolume, path), 0.f, 1.f);
             result.turret.setFireSound(result.fireSound, result.fireVolume);
+            result.price = shopPrice(definition, result.price, path);
             definitions.push_back(std::move(result));
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load
@@ -508,6 +519,7 @@ namespace ms::utility {
                 if (!value->is_array()) throw std::runtime_error("'loot' must be an array in " + path.string());
                 for (const auto& spell : value->as_array()) enemy.loot.push_back(stringValue(spell, "loot[]", path));
             }
+            enemy.scrap = static_cast<int>(std::min<std::size_t>(optionalSize(definition, "scrap", 5, path), 1'000'000));
             if (enemy.fireRange < 0.f) {
                 throw std::runtime_error("'fire_range' must not be negative in " + path.string());
             }

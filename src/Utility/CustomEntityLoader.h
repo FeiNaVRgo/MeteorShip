@@ -22,6 +22,7 @@ namespace ms::utility {
         std::string id;
         inventory::Spell spell;
         bool enemyOnly = false;        // JSON "enemy_only": kept out of the player's inventory
+        int price = 25;                // JSON "price": scrap in the shop; -1 keeps it out of the shop
     };
 
     struct CustomTurretDefinition {
@@ -31,6 +32,7 @@ namespace ms::utility {
         bool enemyOnly = false;        // JSON "enemy_only": never mounted on the player
         std::string fireSound = "shoot"; // JSON "fire_sound", a file in assets/sounds
         float fireVolume = 0.4f;       // JSON "fire_volume", 0..1
+        int price = 80;                // JSON "price": scrap in the shop; -1 keeps it out of the shop
     };
 
     struct CustomEnemyDefinition {
@@ -49,6 +51,7 @@ namespace ms::utility {
         std::string deathSound = "explosion"; // JSON "death_sound", a file in assets/sounds
         float dropChance = 0.f;        // JSON "drop_chance", 0..1
         std::vector<std::string> loot; // JSON "loot": spell ids, one is picked per drop
+        int scrap = 5;                 // JSON "scrap": dropped on every kill, spent in the shop
     };
 
     class CustomEntityLoader {

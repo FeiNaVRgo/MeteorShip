@@ -9,6 +9,7 @@
   "turrets": ["scout_blaster"],
   "fire_range": 320,
   "drop_chance": 0.12,
+  "scrap": 5,
   "loot": ["pulse_bolt", "knockback_modifier"],
   "parameters": {
     "speed": 90,

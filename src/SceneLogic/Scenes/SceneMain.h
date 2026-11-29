@@ -15,6 +15,7 @@
 
 #include "Inventory/Inventory.h"
 #include "SceneBase.h"
+#include "SceneLogic/Shop.h"
 #include "SceneLogic/Waves.h"
 #include "Utility/CustomEntityLoader.h"
 #include "Utility/Starfield.h"
@@ -39,6 +40,11 @@ namespace ms::scene_logic::scenes {
         // a button pressed in drawUI, carried out at the start of the next update
         // (so the scene is never torn down while Nuklear is still drawing it)
         enum class PendingAction { None, Resume, Restart, MainMenu };
+        // a shop button, also carried out at the start of the next update
+        struct ShopAction {
+            enum class Kind { Buy, Repair, Reroll, Close } kind;
+            std::size_t offer = 0;
+        };
 
         inventory::Inventory inventory{
             inventory::DefaultSpellSlotCount,
@@ -59,6 +65,17 @@ namespace ms::scene_logic::scenes {
         int bestScore = 0;
         bool newBestScore = false;
         WaveDirector waves;
+        // the shop between waves (F10): it opens when a wave is cleared and holds the
+        // next wave back until it is closed
+        Shop shop;
+        bool shopOpen = false;
+        int shopWave = 0;             // the wave whose shop was last opened
+        int scrap = 0;                // dropped by enemies, spent in the shop
+        std::string shopMessage;      // the last thing the shop said ("Bought ...")
+        std::optional<ShopAction> pendingShopAction;
+        // the inventory as loaded, put back at the start of every run so purchases
+        // and pickups don't carry over into the next one
+        inventory::Inventory::Loadout startingLoadout;
         std::vector<SpawnRequest> spawnRequests;
         std::mt19937 random{std::random_device{}()};
         // every signal connection made in init(); all are dropped in destroy()
@@ -90,6 +107,9 @@ namespace ms::scene_logic::scenes {
         void onEnemyKilled(ecs::Entity enemy, const utility::CustomEnemyDefinition* definition,
                            std::optional<sf::Vector2f> position);
         void spawnPickup(const std::string& spellId, sf::Vector2f position);
+        void spawnScrap(int value, sf::Vector2f position);
+        void openShop();
+        void runShopAction();
         // spins, expires and collects dropped spells
         void updatePickups(float deltaTime);
         void enterGameOver();
@@ -103,6 +123,7 @@ namespace ms::scene_logic::scenes {
         // F1: numbers for chasing performance problems, next to the outlines
         void drawDebugOverlay(struct nk_context* ctx) const;
         void drawMenuPanel(struct nk_context* ctx);
+        void drawShopPanel(struct nk_context* ctx);
 
     public:
         explicit SceneMain(Game& game, std::string name);

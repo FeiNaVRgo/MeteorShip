@@ -1,5 +1,7 @@
 #include "Inventory.h"
 
+#include <algorithm>
+#include <stdexcept>
 #include <utility>
 
 #include "UI/UINode.h"
@@ -452,7 +454,26 @@ namespace ms::inventory {
         return {SlotClickAction::Moved, "Moved " + sourceName + "."};
     }
 
+    void Inventory::restoreLoadout(const Loadout& loadout) {
+        if (loadout.spells.size() != spells.size() || loadout.turrets.size() != turrets.size()) {
+            throw std::invalid_argument("Inventory::restoreLoadout: the loadout has a different number of slots");
+        }
+        spells = loadout.spells;
+        turrets = loadout.turrets;
+        selectedSlot.reset();
+        refreshUI();
+    }
+
+    bool Inventory::hasFreeSpellSlot() const {
+        return std::ranges::any_of(spells, [](const auto& slot) { return !slot.has_value(); });
+    }
+
+    bool Inventory::hasFreeTurretMount() const {
+        return std::ranges::any_of(turrets, [](const auto& slot) { return !slot.has_value(); });
+    }
+
     bool Inventory::isPointerOverInteractiveWidget(const sf::Vector2f position) const {
+        if (pointerBlocker && pointerBlocker->contains(position)) return true;
         const auto contains = [position](const ui::UINode* node) {
             return node && position.x >= node->absPos.x && position.y >= node->absPos.y &&
                    position.x < node->absPos.x + node->absSize.x &&

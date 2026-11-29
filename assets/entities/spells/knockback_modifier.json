@@ -2,6 +2,7 @@
   "id": "knockback_modifier",
   "name": "Knockback Modifier",
   "type": "modifier",
+  "price": 30,
   "script": "scripts/lua/spells/knockback_modifier.lua",
   "stats": {},
   "behavior": {

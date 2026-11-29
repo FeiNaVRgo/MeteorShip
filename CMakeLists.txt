@@ -70,6 +70,7 @@ if(METEORSHIP_BUILD_TESTS)
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
             "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Waves.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Physics/OpenCLCollisionDetector.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Utility/DataPath.cpp"
     )

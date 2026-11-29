@@ -87,6 +87,13 @@ Enemies can drop spells: `drop_chance` (0 to 1) is rolled on each kill, and on a
 id from `loot` is dropped where the enemy died. Flying over it adds the spell to the
 inventory (if there is room). Drops blink and vanish after 15 seconds.
 
+Every kill also drops `scrap` (default 5), a gold diamond that drifts to the ship when it
+comes close. Scrap is spent in the shop that opens after each cleared wave: it offers three
+random spells and turrets (bought turrets come with their usual `spells`), a hull repair and
+a reroll, and the next wave waits until **NEXT WAVE** is pressed. A spell or turret costs its
+`price` in scrap (default 25 for spells, 80 for turrets); `"price": -1` keeps it out of the
+shop. Bought items and pickups only last for the run: Restart puts the starting inventory back.
+
 ## Sounds
 
 Every `.wav`, `.ogg` or `.flac` file in `assets/sounds` is loaded at startup and named after
