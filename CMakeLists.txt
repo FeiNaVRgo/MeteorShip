@@ -17,7 +17,6 @@ endif()
 find_package(OpenCL)
 find_package(glad CONFIG REQUIRED)
 find_package(SFML COMPONENTS Network Graphics Window Audio System CONFIG REQUIRED)
-find_package(imgui CONFIG REQUIRED)
 find_package(boost_json CONFIG REQUIRED)
 find_package(boost_signals2 CONFIG REQUIRED)
 find_package(unofficial-nuklear CONFIG REQUIRED)
@@ -46,7 +45,6 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
         glad::glad
         SFML::Network SFML::Graphics SFML::Window SFML::Audio SFML::System
-        imgui::imgui
         Boost::json
         Boost::signals2
         nuklear

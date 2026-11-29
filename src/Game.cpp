@@ -14,9 +14,6 @@
 #define MAX_VERTEX_BUFFER 512 * 1024
 #define MAX_ELEMENT_BUFFER 128 * 1024
 
-#define WINDOW_WIDTH 800
-#define WINDOW_HEIGHT 600
-
 #include <glad/glad.h>
 #include <behaviortree_cpp/bt_factory.h>
 #include <behaviortree_cpp/xml_parsing.h>

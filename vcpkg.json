@@ -15,10 +15,6 @@
       "version>=": "3.0.2"
     },
     {
-      "name": "imgui",
-      "version>=": "1.92.9"
-    },
-    {
       "name": "nuklear",
       "version>=": "4.13.3"
     },

@@ -432,7 +432,6 @@ namespace ms {
         class System {
         private:
             World* world = nullptr;
-            std::function<bool()> conditionToUpdate;
 
             friend class ECS;
 

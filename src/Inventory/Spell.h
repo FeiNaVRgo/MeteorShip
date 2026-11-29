@@ -366,35 +366,6 @@ namespace ms::inventory {
         SharedList<ShootableSpell> payload;
     };
 
-    class SpellFactory {
-    public:
-        static Spell makeSparkBolt(std::optional<sf::Sprite> icon = std::nullopt,
-                                   std::optional<utility::AnimatedSprite> projSprite = std::nullopt);
-        static Spell makeSparkBoltWithTrigger(std::optional<sf::Sprite> icon = std::nullopt,
-                                             std::optional<utility::AnimatedSprite> projSprite = std::nullopt);
-        static Spell makeSparkBoltWithTimer(float timer = 0.5f,
-                                           std::optional<sf::Sprite> icon = std::nullopt,
-                                           std::optional<utility::AnimatedSprite> projSprite = std::nullopt);
-        static Spell makeBomb(std::optional<sf::Sprite> icon = std::nullopt,
-                             std::optional<utility::AnimatedSprite> projSprite = std::nullopt);
-        static Spell makeDamagePlus(float bonusDamage = 10.f, std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeSpeedPlus(float bonusSpeed = 100.f, std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeCriticalPlus(float critChance = 15.f, std::optional<sf::Sprite> icon = std::nullopt);
-        // Homing implemented as a continuous onUpdate modifier hook:
-        static Spell makeHoming(float turnRate = 8.f, float searchRadius = 400.f, std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeShortRangeHoming(float turnRate = 16.f, float searchRadius = 150.f, std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeDoubleSpell(std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeTripleSpell(std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeFormationHexagonal(std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeFormationBehind(std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeFormationBiDirectional(std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makeFormationTriDirectional(std::optional<sf::Sprite> icon = std::nullopt);
-        static Spell makePiercingModifier(std::optional<sf::Sprite> icon = std::nullopt);
-
-        // Example Wand / Deck setup demonstrating Noita mechanics
-        static std::vector<Spell> makeExampleDeck();
-    };
-
     class Payload {
     public:
         struct PayloadedSpells {
