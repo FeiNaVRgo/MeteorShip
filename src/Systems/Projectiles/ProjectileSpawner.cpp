@@ -1,5 +1,6 @@
 #include "ProjectileSpawner.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Components/Damage.h"
@@ -80,6 +81,8 @@ namespace ms::systems {
         if (spellInfo.finalStats.damage) {
             damage.amount = *spellInfo.finalStats.damage;
         }
+        damage.critChance = std::clamp(spellInfo.finalStats.critChanceBonus.value_or(0.f) / 100.f, 0.f, 1.f);
+        damage.radius = std::max(0.f, spellInfo.finalStats.radius.value_or(0.f));
 
         inventory::ModifierContext context{
             .world = world,

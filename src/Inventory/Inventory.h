@@ -108,6 +108,7 @@ namespace ms::inventory {
         void refreshUI();
         // every frame: only mana and recharge, which change without an edit
         void refreshTurretStatus();
+        void refreshSpellUses();
         void handleSlotClick(const SlotAddress& address);
 
         Turret* mountedTurret(std::size_t turretIndex);
@@ -132,7 +133,11 @@ namespace ms::inventory {
                            std::size_t turretMountCount = DefaultTurretMountCount);
 
         void buildUI(ui::UINode& root);
-        void updateUI() { refreshTurretStatus(); }
+        // every frame: turret mana and recharge bars, and spells' uses left
+        void updateUI() {
+            refreshTurretStatus();
+            refreshSpellUses();
+        }
         [[nodiscard]] std::uint64_t getVersion() const { return editVersion; }
 
         std::size_t spellSlotCount() const { return spells.size(); }

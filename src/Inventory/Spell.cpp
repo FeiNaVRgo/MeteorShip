@@ -88,7 +88,9 @@ namespace ms::inventory {
 
         while (turret->deckCursor < turret->deckOrder.size()) {
             std::size_t slotIdx = turret->deckOrder[turret->deckCursor++];
-            if (slotIdx < turret->spellOrder.size() && turret->spellOrder[slotIdx].has_value()) {
+            // a spell that has used up its uses stays in the slot but is skipped (L6)
+            if (slotIdx < turret->spellOrder.size() && turret->spellOrder[slotIdx].has_value() &&
+                !turret->spellOrder[slotIdx]->getStats().usedUp()) {
                 return &(*turret->spellOrder[slotIdx]);
             }
         }
@@ -99,7 +101,8 @@ namespace ms::inventory {
             turret->deckCursor = 0;
             while (turret->deckCursor < turret->deckOrder.size()) {
                 std::size_t slotIdx = turret->deckOrder[turret->deckCursor++];
-                if (slotIdx < turret->spellOrder.size() && turret->spellOrder[slotIdx].has_value()) {
+                if (slotIdx < turret->spellOrder.size() && turret->spellOrder[slotIdx].has_value() &&
+                    !turret->spellOrder[slotIdx]->getStats().usedUp()) {
                     return &(*turret->spellOrder[slotIdx]);
                 }
             }
@@ -131,6 +134,8 @@ namespace ms::inventory {
             }
 
             turret->mana -= cost;
+            // a cast spends one use; the copy in the turret's slot keeps the count (L6)
+            if (auto& uses = spell->getStats().uses; uses && *uses > 0) --*uses;
             state.manaDrain += cost;
             state.castDelay += stats.castDelay.value_or(0.f);
             state.rechargeTime += stats.rechargeTime.value_or(0.f);

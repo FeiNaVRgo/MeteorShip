@@ -69,6 +69,16 @@ namespace ms
             };
             return {clampSide(window.width, 640u, desktop.x), clampSide(window.height, 360u, desktop.y)};
         }
+
+        // "fullscreen": true in settings.json opens the window fullscreen at the desktop's
+        // resolution; width and height are then ignored (L6)
+        sf::VideoMode windowMode(const utility::SettingsData::Window& window) {
+            return window.fullscreen ? sf::VideoMode::getDesktopMode() : sf::VideoMode(windowSize(window));
+        }
+
+        sf::State windowState(const utility::SettingsData::Window& window) {
+            return window.fullscreen ? sf::State::Fullscreen : sf::State::Windowed;
+        }
     }
 
     Game::Game():
@@ -76,7 +86,7 @@ namespace ms
                   settings(save_dir_.settings / "settings.json"),
                   worldBox(),
                   sfml_ctx_settings(24, 8, 4, 3, 3),
-                  mainWindow(sf::VideoMode(windowSize(settings->window)), "MeteorShip", sf::Style::Default, sf::State::Windowed, sfml_ctx_settings),
+                  mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window), sfml_ctx_settings),
                   eventHandler(*this),
                   sceneManager(worldBox.getWorlds()),
                   globalBlackboard(BT::Blackboard::create()) {

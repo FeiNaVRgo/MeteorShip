@@ -64,6 +64,12 @@ namespace ms::inventory {
             auto angles = payloadGroup.formation.calculateAngles(spells.size(), aimAngleRadians);
             for (std::size_t i = 0; i < spells.size(); ++i) {
                 float angle = (i < angles.size()) ? angles[i] : aimAngleRadians;
+                // spread (degrees): each shot leaves up to this far either side of its aim (L6)
+                const float spread = std::max(
+                    0.f, stats.spread + spells[i].finalStats.spreadModification.value_or(0.f));
+                if (spread > 0.f) {
+                    angle += sf::degrees(utility::random().uniform(-spread, spread)).asRadians();
+                }
                 ms::systems::spawnProjectile(
                     world, owner, origin, angle, stats.speedMultiplier, spells[i]);
                 fired = true;

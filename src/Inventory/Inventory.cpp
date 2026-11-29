@@ -147,6 +147,15 @@ namespace ms::inventory {
             }
         }
         refreshTurretStatus();
+        refreshSpellUses();
+    }
+
+    void Inventory::refreshSpellUses() {
+        for (const auto& entry : slotWidgets) {
+            const auto* slot = spellSlot(entry.address);
+            const auto& uses = slot && *slot ? (*slot)->getStats().uses : std::optional<int>{};
+            entry.widget->usesLeft = uses ? std::max(0, *uses) : -1;
+        }
     }
 
     void Inventory::refreshTurretStatus() {

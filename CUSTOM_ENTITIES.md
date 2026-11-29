@@ -43,8 +43,17 @@ Each spell has an `id`, `name`, `type` (`projectile`, `static_projectile`, `modi
 `material`, `multicast`, `utility`, or `other`), a `stats` object, and
 optional `icon` and `projectile_sprite` asset names. Supported stats are `damage`, `speed`,
 `life_time`, `mana_drain`, `cast_delay`, `recharge_time`, `spread_modification`, `radius`,
-`crit_change_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
+`crit_chance_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
 `collision`, `timer`, or `expiration`), and `timer_life_time`.
+
+- `uses` limits how many times a spell can be cast. Each cast spends one, the count shows in
+  the corner of its inventory slot, and at 0 the turret skips it. Leave it out for unlimited.
+  Restart gives the starting spells their uses back.
+- `crit_chance_bonus` is the percent chance (0 to 100) that a hit is critical and does double
+  damage. The old spelling `crit_change_bonus` is still read.
+- `radius` makes a hit explode: everything with health within that many pixels that the shot
+  is allowed to hit takes the spell's damage too.
+- `spread_modification` adds degrees to the turret's `spread` (it can be negative).
 
 Modifier spells can provide a `script` and a `behavior` object with any of `on_init`,
 `on_update`, `on_collision`, and `on_death` set to Lua function names from that script. Each function
@@ -60,7 +69,8 @@ Turrets have `id`, `name`, optional `icon`, `spell_slots`, `target_mode` (`autom
 `manual`), `stats`, optional `spells` (an
 ordered array of spell IDs), and optional `script` / `on_fire`. Turret stats are
 `shuffle`, `spells_per_cast`, `cast_delay`, `recharge_time`, `mana_max`,
-`mana_charge_speed`, `capacity`, `spread`, and `speed_multiplier`. The `on_fire` Lua function
+`mana_charge_speed`, `capacity`, `spread`, and `speed_multiplier`. `spread` is in degrees:
+each shot leaves at a random angle up to that far either side of the aim. The `on_fire` Lua function
 receives `(world, owner_entity, origin, aim_angle_radians)` before the turret fires its deck.
 Returning `false` skips the built-in deck shot; return `true` to allow it.
 
@@ -167,7 +177,14 @@ log lines. Lua typed into it runs in the shared globals (not inside a script's e
 so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier
 commands, and Escape or F12 closes it.
 
-Every run writes `Run seed N` to game.log. Spawns, drops, the shop, turret shuffles and
+Every run writes `Run seed N` to game.log. Spawns, drops, the shop, turret shuffles, spread, crits and
 `math.random` in scripts all draw from that seed, so putting N into `gameplay.seed` in
 settings.json makes the following runs roll the same way (0 means a new seed each run).
 `math.randomseed(n)` in a script reseeds the same generator.
+
+## Reserved
+
+These are read or listed but do nothing yet: the damage types in `ComponentDamageType`
+(every hit does full damage until resistances exist) and the `language` setting. In
+settings.json, `window.fullscreen: true` opens the game fullscreen at the desktop resolution
+on the next start, and `audio.master_volume` is the Settings slider.

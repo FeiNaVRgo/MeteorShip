@@ -13,6 +13,7 @@
 #include "Events/EventSignalFactory.h"
 #include "Systems/Drawing/Effects.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
+#include "Utility/Random.h"
 
 namespace ms::systems {
     namespace {
@@ -50,8 +51,12 @@ namespace ms::systems {
             if (health.dead) {
                 return;
             }
+            // a critical hit, rolled per target, multiplies the damage (L6)
+            const auto& damage = ecs.getComponent<components::DamageAmount>(projectileEntity);
+            const bool critical = damage.critChance > 0.f && utility::random().chance(damage.critChance);
+            const float amount = critical ? damage.amount * components::CritMultiplier : damage.amount;
             // only a hit that actually landed (not during invulnerability) claims the kill
-            if (health.applyDamage(ecs.getComponent<components::DamageAmount>(projectileEntity).amount)) {
+            if (health.applyDamage(amount)) {
                 health.lastAttacker = projectile.owner;
                 flashEntity(world, targetEntity);
                 if (ecs.hasComponent<components::Player>(targetEntity)) playSound(world, "player_hit", 0.8f);
@@ -60,9 +65,33 @@ namespace ms::systems {
                 // position before that)
                 if (const auto* transform = ecs.tryGetComponent<components::Transform>(projectileEntity)) {
                     const auto position = transform->getPosition();
-                    spawnEffect(world, "Impact", position);
+                    spawnEffect(world, "Impact", position, critical ? 1.8f : 1.f);
                 }
             }
+        }
+
+        // A spell with a radius explodes where it hits: everything with health within the
+        // radius that the shot may hit takes its damage too, once per projectile (L6).
+        void explodeProjectile(World& world, const ecs::Entity projectileEntity) {
+            auto& ecs = world.getECS();
+            const auto* damage = ecs.tryGetComponent<components::DamageAmount>(projectileEntity);
+            const auto* transform = ecs.tryGetComponent<components::Transform>(projectileEntity);
+            if (!damage || damage->radius <= 0.f || !transform) return;
+            const float radius = damage->radius;
+            const auto centre = transform->getPosition();
+            // copy the candidates first: damage, effects and sounds may add entities
+            const auto nearby = world.getQuadtree().query(radius, centre);
+            for (const auto entity : nearby) {
+                if (entity == projectileEntity || !ecs.isEntityAlive(entity) ||
+                    !ecs.hasComponent<components::Health>(entity) ||
+                    !ecs.isEntityAlive(projectileEntity) ||
+                    !canProjectileHit(ecs, ecs.getComponent<components::Projectile>(projectileEntity), entity)) {
+                    continue;
+                }
+                applyProjectileDamage(world, projectileEntity, entity);
+            }
+            spawnEffect(world, "Explosion", centre, std::max(1.f, radius / 16.f));
+            playSound(world, "explosion", 0.6f);
         }
 
         void handleProjectileHit(
@@ -78,6 +107,7 @@ namespace ms::systems {
             }
 
             applyProjectileDamage(world, projectileEntity, targetEntity);
+            explodeProjectile(world, projectileEntity);
 
             const auto modifierHooks = projectile.modifierHooks;
             const bool survivesHit = projectile.piercing || projectile.penetrating;

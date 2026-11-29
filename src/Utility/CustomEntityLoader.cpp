@@ -208,8 +208,11 @@ namespace ms::utility {
             if (const auto* value = object.if_contains("radius")) {
                 stats.radius = numberValue(*value, "radius", path);
             }
-            if (const auto* value = object.if_contains("crit_change_bonus")) {
-                stats.critChangeBonus = numberValue(*value, "crit_change_bonus", path);
+            // "crit_change_bonus" is the old spelling, still read so older files keep working
+            if (const auto* value = object.if_contains("crit_chance_bonus")) {
+                stats.critChanceBonus = numberValue(*value, "crit_chance_bonus", path);
+            } else if (const auto* value = object.if_contains("crit_change_bonus")) {
+                stats.critChanceBonus = numberValue(*value, "crit_change_bonus", path);
             }
             if (const auto* value = object.if_contains("uses")) {
                 const auto uses = nonNegativeIntegerValue(*value, "uses", path);

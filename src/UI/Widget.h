@@ -33,6 +33,7 @@ namespace ms::ui {
             std::function<void()> onClick;
             bool selected = false;
             bool visible = true;
+            int usesLeft = -1; // shown in the corner for spells with limited uses; -1 = unlimited
         };
 
         struct TurretStatusWidget {

@@ -62,14 +62,14 @@ namespace ms::inventory {
         template<typename T>
         using opt = std::optional<T>;
 
-        opt<int> uses;
+        opt<int> uses; // casts left; a spell at 0 is skipped (unset = unlimited)
         opt<float> manaDrain;
         opt<float> castDelay;
         opt<float> rechargeTime;
         opt<float> spreadModification;
-        opt<float> radius; // for explosions
+        opt<float> radius; // px; a hit also damages everything this close (an explosion)
         opt<float> speed;  // refer to https://noita.wiki.gg/wiki/Spells#Spell_List_By_Type
-        opt<float> critChangeBonus; // in percents
+        opt<float> critChanceBonus; // percent chance of a critical hit (CritMultiplier x damage)
         opt<float> damage;
 
         float lifeTime{};
@@ -102,8 +102,8 @@ namespace ms::inventory {
             if (mod.radius.has_value()) {
                 radius = radius.value_or(0.f) + *mod.radius;
             }
-            if (mod.critChangeBonus.has_value()) {
-                critChangeBonus = critChangeBonus.value_or(0.f) + *mod.critChangeBonus;
+            if (mod.critChanceBonus.has_value()) {
+                critChanceBonus = critChanceBonus.value_or(0.f) + *mod.critChanceBonus;
             }
             if (mod.uses.has_value()) {
                 uses = mod.uses;
@@ -121,6 +121,9 @@ namespace ms::inventory {
                 triggerType = mod.triggerType;
             }
         }
+
+        // true once a spell with limited uses has none left
+        [[nodiscard]] bool usedUp() const { return uses.has_value() && *uses <= 0; }
 
         ProjectileStats& operator+=(const ProjectileStats& other) {
             combine(other);

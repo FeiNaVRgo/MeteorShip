@@ -46,6 +46,7 @@ void ms::ui::WidgetDrawer::operator()(widgets::InventorySlotWidget &w) const {
     nk_style_push_color(ctx, &ctx->style.button.border_color,
                         w.selected ? nk_rgb(255, 215, 0) : nk_rgb(90, 90, 90));
     ctx->style.button.border = 2.0f;
+    const struct nk_rect bounds = nk_widget_bounds(ctx);
 
     bool clicked = false;
     if (w.icon) {
@@ -69,6 +70,19 @@ void ms::ui::WidgetDrawer::operator()(widgets::InventorySlotWidget &w) const {
     }
     ctx->style.button.border = previousBorder;
     nk_style_pop_color(ctx);
+
+    // uses left, in the top-right corner; red once the spell is used up (L6)
+    if (w.usesLeft >= 0 && ctx->style.font) {
+        const std::string count = std::to_string(w.usesLeft);
+        const auto* font = ctx->style.font;
+        const float width = font->width(font->userdata, font->height, count.c_str(), static_cast<int>(count.size()));
+        const auto box = nk_rect(bounds.x + bounds.w - width - 6.f, bounds.y + 3.f, width + 4.f, font->height + 2.f);
+        auto* canvas = nk_window_get_canvas(ctx);
+        nk_fill_rect(canvas, box, 2.f, nk_rgba(0, 0, 0, 170));
+        nk_draw_text(canvas, nk_rect(box.x + 2.f, box.y + 1.f, width, font->height), count.c_str(),
+                     static_cast<int>(count.size()), font, nk_rgba(0, 0, 0, 0),
+                     w.usesLeft == 0 ? nk_rgb(235, 80, 80) : nk_rgb(255, 255, 255));
+    }
 
     handleClick(clicked, w.onClick);
 }

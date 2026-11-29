@@ -28,7 +28,7 @@ namespace ms::inventory {
         float manaMax = 100.f;
         float manaChargeSpeed = 10.f;
         std::size_t capacity = std::numeric_limits<std::size_t>::max();
-        float spread = 0.f;
+        float spread = 0.f;          // degrees either side of the aim, plus spells' spread_modification
         float speedMultiplier = 1.f;
     };
 

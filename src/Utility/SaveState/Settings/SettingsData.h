@@ -14,7 +14,7 @@ namespace ms::utility {
         struct Window {
             int  width      = 1280;
             int  height     = 720;
-            bool fullscreen = false;
+            bool fullscreen = false; // read when the window is made, so it applies on the next start
         } window;
 
         struct Audio {
