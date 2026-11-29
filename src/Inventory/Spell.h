@@ -22,25 +22,6 @@ namespace ms {
 namespace ms::inventory {
     class Turret;
 
-    enum class DamageType {
-        Fire,
-        Ice,
-        Melee,
-        Projectile,
-        Explosion,
-        Electricity,
-        Drill,
-        Slice,
-        Healing,
-        Radioactive,
-        Poison,
-        Curse,
-        Holy,
-        Bite,
-        None,
-        MAX
-    };
-
     enum class TriggerType {
         None,
         Collision,   // On collision with entity or wall (Contact Trigger)
