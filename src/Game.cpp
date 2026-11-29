@@ -11,9 +11,6 @@
 #define NK_SFML_GL3_IMPLEMENTATION
 #include "nuklear_sfml_gl3.h"
 
-#define MAX_VERTEX_BUFFER 512 * 1024
-#define MAX_ELEMENT_BUFFER 128 * 1024
-
 #include <glad/glad.h>
 #include <behaviortree_cpp/bt_factory.h>
 #include <behaviortree_cpp/xml_parsing.h>
@@ -57,6 +54,10 @@
 namespace ms
 {
     namespace {
+        // Nuklear's vertex and index buffers for one frame of UI
+        constexpr int maxVertexBuffer = 512 * 1024;
+        constexpr int maxElementBuffer = 128 * 1024;
+
         // the window size from the settings, kept between 640x360 and the desktop size
         sf::Vector2u windowSize(const utility::SettingsData::Window& window) {
             const auto desktop = sf::VideoMode::getDesktopMode().size;
@@ -266,7 +267,7 @@ namespace ms
             // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
             // can't save those (they only cover the old attribute stack), so instead we
             // let Nuklear draw and then tell SFML to re-apply all of its own GL state.
-            nk_sfml_render(NK_ANTI_ALIASING_ON, MAX_VERTEX_BUFFER, MAX_ELEMENT_BUFFER);//actual render of ui
+            nk_sfml_render(NK_ANTI_ALIASING_ON, maxVertexBuffer, maxElementBuffer);//actual render of ui
             mainWindow.resetGLStates();
 
 

@@ -13,6 +13,12 @@
 #ifndef NK_SFML_GL3_H_
 #define NK_SFML_GL3_H_
 
+/* MeteorShip: the backend needs these options, which nuklear_config.h sets */
+#if !defined(METEORSHIP_NUKLEAR_OPTIONS) || !defined(NK_INCLUDE_FONT_BAKING) || \
+    !defined(NK_INCLUDE_VERTEX_BUFFER_OUTPUT) || !defined(NK_INCLUDE_DEFAULT_FONT)
+#error "Include nuklear_config.h before nuklear_sfml_gl3.h"
+#endif
+
 /* Feel free to edit here and include your own extension wrangler */
 #include <glad/glad.h>
 /* I use GLAD but you can use GLEW or what you like */
