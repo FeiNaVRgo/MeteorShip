@@ -31,7 +31,6 @@
 #include "BTNodes/IsPlayerVisible.h"
 #include "BTNodes/MoveForward.h"
 #include "BTNodes/MoveTowards.h"
-#include "BTNodes/RandomMovement.h"
 #include "BTNodes/RotateTowards.h"
 #include "BTNodes/LuaBehaviorNode.h"
 #include "Components/BehaviorTree.h"
@@ -89,12 +88,13 @@ namespace ms
             factory.registerNodeType<bt_nodes::RotateTowards>("RotateTowards");
             factory.registerNodeType<bt_nodes::MoveForward>("MoveForward");
             factory.registerNodeType<bt_nodes::MoveTowards>("MoveTowards");
-            factory.registerNodeType<bt_nodes::RandomMovement>("RandomMovement");
-            // node models for Groot, written next to the log instead of into the game folder
-            if (!save_dir_.logs.empty()) {
-                std::ofstream out(save_dir_.logs / "models.xml");
+#ifndef NDEBUG
+            // node models for Groot (debug builds only), in the cache folder
+            if (!save_dir_.cache.empty()) {
+                std::ofstream out(save_dir_.cache / "models.xml");
                 if (out.is_open()) out << BT::writeTreeNodesModelXML(factory);
             }
+#endif
         }
         globalBlackboard->set("game_ptr", this);
 
