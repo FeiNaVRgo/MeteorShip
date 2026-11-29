@@ -10,6 +10,7 @@
 #include <SFML/Graphics.hpp>
 #include <SFML/Window.hpp>
 #include "lua_reflection.h"
+#include "Utility/DataPath.h"
 
 namespace ms::scripting {
     template<typename Vector, typename Scalar>
@@ -98,7 +99,8 @@ namespace ms::scripting {
         lua.new_usertype<Texture>("Texture",
             sol::constructors<sol::types<>>(),
             "load_from_file", [](Texture& texture, const std::string& path) {
-                return texture.loadFromFile(path);
+                // only files inside the game folder; a bad path raises a Lua error
+                return texture.loadFromFile(utility::modDataPath(path));
             },
             "size", &Texture::getSize,
             "set_smooth", &Texture::setSmooth,

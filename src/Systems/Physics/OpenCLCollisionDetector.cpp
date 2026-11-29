@@ -2,6 +2,7 @@
 #include <CL/cl.h>
 
 #include "OpenCLCollisionDetector.h"
+#include "Utility/DataPath.h"
 
 #include <algorithm>
 #include <fstream>
@@ -24,7 +25,7 @@ namespace ms::systems {
         }
 
         std::string loadKernelSource() {
-            constexpr auto kernelPath = "assets/shaders/detect_collision.cl";
+            const auto kernelPath = utility::dataPath("assets/shaders/detect_collision.cl").string();
             std::ifstream file(kernelPath, std::ios::binary);
             if (!file) {
                 throw std::runtime_error(

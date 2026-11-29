@@ -1,6 +1,7 @@
 #include <exception>
 
 #include "Game.h"
+#include "Utility/DataPath.h"
 #include "Utility/Log.h"
 
 #if defined(_WIN32)
@@ -15,6 +16,8 @@
 
 int main()
 {
+    // before anything loads a file, so no path depends on the working directory
+    ms::utility::initDataRoot();
     try {
         ms::Game game;
         game.run();

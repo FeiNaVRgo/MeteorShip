@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include "AnimatedSprite.h"
+#include "DataPath.h"
 #include "Log.h"
 
 namespace ms::utility {
@@ -33,9 +34,7 @@ namespace ms::utility {
         // loading sprites will be on demand
 
     public:
-        explicit AssetManager() {
-            assetPath = "./assets";
-        }
+        explicit AssetManager() = default;
 
         // number of asset files that failed to load in the last loadAssets()
         std::size_t failedFiles = 0;
@@ -43,6 +42,7 @@ namespace ms::utility {
         void loadAssets() {
             using it = std::filesystem::recursive_directory_iterator;
             failedFiles = 0;
+            assetPath = dataPath("assets").string();
 
             for (auto const& path : it(assetPath)) {
                 if (std::filesystem::exists(path)) {

@@ -214,10 +214,14 @@ cmake --build build --config Release -j$(nproc)
 
 The build targets automatically copy required `assets/`, `scripts/`, and `BTreeXML/` folders into the `build/` directory.
 
+The game finds these folders on its own, so it can be started from any directory. With the
+default `METEORSHIP_DATA_FROM_SOURCE=ON` it reads them straight from the repository, so script
+edits show up when you press F5 in game. Configure with `-DMETEORSHIP_DATA_FROM_SOURCE=OFF`
+for a build you hand out; it then uses the copies next to the executable.
+
 ### 5. Run the Game
 ```bash
-cd build
-./MeteorShip
+./build/MeteorShip
 ```
 
 ---
@@ -237,5 +241,5 @@ cd build
 - **Solution**: Subsequent builds will reuse cached binaries in `build/vcpkg_installed` and will compile significantly faster.
 
 ### Assets / scripts failed to load at startup
-- **Cause**: Launching the executable from a directory that does not contain the `assets/`, `scripts/`, or `BTreeXML/` directories.
-- **Solution**: Launch the binary from the `build/` directory (where CMake copies these directories) or from the repository root.
+- **Cause**: The game looks for `assets/` and `scripts/` in the repository (with `METEORSHIP_DATA_FROM_SOURCE=ON`), then next to the executable, then in the working directory, and found none. The first line of `game.log` names the folder it used.
+- **Solution**: Rebuild so CMake copies the folders next to the executable, or keep them beside it when you move the build.

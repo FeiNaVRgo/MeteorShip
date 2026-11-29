@@ -117,14 +117,25 @@ else()
     )
 endif()
 
-# ---- Asset copying ----
+# ---- Game data ----
+# The game finds its data through utility::dataPath (src/Utility/DataPath.h), never
+# through the working directory. With this option on it reads assets, scripts and
+# BTreeXML straight from this source folder, so an edited script shows up with F5
+# (hot reload) without rebuilding. Turn it off for a build you hand out: the game then
+# reads the copies made next to the exe below.
+option(METEORSHIP_DATA_FROM_SOURCE "Read game data from the source folder (for development)" ON)
+if(METEORSHIP_DATA_FROM_SOURCE)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
+# Copies next to the exe, so the build folder runs on its own. Only changed files are copied.
 add_custom_target(copy_assets
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_LIST_DIR}/assets ${CMAKE_CURRENT_BINARY_DIR}/assets
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_LIST_DIR}/assets ${CMAKE_CURRENT_BINARY_DIR}/assets
 )
 add_custom_target(copy_scripts
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_LIST_DIR}/scripts ${CMAKE_CURRENT_BINARY_DIR}/scripts
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_LIST_DIR}/scripts ${CMAKE_CURRENT_BINARY_DIR}/scripts
 )
 add_custom_target(copy_behavior
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_LIST_DIR}/BTreeXML ${CMAKE_CURRENT_BINARY_DIR}/BTreeXML
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_LIST_DIR}/BTreeXML ${CMAKE_CURRENT_BINARY_DIR}/BTreeXML
 )
 add_dependencies(${PROJECT_NAME} copy_assets copy_scripts copy_behavior)
