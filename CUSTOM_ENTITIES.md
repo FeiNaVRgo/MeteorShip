@@ -1,9 +1,41 @@
 # Custom entities
 
 Custom definitions are loaded at startup from `assets/entities/{spells,turrets,enemies}/*.json`.
-Lua scripts referenced by definitions are executable game code and should only be loaded from
-trusted sources. Script paths are relative to the game working directory and functions are
-registered as globals by the script.
+Paths in definitions (scripts, behavior trees) are relative to the game folder, the one that
+holds `assets/` and `scripts/`, and must stay inside it.
+
+## Lua scripts
+
+Each script runs once, in an environment of its own: the functions and globals it defines
+belong to that script, so two mods can both define `on_update` without clashing. A definition
+finds its functions in the script named by its `script` field. Without one, the function is
+looked up in the shared globals. Scripts can still read the shared globals (`game`, `sf`,
+`log`, `math`...).
+
+Scripts get Lua's `math`, `string`, `table` and `utf8` libraries, plus `print`, which writes to
+the log. `io`, `os`, `debug`, `package`, `dofile` and `loadfile` are not available, and `load`
+only accepts source text. To share code, put it in a module under `scripts/lua/` and load it
+with `require("folder.name")`, which runs `scripts/lua/folder/name.lua` once and returns what
+it returns:
+
+```lua
+-- scripts/lua/common/steering.lua
+local steering = {}
+function steering.towards(from, to, speed)
+    local direction = to - from
+    if direction:length() == 0 then return sf.Vector2f(0, 0) end
+    return direction:normalized() * speed
+end
+return steering
+
+-- in another script
+local steering = require("common.steering")
+```
+
+F5 reloads every script. Each one runs again into a fresh environment, event handlers it
+registered are replaced, and spells, turrets and behavior nodes pick up the new functions. If a
+script fails to reload, the error is logged and its old version stays active. F5 reloads Lua
+only; JSON definitions are read again when a new run starts.
 
 ## Spells
 
@@ -15,7 +47,7 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
 `collision`, `timer`, or `expiration`), and `timer_life_time`.
 
 Modifier spells can provide a `script` and a `behavior` object with any of `on_init`,
-`on_update`, `on_collision`, and `on_death` set to global Lua function names. Each function
+`on_update`, `on_collision`, and `on_death` set to Lua function names from that script. Each function
 receives a `ModifierContext` (`world`, `projectile_entity`, `target_entity`, `hit_normal`,
 `delta_time`); `target_entity` is `nil` except in `on_collision`. Projectile and static-projectile spells can also use those hooks. A multicast
 spell accepts `draw` and optional `formation` (`spread`, `bi_directional`, `tri_directional`,
@@ -100,7 +132,7 @@ a timer yourself.
 
 A Lua error never closes the game. It is written once to `logs/game.log` in the save folder
 (`%LOCALAPPDATA%\MeteorShip` on Windows): a failing behavior node returns `FAILURE`, a failing
-spell or turret hook is switched off after its first error, and a definition file whose JSON or
+spell or turret hook is switched off after its first error (F5 switches it back on), and a definition file whose JSON or
 Lua function is broken is skipped at load time.
 
 ## Component references
@@ -115,8 +147,8 @@ happens after the current step, and `for_each_<component>` may add or destroy en
 
 ## Debugging
 
-F1 shows hitbox outlines and a panel with frame and step times, entity, enemy, projectile and
+F1 shows hitbox outlines and a panel with frame, step and AI (behavior tree) times, entity, enemy, projectile and
 quadtree node counts, and the number of logged errors. F12 opens a console with the latest
-log lines. Lua typed into it runs in the game's Lua state, so you can inspect or change
-things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier
+log lines. Lua typed into it runs in the shared globals (not inside a script's environment),
+so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier
 commands, and Escape or F12 closes it.

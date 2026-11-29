@@ -21,7 +21,10 @@
 #include <behaviortree_cpp/bt_factory.h>
 #include <behaviortree_cpp/xml_parsing.h>
 #include <sol/sol.hpp>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -50,7 +53,9 @@
 #include "SceneLogic/Scenes/SceneSettings.h"
 #include "../Bindings/LuaBinding/lua_bindings.h"
 #include "Utility/SaveState/SavePath.h"
+#include "Utility/DataPath.h"
 #include "Utility/Log.h"
+#include "Utility/LuaCall.h"
 
 
 namespace ms
@@ -66,12 +71,13 @@ namespace ms
                   globalBlackboard(BT::Blackboard::create()) {
         // if no save folder could be made, log next to the working directory instead
         logging::open(save_dir_.logs.empty() ? std::filesystem::path("game.log") : save_dir_.logs / "game.log");
-        logging::info("MeteorShip starting");
+        logging::info("MeteorShip starting, data folder {}", utility::dataRoot().string());
 
-        // math, string and table are safe for mods; io, os and debug stay closed (see M13)
-        lua.open_libraries(sol::lib::base, sol::lib::package, sol::lib::math,
-                           sol::lib::string, sol::lib::table);
+        setUpLuaSandbox();
         scripting::lua_bind(lua, *this);
+        globalScope = std::make_shared<scripting::LoadedScript>();
+        globalScope->path = "<globals>";
+        globalScope->scope = lua.globals();
 
         {
             //here is where we register all of our nodes for behavior
@@ -81,11 +87,10 @@ namespace ms
             factory.registerNodeType<bt_nodes::MoveForward>("MoveForward");
             factory.registerNodeType<bt_nodes::MoveTowards>("MoveTowards");
             factory.registerNodeType<bt_nodes::RandomMovement>("RandomMovement");
-            std::string xml_models = BT::writeTreeNodesModelXML(factory);
-            std::ofstream out("models.xml");
-            if (out.is_open()) {
-                out << xml_models;
-                out.close();
+            // node models for Groot, written next to the log instead of into the game folder
+            if (!save_dir_.logs.empty()) {
+                std::ofstream out(save_dir_.logs / "models.xml");
+                if (out.is_open()) out << BT::writeTreeNodesModelXML(factory);
             }
         }
         globalBlackboard->set("game_ptr", this);
@@ -104,7 +109,7 @@ namespace ms
         nk_sfml_font_stash_end();
 
         assetManager.loadAssets();
-        audio.loadSounds("./assets/sounds");
+        audio.loadSounds(utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
         //scenes need to be added before registration of components
@@ -152,6 +157,10 @@ namespace ms
         nk_input_begin(ctx);
         while (auto event = mainWindow.pollEvent()) {
             if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
+                if (key->code == sf::Keyboard::Key::F5) {
+                    reloadLuaScripts();
+                    continue;
+                }
                 if (key->code == sf::Keyboard::Key::F12 ||
                     (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
                     console.toggle();
@@ -195,7 +204,7 @@ namespace ms
         bg.r = 0.10f, bg.g = 0.18f, bg.b = 0.24f, bg.a = 1.0f;
 
         try {
-            loadLuaScript("scripts/lua/main.lua");
+            (void)loadLuaScript("scripts/lua/main.lua");
         } catch (const std::exception& error) {
             logging::error("{}", error.what());
         }
@@ -256,18 +265,163 @@ namespace ms
         mainWindow.close();
     }
 
-    void Game::loadLuaScript(const std::string& path) {
-        const std::filesystem::path scriptPath(path);
-        if (!std::filesystem::is_regular_file(scriptPath)) {
-            throw std::runtime_error("Lua script does not exist: " + path);
+    void Game::setUpLuaSandbox() {
+        // io, os, debug and package (which can load native libraries) stay closed
+        lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string,
+                           sol::lib::table, sol::lib::utf8);
+        // nothing may read files behind the game's back...
+        lua["dofile"] = sol::lua_nil;
+        lua["loadfile"] = sol::lua_nil;
+        // ...or load precompiled bytecode, which can break out of the sandbox
+        lua.script(R"(
+            local raw_load = load
+            load = function(chunk, name, mode, ...)
+                if select("#", ...) > 0 then return raw_load(chunk, name, "t", ...) end
+                return raw_load(chunk, name, "t")
+            end
+        )");
+        // print goes to game.log, because the windowed build has no console
+        lua.set_function("print", [](const sol::variadic_args args, sol::this_state state) {
+            const sol::state_view view(state);
+            const sol::protected_function toString = view["tostring"];
+            std::string line;
+            for (const auto& arg : args) {
+                if (!line.empty()) line += '\t';
+                const sol::protected_function_result text = toString(arg);
+                line += text.valid() && text.get_type() == sol::type::string ? text.get<std::string>() : "?";
+            }
+            logging::info("[lua] {}", line);
+        });
+        lua.set_function("require", [this](const std::string& name) { return requireModule(name); });
+    }
+
+    void Game::runScript(scripting::LoadedScript& script) {
+        const auto file = utility::modDataPath(script.path);
+        if (!std::filesystem::is_regular_file(file)) {
+            throw std::runtime_error("Lua script does not exist: " + script.path);
         }
-        const auto normalizedPath = std::filesystem::weakly_canonical(scriptPath).string();
-        if (loadedLuaScripts.contains(normalizedPath)) return;
+        sol::load_result chunk = lua.load_file(file.string(), sol::load_mode::text);
+        if (!chunk.valid()) {
+            const sol::error error = chunk;
+            throw std::runtime_error("Failed to load Lua script '" + script.path + "': " + error.what());
+        }
+        sol::environment environment(lua, sol::create, lua.globals());
+        sol::protected_function run = chunk;
+        environment.set_on(run);
+
+        std::vector<boost::signals2::connection> connections;
+        sol::protected_function_result result;
+        {
+            scripting::ConnectionCapture capture(connections);
+            result = run();
+        }
+        if (!result.valid()) {
+            // a half-run script must not leave its event handlers behind
+            for (auto& connection : connections) connection.disconnect();
+            const sol::error error = result;
+            throw std::runtime_error("Failed to run Lua script '" + script.path + "': " + error.what());
+        }
+        for (auto& connection : script.connections) connection.disconnect();
+        script.connections = std::move(connections);
+        script.scope = environment;
+    }
+
+    std::shared_ptr<scripting::LoadedScript> Game::loadLuaScript(const std::string& path) {
+        const auto key = utility::normalizedDataKey(path);
+        if (const auto found = scripts.find(key); found != scripts.end()) return found->second;
+        if (const auto failed = failedScripts.find(key); failed != failedScripts.end()) {
+            throw std::runtime_error(failed->second);
+        }
+
+        auto script = std::make_shared<scripting::LoadedScript>();
+        script->path = key;
         try {
-            lua.script_file(normalizedPath);
-        } catch (const sol::error& error) {
-            throw std::runtime_error("Failed to load Lua script '" + path + "': " + error.what());
+            runScript(*script);
+        } catch (const std::exception& error) {
+            failedScripts.emplace(key, error.what());
+            throw;
         }
-        loadedLuaScripts.insert(normalizedPath);
+        scripts.emplace(key, script);
+        scriptLoadOrder.push_back(script);
+        return script;
+    }
+
+    scripting::LuaFunctionRef Game::luaFunction(const std::string& scriptPath, const std::string& name) {
+        return {scriptPath.empty() ? globalScope : loadLuaScript(scriptPath), name};
+    }
+
+    sol::object Game::requireModule(const std::string& name) {
+        const bool validName = !name.empty() && name.front() != '.' && name.back() != '.' &&
+            name.find("..") == std::string::npos &&
+            name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") ==
+                std::string::npos;
+        if (!validName) {
+            throw std::runtime_error("require: bad module name '" + name +
+                                     "' (use letters, digits, _ and dots, like \"enemies.common\")");
+        }
+        if (const auto found = modules.find(name); found != modules.end()) return found->second;
+        if (modulesLoading.contains(name)) throw std::runtime_error("require: '" + name + "' requires itself");
+
+        std::string relative = "scripts/lua/" + name;
+        std::ranges::replace(relative, '.', '/');
+        relative += ".lua";
+        const auto file = utility::modDataPath(relative);
+        if (!std::filesystem::is_regular_file(file)) {
+            throw std::runtime_error("require: no module '" + name + "' (looked for " + relative + ")");
+        }
+        sol::load_result chunk = lua.load_file(file.string(), sol::load_mode::text);
+        if (!chunk.valid()) {
+            const sol::error error = chunk;
+            throw std::runtime_error("require: " + std::string(error.what()));
+        }
+        // a module gets its own environment too; what it returns is what require returns
+        sol::environment environment(lua, sol::create, lua.globals());
+        sol::protected_function run = chunk;
+        environment.set_on(run);
+        modulesLoading.insert(name);
+        sol::protected_function_result result = run();
+        modulesLoading.erase(name);
+        if (!result.valid()) {
+            const sol::error error = result;
+            throw std::runtime_error("require '" + name + "': " + error.what());
+        }
+        sol::object value = result.return_count() > 0 && result.get_type() != sol::type::lua_nil
+            ? result.get<sol::object>()
+            : sol::make_object(lua, true);
+        modules.emplace(name, value);
+        return value;
+    }
+
+    void Game::reloadLuaScripts() {
+        logging::info("Reloading Lua scripts (F5)");
+        modules.clear();
+        modulesLoading.clear();
+        failedScripts.clear();
+        behaviorTreeXml.clear();
+        scripting::resetFailures();
+        std::size_t failed = 0;
+        for (const auto& script : scriptLoadOrder) {
+            try {
+                runScript(*script);
+            } catch (const std::exception& error) {
+                ++failed;
+                logging::error("{} (the old version stays active)", error.what());
+            }
+            // cached functions look again, and hooks that were switched off after an error come back
+            ++script->version;
+        }
+        ++globalScope->version;
+        logging::info("Reloaded {} Lua scripts, {} failed", scriptLoadOrder.size() - failed, failed);
+    }
+
+    const std::string& Game::getBehaviorTreeXml(const std::string& path) {
+        const auto key = utility::normalizedDataKey(path);
+        if (const auto found = behaviorTreeXml.find(key); found != behaviorTreeXml.end()) return found->second;
+        const auto file = utility::modDataPath(key);
+        std::ifstream stream(file, std::ios::binary);
+        if (!stream) throw std::runtime_error("Failed to open behavior tree " + key);
+        std::stringstream contents;
+        contents << stream.rdbuf();
+        return behaviorTreeXml.emplace(key, contents.str()).first->second;
     }
 } // ms

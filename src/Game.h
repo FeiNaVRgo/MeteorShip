@@ -7,7 +7,9 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include <behaviortree_cpp/blackboard.h>
 #include <behaviortree_cpp/bt_factory.h>
@@ -17,6 +19,7 @@
 #include "Audio/AudioManager.h"
 #include "Events/EventHandling.h"
 #include "Utility/AssetManager.h"
+#include "Utility/LuaScripts.h"
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneMain.h"
 #include "Systems/Physics/OpenCLCollisionDetector.h"
@@ -49,7 +52,21 @@ namespace ms {
         nk_font_atlas *atlas;
         BT::Blackboard::Ptr globalBlackboard;
         BT::BehaviorTreeFactory factory;
-        std::unordered_set<std::string> loadedLuaScripts;
+        // every script that has been run, by its normalized path, and in load order
+        // (F5 reloads them in the same order). These hold Lua objects, so they
+        // stay below the Lua state.
+        std::unordered_map<std::string, std::shared_ptr<scripting::LoadedScript>> scripts;
+        std::vector<std::shared_ptr<scripting::LoadedScript>> scriptLoadOrder;
+        // scripts that failed to load, with the error; not retried (and so not read
+        // from disk again every tick) until F5
+        std::unordered_map<std::string, std::string> failedScripts;
+        // functions looked up without a script fall back to the shared globals
+        std::shared_ptr<scripting::LoadedScript> globalScope;
+        // require()d modules by name; cleared by F5
+        std::unordered_map<std::string, sol::object> modules;
+        std::unordered_set<std::string> modulesLoading;
+        // behavior tree XML by path, so spawning an enemy doesn't read the disk
+        std::unordered_map<std::string, std::string> behaviorTreeXml;
         bool closeRequested = false;
         ui::Console console;
 
@@ -77,7 +94,18 @@ namespace ms {
         systems::OpenCLCollisionDetector &getCollisionDetector() { return collisionDetector; }
         BT::BehaviorTreeFactory &getBehaviorTreeFactory() { return factory; }
         sol::state& getLuaState() { return lua; }
-        void loadLuaScript(const std::string& path);
+        // Runs a script (a path relative to the data folder) into its own environment,
+        // once. Later calls return the same script without touching the disk.
+        // Throws std::runtime_error if the script is missing or fails.
+        std::shared_ptr<scripting::LoadedScript> loadLuaScript(const std::string& path);
+        // A function defined by a script, or by the shared globals when scriptPath is
+        // empty. Loads the script if needed (and throws if that fails); check
+        // defined() on the result to see whether the function exists.
+        scripting::LuaFunctionRef luaFunction(const std::string& scriptPath, const std::string& name);
+        // F5: runs every loaded script again. A script that fails keeps its old version.
+        void reloadLuaScripts();
+        // the XML of a behavior tree file, read once
+        const std::string& getBehaviorTreeXml(const std::string& path);
 
         void update(sf::Time const &elapsed) const;
 
@@ -88,6 +116,11 @@ namespace ms {
 
     private:
         void runLoop();
+        void setUpLuaSandbox();
+        // runs the script's file into a fresh environment and swaps it in on success
+        void runScript(scripting::LoadedScript& script);
+        // require("name"): scripts/lua/name.lua (dots become folders), run once
+        sol::object requireModule(const std::string& name);
     };
 } // ms
 

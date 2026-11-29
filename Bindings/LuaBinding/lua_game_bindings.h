@@ -30,16 +30,21 @@
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Utility/AssetManager.h"
+#include "Utility/DataPath.h"
 #include "Utility/LuaCall.h"
+#include "Utility/LuaScripts.h"
 
 namespace ms::scripting {
     template<typename T>
     auto make_event_subscriber() {
         return [](utility::EventHandling& handler, sol::protected_function callback) {
-            return handler.bindToSignal<T>([callback = std::move(callback)](void* data) mutable {
+            auto connection = handler.bindToSignal<T>([callback = std::move(callback)](void* data) mutable {
                 const T eventCopy = *static_cast<const T*>(data);
                 (void)checkLuaResult(callback(eventCopy), "event callback");
             });
+            // remembered by the script being run, so F5 can drop it before running the script again
+            trackConnection(connection);
+            return connection;
         };
     }
 
@@ -298,7 +303,9 @@ namespace ms::scripting {
             "set_vertices", [](Drawable& value, const sf::VertexArray& vertices) { value.vertices = vertices; },
             "set_texture_from_file", [](Drawable& value, const std::string& path) {
                 sf::Texture texture;
-                if (!texture.loadFromFile(path)) throw std::runtime_error("failed to load texture: " + path);
+                if (!texture.loadFromFile(utility::modDataPath(path))) {
+                    throw std::runtime_error("failed to load texture: " + path);
+                }
                 value.texture.emplace(std::move(texture));
             },
             "set_sprite", [](Drawable& value, const sf::Texture& texture, const sf::IntRect& rect, int frameCount) {

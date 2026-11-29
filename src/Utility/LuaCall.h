@@ -15,9 +15,18 @@
 namespace ms::scripting {
     // True the first time a key is seen. Used so a script that fails every tick
     // logs one full error instead of flooding the log.
-    inline bool firstFailure(const std::string_view key) {
+    inline std::unordered_set<std::string>& failureKeys() {
         static std::unordered_set<std::string> failed;
-        return failed.insert(std::string(key)).second;
+        return failed;
+    }
+
+    inline bool firstFailure(const std::string_view key) {
+        return failureKeys().insert(std::string(key)).second;
+    }
+
+    // after a script reload every error is new again and gets logged once more
+    inline void resetFailures() {
+        failureKeys().clear();
     }
 
     // Logs the error held by a failed result (once per `what`) and returns false.

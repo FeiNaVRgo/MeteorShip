@@ -21,8 +21,10 @@
 #include "ECS/World.h"
 #include "Game.h"
 #include "Utility/AssetManager.h"
+#include "Utility/DataPath.h"
 #include "Utility/Log.h"
 #include "Utility/LuaCall.h"
+#include "Utility/LuaScripts.h"
 
 namespace ms::utility {
     namespace {
@@ -50,7 +52,7 @@ namespace ms::utility {
         }
 
         std::vector<std::filesystem::path> definitionFiles(const std::string& category) {
-            const std::filesystem::path directory = std::filesystem::path("./assets/entities") / category;
+            const std::filesystem::path directory = dataPath("assets/entities") / category;
             if (!std::filesystem::exists(directory)) return {};
             if (!std::filesystem::is_directory(directory)) {
                 throw std::runtime_error("Entity definition path is not a directory: " +
@@ -225,37 +227,49 @@ namespace ms::utility {
             return stats;
         }
 
+        // a function from the definition's "script" (or the shared globals without one);
+        // throws if it isn't defined, so the definition is skipped with a clear message
+        scripting::LuaFunctionRef scriptFunction(Game& game, const json::object& definition,
+                                                 const std::string& name, const std::string_view kind,
+                                                 const std::filesystem::path& path) {
+            const auto* script = find(definition, "script");
+            auto function = game.luaFunction(script ? stringValue(*script, "script", path) : std::string(),
+                                             name);
+            if (!function.defined()) {
+                throw std::runtime_error("Lua " + std::string(kind) + " function '" + name + "' is not defined" +
+                                         (script ? " in " + function.scriptPath() : std::string()) +
+                                         " (" + path.string() + ")");
+            }
+            return function;
+        }
+
         inventory::ProjectileModifierHook makeSpellHooks(Game& game, const json::object& definition,
                                                          const std::filesystem::path& path) {
             inventory::ProjectileModifierHook hooks;
             const auto* behavior = definition.if_contains("behavior");
             if (!behavior) return hooks;
             const auto& functions = objectValue(*behavior, "behavior", path);
-            const auto loadFunction = [&game, &path, &functions](std::string_view key)
-                -> std::optional<sol::protected_function> {
+            const auto loadFunction = [&game, &path, &functions, &definition](std::string_view key)
+                -> std::optional<scripting::LuaFunctionRef> {
                 const auto* functionName = find(functions, key);
                 if (!functionName) return std::nullopt;
                 const auto name = stringValue(*functionName, std::string(key), path);
-                sol::object object = game.getLuaState()[name];
-                if (!object.valid() || object.get_type() != sol::type::function) {
-                    throw std::runtime_error("Lua spell behavior function '" + name +
-                                             "' is not defined in " + path.string());
-                }
-                return object.as<sol::protected_function>();
+                return scriptFunction(game, definition, name, "spell behavior", path);
             };
-            // A hook that fails is logged once and then switched off. The flag is
-            // shared, so every projectile copied from this spell sees it.
-            const auto assign = [&path](auto& hook, std::optional<sol::protected_function> function,
+            // A hook that fails is logged once and then switched off until F5 reloads
+            // the scripts. The ref's cache is shared, so every projectile copied from
+            // this spell sees it, and a reload picks up the new function.
+            const auto assign = [&path](auto& hook, std::optional<scripting::LuaFunctionRef> function,
                                         std::string_view hookName) {
                 if (!function) return;
-                auto disabled = std::make_shared<bool>(false);
                 std::string what = "spell hook " + std::string(hookName) + " (" + path.string() + ")";
-                hook = [function = std::move(*function), disabled, what = std::move(what)](
-                           inventory::ModifierContext& context) mutable {
-                    if (*disabled) return;
-                    if (!scripting::checkLuaResult(function(context), what)) {
-                        *disabled = true;
-                        logging::warn("{} disabled after its first error", what);
+                hook = [function = std::move(*function), what = std::move(what)](
+                           inventory::ModifierContext& context) {
+                    auto* call = function.get();
+                    if (!call) return;
+                    if (!scripting::checkLuaResult((*call)(context), what)) {
+                        function.disable();
+                        logging::warn("{} disabled after its first error (F5 reloads the scripts)", what);
                     }
                 };
             };
@@ -304,7 +318,7 @@ namespace ms::utility {
             const auto name = stringValue(required(definition, "name", path), "name", path);
             if (!ids.insert(id).second) throw std::runtime_error("Duplicate spell id: " + id);
             if (const auto* script = definition.if_contains("script")) {
-                game.loadLuaScript(stringValue(*script, "script", path));
+                (void)game.loadLuaScript(stringValue(*script, "script", path));
             }
             const auto type = definition.if_contains("type")
                 ? stringValue(*definition.if_contains("type"), "type", path)
@@ -341,18 +355,11 @@ namespace ms::utility {
             } else if (type == "utility") {
                 const auto functionName = stringValue(required(definition, "function", path),
                                                       "function", path);
-                const sol::object object = game.getLuaState()[functionName];
-                if (!object.valid() || object.get_type() != sol::type::function) {
-                    throw std::runtime_error("Lua utility spell function '" + functionName +
-                                             "' is not defined in " + path.string());
-                }
-                auto function = object.as<sol::protected_function>();
-                auto disabled = std::make_shared<bool>(false);
+                auto function = scriptFunction(game, definition, functionName, "utility spell", path);
                 projectile = inventory::Utility{
-                    [function = std::move(function), disabled,
-                     what = "utility spell '" + functionName + "'"]() mutable {
-                        if (*disabled) return;
-                        if (!scripting::checkLuaResult(function(), what)) *disabled = true;
+                    [function = std::move(function), what = "utility spell '" + functionName + "'"]() {
+                        auto* call = function.get();
+                        if (call && !scripting::checkLuaResult((*call)(), what)) function.disable();
                     },
                     stats
                 };
@@ -389,7 +396,7 @@ namespace ms::utility {
             const auto name = stringValue(required(definition, "name", path), "name", path);
             if (!ids.insert(id).second) throw std::runtime_error("Duplicate turret id: " + id);
             if (const auto* script = definition.if_contains("script")) {
-                game.loadLuaScript(stringValue(*script, "script", path));
+                (void)game.loadLuaScript(stringValue(*script, "script", path));
             }
             const auto& statsObject = objectValue(required(definition, "stats", path), "stats", path);
             const auto stats = readTurretStats(statsObject, path);
@@ -409,22 +416,16 @@ namespace ms::utility {
 
             if (const auto* callback = definition.if_contains("on_fire")) {
                 const auto functionName = stringValue(*callback, "on_fire", path);
-                sol::object object = game.getLuaState()[functionName];
-                if (!object.valid() || object.get_type() != sol::type::function) {
-                    throw std::runtime_error("Lua turret behavior function '" + functionName +
-                                             "' is not defined in " + path.string());
-                }
-                auto function = object.as<sol::protected_function>();
-                auto disabled = std::make_shared<bool>(false);
+                auto function = scriptFunction(game, definition, functionName, "turret on_fire", path);
                 turret.setOnFireHook(
-                    [function = std::move(function), disabled,
-                     what = "turret on_fire '" + functionName + "'"](
-                        World& world, ecs::Entity owner, sf::Vector2f origin, float aimAngle) mutable {
+                    [function = std::move(function), what = "turret on_fire '" + functionName + "'"](
+                        World& world, ecs::Entity owner, sf::Vector2f origin, float aimAngle) {
                         // on error the turret simply doesn't fire
-                        if (*disabled) return false;
-                        const auto result = function(&world, owner, origin, aimAngle);
+                        auto* call = function.get();
+                        if (!call) return false;
+                        const auto result = (*call)(&world, owner, origin, aimAngle);
                         if (!scripting::checkLuaResult(result, what)) {
-                            *disabled = true;
+                            function.disable();
                             return false;
                         }
                         return result.get_type() == sol::type::boolean && result.get<bool>();
@@ -534,7 +535,9 @@ namespace ms::utility {
             .playerEntity = playerEntity
         });
         blackboard->set("bt_parameters", boost::json::serialize(boost::json::value(parameters)));
-        auto tree = game.getBehaviorTreeFactory().createTreeFromFile(behaviorTree, blackboard);
+        // the XML is read once per file, not for every enemy that spawns
+        auto tree = game.getBehaviorTreeFactory().createTreeFromText(game.getBehaviorTreeXml(behaviorTree),
+                                                                     blackboard);
         return {
             .BTTree = std::move(tree),
             .blackboard = std::move(blackboard)

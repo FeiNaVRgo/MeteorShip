@@ -27,7 +27,8 @@ ms::components::BehaviorTree ms::create_tree_for_basic_enemy(Game& game, ecs::En
     });
     bb->set("player_visible", false);
 
-    auto tree = game.getBehaviorTreeFactory().createTreeFromFile("./BTreeXML/normal_enemy.xml", bb);
+    auto tree = game.getBehaviorTreeFactory().createTreeFromText(
+        game.getBehaviorTreeXml("BTreeXML/normal_enemy.xml"), bb);
     return components::BehaviorTree{
         .BTTree = std::move(tree),
         .blackboard = std::move(bb)
