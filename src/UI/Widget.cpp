@@ -28,10 +28,12 @@ void ms::ui::WidgetDrawer::operator()(widgets::ButtonWidget &w) const {
         nk_style_push_style_item(ctx, &ctx->style.button.normal, w.style.value().normal);
         nk_style_push_style_item(ctx, &ctx->style.button.hover, w.style.value().hover);
         nk_style_push_style_item(ctx, &ctx->style.button.active, w.style.value().active);
-        ctx->style.button.border = 0;
+        // pushed, so the other buttons keep their border
+        nk_style_push_float(ctx, &ctx->style.button.border, 0.f);
     }
     handleClick(nk_button_label(ctx, w.text.c_str()), w.onClick);
     if (w.style.has_value()) {
+        nk_style_pop_float(ctx);
         nk_style_pop_style_item(ctx);
         nk_style_pop_style_item(ctx);
         nk_style_pop_style_item(ctx);
