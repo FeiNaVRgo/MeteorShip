@@ -25,6 +25,7 @@
 #include "Utility/Log.h"
 #include "Utility/LuaCall.h"
 #include "Utility/LuaScripts.h"
+#include "Utility/ShapeJson.h"
 
 namespace ms::utility {
     namespace {
@@ -523,6 +524,8 @@ namespace ms::utility {
             if (enemy.fireRange < 0.f) {
                 throw std::runtime_error("'fire_range' must not be negative in " + path.string());
             }
+            enemy.collisionShape = shape_json::readCollisionShape(definition, path.string());
+            enemy.hitboxes = shape_json::readHitboxes(definition, path.string());
             definitions.push_back(std::move(enemy));
         } catch (const std::exception& error) {
             // one broken file skips that definition instead of aborting the whole load

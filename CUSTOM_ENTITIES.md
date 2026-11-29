@@ -83,6 +83,13 @@ An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]
 shooter's own side, even after the shooter dies. Spells and turrets marked
 `"enemy_only": true` are kept out of the player's inventory and mounts.
 
+An enemy's outline for bumping into things is `collision_shape`, a list of `[x, y]` points in
+order around its edge, and what projectiles hit is `hitboxes`, a list of
+`{ "x", "y", "w", "h" }` rectangles (`x`, `y` is the top-left corner). Both are in pixels from
+the centre of the sprite before it turns, with the nose at negative `y`. The outline must not
+cross itself. Leave either out and the sprite's rectangle is used. The player ship reads the
+same two keys from `player_ship.json`, and F1 draws them.
+
 Enemies can drop spells: `drop_chance` (0 to 1) is rolled on each kill, and on a hit one spell
 id from `loot` is dropped where the enemy died. Flying over it adds the spell to the
 inventory (if there is room). Drops blink and vanish after 15 seconds.

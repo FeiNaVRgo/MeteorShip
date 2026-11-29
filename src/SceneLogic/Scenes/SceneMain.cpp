@@ -6,6 +6,7 @@
 #include "Game.h"
 #include "Utility/UtiFuncs.h"
 #include "Utility/Random.h"
+#include "Utility/ShapeJson.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -1021,41 +1022,19 @@ namespace ms::scene_logic::scenes {
         components::Rigidbody rigidbody{};
         rigidbody.drag = shipNumber(config, "drag", 1.2f, false);
         auto rect = drawable.sprite.value().sprite.getLocalBounds();
-        const auto halfSize = rect.size / 2.f;
-        const sf::FloatRect localBounds(-halfSize, rect.size);
         auto& boundingBox = world->getECS().addComponent<components::BoundingBox>(
             player, components::BoundingBox{
                 utility::centeredRect(transform.getPosition(), rect.size)});
+        // the outline and hitboxes come from the ship file, or the sprite's rectangle (L4)
+        auto outline = utility::shape_json::readCollisionShape(config, shipConfigPath);
+        if (outline.empty()) outline = utility::shape_json::rectangleOutline(rect.size);
         world->getECS().addComponent<components::CollisionShape>(
-            player, components::CollisionShape{{
-                {0.f, -halfSize.y},
-                {2.f, -15.f},
-                {3.f, -5.f},
-                {5.f, -4.f},
-                {6.f, -2.f},
-                {7.f, 0.f},
-                {9.f, 2.f},
-                {11.f, 4.f},
-                {13.f, 6.f},
-                {14.f, 7.f},
-                {14.f, 14.f},
-                {8.f, 15.f},
-                {4.f, halfSize.y},
-                {-4.f, halfSize.y},
-                {-8.f, 15.f},
-                {-14.f, 14.f},
-                {-14.f, 7.f},
-                {-13.f, 6.f},
-                {-11.f, 4.f},
-                {-9.f, 2.f},
-                {-7.f, 0.f},
-                {-6.f, -2.f},
-                {-5.f, -4.f},
-                {-3.f, -5.f},
-                {-2.f, -15.f}
-            }});
-        world->getECS().addComponent<components::Hitbox>(
-            player, components::Hitbox{{localBounds}});
+            player, components::CollisionShape{std::move(outline)});
+        auto boxes = utility::shape_json::readHitboxes(config, shipConfigPath);
+        if (boxes.empty()) boxes = utility::shape_json::rectangleHitboxes(rect.size);
+        components::Hitbox hitbox;
+        for (const auto& box : boxes) hitbox.rectangles.emplace_back(box);
+        world->getECS().addComponent<components::Hitbox>(player, std::move(hitbox));
         world->getECS().addComponent<components::Rigidbody>(player, rigidbody);
         const float playerHealth = shipNumber(config, "health", 100.f, true);
         world->getECS().addComponent<components::Health>(
@@ -1114,56 +1093,20 @@ namespace ms::scene_logic::scenes {
             rigidbody.drag = definition.drag;
             rigidbody.maxAcceleration = definition.maxAcceleration;
             auto rect = drawable.sprite.value().sprite.getLocalBounds();
-            const auto halfSize = rect.size / 2.f;
             auto& boundingBox = world->getECS().addComponent<components::BoundingBox>(
                 enemy, components::BoundingBox{
                     utility::centeredRect(transform.getPosition(), rect.size)});
+            // the outline and hitboxes come from the enemy's JSON, or the sprite's rectangle (L4)
             world->getECS().addComponent<components::CollisionShape>(
-                enemy, components::CollisionShape{{
-                    {0.f, -halfSize.y},
-                    {2.f, -15.f},
-                    {3.f, -5.f},
-                    {5.f, -4.f},
-                    {6.f, -2.f},
-                    {7.f, 0.f},
-                    {9.f, 2.f},
-                    {11.f, 4.f},
-                    {13.f, 6.f},
-                    {14.f, 7.f},
-                    {14.f, 14.f},
-                    {8.f, 15.f},
-                    {4.f, halfSize.y},
-                    {-4.f, halfSize.y},
-                    {-8.f, 15.f},
-                    {-14.f, 14.f},
-                    {-14.f, 7.f},
-                    {-13.f, 6.f},
-                    {-11.f, 4.f},
-                    {-9.f, 2.f},
-                    {-7.f, 0.f},
-                    {-6.f, -2.f},
-                    {-5.f, -4.f},
-                    {-3.f, -5.f},
-                    {-2.f, -15.f}
-                }});
-            world->getECS().addComponent<components::Hitbox>(
-                enemy, components::Hitbox{{
-                    sf::FloatRect(
-                        {-halfSize.x * 0.25f, -halfSize.y},
-                        {halfSize.x * 0.5f, rect.size.y}),
-                    sf::FloatRect(
-                        {-halfSize.x, -halfSize.y * 0.1f},
-                        {halfSize.x * 0.35f, halfSize.y * 0.35f}),
-                    sf::FloatRect(
-                        {-halfSize.x, halfSize.y * 0.25f},
-                        {halfSize.x * 0.35f, halfSize.y * 0.35f}),
-                    sf::FloatRect(
-                        {halfSize.x * 0.65f, -halfSize.y * 0.1f},
-                        {halfSize.x * 0.35f, halfSize.y * 0.35f}),
-                    sf::FloatRect(
-                        {halfSize.x * 0.65f, halfSize.y * 0.25f},
-                        {halfSize.x * 0.35f, halfSize.y * 0.35f})
-                }});
+                enemy, components::CollisionShape{
+                    definition.collisionShape.empty() ? utility::shape_json::rectangleOutline(rect.size)
+                                                      : definition.collisionShape});
+            components::Hitbox hitbox;
+            for (const auto& box : definition.hitboxes.empty() ? utility::shape_json::rectangleHitboxes(rect.size)
+                                                               : definition.hitboxes) {
+                hitbox.rectangles.emplace_back(box);
+            }
+            world->getECS().addComponent<components::Hitbox>(enemy, std::move(hitbox));
             world->getECS().addComponent<components::Rigidbody>(enemy, rigidbody);
             const float health = definition.health * healthScale;
             world->getECS().addComponent<components::Health>(

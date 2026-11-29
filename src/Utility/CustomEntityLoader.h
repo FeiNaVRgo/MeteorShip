@@ -2,6 +2,8 @@
 #define METEORSHIP_CUSTOM_ENTITY_LOADER_H
 
 #include <boost/json.hpp>
+#include <SFML/Graphics/Rect.hpp>
+#include <SFML/System/Vector2.hpp>
 
 #include <memory>
 #include <string>
@@ -52,6 +54,9 @@ namespace ms::utility {
         float dropChance = 0.f;        // JSON "drop_chance", 0..1
         std::vector<std::string> loot; // JSON "loot": spell ids, one is picked per drop
         int scrap = 5;                 // JSON "scrap": dropped on every kill, spent in the shop
+        // JSON "collision_shape" and "hitboxes" (see Utility/ShapeJson.h); empty = the sprite's rectangle
+        std::vector<sf::Vector2f> collisionShape;
+        std::vector<sf::FloatRect> hitboxes;
     };
 
     class CustomEntityLoader {
