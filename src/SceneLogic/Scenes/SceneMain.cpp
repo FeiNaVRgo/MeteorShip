@@ -5,6 +5,7 @@
 #include "SceneMain.h"
 #include "Game.h"
 #include "Utility/UtiFuncs.h"
+#include "Utility/Random.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -229,6 +230,11 @@ namespace ms::scene_logic::scenes {
         announcedWave = 0;
         warnedInventoryFull = false;
         spawnRequests.clear();
+        // every run gets its own seed, logged so the run can be played again (L12)
+        const std::uint64_t fixedSeed = game.getSettings()->gameplay.seed;
+        const std::uint64_t seed = fixedSeed != 0 ? fixedSeed : utility::Random::freshSeed();
+        utility::random().reseed(seed);
+        logging::info("Run seed {}{}", seed, fixedSeed != 0 ? " (fixed in settings.json)" : "");
         inventory.restoreLoadout(startingLoadout);
         inventory.setPointerBlocker(std::nullopt);
         scrap = 0;
@@ -455,7 +461,7 @@ namespace ms::scene_logic::scenes {
 
         switch (request.pattern) {
             case SpawnPattern::Ring: {
-                const float angle = unit(random) * 2.f * std::numbers::pi_v<float>;
+                const float angle = unit(utility::random().engine()) * 2.f * std::numbers::pi_v<float>;
                 const sf::Vector2f direction(std::cos(angle), std::sin(angle));
                 // stretch the direction until it meets the rect around the view
                 const float tx = direction.x != 0.f ? half.x / std::abs(direction.x) : INFINITY;
@@ -463,7 +469,7 @@ namespace ms::scene_logic::scenes {
                 return center + direction * std::min(tx, ty);
             }
             case SpawnPattern::Edge: {
-                const float offset = (unit(random) * 2.f - 1.f) * sideLength;
+                const float offset = (unit(utility::random().engine()) * 2.f - 1.f) * sideLength;
                 return center + outward[side] * sideDistance + along[side] * offset;
             }
             case SpawnPattern::Formation: {
@@ -488,9 +494,9 @@ namespace ms::scene_logic::scenes {
 
         if (!definition || !position || definition->loot.empty() || definition->dropChance <= 0.f) return;
         std::uniform_real_distribution<float> roll(0.f, 1.f);
-        if (roll(random) >= definition->dropChance) return;
+        if (roll(utility::random().engine()) >= definition->dropChance) return;
         std::uniform_int_distribution<std::size_t> pick(0, definition->loot.size() - 1);
-        spawnPickup(definition->loot[pick(random)], *position);
+        spawnPickup(definition->loot[pick(utility::random().engine())], *position);
     }
 
     void SceneMain::spawnPickup(const std::string& spellId, const sf::Vector2f position) {
@@ -521,7 +527,7 @@ namespace ms::scene_logic::scenes {
         auto& transform = ecs.addComponent<components::Transform>(entity);
         // a little off the wreck, so it doesn't sit under a dropped spell
         std::uniform_real_distribution<float> offset(-12.f, 12.f);
-        transform.setPosition(position + sf::Vector2f(offset(random), offset(random)));
+        transform.setPosition(position + sf::Vector2f(offset(utility::random().engine()), offset(utility::random().engine())));
 
         // a gold diamond, a bit bigger for more scrap
         const float radius = 5.f + std::min(static_cast<float>(value), 20.f) * 0.3f;
@@ -636,7 +642,7 @@ namespace ms::scene_logic::scenes {
     void SceneMain::openShop() {
         shopOpen = true;
         shopWave = waves.waveNumber();
-        shop.open(random);
+        shop.open(utility::random().engine());
         shopMessage.clear();
         systems::playSound(*world, "pickup", 0.8f);
         logging::info("Wave {} cleared; shop open with {} scrap", shopWave, scrap);
@@ -681,7 +687,7 @@ namespace ms::scene_logic::scenes {
                 break;
             }
             case ShopAction::Kind::Reroll:
-                if (shop.reroll(scrap, random)) shopMessage.clear();
+                if (shop.reroll(scrap, utility::random().engine())) shopMessage.clear();
                 break;
             case ShopAction::Kind::Close:
                 shopOpen = false;

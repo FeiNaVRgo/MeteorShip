@@ -12,7 +12,7 @@ namespace ms::scene_logic {
         rerolls = 0;
     }
 
-    void Shop::rollOffers(std::mt19937& random) {
+    void Shop::rollOffers(utility::Random::Engine& random) {
         // different items in every offer, as long as the catalog has enough
         std::vector<std::size_t> order(catalog.size());
         std::iota(order.begin(), order.end(), std::size_t{0});
@@ -23,7 +23,7 @@ namespace ms::scene_logic {
         }
     }
 
-    void Shop::open(std::mt19937& random) {
+    void Shop::open(utility::Random::Engine& random) {
         rerolls = 0;
         rollOffers(random);
     }
@@ -39,7 +39,7 @@ namespace ms::scene_logic {
         return true;
     }
 
-    bool Shop::reroll(int& scrap, std::mt19937& random) {
+    bool Shop::reroll(int& scrap, utility::Random::Engine& random) {
         const int price = rerollPrice();
         if (scrap < price || catalog.empty()) return false;
         scrap -= price;

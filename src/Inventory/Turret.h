@@ -52,7 +52,6 @@ namespace ms::inventory {
         float cycleRechargeModifier = 0.f;
         DeckOrder deckOrder;
         std::size_t deckCursor = 0;
-        std::mt19937 randomEngine{std::random_device{}()}; //this is bs btw generation of random  numbers should be delegated to its own class (singleton i think)
         TurretTargetMode targetMode = TurretTargetMode::Automatic;
         std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> onFire;
         std::string fireSound = "shoot";

@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <filesystem>
-#include <random>
 #include <string>
 #include <vector>
 
@@ -58,7 +57,6 @@ namespace ms::scene_logic {
         };
 
         WavePlan plan;
-        std::mt19937 random{std::random_device{}()};
         std::size_t waveIndex = 0;
         int loop = 0;
         int wavesStarted = 0;

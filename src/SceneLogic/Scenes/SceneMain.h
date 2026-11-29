@@ -77,7 +77,6 @@ namespace ms::scene_logic::scenes {
         // and pickups don't carry over into the next one
         inventory::Inventory::Loadout startingLoadout;
         std::vector<SpawnRequest> spawnRequests;
-        std::mt19937 random{std::random_device{}()};
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::connection> connections;
         utility::Starfield starfield;

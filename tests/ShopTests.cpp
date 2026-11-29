@@ -22,7 +22,7 @@ namespace {
 }
 
 TEST(shop_offers_different_items) {
-    std::mt19937 random(7);
+    std::mt19937_64 random(7);
     auto shop = shopWith(6);
     for (int visit = 0; visit < 50; ++visit) {
         shop.open(random);
@@ -46,7 +46,7 @@ TEST(shop_offers_different_items) {
 }
 
 TEST(shop_buying_takes_scrap_once) {
-    std::mt19937 random(3);
+    std::mt19937_64 random(3);
     auto shop = shopWith(3);
     shop.open(random);
     const int price = shop.getOffers()[0].item.price;
@@ -68,7 +68,7 @@ TEST(shop_buying_takes_scrap_once) {
 }
 
 TEST(shop_reroll_gets_dearer_within_a_visit) {
-    std::mt19937 random(11);
+    std::mt19937_64 random(11);
     auto shop = shopWith(5);
     shop.open(random);
     int scrap = Shop::FirstRerollPrice + Shop::FirstRerollPrice + Shop::RerollPriceStep;
@@ -89,7 +89,7 @@ TEST(shop_leaves_out_negative_prices) {
     Shop shop;
     shop.setCatalog({{ShopItemKind::Spell, "free", "Free", 0},
                      {ShopItemKind::Turret, "hidden", "Hidden", -1}});
-    std::mt19937 random(1);
+    std::mt19937_64 random(1);
     shop.open(random);
     CHECK(shop.getOffers().size() == 1);
     CHECK(shop.getOffers()[0].item.id == "free");

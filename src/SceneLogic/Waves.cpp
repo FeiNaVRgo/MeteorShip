@@ -10,6 +10,7 @@
 #include <boost/json.hpp>
 
 #include "Utility/Log.h"
+#include "Utility/Random.h"
 
 namespace ms::scene_logic {
     namespace {
@@ -88,7 +89,7 @@ namespace ms::scene_logic {
                 .total = static_cast<int>(std::lround(static_cast<float>(entry.count) * countScale)),
                 .spawned = 0,
                 .nextAt = entry.delay,
-                .side = side(random)
+                .side = side(utility::random().engine())
             });
         }
         waveTime = 0.f;

@@ -159,3 +159,8 @@ quadtree node counts, and the number of logged errors. F12 opens a console with 
 log lines. Lua typed into it runs in the shared globals (not inside a script's environment),
 so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier
 commands, and Escape or F12 closes it.
+
+Every run writes `Run seed N` to game.log. Spawns, drops, the shop, turret shuffles and
+`math.random` in scripts all draw from that seed, so putting N into `gameplay.seed` in
+settings.json makes the following runs roll the same way (0 means a new seed each run).
+`math.randomseed(n)` in a script reseeds the same generator.

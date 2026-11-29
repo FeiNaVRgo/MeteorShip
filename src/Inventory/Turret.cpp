@@ -1,4 +1,6 @@
 #include "Turret.h"
+
+#include "Utility/Random.h"
 #include "ECS/World.h"
 
 #include <algorithm>
@@ -41,7 +43,7 @@ namespace ms::inventory {
         for (std::size_t index = 0; index < spellOrder.size(); ++index) {
             if (spellOrder[index]) deckOrder.push_back(index);
         }
-        if (stats.shuffle) std::ranges::shuffle(deckOrder, randomEngine);
+        if (stats.shuffle) std::ranges::shuffle(deckOrder, utility::random().engine());
         deckCursor = 0;
         cycleRechargeModifier = 0.f;
     }

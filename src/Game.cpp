@@ -50,6 +50,7 @@
 #include "Utility/DataPath.h"
 #include "Utility/Log.h"
 #include "Utility/LuaCall.h"
+#include "Utility/Random.h"
 
 
 namespace ms
@@ -291,6 +292,28 @@ namespace ms
             logging::info("[lua] {}", line);
         });
         lua.set_function("require", [this](const std::string& name) { return requireModule(name); });
+
+        // math.random and math.randomseed use the game's random source, so a run's seed
+        // covers scripts too (L12). Same arguments as Lua's own.
+        sol::table math = lua["math"];
+        math.set_function("random", [](const sol::variadic_args args, sol::this_state state) -> sol::object {
+            auto& random = utility::random();
+            if (args.size() == 0) {
+                return sol::make_object(state, std::uniform_real_distribution<double>(0.0, 1.0)(random.engine()));
+            }
+            lua_Integer low = 1;
+            lua_Integer high = args[0].as<lua_Integer>();
+            if (args.size() >= 2) {
+                low = high;
+                high = args[1].as<lua_Integer>();
+            }
+            if (low > high) throw std::runtime_error("bad argument to 'random' (interval is empty)");
+            return sol::make_object(state, random.integer<lua_Integer>(low, high));
+        });
+        math.set_function("randomseed", [](const sol::optional<lua_Integer> seed) {
+            auto& random = utility::random();
+            random.reseed(seed ? static_cast<std::uint64_t>(*seed) : utility::Random::freshSeed());
+        });
     }
 
     void Game::runScript(scripting::LoadedScript& script) {

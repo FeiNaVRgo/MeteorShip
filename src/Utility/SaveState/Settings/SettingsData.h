@@ -5,6 +5,7 @@
 #ifndef METEORSHIP_SETTINGSDATA_H
 #define METEORSHIP_SETTINGSDATA_H
 
+#include <cstdint>
 #include <string>
 
 namespace ms::utility {
@@ -26,6 +27,12 @@ namespace ms::utility {
             // smaller batches of triangle pairs stay on the CPU; 0 sends everything to the GPU
             int gpu_min_pairs = 4096;
         } collision;
+
+        struct Gameplay {
+            // 0: a new random seed every run. Anything else: every run uses this seed,
+            // so a run logged as "Run seed N" in game.log can be played again
+            std::uint64_t seed = 0;
+        } gameplay;
 
         std::string language = "en";
     };
