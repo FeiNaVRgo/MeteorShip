@@ -2,12 +2,17 @@
 #define METEORSHIP_WAVES_H
 
 // Enemy waves, read from assets/waves/default.json. The WaveDirector only keeps
-// time and says what to spawn; the scene decides where and creates the enemies.
+// time and says what to spawn, spawnPosition says where, and the scene creates the enemies.
 
 #include <cstddef>
 #include <filesystem>
 #include <string>
 #include <vector>
+
+#include <SFML/Graphics/View.hpp>
+#include <SFML/System/Vector2.hpp>
+
+#include "Utility/Random.h"
 
 namespace ms::scene_logic {
     enum class SpawnPattern {
@@ -47,6 +52,18 @@ namespace ms::scene_logic {
         int side = 0;                 // 0 top, 1 right, 2 bottom, 3 left (edge and formation)
         float healthScale = 1.f;
     };
+
+    // how spawn positions are laid out around the view
+    struct SpawnLayout {
+        float margin = 64.f;           // px outside the visible rect
+        float formationSpacing = 48.f; // px between ships in a formation
+        int formationColumns = 6;
+    };
+
+    // Where a requested enemy appears: just outside what the camera shows, on a ring,
+    // along one side, or in a formation block (see SpawnPattern).
+    [[nodiscard]] sf::Vector2f spawnPosition(const SpawnRequest& request, const sf::View& camera,
+                                             utility::Random& random, const SpawnLayout& layout = {});
 
     class WaveDirector {
         struct EntryState {

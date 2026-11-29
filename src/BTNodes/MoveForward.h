@@ -1,18 +1,19 @@
-//
-// Created by Copilot on 10/25/26.
-//
-
 #ifndef METEORSHIP_MOVEFORWARD_H
 #define METEORSHIP_MOVEFORWARD_H
 
 #include <behaviortree_cpp/action_node.h>
 
+#include "BTNodes/EntityNode.h"
+#include "Components/Rigidbody.h"
+
 namespace ms::bt_nodes {
-    class MoveForward : public BT::SyncActionNode {
+    // sets the entity's velocity to `speed` along its nose
+    class MoveForward
+        : public EntityNode<MoveForward, BT::SyncActionNode, components::Transform, components::Rigidbody> {
     public:
-        MoveForward(std::string const& name, BT::NodeConfig const& config);
+        using EntityNode::EntityNode;
         static BT::PortsList providedPorts();
-        BT::NodeStatus tick() override;
+        BT::NodeStatus tickEntity(const NodeScope& scope);
     };
 }
 

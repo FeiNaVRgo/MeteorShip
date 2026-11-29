@@ -12,7 +12,8 @@
 #include "Components/Transform.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
-#include "Utility/UtiFuncs.h"
+#include "Systems/Queries.h"
+#include "Utility/Math.h"
 
 namespace ms::systems {
     // Enemies with turrets shoot at the player when they are on screen and within
@@ -31,19 +32,9 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& ecs = world.getECS();
 
-            std::optional<sf::Vector2f> target;
-            ecs.view<components::Player, components::Transform>().each(
-                [&ecs, &target](const ecs::Entity entity, components::Player&,
-                                const components::Transform& transform) {
-                    if (const auto* health = ecs.tryGetComponent<components::Health>(entity);
-                        health && health->dead) {
-                        return;
-                    }
-                    target = transform.getPosition();
-                });
-
-            const auto& camera = world.getCamera();
-            const sf::FloatRect visible(camera.getCenter() - camera.getSize() / 2.f, camera.getSize());
+            const auto player = livingPlayer(ecs);
+            const auto target = player ? positionOf(ecs, *player) : std::nullopt;
+            const auto visible = utility::visibleArea(world.getCamera());
 
             shots.clear();
             ecs.view<components::Enemy, components::EnemyWeapons, components::Transform>().each(

@@ -4,7 +4,7 @@
 #include <unordered_set>
 #include <vector>
 #include "Components/Team.h"
-#include "ECS/ECS.h"
+#include "ECS/Entity.h"
 #include "Inventory/Spell.h"
 
 namespace ms::components {

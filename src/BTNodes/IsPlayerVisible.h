@@ -1,20 +1,17 @@
-//
-// Created by iformat on 10/23/26.
-//
-
 #ifndef METEORSHIP_ISPLAYERVISIBLE_H
 #define METEORSHIP_ISPLAYERVISIBLE_H
+
 #include <behaviortree_cpp/condition_node.h>
 
-#include "Game.h"
-#include "Components/Player.h"
+#include "BTNodes/EntityNode.h"
 
 namespace ms::bt_nodes {
-    class IsPlayerVisible : public BT::ConditionNode {
+    // SUCCESS while the player is within sight_range of the entity; also written to player_visible
+    class IsPlayerVisible : public EntityNode<IsPlayerVisible, BT::ConditionNode, components::Transform> {
     public:
-        IsPlayerVisible(std::string const& name, BT::NodeConfiguration const& config);
+        using EntityNode::EntityNode;
         static BT::PortsList providedPorts();
-        BT::NodeStatus tick() override;
+        BT::NodeStatus tickEntity(const NodeScope& scope);
     };
 }
 

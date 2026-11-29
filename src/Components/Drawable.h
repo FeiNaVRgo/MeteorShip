@@ -8,13 +8,13 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
-#include "Utility/AnimatedSprite.h"
+#include "Graphics/AnimatedSprite.h"
 
 namespace ms::components {
     struct Drawable {
         std::optional<sf::VertexArray> vertices;
         std::optional<sf::Texture> texture;
-        std::optional<utility::AnimatedSprite> sprite;
+        std::optional<graphics::AnimatedSprite> sprite;
         // while above 0 the sprite is drawn with a red tint (seconds; set on hits)
         float flashFor = 0.f;
         //think we should make a field with based on what we are drawing so we know what views to use

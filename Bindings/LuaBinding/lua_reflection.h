@@ -10,27 +10,11 @@
 #include <string_view>
 #include <utility>
 
+#include "Utility/Reflection.h"
+
 namespace ms::scripting {
-    inline std::string to_lua_snake_case(std::string_view name) {
-        std::string result;
-        result.reserve(name.size() + 4);
-
-        for (std::size_t i = 0; i < name.size(); ++i) {
-            const char character = name[i];
-            const bool uppercase = character >= 'A' && character <= 'Z';
-            const bool previous_is_lower_or_digit = i > 0 &&
-                ((name[i - 1] >= 'a' && name[i - 1] <= 'z') || (name[i - 1] >= '0' && name[i - 1] <= '9'));
-            const bool acronym_ends = i > 0 && i + 1 < name.size() &&
-                name[i - 1] >= 'A' && name[i - 1] <= 'Z' &&
-                name[i + 1] >= 'a' && name[i + 1] <= 'z';
-
-            if (uppercase && (previous_is_lower_or_digit || acronym_ends)) {
-                result.push_back('_');
-            }
-            result.push_back(uppercase ? static_cast<char>(character - 'A' + 'a') : character);
-        }
-
-        return result;
+    inline std::string to_lua_snake_case(const std::string_view name) {
+        return utility::toSnakeCase(name);
     }
 
     inline std::string reflected_lua_name(std::string_view name) {

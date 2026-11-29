@@ -7,10 +7,11 @@
 
 #include <memory>
 #include <utility>
+#include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/View.hpp>
 #include "ECS.h"
 #include "Events/EventDispatcher.h"
-#include "Systems/SpatialHashing/Quadtree.h"
+#include "Systems/Spatial/Quadtree.h"
 
 namespace ms {
     class Game;
@@ -43,6 +44,10 @@ namespace ms {
         // Empties the world for a fresh run: every entity, the spatial index, queued
         // events and system caches, and puts the camera back on the window's view.
         void clear();
+
+        // the entity is destroyed when the world's queued events are next handed out,
+        // so whatever runs before that can still read its components
+        void queueRemoval(ecs::Entity entity);
 
         void update(const float deltaTime) {
             ecs.update(deltaTime);

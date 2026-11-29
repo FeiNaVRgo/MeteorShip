@@ -22,6 +22,10 @@ namespace ms {
         camera = game.getMainWindow().getDefaultView();
     }
 
+    void World::queueRemoval(const ecs::Entity entity) {
+        eventDispatcher.push(Event::RemoveEntity(entity));
+    }
+
     ecs::ECS& World::getECS() { return ecs; }
 
     systems::Quadtree& World::getQuadtree() { return m_quadtree; }

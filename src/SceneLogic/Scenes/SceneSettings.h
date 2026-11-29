@@ -15,13 +15,9 @@ namespace ms::scene_logic::scenes {
         void showActiveCollisionBackend();
 
     public:
-        explicit SceneSettings(Game &game, const std::string &name);
+        SceneSettings(Game& game, std::string name);
 
         void init() override;
-
-        void destroy() override;
-
-        void update(float elapsedTime) override;
     };
 }
 

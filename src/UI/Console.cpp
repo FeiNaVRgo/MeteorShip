@@ -6,6 +6,7 @@
 
 #include <sol/sol.hpp>
 
+#include "Nk.h"
 #include "Utility/Log.h"
 #include "nuklear_config.h"
 
@@ -21,17 +22,13 @@ namespace ms::ui {
         if (errors <= seenErrors) return;
         const auto text = std::format("{} new error{} - F12 to see", errors - seenErrors,
                                       errors - seenErrors == 1 ? "" : "s");
-        constexpr float width = 220.f;
-        const struct nk_rect bounds{(static_cast<float>(windowSize.x) - width) / 2.f, 8.f, width, 30.f};
-        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
-                                 nk_style_item_color(nk_rgba(120, 20, 20, 200)));
-        nk_window_set_bounds(ctx, "ErrorBadge", bounds);
-        if (nk_begin(ctx, "ErrorBadge", bounds, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
+        const Panel<place::TopCenter> badge{
+            .name = "ErrorBadge", .size = {220.f, 30.f}, .placement = {.gap = 8.f},
+            .style = {.background = nk_rgba(120, 20, 20, 200), .flags = NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR}};
+        badge.draw(ctx, windowSize, [&] {
             nk_layout_row_dynamic(ctx, 16.f, 1);
             nk_label_colored(ctx, text.c_str(), NK_TEXT_CENTERED, nk_rgb(255, 230, 230));
-        }
-        nk_end(ctx);
-        nk_style_pop_style_item(ctx);
+        });
     }
 
     void Console::run(sol::state& lua, std::string command) {
@@ -79,30 +76,28 @@ namespace ms::ui {
         constexpr float inputHeight = 28.f;
         const float width = static_cast<float>(windowSize.x) - 24.f;
         const float height = std::max(160.f, static_cast<float>(windowSize.y) * 0.45f);
-        const struct nk_rect bounds{12.f, 12.f, width, height};
 
         // up/down walk through earlier commands
-        if (!history.empty() && nk_input_is_key_pressed(&ctx->input, NK_KEY_UP) && historyCursor > 0) {
-            --historyCursor;
+        const auto recall = [this] {
             const auto& entry = history[historyCursor];
             inputLength = static_cast<int>(std::min(entry.size(), input.size() - 1));
             std::memcpy(input.data(), entry.data(), static_cast<std::size_t>(inputLength));
+        };
+        if (!history.empty() && nk_input_is_key_pressed(&ctx->input, NK_KEY_UP) && historyCursor > 0) {
+            --historyCursor;
+            recall();
         } else if (!history.empty() && nk_input_is_key_pressed(&ctx->input, NK_KEY_DOWN) &&
                    historyCursor < history.size()) {
             ++historyCursor;
-            if (historyCursor == history.size()) {
-                inputLength = 0;
-            } else {
-                const auto& entry = history[historyCursor];
-                inputLength = static_cast<int>(std::min(entry.size(), input.size() - 1));
-                std::memcpy(input.data(), entry.data(), static_cast<std::size_t>(inputLength));
-            }
+            if (historyCursor == history.size()) inputLength = 0;
+            else recall();
         }
 
-        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background,
-                                 nk_style_item_color(nk_rgba(8, 10, 14, 230)));
-        nk_window_set_bounds(ctx, name, bounds);
-        if (nk_begin(ctx, name, bounds, NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
+        // stays above the scene's own windows so clicks and keys land here
+        const Panel<place::At, focus::Always> panel{
+            .name = name, .size = {width, height}, .placement = {.position = {12.f, 12.f}},
+            .style = {.background = nk_rgba(8, 10, 14, 230), .flags = NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR}};
+        panel.draw(ctx, windowSize, [&] {
             // as many of the newest log lines as fit above the input line
             const auto lines = logging::recentLines();
             const auto rows = static_cast<std::size_t>(
@@ -137,10 +132,6 @@ namespace ms::ui {
                 focusInput = true; // keep typing after Enter
                 run(lua, std::move(command));
             }
-        }
-        nk_end(ctx);
-        nk_style_pop_style_item(ctx);
-        // stay above the scene's own windows so clicks and keys land here
-        nk_window_set_focus(ctx, name);
+        });
     }
 }

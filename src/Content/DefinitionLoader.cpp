@@ -1,0 +1,302 @@
+#include "DefinitionLoader.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <unordered_set>
+#include <utility>
+
+#include <sol/sol.hpp>
+
+#include "Content/ShapeJson.h"
+#include "ECS/World.h"
+#include "Scripting/LuaCall.h"
+#include "Scripting/ScriptManager.h"
+#include "Utility/AssetManager.h"
+#include "Utility/DataPath.h"
+#include "Utility/Json.h"
+#include "Utility/Log.h"
+
+namespace ms::content {
+    namespace {
+        using utility::json::Reader;
+
+        // "type" in a spell file
+        enum class SpellKind { Projectile, StaticProjectile, Modifier, Material, Other, Multicast, Utility };
+
+        // the largest score, scrap or price a file may give, so sums can't overflow
+        constexpr int MaxAmount = 1'000'000;
+
+        std::vector<std::filesystem::path> definitionFiles(const std::string_view category) {
+            const std::filesystem::path directory = utility::dataPath("assets/entities") / category;
+            if (!std::filesystem::exists(directory)) return {};
+            if (!std::filesystem::is_directory(directory)) {
+                throw std::runtime_error("Entity definition path is not a directory: " + directory.string());
+            }
+            std::vector<std::filesystem::path> files;
+            for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+                if (entry.is_regular_file() && entry.path().extension() == ".json") files.push_back(entry.path());
+            }
+            std::ranges::sort(files);
+            return files;
+        }
+
+        // Loads every definition file of a category with read(reader, path). A file that
+        // fails (or repeats an id) is logged and skipped instead of aborting the load.
+        template<typename Definition, typename Read>
+        std::vector<Definition> loadAll(const std::string_view category, Read&& read) {
+            std::vector<Definition> definitions;
+            std::unordered_set<std::string> ids;
+            for (const auto& path : definitionFiles(category)) try {
+                const auto object = utility::json::readObjectFile(path, "entity definition");
+                const Reader reader(object, path.string());
+                Definition definition = read(reader);
+                if (!ids.insert(definition.id).second) reader.fail("duplicate id '" + definition.id + "'");
+                definitions.push_back(std::move(definition));
+            } catch (const std::exception& error) {
+                logging::error("Skipping {}: {}", path.string(), error.what());
+            }
+            return definitions;
+        }
+
+        // "price": a whole number of scrap, or -1 for "not sold in the shop"
+        int shopPrice(const Reader& definition, const int fallback) {
+            const int price = definition.get("price", fallback);
+            if (price < -1) definition.fail("'price' must be -1 (not sold) or more");
+            return std::min(price, MaxAmount);
+        }
+
+        const graphics::AnimatedSprite& spriteAsset(const utility::AssetManager& assets, const Reader& definition,
+                                                   const std::string_view key) {
+            const auto name = definition.required<std::string>(key);
+            if (const auto* sprite = assets.findSprite(name)) return *sprite;
+            definition.fail("unknown sprite asset '" + name + "' in '" + std::string(key) + "'");
+        }
+
+        std::optional<sf::Sprite> optionalIcon(const utility::AssetManager& assets, const Reader& definition) {
+            if (!definition.has("icon")) return std::nullopt;
+            return spriteAsset(assets, definition, "icon").sprite;
+        }
+
+        // runs the definition's "script" (if any) so its functions can be found
+        void loadScript(scripting::ScriptManager& scripts, const Reader& definition) {
+            if (const auto script = definition.optional<std::string>("script")) (void)scripts.load(*script);
+        }
+
+        // a function from the definition's "script" (or the shared globals without one);
+        // throws if it isn't defined, so the definition is skipped with a clear message
+        scripting::LuaFunctionRef scriptFunction(scripting::ScriptManager& scripts, const Reader& definition,
+                                                 const std::string& name, const std::string_view kind) {
+            const auto script = definition.get<std::string>("script", {});
+            auto function = scripts.function(script, name);
+            if (!function.defined()) {
+                definition.fail("Lua " + std::string(kind) + " function '" + name + "' is not defined" +
+                                (script.empty() ? std::string() : " in " + function.scriptPath()));
+            }
+            return function;
+        }
+
+        inventory::ProjectileModifierHook spellHooks(scripting::ScriptManager& scripts, const Reader& definition) {
+            inventory::ProjectileModifierHook hooks;
+            if (!definition.has("behavior")) return hooks;
+            const auto behavior = definition.child("behavior");
+            for (const auto& [key, slot] : inventory::ProjectileModifierHook::slots) {
+                const auto name = behavior.optional<std::string>(key);
+                if (!name) continue;
+                auto function = scriptFunction(scripts, definition, *name, "spell behavior");
+                // a hook that fails is switched off until F5; the ref's cache is shared, so
+                // every projectile copied from this spell sees that
+                hooks.*slot = [function = std::move(function),
+                               what = "spell hook " + std::string(key) + " (" + definition.where() + ")"](
+                                  inventory::ModifierContext& context) { (void)function.call(what, context); };
+            }
+            return hooks;
+        }
+
+        inventory::ProjectileStats spellStats(const Reader& stats, const bool makesProjectile) {
+            // "crit_change_bonus" is the old spelling, still read so older files keep working
+            auto critChance = stats.optional<float>("crit_chance_bonus");
+            if (!critChance) critChance = stats.optional<float>("crit_change_bonus");
+            return {
+                .uses = stats.optional<int>("uses").transform([&](const int uses) {
+                    if (uses < 0) stats.fail("'uses' must not be negative");
+                    return uses;
+                }),
+                .manaDrain = stats.optional<float>("mana_drain"),
+                .castDelay = stats.optional<float>("cast_delay"),
+                .rechargeTime = stats.optional<float>("recharge_time"),
+                .spreadModification = stats.optional<float>("spread_modification"),
+                .radius = stats.optional<float>("radius"),
+                .speed = stats.optional<float>("speed"),
+                .critChanceBonus = critChance,
+                .damage = stats.optional<float>("damage"),
+                .lifeTime = stats.get("life_time", makesProjectile ? 5.f : 0.f),
+                .timerLifeTime = stats.optional<float>("timer_life_time"),
+                .friendlyFire = stats.get("friendly_fire", false),
+                .Piercing = stats.get("piercing", false),
+                .Penetrating = stats.get("penetrating", false),
+                .triggerType = stats.get("trigger", inventory::TriggerType::None),
+            };
+        }
+
+        inventory::ProjectileType spellKind(scripting::ScriptManager& scripts, const Reader& definition,
+                                            const SpellKind kind, inventory::ProjectileStats stats) {
+            switch (kind) {
+                case SpellKind::Projectile:
+                    return inventory::Projectile{std::move(stats), spellHooks(scripts, definition)};
+                case SpellKind::StaticProjectile:
+                    return inventory::StaticProjectile{std::move(stats), spellHooks(scripts, definition)};
+                case SpellKind::Modifier:
+                    return inventory::ProjectileModifier{spellHooks(scripts, definition), std::move(stats)};
+                case SpellKind::Material:
+                    return inventory::Material{std::move(stats)};
+                case SpellKind::Other:
+                    return inventory::Other{std::move(stats)};
+                case SpellKind::Multicast: {
+                    const int draw = definition.nonNegative("draw", 2);
+                    std::optional<inventory::SpellFormation> formation;
+                    if (const auto type = definition.optional<inventory::FormationType>("formation")) {
+                        formation.emplace(*type, definition.get("spread_angle_degrees", 0.f));
+                    }
+                    return inventory::Multicast{draw, formation, std::move(stats)};
+                }
+                case SpellKind::Utility: {
+                    const auto name = definition.required<std::string>("function");
+                    return inventory::Utility{
+                        [function = scriptFunction(scripts, definition, name, "utility spell"),
+                         what = "utility spell '" + name + "'"] { (void)function.call(what); },
+                        std::move(stats)};
+                }
+            }
+            definition.fail("unknown spell kind");
+        }
+    }
+
+    std::vector<SpellDefinition> DefinitionLoader::loadSpells() const {
+        return loadAll<SpellDefinition>("spells", [this](const Reader& definition) {
+            loadScript(scripts, definition);
+            const auto kind = definition.get("type", SpellKind::Projectile);
+            const bool makesProjectile = kind == SpellKind::Projectile || kind == SpellKind::StaticProjectile ||
+                                         kind == SpellKind::Material || kind == SpellKind::Other;
+            auto stats = spellStats(definition.child("stats"), makesProjectile);
+
+            inventory::Spell spell{definition.required<std::string>("name"),
+                                   spellKind(scripts, definition, kind, std::move(stats)),
+                                   optionalIcon(assets, definition)};
+            if (definition.has("projectile_sprite")) {
+                spell.setProjectileSprite(spriteAsset(assets, definition, "projectile_sprite"));
+            }
+            return SpellDefinition{
+                .id = definition.required<std::string>("id"),
+                .spell = std::move(spell),
+                .enemyOnly = definition.get("enemy_only", false),
+                .price = shopPrice(definition, SpellDefinition::DefaultPrice),
+            };
+        });
+    }
+
+    std::vector<TurretDefinition> DefinitionLoader::loadTurrets() const {
+        return loadAll<TurretDefinition>("turrets", [this](const Reader& definition) {
+            loadScript(scripts, definition);
+            const auto statsReader = definition.child("stats");
+            const inventory::TurretStats defaults;
+            const inventory::TurretStats stats{
+                .shuffle = statsReader.get("shuffle", defaults.shuffle),
+                .spellsPerCast = statsReader.get("spells_per_cast", defaults.spellsPerCast),
+                .castDelay = statsReader.get("cast_delay", defaults.castDelay),
+                .rechargeTime = statsReader.get("recharge_time", defaults.rechargeTime),
+                .manaMax = statsReader.get("mana_max", defaults.manaMax),
+                .manaChargeSpeed = statsReader.get("mana_charge_speed", defaults.manaChargeSpeed),
+                .capacity = statsReader.get("capacity", defaults.capacity),
+                .spread = statsReader.get("spread", defaults.spread),
+                .speedMultiplier = statsReader.get("speed_multiplier", defaults.speedMultiplier),
+            };
+            inventory::Turret turret{definition.required<std::string>("name"), optionalIcon(assets, definition),
+                                     definition.get<std::size_t>("spell_slots", 0), stats};
+            turret.setTargetMode(definition.get("target_mode", inventory::TurretTargetMode::Automatic));
+            turret.setFireSound(definition.get<std::string>("fire_sound", "shoot"),
+                                std::clamp(definition.get("fire_volume", 0.4f), 0.f, 1.f));
+
+            if (const auto name = definition.optional<std::string>("on_fire")) {
+                // the turret fires only when the function returns true; on error it doesn't
+                turret.setOnFireHook([function = scriptFunction(scripts, definition, *name, "turret on_fire"),
+                                      what = "turret on_fire '" + *name + "'"](
+                                         World& world, const ecs::Entity owner, const sf::Vector2f origin,
+                                         const float aimAngle) {
+                    const auto result = function.call(what, &world, owner, origin, aimAngle);
+                    return result && result->get_type() == sol::type::boolean && result->get<bool>();
+                });
+            }
+            return TurretDefinition{
+                .id = definition.required<std::string>("id"),
+                .turret = std::move(turret),
+                .spells = definition.get<std::vector<std::string>>("spells", {}),
+                .enemyOnly = definition.get("enemy_only", false),
+                .price = shopPrice(definition, TurretDefinition::DefaultPrice),
+            };
+        });
+    }
+
+    std::vector<EnemyDefinition> DefinitionLoader::loadEnemies() const {
+        return loadAll<EnemyDefinition>("enemies", [this](const Reader& definition) {
+            const EnemyDefinition defaults;
+            EnemyDefinition enemy{
+                .id = definition.required<std::string>("id"),
+                .name = definition.required<std::string>("name"),
+                .sprite = definition.required<std::string>("sprite"),
+                .behaviorTree = definition.required<std::string>("behavior_tree"),
+                .parameters = definition.get<utility::json::Object>("parameters", {}),
+                .health = definition.positive("health", defaults.health),
+                .drag = definition.nonNegative("drag", defaults.drag),
+                .maxAcceleration = definition.nonNegative("max_acceleration", defaults.maxAcceleration),
+                .contactDamage = definition.get("contact_damage", defaults.contactDamage),
+                .score = std::min(definition.nonNegative("score", defaults.score), MaxAmount),
+                .turrets = definition.get<std::vector<std::string>>("turrets", {}),
+                .fireRange = definition.nonNegative("fire_range", defaults.fireRange),
+                .deathSound = definition.get("death_sound", defaults.deathSound),
+                .dropChance = std::clamp(definition.get("drop_chance", defaults.dropChance), 0.f, 1.f),
+                .loot = definition.get<std::vector<std::string>>("loot", {}),
+                .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
+                .collisionShape = shape_json::readCollisionShape(definition.object(), definition.where()),
+                .hitboxes = shape_json::readHitboxes(definition.object(), definition.where()),
+            };
+            if (!std::filesystem::is_regular_file(utility::modDataPath(enemy.behaviorTree))) {
+                definition.fail("behavior tree XML does not exist: " + enemy.behaviorTree);
+            }
+            if (!assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
+            return enemy;
+        });
+    }
+
+    ShipDefinition DefinitionLoader::loadShip(const std::filesystem::path& path, const std::size_t mountCount) {
+        const auto object = utility::json::readObjectFile(path, "ship layout");
+        const Reader ship(object, path.string());
+        const ShipDefinition defaults;
+        const components::Player handling = defaults.handling;
+
+        ShipDefinition result{
+            .sprite = ship.get("sprite", defaults.sprite),
+            .handling = {
+                .thrust = ship.nonNegative("thrust", handling.thrust),
+                .reverseThrust = ship.nonNegative("reverse_thrust", handling.reverseThrust),
+                .turnRate = ship.nonNegative("turn_rate", handling.turnRate),
+                .maxSpeed = ship.positive("max_speed", handling.maxSpeed),
+            },
+            .drag = ship.nonNegative("drag", defaults.drag),
+            .health = ship.positive("health", defaults.health),
+            .invulnerabilityTime = ship.nonNegative("invulnerability_time", defaults.invulnerabilityTime),
+            .turretMounts = {},
+            .collisionShape = shape_json::readCollisionShape(object, path.string()),
+            .hitboxes = shape_json::readHitboxes(object, path.string()),
+        };
+        for (const auto& mount : ship.required<std::vector<utility::json::Object>>("turret_mounts")) {
+            const Reader point(mount, path.string());
+            result.turretMounts.emplace_back(point.required<float>("x"), point.required<float>("y"));
+        }
+        if (result.turretMounts.size() < mountCount) ship.fail("the ship needs at least one hardpoint per turret mount");
+        return result;
+    }
+}

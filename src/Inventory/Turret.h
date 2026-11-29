@@ -12,7 +12,7 @@
 
 #include <SFML/Graphics/Sprite.hpp>
 
-#include "ECS/ECS.h"
+#include "ECS/Entity.h"
 #include "Spell.h"
 
 namespace ms {

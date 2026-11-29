@@ -1,17 +1,17 @@
-//
-// Created by iformat on 10/25/26.
-//
-
 #ifndef METEORSHIP_ROTATETOWARDS_H
 #define METEORSHIP_ROTATETOWARDS_H
+
 #include <behaviortree_cpp/action_node.h>
 
+#include "BTNodes/EntityNode.h"
+
 namespace ms::bt_nodes {
-    class RotateTowards : public BT::SyncActionNode {
-        public:
-        RotateTowards(std::string const& name, BT::NodeConfig const& config);
+    // turns the entity's nose towards the player by at most `speed` degrees per second
+    class RotateTowards : public EntityNode<RotateTowards, BT::SyncActionNode, components::Transform> {
+    public:
+        using EntityNode::EntityNode;
         static BT::PortsList providedPorts();
-        BT::NodeStatus tick() override;
+        BT::NodeStatus tickEntity(const NodeScope& scope);
     };
 }
 

@@ -1,35 +1,42 @@
 #ifndef METEORSHIP_HITBOX_H
 #define METEORSHIP_HITBOX_H
 
+#include <array>
 #include <cmath>
-#include <SFML/Graphics/Rect.hpp>
 #include <vector>
 
+#include <SFML/Graphics/Rect.hpp>
+#include <SFML/System/Angle.hpp>
+#include <SFML/System/Vector2.hpp>
+
 namespace ms::components {
+    // an oriented box: a centre, half sizes along two unit axes
     struct OBB2D {
         sf::Vector2f center;
         sf::Vector2f extents;
         sf::Vector2f axes[2];
 
         OBB2D(const sf::FloatRect& rectangle)
-            : center(rectangle.position + rectangle.size / 2.f),
-              extents(rectangle.size / 2.f),
-              axes{{1.f, 0.f}, {0.f, 1.f}} {}
+            : center(rectangle.getCenter()), extents(rectangle.size / 2.f), axes{{1.f, 0.f}, {0.f, 1.f}} {}
 
         OBB2D(const sf::Vector2f center, const sf::Vector2f extents, const sf::Angle angle)
-            : center(center),
-              extents(extents)
-        {
+            : center(center), extents(extents) {
             updateAxes(angle);
         }
 
         void updateAxes(const sf::Angle angle) {
-            const float rad = angle.asRadians();
-            auto sinA = std::sin(rad);
-            auto cosA = std::cos(rad);
-
+            const float sinA = std::sin(angle.asRadians());
+            const float cosA = std::cos(angle.asRadians());
             axes[0] = {cosA, sinA};
             axes[1] = {-sinA, cosA};
+        }
+
+        // the four corners, going round
+        [[nodiscard]] std::array<sf::Vector2f, 4> corners() const {
+            const auto horizontal = axes[0] * extents.x;
+            const auto vertical = axes[1] * extents.y;
+            return {center - horizontal - vertical, center + horizontal - vertical,
+                    center + horizontal + vertical, center - horizontal + vertical};
         }
     };
 

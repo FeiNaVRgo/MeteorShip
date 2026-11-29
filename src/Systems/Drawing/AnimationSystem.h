@@ -6,7 +6,7 @@
 #include "Components/Drawable.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
-#include "Events/Event.h"
+#include "Utility/Math.h"
 
 namespace ms::systems {
     // Steps every animated sprite by simulation time, so animations run at the same
@@ -18,13 +18,13 @@ namespace ms::systems {
             auto& world = getWorld();
             world.getECS().view<components::Drawable>().each(
                 [&world, deltaTime](const ecs::Entity entity, components::Drawable& drawable) {
-                    if (drawable.flashFor > 0.f) drawable.flashFor = std::max(0.f, drawable.flashFor - deltaTime);
+                    utility::countDown(drawable.flashFor, deltaTime);
                     if (!drawable.sprite) return;
                     auto& sprite = *drawable.sprite;
                     const bool wasFinished = sprite.finished;
                     sprite.update(deltaTime);
                     if (!wasFinished && sprite.finished && !sprite.loop) {
-                        world.getEventDispatcher().push(Event::RemoveEntity(entity));
+                        world.queueRemoval(entity);
                     }
                 });
         }

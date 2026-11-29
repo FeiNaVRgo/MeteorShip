@@ -1,10 +1,18 @@
 #ifndef METEORSHIP_SPELL_H
 #define METEORSHIP_SPELL_H
 
+// What a spell is: its stats, its kind (projectile, modifier, multicast...) and the
+// script hooks it attaches to the projectiles it makes. How a turret's deck turns
+// spells into shots is in Payload.h.
+
+#include <algorithm>
+#include <array>
 #include <functional>
-#include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -12,15 +20,16 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/ECS.h"
-#include "Utility/AnimatedSprite.h"
+#include "ECS/Entity.h"
+#include "Graphics/AnimatedSprite.h"
+#include "Utility/SharedList.h"
 
 namespace ms {
     class World;
 }
 
 namespace ms::inventory {
-    class Turret;
+    using utility::SharedList;
 
     enum class TriggerType {
         None,
@@ -37,24 +46,39 @@ namespace ms::inventory {
         sf::Vector2f hitNormal{};
         float deltaTime = 0.f;
     };
-    using ProjectileContext = ModifierContext;
 
-    using ModifierInitFunc = std::function<void(ModifierContext&)>;
-    using ModifierUpdateFunc = std::function<void(ModifierContext&)>;
-    using ModifierCollisionFunc = std::function<void(ModifierContext&)>;
-    using ModifierDeathFunc = std::function<void(ModifierContext&)>;
+    using ModifierFunc = std::function<void(ModifierContext&)>;
 
     struct ProjectileModifierHook {
-        ModifierInitFunc onInit;           // Called once when projectile is spawned (one-time thing)
-        ModifierUpdateFunc onUpdate;       // Called every frame/tick (continuous stuff, e.g. homing, gravity, trails)
-        ModifierCollisionFunc onCollision; // Called on collision / hit
-        ModifierDeathFunc onDeath;         // Called when projectile dies/expires
+        ModifierFunc onInit;      // once, when the projectile is spawned
+        ModifierFunc onUpdate;    // every step (homing, gravity, trails...)
+        ModifierFunc onCollision; // on a hit
+        ModifierFunc onDeath;     // when the projectile dies or expires
+
+        using Slot = ModifierFunc ProjectileModifierHook::*;
+
+        // every hook by its JSON / Lua name ("on_init"...), so loaders and bindings
+        // can walk them instead of naming each one
+        static constexpr std::array<std::pair<std::string_view, Slot>, 4> slots{{
+            {"on_init", &ProjectileModifierHook::onInit},
+            {"on_update", &ProjectileModifierHook::onUpdate},
+            {"on_collision", &ProjectileModifierHook::onCollision},
+            {"on_death", &ProjectileModifierHook::onDeath},
+        }};
 
         [[nodiscard]] bool hasAnyHook() const {
-            return onInit != nullptr || onUpdate != nullptr || onCollision != nullptr || onDeath != nullptr;
+            return std::ranges::any_of(slots, [this](const auto& slot) { return static_cast<bool>(this->*slot.second); });
         }
     };
-    using ProjectileHook = ProjectileModifierHook;
+
+    // calls the chosen hook of every hook set that has one
+    template<std::ranges::input_range Hooks>
+        requires std::same_as<std::ranges::range_value_t<Hooks>, ProjectileModifierHook>
+    void invokeHooks(const Hooks& hooks, const ProjectileModifierHook::Slot slot, ModifierContext& context) {
+        for (const auto& hook : hooks) {
+            if (const auto& function = hook.*slot) function(context);
+        }
+    }
 
     using UtilitySpellFunc = std::function<void()>;
 
@@ -80,46 +104,25 @@ namespace ms::inventory {
 
         TriggerType triggerType = TriggerType::None;
 
+        // Adds a modifier on top: numbers add up, flags switch on, and uses, the timer
+        // and the trigger are replaced when the modifier sets them.
         void combine(const ProjectileStats& mod) {
-            if (mod.damage.has_value()) {
-                damage = damage.value_or(0.f) + *mod.damage;
-            }
-            if (mod.speed.has_value()) {
-                speed = speed.value_or(0.f) + *mod.speed;
-            }
-            if (mod.castDelay.has_value()) {
-                castDelay = castDelay.value_or(0.f) + *mod.castDelay;
-            }
-            if (mod.rechargeTime.has_value()) {
-                rechargeTime = rechargeTime.value_or(0.f) + *mod.rechargeTime;
-            }
-            if (mod.manaDrain.has_value()) {
-                manaDrain = manaDrain.value_or(0.f) + *mod.manaDrain;
-            }
-            if (mod.spreadModification.has_value()) {
-                spreadModification = spreadModification.value_or(0.f) + *mod.spreadModification;
-            }
-            if (mod.radius.has_value()) {
-                radius = radius.value_or(0.f) + *mod.radius;
-            }
-            if (mod.critChanceBonus.has_value()) {
-                critChanceBonus = critChanceBonus.value_or(0.f) + *mod.critChanceBonus;
-            }
-            if (mod.uses.has_value()) {
-                uses = mod.uses;
-            }
-            if (mod.lifeTime > 0.f) {
-                lifeTime += mod.lifeTime;
-            }
-            if (mod.timerLifeTime.has_value()) {
-                timerLifeTime = mod.timerLifeTime;
-            }
-            if (mod.friendlyFire) friendlyFire = true;
-            if (mod.Piercing) Piercing = true;
-            if (mod.Penetrating) Penetrating = true;
-            if (mod.triggerType != TriggerType::None) {
-                triggerType = mod.triggerType;
-            }
+            constexpr auto summed = std::tuple{
+                &ProjectileStats::damage, &ProjectileStats::speed, &ProjectileStats::castDelay,
+                &ProjectileStats::rechargeTime, &ProjectileStats::manaDrain, &ProjectileStats::spreadModification,
+                &ProjectileStats::radius, &ProjectileStats::critChanceBonus};
+            constexpr auto replaced = std::tuple{&ProjectileStats::uses, &ProjectileStats::timerLifeTime};
+            constexpr auto flags = std::tuple{
+                &ProjectileStats::friendlyFire, &ProjectileStats::Piercing, &ProjectileStats::Penetrating};
+
+            std::apply([&](const auto... field) {
+                ((mod.*field ? void(this->*field = (this->*field).value_or(0.f) + *(mod.*field)) : void()), ...);
+            }, summed);
+            std::apply([&](const auto... field) { ((mod.*field ? void(this->*field = mod.*field) : void()), ...); },
+                       replaced);
+            std::apply([&](const auto... field) { ((this->*field = this->*field || mod.*field), ...); }, flags);
+            if (mod.lifeTime > 0.f) lifeTime += mod.lifeTime;
+            if (mod.triggerType != TriggerType::None) triggerType = mod.triggerType;
         }
 
         // true once a spell with limited uses has none left
@@ -147,79 +150,68 @@ namespace ms::inventory {
         float spreadAngleDegrees = 0.f;
 
         SpellFormation() = default;
-        explicit SpellFormation(FormationType type, float spreadAngleDegrees = 0.f)
+        explicit SpellFormation(const FormationType type, const float spreadAngleDegrees = 0.f)
             : type(type), spreadAngleDegrees(spreadAngleDegrees) {}
 
-        std::vector<float> calculateAngles(std::size_t count, float baseAngleRadians) const;
+        [[nodiscard]] std::vector<float> calculateAngles(std::size_t count, float baseAngleRadians) const;
     };
+
+    // ---- spell kinds: the alternatives of ProjectileType ----
 
     class ProjectileBase {
     protected:
         ProjectileStats stats;
+
     public:
         ProjectileBase() = default;
         explicit ProjectileBase(ProjectileStats stats) : stats(std::move(stats)) {}
 
-        const ProjectileStats& getStats() const { return stats; }
-        ProjectileStats& getStats() { return stats; }
+        template<typename Self>
+        [[nodiscard]] auto& getStats(this Self& self) { return self.stats; }
         void setStats(ProjectileStats s) { stats = std::move(s); }
     };
 
-    class Projectile : public ProjectileBase {
+    // a spell that makes a projectile and attaches its own script hooks to it;
+    // the tag only keeps the kinds apart in ProjectileType
+    template<typename Tag>
+    class HookedSpell : public ProjectileBase {
     public:
-        ProjectileHook hook;
-        using ProjectileBase::ProjectileBase;
+        ProjectileModifierHook hook;
 
-        Projectile(ProjectileStats stats, ProjectileHook hook)
+        HookedSpell() = default;
+        explicit HookedSpell(ProjectileStats stats, ProjectileModifierHook hook = {})
             : ProjectileBase(std::move(stats)), hook(std::move(hook)) {}
-        explicit Projectile(ProjectileHook hook)
-            : ProjectileBase(), hook(std::move(hook)) {}
+        explicit HookedSpell(ProjectileModifierHook hook) : hook(std::move(hook)) {}
     };
 
-    class StaticProjectile : public ProjectileBase {
+    // a spell kind that is only its stats
+    template<typename Tag>
+    class PlainSpell : public ProjectileBase {
     public:
-        ProjectileHook hook;
         using ProjectileBase::ProjectileBase;
-
-        StaticProjectile(ProjectileStats stats, ProjectileHook hook)
-            : ProjectileBase(std::move(stats)), hook(std::move(hook)) {}
-        explicit StaticProjectile(ProjectileHook hook)
-            : ProjectileBase(), hook(std::move(hook)) {}
     };
+
+    using Projectile = HookedSpell<struct MovingProjectileTag>;
+    using StaticProjectile = HookedSpell<struct StaticProjectileTag>;
+    using Material = PlainSpell<struct MaterialTag>;
+    using Other = PlainSpell<struct OtherTag>;
 
     class Utility : public ProjectileBase {
     public:
         UtilitySpellFunc uti;
         using ProjectileBase::ProjectileBase;
-        Utility(UtilitySpellFunc f, ProjectileStats stats = {})
+        explicit Utility(UtilitySpellFunc f, ProjectileStats stats = {})
             : ProjectileBase(std::move(stats)), uti(std::move(f)) {}
     };
 
+    // changes the stats of the spells drawn after it, and adds its hooks to them
     class ProjectileModifier : public ProjectileBase {
     public:
         ProjectileModifierHook hook;
         using ProjectileBase::ProjectileBase;
 
-        ProjectileModifier(ProjectileModifierHook h = {}, ProjectileStats stats = {})
+        explicit ProjectileModifier(ProjectileModifierHook h = {}, ProjectileStats stats = {})
             : ProjectileBase(std::move(stats)), hook(std::move(h)) {}
-
-        // Helper constructors for specific lifecycle hooks:
-        static ProjectileModifier makeInitModifier(ModifierInitFunc f, ProjectileStats stats = {}) {
-            return ProjectileModifier(ProjectileModifierHook{.onInit = std::move(f)}, std::move(stats));
-        }
-
-        static ProjectileModifier makeUpdateModifier(ModifierUpdateFunc f, ProjectileStats stats = {}) {
-            return ProjectileModifier(ProjectileModifierHook{.onUpdate = std::move(f)}, std::move(stats));
-        }
-
-        static ProjectileModifier makeCollisionModifier(ModifierCollisionFunc f, ProjectileStats stats = {}) {
-            return ProjectileModifier(ProjectileModifierHook{.onCollision = std::move(f)}, std::move(stats));
-        }
-    };
-
-    class Material : public ProjectileBase {
-    public:
-        using ProjectileBase::ProjectileBase;
     };
 
     class Multicast : public ProjectileBase {
@@ -228,118 +220,65 @@ namespace ms::inventory {
         int draw = 1;
 
         Multicast() = default;
-        explicit Multicast(int drawCount,
-                           std::optional<SpellFormation> formation = std::nullopt,
+        explicit Multicast(const int drawCount, std::optional<SpellFormation> formation = std::nullopt,
                            ProjectileStats stats = {})
             : ProjectileBase(std::move(stats)), formation(std::move(formation)), draw(drawCount) {}
     };
 
-    class Other : public ProjectileBase {
-    public:
-        using ProjectileBase::ProjectileBase;
-    };
+    using ProjectileType = std::variant<Projectile, StaticProjectile, Utility, ProjectileModifier, Material,
+                                        Multicast, Other>;
 
-    using ProjectileType = std::variant<Projectile,
-                                        StaticProjectile,
-                                        Utility,
-                                        ProjectileModifier,
-                                        Material,
-                                        Multicast,
-                                        Other>;
+    // the spell kind's own hook, for the kinds that have one
+    [[nodiscard]] inline const ProjectileModifierHook* ownHook(const ProjectileType& type) {
+        return std::visit([]<typename K>(const K& kind) -> const ProjectileModifierHook* {
+            if constexpr (requires { kind.hook; }) return &kind.hook;
+            else return nullptr;
+        }, type);
+    }
 
     class Spell {
-        std::string name;
+        std::string name = "Unnamed";
         std::optional<sf::Sprite> icon;
-        std::optional<utility::AnimatedSprite> projectileSprite;
+        std::optional<graphics::AnimatedSprite> projectileSprite;
         ProjectileType type = Projectile{};
-    public:
-        Spell() : name("Unnamed"), type(Projectile{}) {}
 
-        explicit Spell(
-            std::string name,
-            ProjectileType type = Projectile{},
-            std::optional<sf::Sprite> icon = std::nullopt,
-            std::optional<utility::AnimatedSprite> projectileSprite = std::nullopt)
+    public:
+        Spell() = default;
+
+        explicit Spell(std::string name, ProjectileType type = Projectile{}, std::optional<sf::Sprite> icon = std::nullopt,
+                       std::optional<graphics::AnimatedSprite> projectileSprite = std::nullopt)
             : name(std::move(name)),
               icon(std::move(icon)),
               projectileSprite(std::move(projectileSprite)),
               type(std::move(type)) {}
 
-        explicit Spell(
-            std::string name,
-            std::optional<sf::Sprite> icon)
-            : name(std::move(name)),
-              icon(std::move(icon)),
-              type(Projectile{}) {}
-
-        ProjectileType& getProjectileType() { return type; }
-        const ProjectileType& getProjectileType() const { return type; }
-        const std::string& getName() const { return name; }
-        const sf::Sprite* getIcon() const { return icon ? &*icon : nullptr; }
+        template<typename Self>
+        [[nodiscard]] auto& getProjectileType(this Self& self) { return self.type; }
+        [[nodiscard]] const std::string& getName() const { return name; }
+        [[nodiscard]] const sf::Sprite* getIcon() const { return icon ? &*icon : nullptr; }
         void setIcon(sf::Sprite s) { icon = std::move(s); }
 
-        const utility::AnimatedSprite* getProjectileSprite() const {
+        [[nodiscard]] const graphics::AnimatedSprite* getProjectileSprite() const {
             return projectileSprite ? &*projectileSprite : nullptr;
         }
-        void setProjectileSprite(utility::AnimatedSprite s) { projectileSprite = std::move(s); }
+        void setProjectileSprite(graphics::AnimatedSprite s) { projectileSprite = std::move(s); }
 
-        ProjectileStats& getStats() {
-            return std::visit([](auto& p) -> ProjectileStats& { return p.getStats(); }, type);
+        template<typename Self>
+        [[nodiscard]] auto& getStats(this Self& self) {
+            return std::visit([](auto& kind) -> auto& { return kind.getStats(); }, self.type);
         }
 
-        const ProjectileStats& getStats() const {
-            return std::visit([](const auto& p) -> const ProjectileStats& { return p.getStats(); }, type);
-        }
+        template<typename Kind>
+        [[nodiscard]] bool is() const { return std::holds_alternative<Kind>(type); }
 
-        bool isModifier() const {
-            return std::holds_alternative<ProjectileModifier>(type);
-        }
-
-        bool isMulticast() const {
-            return std::holds_alternative<Multicast>(type);
-        }
-
-        bool isProjectile() const {
-            return std::holds_alternative<Projectile>(type) ||
-                   std::holds_alternative<StaticProjectile>(type) ||
-                   std::holds_alternative<Material>(type);
-        }
-
-        bool hasTrigger() const {
-            return getStats().triggerType != TriggerType::None;
-        }
+        [[nodiscard]] bool isModifier() const { return is<ProjectileModifier>(); }
+        [[nodiscard]] bool isMulticast() const { return is<Multicast>(); }
+        [[nodiscard]] bool isProjectile() const { return is<Projectile>() || is<StaticProjectile>() || is<Material>(); }
+        [[nodiscard]] bool hasTrigger() const { return getStats().triggerType != TriggerType::None; }
     };
 
-    // A read-only list shared by every projectile fired from one cast. Spawning a
-    // projectile, or copying its hooks each step, copies one pointer instead of the
-    // whole spell tree (M9). push_back makes a new list, so others keep the old one.
-    template<typename T>
-    class SharedList {
-        std::shared_ptr<const std::vector<T>> items;
-
-    public:
-        SharedList() = default;
-        explicit SharedList(std::vector<T> values)
-            : items(values.empty() ? nullptr
-                                   : std::make_shared<const std::vector<T>>(std::move(values))) {}
-
-        [[nodiscard]] const std::vector<T>& all() const {
-            static const std::vector<T> none;
-            return items ? *items : none;
-        }
-        [[nodiscard]] std::size_t size() const { return items ? items->size() : 0; }
-        [[nodiscard]] bool empty() const { return size() == 0; }
-        const T& operator[](const std::size_t index) const { return all()[index]; }
-        auto begin() const { return all().begin(); }
-        auto end() const { return all().end(); }
-
-        void push_back(T value) {
-            std::vector<T> copy = all();
-            copy.push_back(std::move(value));
-            *this = SharedList(std::move(copy));
-        }
-    };
-
+    // A spell ready to be fired: its stats with every modifier applied, its hooks, and
+    // what it releases when its trigger goes off.
     struct ShootableSpell {
         Spell spell;
         ProjectileStats finalStats;
@@ -348,66 +287,6 @@ namespace ms::inventory {
         std::vector<UtilitySpellFunc> utility;
         // Nested payload: spells triggered on collision/timer/death
         SharedList<ShootableSpell> payload;
-    };
-
-    class Payload {
-    public:
-        struct PayloadedSpells {
-            SpellFormation formation;
-            std::vector<Spell> spellsToShot; // for compatibility
-            std::vector<ProjectileModifierHook> modifierHooks;
-            std::vector<UtilitySpellFunc> utility;
-
-            // Fully resolved shootable spells ready for spawning:
-            std::vector<ShootableSpell> resolvedSpells;
-            float castDelay = 0.f;
-            float rechargeTime = 0.f;
-            float totalManaDrain = 0.f;
-        };
-
-        struct PayloadNode {
-            Spell spell;
-            ProjectileStats combinedStats;
-            SpellFormation payloadFormation;
-            std::vector<ProjectileModifierHook> modifierHooks;
-            std::vector<UtilitySpellFunc> utility;
-            std::vector<std::unique_ptr<PayloadNode>> children;
-
-            explicit PayloadNode(Spell s)
-                : spell(std::move(s)), combinedStats(spell.getStats()) {}
-        };
-
-    private:
-        Turret* turret = nullptr;
-        std::vector<PayloadedSpells> toShoot;
-        std::vector<std::unique_ptr<PayloadNode>> rootNodes;
-
-        struct CastState {
-            ProjectileStats modifiers;
-            std::vector<ProjectileModifierHook> modifierHooks;
-            std::vector<UtilitySpellFunc> utilityFuncs;
-            std::optional<SpellFormation> formation;
-            float castDelay = 0.f;
-            float rechargeTime = 0.f;
-            float manaDrain = 0.f;
-        };
-
-        Spell* drawNextSpell(bool& wrapped);
-
-        std::vector<std::unique_ptr<PayloadNode>> evaluateDraw(
-            int drawCount,
-            CastState& state,
-            bool& wrapped,
-            std::size_t recursionDepth = 0);
-
-        void flattenTree(const std::vector<std::unique_ptr<PayloadNode>>& nodes, const CastState& state);
-
-    public:
-        explicit Payload(Turret* turret)
-            : turret(turret) {}
-
-        std::vector<PayloadedSpells>& gatherPayloadedSpells();
-        const std::vector<PayloadedSpells>& getPayloadedSpells() const { return toShoot; }
     };
 }
 

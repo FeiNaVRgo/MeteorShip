@@ -6,7 +6,7 @@
 #define METEORSHIP_TRANSFORM_H
 
 #include <SFML/Graphics/Transformable.hpp>
-#include "Utility/SaveState/SaveState.h"
+#include "Utility/SaveState/Serialization.h"
 
 namespace ms::components {
     struct Transform : public sf::Transformable {};

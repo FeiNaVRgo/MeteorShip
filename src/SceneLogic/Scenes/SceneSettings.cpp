@@ -12,9 +12,9 @@
 #include <vector>
 
 namespace ms::scene_logic::scenes {
-    SceneSettings::SceneSettings(Game &game, const std::string &name)
-        : SceneBase(game, name) {
-        const auto buttonStyle = ui::nineSliceButtonStyle(game.getAssetManager().textureMap.at("red_button"));
+    SceneSettings::SceneSettings(Game& game, std::string name)
+        : SceneBase(game, std::move(name)) {
+        const auto buttonStyle = menuButtonSkin();
         ui.root = std::make_unique<ui::UINode>();
 
         auto& title = ui.root->add(ui::widgets::LabelWidget{
@@ -35,7 +35,7 @@ namespace ms::scene_logic::scenes {
                                           .text = "COLLISION",
                                           .align = NK_TEXT_LEFT
                                       }, {120.f, 28.f});
-        gpuLabel.alignTo(title, ui::Alignment::TopCenter, ui::Alignment::BottomCenter, {-110.f, 28.f});
+        gpuLabel.below(title, 28.f, -110.f);
 
         auto& gpuDropdown = ui.root->add(ui::widgets::DropdownWidget{
                                             .options = std::move(collisionOptions),
@@ -55,13 +55,13 @@ namespace ms::scene_logic::scenes {
                                             .itemHeight = 24
                                         }, {240.f, 28.f});
         collisionDropdown = &gpuDropdown;
-        gpuDropdown.alignTo(gpuLabel, ui::Alignment::CenterLeft, ui::Alignment::CenterRight, {8.f, 0.f});
+        gpuDropdown.rightOf(gpuLabel, 8.f);
 
         auto& volumeLabel = ui.root->add(ui::widgets::LabelWidget{
                                              .text = "VOLUME",
                                              .align = NK_TEXT_LEFT
                                          }, {120.f, 28.f});
-        volumeLabel.alignTo(gpuLabel, ui::Alignment::TopLeft, ui::Alignment::BottomLeft, {0.f, 12.f});
+        volumeLabel.belowLeft(gpuLabel, 12.f);
         ui.root->add(ui::widgets::SliderWidget{
                          .value = static_cast<float>(game.getSettings()->audio.master_volume),
                          .min = 0.f,
@@ -74,11 +74,11 @@ namespace ms::scene_logic::scenes {
                              this->game.getAudio().play("pickup", 1.f, 0.f);
                          }
                      }, {240.f, 28.f})
-            .alignTo(volumeLabel, ui::Alignment::CenterLeft, ui::Alignment::CenterRight, {8.f, 0.f});
+            .rightOf(volumeLabel, 8.f);
 
         ui.root->add(ui::widgets::ButtonWidget{
                          .text = "BACK",
-                         .onClick = [this] { this->game.getSceneManager().changeScene("main_menu"); },
+                         .onClick = goTo("main_menu"),
                          .style = buttonStyle
                      }, {180.f, 52.f}).alignToParent(ui::Alignment::Center, {0.f, 80.f});
     }
@@ -92,12 +92,5 @@ namespace ms::scene_logic::scenes {
         if (auto* dropdown = collisionDropdown->getWidget<ui::widgets::DropdownWidget>()) {
             dropdown->selected = game.getCollisionDetector().activeIndex() + 1;
         }
-    }
-
-    void SceneSettings::destroy() {
-    }
-
-    void SceneSettings::update(float elapsedTime) {
-        world->getECS().update(elapsedTime);
     }
 }

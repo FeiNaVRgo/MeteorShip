@@ -1,0 +1,185 @@
+#include "EntityFactory.h"
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+#include <boost/json.hpp>
+#include <SFML/Graphics/VertexArray.hpp>
+
+#include "BTNodes/BTContext.h"
+#include "Components/BehaviorTree.h"
+#include "Components/BoundingBox.h"
+#include "Components/CollisionShape.h"
+#include "Components/Drawable.h"
+#include "Components/Enemy.h"
+#include "Components/EnemyWeapons.h"
+#include "Components/Health.h"
+#include "Components/Hitbox.h"
+#include "Components/Pickup.h"
+#include "Components/Player.h"
+#include "Components/Rigidbody.h"
+#include "Components/Transform.h"
+#include "Components/TurretMountLayout.h"
+#include "Content/ShapeJson.h"
+#include "ECS/World.h"
+#include "Game.h"
+#include "SceneLogic/Catalog.h"
+#include "Utility/Log.h"
+#include "Utility/Math.h"
+#include "Utility/Random.h"
+
+namespace ms::scene_logic {
+    namespace {
+        // What the player ship and every enemy share: a sprite that is also the fallback
+        // collision outline and hitbox, a rigidbody and health.
+        struct BodySpec {
+            components::Transform transform;
+            components::Drawable drawable;       // must have a sprite
+            components::Rigidbody rigidbody;
+            std::vector<sf::Vector2f> outline;   // empty: the sprite's rectangle
+            std::vector<sf::FloatRect> hitboxes; // empty: the sprite's rectangle
+            components::Health health;
+        };
+
+        // adds the body's components and puts it in the quadtree
+        void attachBody(World& world, const ecs::Entity entity, BodySpec body) {
+            auto& ecs = world.getECS();
+            const sf::Vector2f spriteSize = body.drawable.sprite.value().sprite.getLocalBounds().size;
+            const sf::Vector2f position = body.transform.getPosition();
+
+            // the outline and hitboxes come from the JSON, or the sprite's rectangle (L4)
+            if (body.outline.empty()) body.outline = content::shape_json::rectangleOutline(spriteSize);
+            if (body.hitboxes.empty()) body.hitboxes = content::shape_json::rectangleHitboxes(spriteSize);
+
+            ecs.addComponent<components::Transform>(entity, body.transform);
+            ecs.addComponent<components::Drawable>(entity, std::move(body.drawable));
+            const auto& bounds = ecs.addComponent<components::BoundingBox>(
+                entity, components::BoundingBox{utility::centeredRect(position, spriteSize)}).bounds;
+            ecs.addComponent<components::CollisionShape>(entity, components::CollisionShape{std::move(body.outline)});
+            ecs.addComponent<components::Hitbox>(
+                entity, components::Hitbox{{body.hitboxes.begin(), body.hitboxes.end()}});
+            ecs.addComponent<components::Rigidbody>(entity, body.rigidbody);
+            ecs.addComponent<components::Health>(entity, body.health);
+            world.getQuadtree().insert(entity, bounds);
+        }
+
+        components::Drawable drawableOf(const graphics::AnimatedSprite& sprite) {
+            components::Drawable drawable;
+            drawable.sprite = sprite.createInstance();
+            return drawable;
+        }
+    }
+
+    ecs::Entity EntityFactory::createPlayer(const content::ShipDefinition& ship, const sf::Vector2f position) {
+        auto& ecs = world->getECS();
+        const auto player = ecs.createEntity();
+        ecs.addComponent<components::Player>(player, ship.handling);
+        ecs.addComponent<components::TurretMountLayout>(player, components::TurretMountLayout{ship.turretMounts});
+
+        BodySpec body{
+            .drawable = drawableOf(game.getAssetManager().sprite(ship.sprite)),
+            .rigidbody = {.drag = ship.drag},
+            .outline = ship.collisionShape,
+            .hitboxes = ship.hitboxes,
+            .health = {.current = ship.health, .max = ship.health, .invulnerabilityTime = ship.invulnerabilityTime},
+        };
+        body.transform.setPosition(position);
+        attachBody(*world, player, std::move(body));
+        return player;
+    }
+
+    ecs::Entity EntityFactory::createEnemy(const content::EnemyDefinition& definition, const sf::Vector2f position,
+                                           const float healthScale, const std::optional<sf::Vector2f> facing) {
+        auto& ecs = world->getECS();
+        const auto enemy = ecs.createEntity();
+        try {
+            ecs.addComponent<components::Enemy>(enemy, components::Enemy{.definitionId = definition.id,
+                                                                         .contactDamage = definition.contactDamage,
+                                                                         .scoreValue = definition.score});
+            if (!definition.turrets.empty()) {
+                components::EnemyWeapons weapons{.turrets = {}, .range = definition.fireRange};
+                for (const auto& id : definition.turrets) {
+                    if (const auto* turret = catalog.findTurret(id)) {
+                        weapons.turrets.push_back(*turret);
+                    } else {
+                        logging::writeOnce<logging::Level::Warn>("enemy turret " + id, "Enemy '{}' uses unknown turret '{}'",
+                                                                 definition.id, id);
+                    }
+                }
+                ecs.addComponent<components::EnemyWeapons>(enemy, std::move(weapons));
+            }
+
+            // the tree's nodes find the enemy, its world and the player through the blackboard
+            auto& trees = game.getBehaviorTrees();
+            auto blackboard = BT::Blackboard::create(trees.getGlobalBlackboard());
+            const auto player = ecs.first<components::Player>();
+            blackboard->set("bt_context", bt_nodes::BTContext{
+                .world = world,
+                .entity = enemy,
+                .playerEntity = player == ecs::NullEntity ? std::nullopt : std::optional(player),
+            });
+            blackboard->set("bt_parameters", boost::json::serialize(boost::json::value(definition.parameters)));
+            ecs.addComponent<components::BehaviorTree>(
+                enemy, components::BehaviorTree{.BTTree = trees.createTree(definition.behaviorTree, blackboard),
+                                                .blackboard = blackboard});
+
+            const float health = definition.health * healthScale;
+            BodySpec body{
+                .drawable = drawableOf(game.getAssetManager().sprite(definition.sprite)),
+                .rigidbody = {.drag = definition.drag, .maxAcceleration = definition.maxAcceleration},
+                .outline = definition.collisionShape,
+                .hitboxes = definition.hitboxes,
+                .health = {.current = health, .max = health},
+            };
+            body.transform.setPosition(position);
+            // arrive nose first
+            if (facing && (*facing - position).lengthSquared() > 0.f) {
+                body.transform.setRotation(utility::rotationFromDirection(*facing - position));
+            }
+            attachBody(*world, enemy, std::move(body));
+        } catch (...) {
+            ecs.destroyEntity(enemy);
+            throw;
+        }
+        return enemy;
+    }
+
+    void EntityFactory::spawnSpellPickup(const std::string& spellId, const sf::Vector2f position) {
+        const auto* spell = catalog.findSpell(spellId);
+        if (!spell) {
+            logging::writeOnce<logging::Level::Warn>("loot " + spellId, "Loot names unknown spell '{}'", spellId);
+            return;
+        }
+        auto& ecs = world->getECS();
+        const auto entity = ecs.createEntity();
+        auto& transform = ecs.addComponent<components::Transform>(entity);
+        transform.setPosition(position);
+        transform.setScale({2.f, 2.f});
+        if (const auto* icon = spell->getIcon()) {
+            components::Drawable drawable;
+            drawable.sprite = graphics::AnimatedSprite::fromSprite(*icon);
+            ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        }
+        ecs.addComponent<components::Pickup>(entity, components::Pickup{.spellId = spellId});
+    }
+
+    void EntityFactory::spawnScrap(const int value, const sf::Vector2f position) {
+        auto& ecs = world->getECS();
+        auto& random = utility::random();
+        const auto entity = ecs.createEntity();
+        // a little off the wreck, so it doesn't sit under a dropped spell
+        ecs.addComponent<components::Transform>(entity).setPosition(
+            position + sf::Vector2f(random.uniform(-12.f, 12.f), random.uniform(-12.f, 12.f)));
+
+        // a gold diamond, a bit bigger for more scrap
+        const float radius = 5.f + std::min(static_cast<float>(value), 20.f) * 0.3f;
+        sf::VertexArray diamond(sf::PrimitiveType::TriangleFan, 4);
+        const sf::Vector2f corners[] = {{0.f, -radius}, {radius * 0.7f, 0.f}, {0.f, radius}, {-radius * 0.7f, 0.f}};
+        for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], sf::Color(255, 205, 70)};
+        components::Drawable drawable;
+        drawable.vertices = std::move(diamond);
+        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value});
+    }
+}

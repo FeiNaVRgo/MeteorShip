@@ -13,7 +13,8 @@
 #include "ECS/ECS.h"
 #include "ECS/World.h"
 #include "UI/Console.h"
-#include "Utility/UtiFuncs.h"
+#include "Systems/Queries.h"
+#include "Utility/Math.h"
 
 namespace ms::systems {
     // Thrust-based ship handling: W/S push the ship's Rigidbody forward/back, A/D
@@ -32,10 +33,7 @@ namespace ms::systems {
                                         components::Rigidbody& body)
                 {
                     // a destroyed ship takes no more input
-                    if (const auto* health = ecs.tryGetComponent<components::Health>(entity);
-                        health && health->dead) {
-                        return;
-                    }
+                    if (isDead(ecs, entity)) return;
                     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
                         transform.rotate(sf::degrees(-player.turnRate * deltaTime));
                     }

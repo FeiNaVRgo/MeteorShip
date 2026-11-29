@@ -3,9 +3,9 @@
 #include <string>
 
 #include "TestFramework.h"
-#include "Utility/ShapeJson.h"
+#include "Content/ShapeJson.h"
 
-namespace shape_json = ms::utility::shape_json;
+namespace shape_json = ms::content::shape_json;
 
 namespace {
     boost::json::object parse(const std::string& text) {

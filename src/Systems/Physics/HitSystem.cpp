@@ -1,9 +1,6 @@
 #include "HitSystem.h"
 
 #include <algorithm>
-#include <optional>
-#include <unordered_map>
-#include <vector>
 
 #include "Components/BoundingBox.h"
 #include "Components/Hitbox.h"
@@ -12,54 +9,37 @@
 #include "Systems/Physics/CollisionGeometry.h"
 
 namespace ms::systems {
+    namespace {
+        bool hitboxesOverlap(const components::Hitbox& first, const components::Transform& firstTransform,
+                             const components::Hitbox& second, const components::Transform& secondTransform) {
+            return std::ranges::any_of(first.rectangles, [&](const components::OBB2D& a) {
+                const auto worldA = collision_geometry::transformOBB(a, firstTransform);
+                return std::ranges::any_of(second.rectangles, [&](const components::OBB2D& b) {
+                    return collision_geometry::checkOBBIntersection2D(worldA,
+                                                                      collision_geometry::transformOBB(b, secondTransform));
+                });
+            });
+        }
+    }
+
     void HitSystem::update(float) {
         auto& world = getWorld();
         auto& ecs = world.getECS();
-        std::unordered_map<ecs::Entity, sf::FloatRect> bounds;
-        ecs.view<components::Hitbox, components::BoundingBox, components::Transform>()
-            .each([&bounds](
-                ecs::Entity entity,
-                components::Hitbox& hitbox,
-                components::BoundingBox& boundingBox,
-                const components::Transform& transform)
-            {
-                bounds.emplace(entity, boundingBox.bounds);
-            });
 
-        std::vector<std::pair<ecs::Entity, ecs::Entity>> candidatePairs; //how much to reserve
-        std::vector<ecs::Entity> candidates; // reused for every query
-        for (const auto& [entity, entityBounds] : bounds) {
-            candidates.clear();
-            world.getQuadtree().queryInto(entityBounds, candidates);
-            for (const auto candidate : candidates) {
-                if (candidate == entity || !getWorld().getECS().hasComponent<components::Hitbox>(candidate)) {
-                    continue;
-                }
-                candidatePairs.emplace_back(
-                    std::min(entity, candidate), std::max(entity, candidate));
-            }
-        }
-        std::ranges::sort(candidatePairs);
-        candidatePairs.erase(
-            std::ranges::unique(candidatePairs).begin(), candidatePairs.end());
+        boxes.clear();
+        ecs.view<components::Hitbox, components::BoundingBox, components::Transform>().each(
+            [this](const ecs::Entity entity, const components::Hitbox&, const components::BoundingBox& box,
+                   const components::Transform&) { boxes.push_back({entity, box.bounds}); });
 
-        for (const auto& [first, second] : candidatePairs) {
-            const auto& [rectangles1] = getWorld().getECS().getComponent<components::Hitbox>(first);
-            const auto& [rectangles2] = getWorld().getECS().getComponent<components::Hitbox>(second);
-            const auto& transform1 = getWorld().getECS().getComponent<components::Transform>(first);
-            const auto& transform2 = getWorld().getECS().getComponent<components::Transform>(second);
+        overlappingPairs(world.getQuadtree(), boxes,
+                         [&ecs](const ecs::Entity other) { return ecs.hasComponent<components::Hitbox>(other); },
+                         candidates, pairs);
 
-            bool collision = false;
-            for (int i = 0; i < rectangles1.size() && !collision; i++) {
-                for (int j = 0; j < rectangles2.size() && !collision; j++) {
-                    collision = collision_geometry::checkOBBIntersection2D(
-                        collision_geometry::transformOBB(rectangles1[i], transform1),
-                        collision_geometry::transformOBB(rectangles2[j], transform2));
-                }
-            }
-
-            if (collision) {
-                getWorld().getEventDispatcher().push(Event::HitDetected{.first = first, .second = second});
+        for (const auto& [first, second] : pairs) {
+            if (hitboxesOverlap(ecs.getComponent<components::Hitbox>(first), ecs.getComponent<components::Transform>(first),
+                                ecs.getComponent<components::Hitbox>(second),
+                                ecs.getComponent<components::Transform>(second))) {
+                world.getEventDispatcher().push(Event::HitDetected{.first = first, .second = second});
             }
         }
     }

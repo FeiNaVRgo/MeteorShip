@@ -24,21 +24,21 @@
 #include "Components/Transform.h"
 #include "Components/TurretMountLayout.h"
 #include "ECS/World.h"
-#include "Events/EventHandling.h"
+#include "Events/EventBus.h"
 #include "Game.h"
 #include "Inventory/Spell.h"
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Utility/AssetManager.h"
 #include "Utility/DataPath.h"
-#include "Utility/LuaCall.h"
-#include "Utility/LuaScripts.h"
+#include "Scripting/LuaCall.h"
+#include "Scripting/LuaScripts.h"
 
 namespace ms::scripting {
     template<typename T>
     auto make_event_subscriber() {
-        return [](utility::EventHandling& handler, sol::protected_function callback) {
-            auto connection = handler.bindToSignal<T>([callback = std::move(callback)](const T& event) mutable {
+        return [](EventBus& bus, sol::protected_function callback) {
+            auto connection = bus.subscribe<T>([callback = std::move(callback)](const T& event) mutable {
                 const T eventCopy = event;
                 (void)checkLuaResult(callback(eventCopy), "event callback");
             });
@@ -48,16 +48,16 @@ namespace ms::scripting {
         };
     }
 
+    // bus:on_<event_name>(callback) for every event type the bus carries
     template<typename... Events>
-    void bind_event_subscribers(sol::usertype<utility::EventHandling>& event_handling) {
-        ((event_handling["on_" + to_lua_snake_case(std::meta::identifier_of(^^Events))] =
-              make_event_subscriber<Events>()), ...);
+    void bind_event_subscribers(sol::usertype<EventBus>& bus, utility::TypeList<Events...>) {
+        ((bus["on_" + to_lua_snake_case(std::meta::identifier_of(^^Events))] = make_event_subscriber<Events>()), ...);
     }
 
     // What Lua gets from ecs:get_<name>(entity). It holds the entity, not a pointer:
     // every field access looks the component up again, so a script can never touch
     // memory that moved or was freed. If the entity or component is gone, the access
-    // raises a Lua error (logged by the caller, see Utility/LuaCall.h).
+    // raises a Lua error (logged by the caller, see Scripting/LuaCall.h).
     template<typename T>
     struct ComponentRef {
         ecs::ECS* ecs = nullptr;
@@ -201,27 +201,17 @@ namespace ms::scripting {
         lua["SpellFormation"]["FormationType"] = lua.get<sol::object>("SpellFormationType");
 
         auto hookType = lua.new_usertype<inventory::ProjectileModifierHook>("ProjectileModifierHook",
-            sol::constructors<sol::types<>>(),
-            "set_on_init", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
-                hook.onInit = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    (void)checkLuaResult(callback(context), "on_init hook");
+                                                                            sol::constructors<sol::types<>>());
+        // hook:set_on_init(fn), set_on_update, set_on_collision, set_on_death
+        for (const auto& [hookName, slot] : inventory::ProjectileModifierHook::slots) {
+            hookType["set_" + std::string(hookName)] =
+                [slot, what = std::string(hookName) + " hook"](inventory::ProjectileModifierHook& hook,
+                                                               sol::protected_function callback) {
+                    hook.*slot = [callback = std::move(callback), what](inventory::ModifierContext& context) mutable {
+                        (void)checkLuaResult(callback(context), what);
+                    };
                 };
-            },
-            "set_on_update", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
-                hook.onUpdate = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    (void)checkLuaResult(callback(context), "on_update hook");
-                };
-            },
-            "set_on_collision", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
-                hook.onCollision = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    (void)checkLuaResult(callback(context), "on_collision hook");
-                };
-            },
-            "set_on_death", [](inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
-                hook.onDeath = [callback = std::move(callback)](inventory::ModifierContext& context) mutable {
-                    (void)checkLuaResult(callback(context), "on_death hook");
-                };
-            });
+        }
         bind_reflected_methods(hookType);
 
         lua.new_usertype<inventory::Spell>("Spell",
@@ -312,7 +302,7 @@ namespace ms::scripting {
             "set_sprite", [](Drawable& value, const sf::Texture& texture, const sf::IntRect& rect, int frameCount) {
                 value.sprite.emplace(texture, rect, frameCount, std::nullopt);
             },
-            "sprite", [](Drawable& value) -> utility::AnimatedSprite* {
+            "sprite", [](Drawable& value) -> graphics::AnimatedSprite* {
                 return value.sprite ? &*value.sprite : nullptr;
             });
         lua.new_usertype<Enemy>("Enemy", sol::constructors<sol::types<>>(),
@@ -339,15 +329,15 @@ namespace ms::scripting {
             "reverse_thrust", &Player::reverseThrust,
             "turn_rate", &Player::turnRate,
             "max_speed", &Player::maxSpeed);
-        lua.new_usertype<utility::AnimatedSprite>("AnimatedSprite", sol::no_constructor,
-            "sprite", &utility::AnimatedSprite::sprite,
-            "rect", &utility::AnimatedSprite::rect,
-            "number_of_sprites", &utility::AnimatedSprite::number_of_sprites,
-            "frame_duration", &utility::AnimatedSprite::frameDuration,
-            "loop", &utility::AnimatedSprite::loop,
-            "finished", sol::readonly_property([](const utility::AnimatedSprite& value) { return value.finished; }),
-            "update", &utility::AnimatedSprite::update,
-            "create_instance", &utility::AnimatedSprite::createInstance);
+        lua.new_usertype<graphics::AnimatedSprite>("AnimatedSprite", sol::no_constructor,
+            "sprite", &graphics::AnimatedSprite::sprite,
+            "rect", &graphics::AnimatedSprite::rect,
+            "number_of_sprites", &graphics::AnimatedSprite::number_of_sprites,
+            "frame_duration", &graphics::AnimatedSprite::frameDuration,
+            "loop", &graphics::AnimatedSprite::loop,
+            "finished", sol::readonly_property([](const graphics::AnimatedSprite& value) { return value.finished; }),
+            "update", &graphics::AnimatedSprite::update,
+            "create_instance", &graphics::AnimatedSprite::createInstance);
         lua.new_usertype<Projectile>("Projectile", sol::constructors<sol::types<>>(),
             "owner", &Projectile::owner,
             "life_time", &Projectile::lifeTime,
@@ -437,34 +427,20 @@ namespace ms::scripting {
         bind_component_access<Health>(lua, ecsType, "health");
         bind_component_access<Scene>(lua, ecsType, "scene");
 
-        new_reflected_view<Event::RemoveEntity>(lua, "RemoveEntityEvent");
-        new_reflected_view<Event::CollisionDetected>(lua, "CollisionDetectedEvent");
-        new_reflected_view<Event::HitDetected>(lua, "HitDetectedEvent");
-        new_reflected_view<Event::EntityDied>(lua, "EntityDiedEvent");
-        new_reflected_view<Event::PlayerDied>(lua, "PlayerDiedEvent");
-        lua.new_usertype<Event>("Event", sol::no_constructor,
-            "kind", [](const Event& value) {
-                return std::visit([](const auto& event) -> std::string {
-                    using T = std::decay_t<decltype(event)>;
-                    if constexpr (std::is_same_v<T, Event::RemoveEntity>) return "remove_entity";
-                    if constexpr (std::is_same_v<T, Event::CollisionDetected>) return "collision_detected";
-                    if constexpr (std::is_same_v<T, Event::HitDetected>) return "hit_detected";
-                    if constexpr (std::is_same_v<T, Event::EntityDied>) return "entity_died";
-                    return "player_died";
-                }, value.event_data);
-            },
-            "remove_entity", [](const Event& value) -> std::optional<Event::RemoveEntity> {
-                if (const auto* event = std::get_if<Event::RemoveEntity>(&value.event_data)) return *event;
+        // every game event type as <Name>Event, and Event with kind() and one accessor per type
+        auto gameEvents = lua.create_named_table("events");
+        auto eventType = lua.new_usertype<Event>("Event", sol::no_constructor);
+        eventType["kind"] = [](const Event& value) {
+            return value.visit([]<typename T>(const T&) { return utility::toSnakeCase(utility::typeIdentifier<T>()); });
+        };
+        Event::Types::forEach([&]<typename T>() {
+            bind_reflected_event<T>(lua, gameEvents);
+            eventType[utility::toSnakeCase(utility::typeIdentifier<T>())] = [](const Event& value) -> std::optional<T> {
+                if (const auto* event = value.getIf<T>()) return *event;
                 return std::nullopt;
-            },
-            "collision_detected", [](const Event& value) -> std::optional<Event::CollisionDetected> {
-                if (const auto* event = std::get_if<Event::CollisionDetected>(&value.event_data)) return *event;
-                return std::nullopt;
-            },
-            "hit_detected", [](const Event& value) -> std::optional<Event::HitDetected> {
-                if (const auto* event = std::get_if<Event::HitDetected>(&value.event_data)) return *event;
-                return std::nullopt;
-            });
+            };
+        });
+        gameEvents["Event"] = lua.get<sol::object>("Event");
         lua.new_usertype<EventDispatcher>("EventDispatcher", sol::no_constructor,
             "empty", &EventDispatcher::empty,
             "poll", &EventDispatcher::poll,
@@ -482,17 +458,9 @@ namespace ms::scripting {
             "connected", &boost::signals2::connection::connected,
             "disconnect", &boost::signals2::connection::disconnect);
 
-        auto eventHandling = lua.new_usertype<utility::EventHandling>("EventHandling", sol::no_constructor);
-        bind_event_subscribers<
-            sf::Event::Closed, sf::Event::Resized, sf::Event::FocusLost, sf::Event::FocusGained,
-            sf::Event::TextEntered, sf::Event::KeyPressed, sf::Event::KeyReleased,
-            sf::Event::MouseWheelScrolled, sf::Event::MouseButtonPressed, sf::Event::MouseButtonReleased,
-            sf::Event::MouseMoved, sf::Event::MouseMovedRaw, sf::Event::MouseEntered, sf::Event::MouseLeft,
-            sf::Event::JoystickButtonPressed, sf::Event::JoystickButtonReleased, sf::Event::JoystickMoved,
-            sf::Event::JoystickConnected, sf::Event::JoystickDisconnected, sf::Event::TouchBegan,
-            sf::Event::TouchMoved, sf::Event::TouchEnded, sf::Event::SensorChanged,
-            Event::RemoveEntity, Event::CollisionDetected, Event::HitDetected,
-            Event::EntityDied, Event::PlayerDied>(eventHandling);
+        // the Lua name stays EventHandling (game.event_handler) so existing scripts keep working
+        auto eventBus = lua.new_usertype<EventBus>("EventHandling", sol::no_constructor);
+        bind_event_subscribers(eventBus, AllEventTypes{});
 
         lua.new_usertype<systems::Quadtree>("Quadtree", sol::no_constructor,
             "world_bounds", &systems::Quadtree::worldBounds,
@@ -534,7 +502,7 @@ namespace ms::scripting {
                 if (it == assets.textureMap.end()) throw std::runtime_error("unknown texture asset: " + name);
                 return it->second;
             },
-            "get_animated_sprite", [](utility::AssetManager& assets, const std::string& name) -> utility::AnimatedSprite& {
+            "get_animated_sprite", [](utility::AssetManager& assets, const std::string& name) -> graphics::AnimatedSprite& {
                 const auto it = assets.spriteMap.find(name);
                 if (it == assets.spriteMap.end()) throw std::runtime_error("unknown animated sprite asset: " + name);
                 return it->second;
@@ -542,7 +510,7 @@ namespace ms::scripting {
 
         lua.new_usertype<Game>("Game", sol::no_constructor,
             "main_window", sol::property(&Game::getMainWindow),
-            "event_handler", sol::property(&Game::getEventHandler),
+            "event_handler", sol::property(&Game::getEvents),
             "asset_manager", sol::property(&Game::getAssetManager),
             "scene_manager", sol::property(&Game::getSceneManager),
             "world", sol::property(&Game::getCurrentWorld),
@@ -565,13 +533,6 @@ namespace ms::scripting {
         componentTypes["Transform"] = lua.get<sol::object>("Transform");
         componentTypes["TurretMountLayout"] = lua.get<sol::object>("TurretMountLayout");
 
-        auto gameEvents = lua.create_named_table("events");
-        gameEvents["Event"] = lua.get<sol::object>("Event");
-        gameEvents["RemoveEntity"] = lua.get<sol::object>("RemoveEntityEvent");
-        gameEvents["CollisionDetected"] = lua.get<sol::object>("CollisionDetectedEvent");
-        gameEvents["HitDetected"] = lua.get<sol::object>("HitDetectedEvent");
-        gameEvents["EntityDied"] = lua.get<sol::object>("EntityDiedEvent");
-        gameEvents["PlayerDied"] = lua.get<sol::object>("PlayerDiedEvent");
 
         // log.info / log.warn / log.error write to game.log like the engine does
         auto logTable = lua.create_named_table("log");

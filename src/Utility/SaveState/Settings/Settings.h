@@ -2,11 +2,12 @@
 #define METEORSHIP_SETTINGS_H
 
 #include <filesystem>
-#include <iostream>
+#include <expected>
 #include <string>
 #include <utility>
 
 #include "SettingsData.h"
+#include "Utility/Log.h"
 #include "Utility/SaveState/SaveState.h"
 
 namespace ms::utility
@@ -22,13 +23,10 @@ namespace ms::utility
     public:
         explicit Settings(std::filesystem::path path = "settings.json")
             : path_(std::move(path)) {
-            if (auto r = st_.bind(kKey, data_); !r) {
-                std::cerr << "Settings: " << r.error() << '\n';
-            }
-
+            if (auto r = st_.bind(kKey, data_); !r) logging::warn("Settings: {}", r.error());
             if (std::filesystem::exists(path_)) {
                 if (auto r = st_.load_from_file(path_); !r) {
-                    std::cerr << "Settings: " << r.error() << " (using defaults where load failed)\n";
+                    logging::warn("Settings: {} (using defaults where load failed)", r.error());
                 }
             }
         }
@@ -39,9 +37,7 @@ namespace ms::utility
         Settings& operator=(Settings&&) = delete;
 
         ~Settings() {
-            if (auto r = save(); !r) {
-                std::cerr << "Settings: " << r.error() << '\n';
-            }
+            if (auto r = save(); !r) logging::warn("Settings: {}", r.error());
         }
 
         SettingsData*       operator->()       { return &data_; }

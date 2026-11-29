@@ -1,7 +1,9 @@
 #include "TestFramework.h"
 
 #include "Components/Health.h"
-#include "Components/Team.h"
+#include "Components/Enemy.h"
+#include "Components/Player.h"
+#include "Systems/Queries.h"
 #include "ECS/ECS.h"
 
 using namespace ms;
@@ -59,6 +61,23 @@ TEST(view_visits_only_entities_with_every_component) {
     CHECK(positions == 2);
 }
 
+TEST(count_matches_what_a_view_visits) {
+    ecs::ECS world;
+    registerAll(world);
+    CHECK(world.count<Position>() == 0);
+    const auto a = world.createEntity();
+    world.addComponent<Position>(a);
+    const auto b = world.createEntity();
+    world.addComponent<Position>(b);
+    world.addComponent<Speed>(b);
+    CHECK(world.count<Position>() == 2);
+    CHECK(world.count<Speed>() == 1);
+    CHECK((world.count<Position, Speed>() == 1));
+    world.destroyEntity(b);
+    CHECK(world.count<Position>() == 1);
+    CHECK(world.count<Speed>() == 0);
+}
+
 TEST(clear_empties_the_world) {
     ecs::ECS world;
     registerAll(world);
@@ -77,11 +96,11 @@ TEST(team_follows_player_and_enemy_components) {
     const auto enemy = world.createEntity();
     world.addComponent<components::Enemy>(enemy);
     const auto rock = world.createEntity();
-    CHECK(components::teamOf(world, player) == components::Team::Player);
-    CHECK(components::teamOf(world, enemy) == components::Team::Enemy);
-    CHECK(components::teamOf(world, rock) == components::Team::Neutral);
+    CHECK(systems::teamOf(world, player) == components::Team::Player);
+    CHECK(systems::teamOf(world, enemy) == components::Team::Enemy);
+    CHECK(systems::teamOf(world, rock) == components::Team::Neutral);
     world.destroyEntity(enemy);
-    CHECK(components::teamOf(world, enemy) == components::Team::Neutral);
+    CHECK(systems::teamOf(world, enemy) == components::Team::Neutral);
 }
 
 TEST(invulnerability_ignores_damage_until_it_runs_out) {

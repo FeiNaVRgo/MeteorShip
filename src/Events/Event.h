@@ -1,24 +1,20 @@
-//
-// Created by iformat on 6/15/26.
-//
-
 #ifndef METEORSHIP_EVENT_H
 #define METEORSHIP_EVENT_H
+
+// Game events: raised during a simulation step, queued in the world's EventDispatcher
+// and handed to the EventBus when the step ends. Adding an event type is one entry in
+// Event::Types; the bus, the dispatcher and the Lua bindings all follow that list.
 
 #include <type_traits>
 #include <utility>
 #include <variant>
+
 #include <SFML/System/Vector2.hpp>
-#include "ECS/ECS.h"
+
+#include "ECS/Entity.h"
+#include "Utility/TypeList.h"
 
 namespace ms {
-    // true when T is one of the variant's alternatives
-    template<typename T, typename Variant>
-    struct IsVariantAlternative : std::false_type {};
-    template<typename T, typename... Alternatives>
-    struct IsVariantAlternative<T, std::variant<Alternatives...>>
-        : std::bool_constant<(std::is_same_v<T, Alternatives> || ...)> {};
-
     class Event {
     public:
         struct RemoveEntity {
@@ -48,17 +44,25 @@ namespace ms {
             ecs::Entity entity;
         };
 
-        using events_t = std::variant<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied>;
+        using Types = utility::TypeList<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied>;
+        using events_t = Types::apply<std::variant>;
         events_t event_data;
 
-        // only the event types listed in events_t (L10)
+        // only the event types listed in Types (L10)
         template<typename T>
-            requires IsVariantAlternative<std::remove_cvref_t<T>, events_t>::value
+            requires Types::contains<std::remove_cvref_t<T>>
         constexpr Event(T&& data) : event_data(std::forward<T>(data)) {}
 
-        template <typename Visitor>
+        template<typename Visitor>
         decltype(auto) visit(Visitor&& visitor) const {
             return std::visit(std::forward<Visitor>(visitor), event_data);
+        }
+
+        // the event as T, or nullptr when it is another kind
+        template<typename T>
+            requires Types::contains<T>
+        [[nodiscard]] const T* getIf() const {
+            return std::get_if<T>(&event_data);
         }
     };
 }

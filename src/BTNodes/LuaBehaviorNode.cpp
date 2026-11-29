@@ -12,39 +12,19 @@
 #include "ECS/World.h"
 #include "Game.h"
 #include "Utility/Log.h"
-#include "Utility/LuaCall.h"
-#include "Utility/LuaScripts.h"
+#include "Scripting/LuaCall.h"
+#include "Scripting/LuaJson.h"
+#include "Scripting/LuaScripts.h"
+#include "Scripting/ScriptManager.h"
 
 namespace ms::bt_nodes {
     namespace {
-        sol::object toLua(sol::state& lua, const boost::json::value& value) {
-            if (value.is_null()) return sol::make_object(lua, sol::nil);
-            if (value.is_bool()) return sol::make_object(lua, value.as_bool());
-            if (value.is_string()) return sol::make_object(lua, std::string(value.as_string()));
-            if (value.is_int64()) return sol::make_object(lua, value.as_int64());
-            if (value.is_uint64()) return sol::make_object(lua, value.as_uint64());
-            if (value.is_double()) return sol::make_object(lua, value.as_double());
-
-            sol::table table = lua.create_table();
-            if (value.is_array()) {
-                const auto& array = value.as_array();
-                for (std::size_t index = 0; index < array.size(); ++index) {
-                    table[index + 1] = toLua(lua, array[index]);
-                }
-            } else if (value.is_object()) {
-                for (const auto& [key, child] : value.as_object()) {
-                    table[std::string(key.data(), key.size())] = toLua(lua, child);
-                }
-            }
-            return sol::make_object(lua, table);
-        }
-
         sol::table parseJsonParameters(sol::state& lua, const std::string& jsonString) {
             const auto parameters = boost::json::parse(jsonString);
             if (!parameters.is_object()) {
                 throw std::runtime_error("Lua behavior parameters must be a JSON object.");
             }
-            return toLua(lua, parameters).as<sol::table>();
+            return scripting::toLua(lua, parameters).as<sol::table>();
         }
 
         sol::table getParameters(sol::state& lua, const std::string& blackboardParams,
@@ -59,7 +39,7 @@ namespace ms::bt_nodes {
                     : std::string_view(portParams);
                 const auto overrides = boost::json::parse(jsonText);
                 if (overrides.is_object()) {
-                    sol::table overrideTable = toLua(lua, overrides).as<sol::table>();
+                    sol::table overrideTable = scripting::toLua(lua, overrides).as<sol::table>();
                     for (auto& [key, value] : overrideTable) {
                         result[key] = value;
                     }
@@ -81,19 +61,17 @@ namespace ms::bt_nodes {
                 if (status == "FAILURE") return BT::NodeStatus::FAILURE;
                 if (status == "RUNNING") return BT::NodeStatus::RUNNING;
             }
-            if (scripting::firstFailure("status:" + functionName)) {
-                logging::error("Lua behavior function '{}' must return \"SUCCESS\", \"FAILURE\" or \"RUNNING\"",
-                               functionName);
-            }
+            logging::writeOnce<logging::Level::Error>("status:" + functionName,
+                                                      "Lua behavior function '{}' must return \"SUCCESS\", \"FAILURE\" or \"RUNNING\"",
+                                                      functionName);
             return BT::NodeStatus::FAILURE;
         }
 
         // Logs a failure of a behavior node once per node kind + function, then stays quiet.
         BT::NodeStatus reportNodeFailure(const std::string_view node, const std::string& functionName,
                                          const std::string_view message) {
-            if (scripting::firstFailure(std::string(node) + ":" + functionName + ":" + std::string(message))) {
-                logging::error("{} '{}': {}", node, functionName, message);
-            }
+            logging::writeOnce<logging::Level::Error>(std::string(node) + ":" + functionName + ":" + std::string(message),
+                                                      "{} '{}': {}", node, functionName, message);
             return BT::NodeStatus::FAILURE;
         }
 
@@ -101,6 +79,17 @@ namespace ms::bt_nodes {
         // nodes, so this is per entity: the function is looked up once (and again
         // only after F5), the parameters are parsed once, and the context table is
         // made once and only has its changed fields written each tick.
+        // the ports both Lua node kinds read
+        BT::PortsList luaNodePorts() {
+            return {
+                BT::InputPort<BTContext>("bt_context"),
+                BT::InputPort<std::string>("bt_parameters"),
+                BT::InputPort<std::string>("script"),
+                BT::InputPort<std::string>("function"),
+                BT::InputPort<std::string>("parameters", "json:{}"),
+            };
+        }
+
         class LuaNodeState {
             Game& game;
             const char* kind;
@@ -151,14 +140,14 @@ namespace ms::bt_nodes {
                 }
 
                 // a script that failed to load is not read again until F5
-                if (function.empty()) function = game.luaFunction(scriptPath, functionName);
+                if (function.empty()) function = game.getScripts().function(scriptPath, functionName);
                 auto* luaFunction = function.get();
                 if (!luaFunction) {
                     fail("is not defined in " + scriptPath);
                     return std::nullopt;
                 }
 
-                auto& lua = game.getLuaState();
+                auto& lua = game.getScripts().state();
                 if (!parameters || parametersFrom != btParameters.value()) {
                     parameters = getParameters(lua, btParameters.value(), portParameters);
                     parametersFrom = btParameters.value();
@@ -198,15 +187,7 @@ namespace ms::bt_nodes {
             LuaAction(const std::string& name, const BT::NodeConfig& config, Game& game)
                 : BT::StatefulActionNode(name, config), state(game, "LuaAction") {}
 
-            static BT::PortsList providedPorts() {
-                return {
-                    BT::InputPort<BTContext>("bt_context"),
-                    BT::InputPort<std::string>("bt_parameters"),
-                    BT::InputPort<std::string>("script"),
-                    BT::InputPort<std::string>("function"),
-                    BT::InputPort<std::string>("parameters", "json:{}")
-                };
-            }
+            static BT::PortsList providedPorts() { return luaNodePorts(); }
 
             BT::NodeStatus run() {
                 try {
@@ -230,15 +211,7 @@ namespace ms::bt_nodes {
             LuaCondition(const std::string& name, const BT::NodeConfig& config, Game& game)
                 : BT::ConditionNode(name, config), state(game, "LuaCondition") {}
 
-            static BT::PortsList providedPorts() {
-                return {
-                    BT::InputPort<BTContext>("bt_context"),
-                    BT::InputPort<std::string>("bt_parameters"),
-                    BT::InputPort<std::string>("script"),
-                    BT::InputPort<std::string>("function"),
-                    BT::InputPort<std::string>("parameters", "json:{}")
-                };
-            }
+            static BT::PortsList providedPorts() { return luaNodePorts(); }
 
             BT::NodeStatus tick() override {
                 try {

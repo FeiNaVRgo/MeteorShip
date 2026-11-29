@@ -1,7 +1,7 @@
 #include "CollisionSystem.h"
 
 #include <algorithm>
-#include <chrono>
+#include <ranges>
 #include <span>
 #include <optional>
 #include <stdexcept>
@@ -15,25 +15,11 @@
 #include "Systems/Physics/CollisionGeometry.h"
 #include "Systems/Physics/CollisionResponseSystem.h"
 #include "Systems/Physics/OpenCLCollisionDetector.h"
+#include "Systems/Spatial/BroadPhase.h"
+#include "Utility/Math.h"
+#include "Utility/Timing.h"
 
 namespace ms::systems {
-    namespace {
-        sf::FloatRect getBounds(
-            const components::CollisionShape::Triangle& triangle) {
-            float minX = triangle[0].x;
-            float maxX = triangle[0].x;
-            float minY = triangle[0].y;
-            float maxY = triangle[0].y;
-            for (std::size_t vertex = 1; vertex < triangle.size(); ++vertex) {
-                minX = std::min(minX, triangle[vertex].x);
-                maxX = std::max(maxX, triangle[vertex].x);
-                minY = std::min(minY, triangle[vertex].y);
-                maxY = std::max(maxY, triangle[vertex].y);
-            }
-            return {{minX, minY}, {maxX - minX, maxY - minY}};
-        }
-    }
-
     void CollisionSystem::transformShape(const std::size_t shapeIndex) {
         const auto& shape = shapes[shapeIndex];
         const auto& transform =
@@ -45,7 +31,7 @@ namespace ms::systems {
             for (std::size_t vertex = 0; vertex < 3; ++vertex) {
                 worldTriangle[vertex] = transform.transformPoint(triangle[vertex]);
             }
-            transformed.push_back({worldTriangle, getBounds(worldTriangle)});
+            transformed.push_back({worldTriangle, utility::boundsOf(worldTriangle)});
         }
     }
 
@@ -67,11 +53,9 @@ namespace ms::systems {
     }
 
     void CollisionSystem::update(float) {
-        const auto start = std::chrono::steady_clock::now();
         lastUsedGpu = false;
         lastTrianglePairs = 0;
-        detectAndResolve();
-        lastUpdateSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+        lastUpdateSeconds = utility::measureSeconds([this] { detectAndResolve(); });
     }
 
     void CollisionSystem::detectAndResolve() {
@@ -79,9 +63,6 @@ namespace ms::systems {
         auto& detector = world.getCollisionDetector();
         auto& entityManager = world.getECS();
         auto& quadtree = world.getQuadtree();
-        if (!collisionResponseSystem) {
-            throw std::logic_error("CollisionSystem requires a CollisionResponseSystem");
-        }
 
         shapes.clear();
         shapeIndices.clear();
@@ -96,25 +77,15 @@ namespace ms::systems {
                 shapes.push_back({entity, boundingBox.bounds, &shape});
             });
 
-        entityPairs.clear();
-        for (const auto& shape : shapes) {
-            if (shape.shape->getTriangles().empty()) {
-                continue;
-            }
-            candidates.clear();
-            quadtree.queryInto(shape.bounds, candidates);
-            for (const auto candidate : candidates) {
-                const auto candidateIndex = shapeIndices.find(candidate);
-                if (candidate == shape.entity || candidateIndex == shapeIndices.end() ||
-                    shapes[candidateIndex->second].shape->getTriangles().empty()) {
-                    continue;
-                }
-                entityPairs.emplace_back(
-                    std::min(shape.entity, candidate), std::max(shape.entity, candidate));
-            }
-        }
-        std::ranges::sort(entityPairs);
-        entityPairs.erase(std::ranges::unique(entityPairs).begin(), entityPairs.end());
+        // only shapes with triangles can touch anything
+        const auto collides = [this](const ecs::Entity entity) {
+            const auto found = shapeIndices.find(entity);
+            return found != shapeIndices.end() && !shapes[found->second].shape->getTriangles().empty();
+        };
+        overlappingPairs(quadtree, shapes | std::views::filter([](const ShapeData& shape) {
+                             return !shape.shape->getTriangles().empty();
+                         }),
+                         collides, candidates, entityPairs);
 
         // look the shapes up once per pair, not once per pair per solver pass
         pairs.clear();
@@ -183,7 +154,7 @@ namespace ms::systems {
                     continue;
                 }
                 const auto& pair = pairs[index];
-                if (collisionResponseSystem->resolveCollision(
+                if (responseSystem.resolveCollision(
                         Event::CollisionDetected{
                             .first = pair.first,
                             .second = pair.second,
@@ -200,9 +171,5 @@ namespace ms::systems {
                 break;
             }
         }
-    }
-
-    void CollisionSystem::setCollisionResponseSystem(CollisionResponseSystem *pcollisionResponseSystem) {
-        this->collisionResponseSystem = pcollisionResponseSystem;
     }
 }

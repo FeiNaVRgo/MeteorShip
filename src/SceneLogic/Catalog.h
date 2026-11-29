@@ -1,0 +1,44 @@
+#ifndef METEORSHIP_CATALOG_H
+#define METEORSHIP_CATALOG_H
+
+// Everything the definition files describe, by id: the spells, the turrets (with
+// their spells loaded, ready to hand to enemies or sell) and the enemies, plus what
+// the shop can offer.
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "Content/Definitions.h"
+#include "Inventory/Inventory.h"
+#include "SceneLogic/Shop.h"
+#include "Utility/StringMap.h"
+
+namespace ms::content {
+    class DefinitionLoader;
+}
+
+namespace ms::scene_logic {
+    class Catalog {
+        utility::StringMap<inventory::Spell> spells;
+        utility::StringMap<inventory::Turret> turrets;
+        std::vector<content::EnemyDefinition> enemies;
+        std::vector<ShopItem> shopItems;
+
+    public:
+        // Loads every definition. Spells and turrets that aren't enemy_only also go into
+        // `starting`: spells into free slots, turrets onto the mounts in file order.
+        static Catalog load(const content::DefinitionLoader& loader, inventory::Inventory& starting);
+
+        [[nodiscard]] const inventory::Spell* findSpell(std::string_view id) const;
+        [[nodiscard]] const inventory::Turret* findTurret(std::string_view id) const;
+        // the enemy by id; an unknown id gets the first enemy (logged once), and nullptr
+        // only when there are no enemies at all
+        [[nodiscard]] const content::EnemyDefinition* findEnemy(std::string_view id) const;
+
+        [[nodiscard]] const std::vector<content::EnemyDefinition>& getEnemies() const { return enemies; }
+        [[nodiscard]] const std::vector<ShopItem>& getShopItems() const { return shopItems; }
+    };
+}
+
+#endif //METEORSHIP_CATALOG_H

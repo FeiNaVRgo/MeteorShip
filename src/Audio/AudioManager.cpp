@@ -5,7 +5,7 @@
 #include <system_error>
 
 #include "Utility/Log.h"
-#include "Utility/LuaCall.h"
+#include "Scripting/LuaCall.h"
 
 namespace ms::audio {
     void AudioManager::loadSounds(const std::filesystem::path& folder) {
@@ -33,7 +33,7 @@ namespace ms::audio {
         if (masterVolume <= 0.f || volume <= 0.f) return;
         const auto buffer = buffers.find(std::string(name));
         if (buffer == buffers.end()) {
-            if (scripting::firstFailure("sound " + std::string(name))) {
+            if (logging::once("sound " + std::string(name))) {
                 logging::warn("Unknown sound '{}' (looked in assets/sounds)", name);
             }
             return;

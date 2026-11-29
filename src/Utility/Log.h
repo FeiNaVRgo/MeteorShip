@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -34,6 +35,7 @@ namespace ms::logging {
             std::ofstream file;
             std::deque<Line> recent;
             std::size_t errorCount = 0;
+            std::unordered_set<std::string> onceKeys;
         };
 
         inline State& state() {
@@ -41,7 +43,7 @@ namespace ms::logging {
             return instance;
         }
 
-        inline std::string_view levelName(const Level level) {
+        constexpr std::string_view levelName(const Level level) {
             switch (level) {
                 case Level::Info: return "info";
                 case Level::Warn: return "warn";
@@ -95,19 +97,45 @@ namespace ms::logging {
         return s.errorCount;
     }
 
+    // True the first time a key is seen, so something that fails every tick logs one
+    // message instead of flooding the log:  if (logging::once(key)) logging::warn(...);
+    inline bool once(const std::string_view key) {
+        auto& s = detail::state();
+        const std::lock_guard lock(s.mutex);
+        return s.onceKeys.emplace(key).second;
+    }
+
+    // every once() key counts as new again (F5 reloads the scripts and calls this)
+    inline void resetOnce() {
+        auto& s = detail::state();
+        const std::lock_guard lock(s.mutex);
+        s.onceKeys.clear();
+    }
+
+    template<Level L, typename... Args>
+    void write(std::format_string<Args...> format, Args&&... args) {
+        detail::write(L, std::format(format, std::forward<Args>(args)...));
+    }
+
     template<typename... Args>
     void info(std::format_string<Args...> format, Args&&... args) {
-        detail::write(Level::Info, std::format(format, std::forward<Args>(args)...));
+        write<Level::Info>(format, std::forward<Args>(args)...);
     }
 
     template<typename... Args>
     void warn(std::format_string<Args...> format, Args&&... args) {
-        detail::write(Level::Warn, std::format(format, std::forward<Args>(args)...));
+        write<Level::Warn>(format, std::forward<Args>(args)...);
     }
 
     template<typename... Args>
     void error(std::format_string<Args...> format, Args&&... args) {
-        detail::write(Level::Error, std::format(format, std::forward<Args>(args)...));
+        write<Level::Error>(format, std::forward<Args>(args)...);
+    }
+
+    // write<L>(...) once per key
+    template<Level L, typename... Args>
+    void writeOnce(const std::string_view key, std::format_string<Args...> format, Args&&... args) {
+        if (once(key)) write<L>(format, std::forward<Args>(args)...);
     }
 }
 

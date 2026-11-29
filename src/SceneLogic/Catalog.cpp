@@ -1,0 +1,84 @@
+#include "Catalog.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "Content/DefinitionLoader.h"
+#include "Utility/Log.h"
+
+namespace ms::scene_logic {
+    namespace {
+        template<typename T>
+        const T* find(const utility::StringMap<T>& map, const std::string_view id) {
+            const auto found = map.find(id);
+            return found == map.end() ? nullptr : &found->second;
+        }
+
+        // the turret's spells by id, one per slot; ids it doesn't know are logged
+        void mountTurret(inventory::Inventory& inventory, const std::size_t mount,
+                         const content::TurretDefinition& definition, const Catalog& catalog) {
+            if (!inventory.setTurret(mount, definition.turret)) {
+                logging::warn("Failed to mount turret '{}'", definition.id);
+                return;
+            }
+            for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
+                const auto* spell = catalog.findSpell(definition.spells[slot]);
+                if (!spell) {
+                    logging::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
+                    continue;
+                }
+                if (slot >= inventory.turretSpellSlotCount(mount) ||
+                    !inventory.setSpell({inventory::SlotCollection::TurretSpell, slot, mount}, *spell)) {
+                    logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
+                    return;
+                }
+            }
+        }
+    }
+
+    Catalog Catalog::load(const content::DefinitionLoader& loader, inventory::Inventory& starting) {
+        Catalog catalog;
+        for (auto& definition : loader.loadSpells()) {
+            catalog.spells.emplace(definition.id, definition.spell);
+            if (definition.enemyOnly) continue;
+            catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
+            if (!starting.storeSpell(std::move(definition.spell))) {
+                logging::warn("Spell inventory is full; '{}' was not added", definition.id);
+            }
+        }
+
+        std::size_t mount = 0;
+        for (const auto& definition : loader.loadTurrets()) {
+            // every turret, loaded with its spells, can be handed to enemies or bought
+            inventory::Turret armed = definition.turret;
+            for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
+                if (const auto* spell = catalog.findSpell(definition.spells[slot])) armed.setSpell(slot, *spell);
+            }
+            catalog.turrets.insert_or_assign(definition.id, std::move(armed));
+
+            if (definition.enemyOnly) continue;
+            catalog.shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
+            if (mount < starting.turretMountCount()) {
+                mountTurret(starting, mount++, definition, catalog);
+            } else if (logging::once("more turrets than mounts")) {
+                logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted", definition.id);
+            }
+        }
+        catalog.enemies = loader.loadEnemies();
+        return catalog;
+    }
+
+    const inventory::Spell* Catalog::findSpell(const std::string_view id) const { return find(spells, id); }
+
+    const inventory::Turret* Catalog::findTurret(const std::string_view id) const { return find(turrets, id); }
+
+    const content::EnemyDefinition* Catalog::findEnemy(const std::string_view id) const {
+        const auto it = std::ranges::find(enemies, id, &content::EnemyDefinition::id);
+        if (it != enemies.end()) return &*it;
+        if (enemies.empty()) return nullptr;
+        logging::writeOnce<logging::Level::Warn>("wave enemy " + std::string(id),
+                                                 "Waves ask for unknown enemy '{}'; spawning '{}' instead", id,
+                                                 enemies.front().id);
+        return &enemies.front();
+    }
+}

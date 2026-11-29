@@ -10,15 +10,19 @@
 #include <SFML/Graphics/Rect.hpp>
 
 #include "Components/CollisionShape.h"
-#include "ECS/ECS.h"
+#include "ECS/Entity.h"
+#include "ECS/System.h"
 #include "Systems/Physics/CollisionGeometry.h"
 #include "Systems/Physics/OpenCLCollisionDetector.h"
 
 namespace ms::systems {
     class CollisionResponseSystem;
 
+    // Pushes overlapping collision shapes apart: broad phase through the quadtree,
+    // then SAT on triangle pairs (on the GPU for big batches), resolved by the
+    // response system over a few solver passes.
     class CollisionSystem : public ecs::System {
-        CollisionResponseSystem* collisionResponseSystem = nullptr;
+        CollisionResponseSystem& responseSystem;
 
         struct ShapeData {
             ecs::Entity entity;
@@ -63,14 +67,9 @@ namespace ms::systems {
         std::size_t lastTrianglePairs = 0; // in the first solver pass of the last step
         bool lastUsedGpu = false;          // any pass of the last step ran on the GPU
 
-        explicit CollisionSystem(CollisionResponseSystem& responseSystem)
-            : collisionResponseSystem(&responseSystem) {}
-        explicit CollisionSystem()
-            : collisionResponseSystem(nullptr) {}
+        explicit CollisionSystem(CollisionResponseSystem& responseSystem) : responseSystem(responseSystem) {}
 
         void update(float deltaTime) override;
-
-        void setCollisionResponseSystem(CollisionResponseSystem* pcollisionResponseSystem);
     };
 }
 

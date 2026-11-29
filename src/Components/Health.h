@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-#include "ECS/ECS.h"
+#include "ECS/Entity.h"
 
 namespace ms::components {
     struct Health {

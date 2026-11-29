@@ -1,0 +1,180 @@
+#include "GameHud.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <iterator>
+
+#include "Nk.h"
+
+namespace ms::ui {
+    namespace {
+        // bottom centre, above the inventory's status line
+        const Panel<place::BottomCenter> statusPanel{
+            .name = "HUD", .size = {300.f, 74.f}, .placement = {.gap = 40.f}, .style = PanelStyle::overlay(110)};
+
+        // the menu stays above the full-screen inventory window, so it gets the clicks
+        const Panel<place::Center, focus::Always> pausePanel{
+            .name = "RunMenu", .size = {260.f, 220.f}, .style = PanelStyle::dialog()};
+        const Panel<place::Center, focus::Always> gameOverPanel{
+            .name = "RunMenu", .size = {260.f, 290.f}, .style = PanelStyle::dialog()};
+
+        // right edge, clear of the inventory on the left; brought to the front while
+        // the mouse is over it, so its buttons get the clicks
+        const Panel<place::RightCenter, focus::OnHover> shopPanel{
+            .name = "Shop", .size = {320.f, 330.f}, .placement = {.margin = 16.f}, .style = PanelStyle::dialog()};
+
+        nk_color hullColor(const float fraction) {
+            if (fraction > 0.5f) return nk_rgb(70, 200, 90);
+            if (fraction > 0.25f) return nk_rgb(230, 190, 60);
+            return nk_rgb(220, 60, 60);
+        }
+
+        std::string waveText(const scene_logic::WaveDirector& waves, const bool shopOpen) {
+            if (waves.empty()) return "No waves";
+            if (shopOpen) return "Shop open";
+            if (waves.betweenWaves()) {
+                return std::format("Wave {} in {:.0f}s", waves.waveNumber() + 1, std::ceil(waves.pauseRemaining()));
+            }
+            return std::format("Wave {}", waves.waveNumber());
+        }
+    }
+
+    std::string formatTime(const float seconds) {
+        const int total = static_cast<int>(seconds);
+        return std::format("{}:{:02}", total / 60, total % 60);
+    }
+
+    void GameHud::drawStatus(nk_context* ctx, const sf::Vector2u window, const StatusView& view) const {
+        nk_size current = 0;
+        nk_size maximum = 1;
+        if (view.hull.present) {
+            current = static_cast<nk_size>(std::ceil(view.hull.current));
+            maximum = std::max<nk_size>(1, static_cast<nk_size>(std::ceil(view.hull.max)));
+        }
+
+        StyleScope barColor(ctx);
+        barColor.item(&ctx->style.progress.cursor_normal, nk_style_item_color(hullColor(view.hull.fraction())));
+        statusPanel.draw(ctx, window, [&] {
+            weightedRow(ctx, 18.f, {0.2f, 0.55f, 0.25f},
+                        [&] { nk_label(ctx, "HULL", NK_TEXT_LEFT); },
+                        [&] { nk_prog(ctx, current, maximum, nk_false); },
+                        [&] { nk_label(ctx, std::format("{}/{}", current, maximum).c_str(), NK_TEXT_RIGHT); });
+            labelRow(ctx, 18.f, {{std::format("Score {}", view.stats.score)},
+                                 {std::format("Kills {}", view.stats.kills), NK_TEXT_CENTERED},
+                                 {std::format("Best {}", view.bestScore), NK_TEXT_RIGHT}});
+            labelRow(ctx, 18.f, {{waveText(view.waves, view.shopOpen)},
+                                 {std::format("Scrap {}", view.scrap), NK_TEXT_CENTERED},
+                                 {formatTime(view.stats.timeSurvived), NK_TEXT_RIGHT}});
+        });
+    }
+
+    void GameHud::drawDebug(nk_context* ctx, const sf::Vector2u window, const DebugView& view) const {
+        const std::string lines[] = {
+            std::format("Frame  {:.2f} ms ({:.0f} fps)", view.frame * 1000.f, view.frame > 0.f ? 1.f / view.frame : 0.f),
+            std::format("Step   {:.2f} ms", view.step * 1000.f),
+            std::format("  AI   {:.2f} ms", view.behavior * 1000.f),
+            std::format("  Coll {:.2f} ms", view.collision * 1000.f),
+            std::format("Tri pairs   {} ({})", view.trianglePairs, view.gpu ? "GPU" : "CPU"),
+            std::format("Entities    {}", view.entities),
+            std::format("Enemies     {}", view.enemies),
+            std::format("Projectiles {}", view.projectiles),
+            std::format("Quadtree    {} nodes", view.quadtreeNodes),
+            std::format("Errors      {}", view.errors),
+        };
+        constexpr float lineHeight = 16.f;
+        // each row also takes the window's row spacing, plus padding above and below
+        const auto& style = ctx->style.window;
+        const float height = static_cast<float>(std::size(lines)) * (lineHeight + style.spacing.y) +
+                             style.padding.y * 2.f + 4.f;
+        const Panel<place::At> panel{.name = "DebugOverlay", .size = {230.f, height},
+                                     .placement = {.position = {12.f, 150.f}}, .style = PanelStyle::overlay(150)};
+        panel.draw(ctx, window, [&] {
+            nk_layout_row_dynamic(ctx, lineHeight, 1);
+            for (const auto& line : lines) nk_label(ctx, line.c_str(), NK_TEXT_LEFT);
+        });
+    }
+
+    RunMenuChoice GameHud::drawRunMenu(nk_context* ctx, const sf::Vector2u window, const RunMenuView& view) const {
+        RunMenuChoice choice = RunMenuChoice::None;
+        const auto body = [&] {
+            labelRow(ctx, 30.f, {{view.gameOver ? "GAME OVER" : "PAUSED", NK_TEXT_CENTERED}});
+            if (view.gameOver) {
+                keyValueRows(ctx, 18.f, {{"Score", std::to_string(view.stats.score)},
+                                         {"Kills", std::to_string(view.stats.kills)},
+                                         {"Time survived", formatTime(view.stats.timeSurvived)},
+                                         {"Wave", std::to_string(view.wave)}});
+                labelRow(ctx, 18.f, {{view.newBestScore ? "New best score!" : std::format("Best {}", view.bestScore),
+                                      NK_TEXT_CENTERED}});
+            }
+            spacer(ctx, 8.f);
+            nk_layout_row_dynamic(ctx, 40.f, 1);
+            if (!view.gameOver && button(ctx, "RESUME", &buttonSkin)) choice = RunMenuChoice::Resume;
+            if (button(ctx, "RESTART", &buttonSkin)) choice = RunMenuChoice::Restart;
+            if (button(ctx, "MAIN MENU", &buttonSkin)) choice = RunMenuChoice::MainMenu;
+        };
+        if (view.gameOver) gameOverPanel.draw(ctx, window, body);
+        else pausePanel.draw(ctx, window, body);
+        return choice;
+    }
+
+    sf::FloatRect GameHud::shopBounds(const sf::Vector2u window) {
+        const struct nk_rect bounds = shopPanel.bounds(window);
+        return {{bounds.x, bounds.y}, {bounds.w, bounds.h}};
+    }
+
+    std::optional<ShopChoice> GameHud::drawShop(nk_context* ctx, const sf::Vector2u window,
+                                                 const ShopView& view) const {
+        using Kind = ShopChoice::Kind;
+        std::optional<ShopChoice> choice;
+        const auto priceTag = [](const int price) { return std::format("{} scrap", price); };
+
+        shopPanel.draw(ctx, window, [&] {
+            labelRow(ctx, 26.f, {{std::format("SHOP - wave {} cleared", view.wave), NK_TEXT_CENTERED}});
+            labelRow(ctx, 18.f, {{std::format("Scrap: {}", view.scrap), NK_TEXT_CENTERED}});
+
+            // one row per offer: what it is, and a button only if it can be bought
+            const auto& offers = view.shop.getOffers();
+            for (std::size_t i = 0; i < offers.size(); ++i) {
+                const auto& [item, sold] = offers[i];
+                const bool spell = item.kind == scene_logic::ShopItemKind::Spell;
+                std::string blocked;
+                if (sold) blocked = "SOLD";
+                else if (!(spell ? view.spellRoom : view.mountRoom)) blocked = spell ? "NO SLOT" : "NO MOUNT";
+                else if (view.scrap < item.price) blocked = priceTag(item.price);
+                weightedRow(ctx, 34.f, {0.6f, 0.4f},
+                            [&] { nk_label(ctx, std::format("{} ({})", item.name, spell ? "spell" : "turret").c_str(),
+                                           NK_TEXT_LEFT); },
+                            [&] {
+                                if (buttonOr(ctx, blocked, std::format("BUY {}", item.price), &buttonSkin)) {
+                                    choice = ShopChoice{Kind::Buy, i};
+                                }
+                            });
+            }
+
+            constexpr int repairPrice = scene_logic::Shop::RepairPrice;
+            const std::string repairBlocked = view.hull.full() ? "HULL FULL"
+                                            : view.scrap < repairPrice ? priceTag(repairPrice)
+                                                                       : "";
+            weightedRow(ctx, 34.f, {0.6f, 0.4f},
+                        [&] { nk_label(ctx, std::format("Hull repair +{:.0f}%",
+                                                        scene_logic::Shop::RepairFraction * 100.f).c_str(),
+                                       NK_TEXT_LEFT); },
+                        [&] {
+                            if (buttonOr(ctx, repairBlocked, std::format("REPAIR {}", repairPrice), &buttonSkin)) {
+                                choice = ShopChoice{Kind::Repair};
+                            }
+                        });
+
+            labelRow(ctx, 18.f, {{std::string(view.message), NK_TEXT_CENTERED}});
+            nk_layout_row_dynamic(ctx, 40.f, 2);
+            const int rerollPrice = view.shop.rerollPrice();
+            const std::string rerollBlocked = view.scrap < rerollPrice ? std::format("Reroll {}", rerollPrice) : "";
+            if (buttonOr(ctx, rerollBlocked, std::format("REROLL {}", rerollPrice), &buttonSkin)) {
+                choice = ShopChoice{Kind::Reroll};
+            }
+            if (button(ctx, "NEXT WAVE", &buttonSkin)) choice = ShopChoice{Kind::Close};
+        });
+        return choice;
+    }
+}

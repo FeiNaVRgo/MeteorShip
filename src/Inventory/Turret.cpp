@@ -1,4 +1,5 @@
 #include "Turret.h"
+#include "Payload.h"
 
 #include "Utility/Random.h"
 #include "ECS/World.h"

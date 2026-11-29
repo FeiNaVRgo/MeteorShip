@@ -1,0 +1,71 @@
+#ifndef METEORSHIP_DEFINITIONS_H
+#define METEORSHIP_DEFINITIONS_H
+
+// What the game's JSON files describe, after loading (see DefinitionLoader and
+// CUSTOM_ENTITIES.md). Each field notes its JSON key.
+
+#include <string>
+#include <vector>
+
+#include <boost/json.hpp>
+#include <SFML/Graphics/Rect.hpp>
+#include <SFML/System/Vector2.hpp>
+
+#include "Components/Player.h"
+#include "Inventory/Spell.h"
+#include "Inventory/Turret.h"
+
+namespace ms::content {
+    struct SpellDefinition {
+        std::string id;
+        inventory::Spell spell;
+        bool enemyOnly = false;        // "enemy_only": kept out of the player's inventory
+        static constexpr int DefaultPrice = 25;
+        int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
+    };
+
+    struct TurretDefinition {
+        std::string id;
+        inventory::Turret turret;
+        std::vector<std::string> spells; // "spells": spell ids, one per slot
+        bool enemyOnly = false;        // "enemy_only": never mounted on the player
+        static constexpr int DefaultPrice = 80;
+        int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
+    };
+
+    struct EnemyDefinition {
+        std::string id;
+        std::string name;
+        std::string sprite;
+        std::string behaviorTree;      // "behavior_tree": an XML file
+        boost::json::object parameters; // "parameters": handed to the tree's Lua nodes
+        float health = 30.f;
+        float drag = 0.f;              // per second
+        float maxAcceleration = 0.f;   // "max_acceleration", px/s per second
+        float contactDamage = 10.f;    // "contact_damage"
+        int score = 10;
+        std::vector<std::string> turrets; // turret ids the enemy fires
+        float fireRange = 320.f;       // "fire_range", px
+        std::string deathSound = "explosion"; // "death_sound", a file in assets/sounds
+        float dropChance = 0.f;        // "drop_chance", 0..1
+        std::vector<std::string> loot; // spell ids, one is picked per drop
+        int scrap = 5;                 // dropped on every kill, spent in the shop
+        // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
+        std::vector<sf::Vector2f> collisionShape;
+        std::vector<sf::FloatRect> hitboxes;
+    };
+
+    // assets/ships/player_ship.json
+    struct ShipDefinition {
+        std::string sprite = "JetFighter-Var3-Spritesheet";
+        components::Player handling;   // "thrust", "reverse_thrust", "turn_rate", "max_speed"
+        float drag = 1.2f;
+        float health = 100.f;
+        float invulnerabilityTime = 0.75f; // "invulnerability_time", seconds
+        std::vector<sf::Vector2f> turretMounts; // "turret_mounts": [{ "x", "y" }], from the sprite's top-left
+        std::vector<sf::Vector2f> collisionShape;
+        std::vector<sf::FloatRect> hitboxes;
+    };
+}
+
+#endif //METEORSHIP_DEFINITIONS_H

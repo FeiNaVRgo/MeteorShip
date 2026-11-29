@@ -8,6 +8,7 @@
 #include "ECS/ECS.h"
 #include "ECS/World.h"
 #include "Events/Event.h"
+#include "Utility/Math.h"
 
 namespace ms::systems {
     // Reports every entity whose health ran out. Damage itself is applied elsewhere
@@ -20,9 +21,7 @@ namespace ms::systems {
             auto& world = getWorld();
             world.getECS().view<components::Health>().each(
                 [&world, deltaTime](const ecs::Entity entity, components::Health& health) {
-                    if (health.invulnerableFor > 0.f) {
-                        health.invulnerableFor = std::max(0.f, health.invulnerableFor - deltaTime);
-                    }
+                    utility::countDown(health.invulnerableFor, deltaTime);
                     if (health.dead || !health.isDepleted()) {
                         return;
                     }
@@ -32,7 +31,7 @@ namespace ms::systems {
                     if (world.getECS().hasComponent<components::Player>(entity)) {
                         dispatcher.push(Event::PlayerDied{.entity = entity});
                     } else {
-                        dispatcher.push(Event::RemoveEntity(entity));
+                        world.queueRemoval(entity);
                     }
                 });
         }

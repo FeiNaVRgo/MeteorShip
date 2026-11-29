@@ -11,7 +11,8 @@
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/World.h"
-#include "Utility/UtiFuncs.h"
+#include "Systems/Queries.h"
+#include "Utility/Math.h"
 
 namespace ms::systems {
     ecs::Entity spawnProjectile(
@@ -28,10 +29,7 @@ namespace ms::systems {
         const auto direction = utility::directionFromAngle(sf::radians(angleRadians));
         transform.setRotation(utility::rotationFromDirection(direction));
 
-        float speed = 500.f;
-        if (spellInfo.finalStats.speed) {
-            speed = *spellInfo.finalStats.speed * speedMultiplier;
-        }
+        const float speed = spellInfo.finalStats.speed ? *spellInfo.finalStats.speed * speedMultiplier : 500.f;
 
         auto& rigidbody = ecs.addComponent<components::Rigidbody>(entity);
         rigidbody.velocity = direction * speed;
@@ -39,7 +37,7 @@ namespace ms::systems {
         sf::Vector2f boundsSize(8.f, 8.f);
         auto& projectile = ecs.addComponent<components::Projectile>(entity);
         projectile.owner = owner;
-        projectile.team = components::teamOf(ecs, owner);
+        projectile.team = teamOf(ecs, owner);
         projectile.speedMultiplier = speedMultiplier;
         projectile.lifeTime = spellInfo.finalStats.lifeTime;
         projectile.friendlyFire = spellInfo.finalStats.friendlyFire;
@@ -51,21 +49,15 @@ namespace ms::systems {
         projectile.payload = spellInfo.payload;
         projectile.modifierHooks = spellInfo.modifierHooks;
 
-        if (const auto* animatedSprite = spellInfo.spell.getProjectileSprite()) {
-            components::Drawable drawable;
-            drawable.sprite = animatedSprite->createInstance();
-            boundsSize = {
-                static_cast<float>(animatedSprite->rect.size.x),
-                static_cast<float>(animatedSprite->rect.size.y)
-            };
-            ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        // the spell's projectile animation, or else its icon
+        components::Drawable drawable;
+        if (const auto* animated = spellInfo.spell.getProjectileSprite()) {
+            drawable.sprite = animated->createInstance();
         } else if (const auto* icon = spellInfo.spell.getIcon()) {
-            components::Drawable drawable;
             drawable.sprite.emplace(icon->getTexture(), icon->getTextureRect(), 1, std::nullopt);
-            boundsSize = {
-                static_cast<float>(icon->getTextureRect().size.x),
-                static_cast<float>(icon->getTextureRect().size.y)
-            };
+        }
+        if (drawable.sprite) {
+            boundsSize = sf::Vector2f(drawable.sprite->rect.size);
             ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         }
 
@@ -78,25 +70,13 @@ namespace ms::systems {
 
         auto& damage = ecs.addComponent<components::DamageAmount>(entity);
         damage.type = components::DamageType::Projectile;
-        if (spellInfo.finalStats.damage) {
-            damage.amount = *spellInfo.finalStats.damage;
-        }
+        damage.amount = spellInfo.finalStats.damage.value_or(damage.amount);
         damage.critChance = std::clamp(spellInfo.finalStats.critChanceBonus.value_or(0.f) / 100.f, 0.f, 1.f);
         damage.radius = std::max(0.f, spellInfo.finalStats.radius.value_or(0.f));
 
-        inventory::ModifierContext context{
-            .world = world,
-            .projectileEntity = entity,
-            .targetEntity = std::nullopt,
-            .hitNormal = {},
-            .deltaTime = 0.f
-        };
-        const auto modifierHooks = projectile.modifierHooks;
-        for (const auto& hook : modifierHooks) {
-            if (hook.onInit) {
-                hook.onInit(context);
-            }
-        }
+        inventory::ModifierContext context{.world = world, .projectileEntity = entity};
+        const auto hooks = projectile.modifierHooks; // the hooks may add entities and move the component
+        inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onInit, context);
 
         return entity;
     }
