@@ -15,6 +15,7 @@
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Player.h"
+#include "Components/ShaderEffects.h"
 #include "Components/Transform.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
@@ -49,9 +50,12 @@ namespace ms::systems {
         }
 
         // Every Drawable into the scene. Glowing ones (Drawable::glow) and hit flashes
-        // are drawn a second time into the emissive buffer, which is what blooms.
-        static void drawEntities(sf::RenderTarget& scene, sf::RenderTarget& emissive, ecs::ECS& ecs) {
-            constexpr float HitFlashGlow = 0.6f;
+        // are drawn a second time into the emissive buffer, which is what blooms. An
+        // entity with ShaderEffects is drawn (both times) through its current shader.
+        static void drawEntities(sf::RenderTarget& scene, sf::RenderTarget& emissive, ecs::ECS& ecs,
+                                 const float time) {
+            using graphics::RenderPipeline;
+            constexpr float HitFlashGlow = 1.f;
             sf::RenderStates glowStates;
             glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
             ecs.view<components::Transform, components::Drawable>().each(
@@ -59,10 +63,25 @@ namespace ms::systems {
                     sf::RenderStates states;
                     states.transform *= transform.getTransform();
                     glowStates.transform = states.transform;
-                    const float glow = std::min(drawable.glow, 1.f);
+                    glowStates.shader = nullptr;
+                    if (const auto* effects = ecs.tryGetComponent<components::ShaderEffects>(entity)) {
+                        if (const auto* effect = effects->current(); effect && effect->shader) {
+                            effect->apply(time);
+                            states.shader = effect->shader;
+                            glowStates.shader = effect->shader;
+                        }
+                    }
+                    const float glow = std::clamp(drawable.glow, 0.f, RenderPipeline::GlowHeadroom);
                     if (drawable.vertices) {
                         scene.draw(*drawable.vertices, states);
-                        if (glow > 0.f) emissive.draw(*drawable.vertices, glowStates);
+                        if (glow > 0.f) {
+                            // shapes have no tint to scale, so dim a copy of their colours
+                            sf::VertexArray copy = *drawable.vertices;
+                            for (std::size_t i = 0; i < copy.getVertexCount(); ++i) {
+                                copy[i].color = dimmed(copy[i].color, glow / RenderPipeline::GlowHeadroom);
+                            }
+                            emissive.draw(copy, glowStates);
+                        }
                     }
                     if (!drawable.sprite) return;
                     auto& sprite = drawable.sprite->sprite;
@@ -73,7 +92,7 @@ namespace ms::systems {
                     // a hit makes the sprite flash brightly, even if it doesn't glow otherwise
                     const float brightness = drawable.flashFor > 0.f ? std::max(glow, HitFlashGlow) : glow;
                     if (brightness > 0.f) {
-                        sprite.setColor(dimmed(color, brightness));
+                        sprite.setColor(dimmed(color, brightness / RenderPipeline::GlowHeadroom));
                         emissive.draw(sprite, glowStates);
                     }
                     sprite.setColor(normal);
@@ -127,7 +146,7 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& pipeline = world.getRenderPipeline();
             auto& scene = pipeline.scene();
-            drawEntities(scene, pipeline.emissive(), world.getECS());
+            drawEntities(scene, pipeline.emissive(), world.getECS(), pipeline.time());
             drawEnemyHealthBars(scene, world.getECS());
             if (world.debugDraw) drawDebug(scene, world);
         }

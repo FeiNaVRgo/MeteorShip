@@ -1,6 +1,9 @@
 #include "SceneMain.h"
 
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
@@ -15,7 +18,10 @@
 #include "Graphics/OffscreenIndicators.h"
 #include "Systems/Behavior/BehaviorSystem.h"
 #include "Systems/Drawing/AnimationSystem.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Drawing/DrawingSystem.h"
+#include "Systems/Drawing/LightingSystem.h"
+#include "Systems/Drawing/ShaderEffectSystem.h"
 #include "Systems/Drawing/Effects.h"
 #include "Systems/Enemy/EnemyWeaponSystem.h"
 #include "Systems/Health/HealthSystem.h"
@@ -37,6 +43,39 @@
 #include "nuklear_config.h"
 
 namespace ms::scene_logic::scenes {
+    namespace {
+        // Draws the frame once per render view (scene, glow buffer, bloom, final) and
+        // saves each as <folder>/frame_<time>_<view>.png. The window is left showing
+        // the view that was selected before.
+        void captureFrame(sf::RenderWindow& window, graphics::RenderPipeline& pipeline,
+                          const std::filesystem::path& folder) {
+            using View = graphics::RenderPipeline::DebugView;
+            if (folder.empty()) {
+                logging::warn("no screenshots folder, frame not captured");
+                return;
+            }
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            const auto selected = pipeline.debugView();
+            sf::Texture grab(window.getSize());
+            constexpr std::pair<View, const char*> views[] = {
+                {View::Scene, "scene"}, {View::Emissive, "emissive"}, {View::Bloom, "bloom"},
+                {View::Light, "light"}, {View::Final, "final"}};
+            for (const auto& [view, name] : views) {
+                while (pipeline.debugView() != view) pipeline.cycleDebugView();
+                pipeline.present(window);
+                grab.update(window);
+                const auto file = folder / std::format("frame_{}_{}.png", stamp, name);
+                if (!grab.copyToImage().saveToFile(file)) logging::error("could not save {}", file.string());
+            }
+            while (pipeline.debugView() != selected) pipeline.cycleDebugView();
+            pipeline.present(window);
+            logging::info("frame captured to {}", (folder / std::format("frame_{}_*.png", stamp)).string());
+        }
+    }
+
     namespace {
         constexpr auto shipConfigPath = "assets/ships/player_ship.json";
         constexpr auto waveFilePath = "assets/waves/default.json";
@@ -88,6 +127,8 @@ namespace ms::scene_logic::scenes {
             return collectPickup(pickup);
         });
         animationSystem = &world->registerSystem<systems::AnimationSystem>();
+        shaderEffectSystem = &world->registerSystem<systems::ShaderEffectSystem>();
+        lightingSystem = &world->registerSystem<systems::LightingSystem>();
         world->registerSystem<systems::DrawingSystem>();
     }
 
@@ -99,6 +140,8 @@ namespace ms::scene_logic::scenes {
             if (key.code == sf::Keyboard::Key::F1) world->debugDraw = !world->debugDraw;
             // final image / scene only / glow buffer / bloom only
             if (key.code == sf::Keyboard::Key::F2) game.getRenderPipeline().cycleDebugView();
+            // saves this frame as PNGs (scene, glow buffer, bloom, final) for tuning
+            if (key.code == sf::Keyboard::Key::F3) captureRequested = true;
             // pause while playing, resume while paused; nothing during game over
             if (key.code == sf::Keyboard::Key::Escape) setPaused(state == GameState::Playing);
         });
@@ -107,6 +150,7 @@ namespace ms::scene_logic::scenes {
     void SceneMain::init() {
         // every run starts from an empty world, whatever the last run left behind
         world->clear();
+        game.getRenderPipeline().clearScreenEffects();
         simulation.reset();
         state = GameState::Playing;
         pendingAction = ui::RunMenuChoice::None;
@@ -219,9 +263,12 @@ namespace ms::scene_logic::scenes {
                 return state == GameState::Playing;
             });
         } else if (state == GameState::GameOver) {
-            // the world is frozen, but explosions still play out and clean up after themselves
+            // the world is frozen, but explosions, flashes and shader effects still play
+            // out and clean up after themselves
             simulation.run(elapsedTime, [this](const float deltaTime) {
                 animationSystem->update(deltaTime);
+                shaderEffectSystem->update(deltaTime);
+                lightingSystem->update(deltaTime);
                 dispatchWorldEvents();
             });
         }
@@ -233,12 +280,9 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::drawWorld(const float elapsedTime) {
         updateCamera(elapsedTime, false);
+        game.getRenderPipeline().update(elapsedTime);
         auto& window = game.getMainWindow();
         auto& pipeline = game.getRenderPipeline();
-        const auto& video = game.getSettings()->graphics;
-        pipeline.settings.bloom = video.bloom;
-        pipeline.settings.bloomIntensity = static_cast<float>(std::max(0.0, video.bloom_intensity));
-        pipeline.settings.vignette = static_cast<float>(std::clamp(video.vignette, 0.0, 1.0));
 
         // the world goes into the pipeline's targets and comes out post-processed;
         // the indicators (and later the UI) are drawn onto the window over it
@@ -246,6 +290,10 @@ namespace ms::scene_logic::scenes {
             starfield.draw(pipeline.scene(), world->getCamera());
             world->getECS().render();
             pipeline.present(window);
+            if (captureRequested) {
+                captureRequested = false;
+                captureFrame(window, pipeline, game.getSaveDirs().screenshots);
+            }
         }
         window.setView(world->getCamera());
         drawEnemyIndicators();
@@ -276,6 +324,7 @@ namespace ms::scene_logic::scenes {
         if (waves.waveNumber() != announcedWave) {
             announcedWave = waves.waveNumber();
             systems::playSound(*world, "wave", 0.7f);
+            systems::triggerAction(*world, "wave_start", ecs::NullEntity);
         }
         spawnWaveEnemies();
     }
@@ -312,6 +361,8 @@ namespace ms::scene_logic::scenes {
             deathVolume = 0.6f;
             onEnemyKilled(event.entity, definition, position);
         }
+        // the entity is still there, so its own "death" effects can find it
+        systems::triggerAction(*world, "death", event.entity, position);
         if (position) systems::spawnEffect(*world, "Explosion", *position, 2.5f);
         if (!deathSound.empty()) systems::playSound(*world, deathSound, deathVolume);
     }
@@ -334,6 +385,7 @@ namespace ms::scene_logic::scenes {
         if (pickup.scrap > 0) {
             scrap += pickup.scrap;
             systems::playSound(*world, "pickup", 0.35f);
+            if (playerEntity) systems::triggerAction(*world, "pickup", *playerEntity);
             return true;
         }
         const auto* spell = catalog.findSpell(pickup.spellId);
@@ -346,6 +398,7 @@ namespace ms::scene_logic::scenes {
             return false;
         }
         systems::playSound(*world, "pickup", 0.8f);
+        if (playerEntity) systems::triggerAction(*world, "pickup", *playerEntity);
         logging::info("Picked up {}", spell->getName());
         return true;
     }

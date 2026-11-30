@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Components/ActionEffects.h"
 #include "Components/Damage.h"
+#include "Components/Light.h"
 #include "Components/BoundingBox.h"
 #include "Components/Drawable.h"
 #include "Components/Hitbox.h"
@@ -11,6 +13,7 @@
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/World.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Queries.h"
 #include "Utility/Math.h"
 
@@ -75,10 +78,18 @@ namespace ms::systems {
         damage.critChance = std::clamp(spellInfo.finalStats.critChanceBonus.value_or(0.f) / 100.f, 0.f, 1.f);
         damage.radius = std::max(0.f, spellInfo.finalStats.radius.value_or(0.f));
 
+        if (const auto& light = spellInfo.spell.getProjectileLight()) {
+            ecs.addComponent<components::Light>(entity, *light);
+        }
+        if (const auto& effects = spellInfo.spell.getEffects()) {
+            ecs.addComponent<components::ActionEffects>(entity, components::ActionEffects{effects});
+        }
+
         inventory::ModifierContext context{.world = world, .projectileEntity = entity};
         const auto hooks = projectile.modifierHooks; // the hooks may add entities and move the component
         inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onInit, context);
 
+        if (ecs.isEntityAlive(entity)) triggerAction(world, "launch", entity, origin);
         return entity;
     }
 

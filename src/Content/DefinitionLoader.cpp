@@ -1,6 +1,7 @@
 #include "DefinitionLoader.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -10,7 +11,9 @@
 #include <utility>
 
 #include <sol/sol.hpp>
+#include <SFML/Graphics/Image.hpp>
 
+#include "Content/ActionTable.h"
 #include "Content/ShapeJson.h"
 #include "ECS/World.h"
 #include "Scripting/LuaCall.h"
@@ -23,6 +26,50 @@
 namespace ms::content {
     namespace {
         using utility::json::Reader;
+
+        // The colour of a sprite's bright pixels at full brightness, for a projectile's
+        // automatic light (so a blue bolt lights things blue).
+        sf::Color brightColor(const sf::Sprite& sprite) {
+            const auto image = sprite.getTexture().copyToImage();
+            const auto rect = sprite.getTextureRect();
+            double red = 0.0, green = 0.0, blue = 0.0, weight = 0.0;
+            for (int y = rect.position.y; y < rect.position.y + rect.size.y; ++y) {
+                for (int x = rect.position.x; x < rect.position.x + rect.size.x; ++x) {
+                    if (x < 0 || y < 0 || x >= static_cast<int>(image.getSize().x) ||
+                        y >= static_cast<int>(image.getSize().y)) {
+                        continue;
+                    }
+                    const sf::Color pixel = image.getPixel({static_cast<unsigned>(x), static_cast<unsigned>(y)});
+                    const double peak = std::max({pixel.r, pixel.g, pixel.b}) / 255.0;
+                    const double w = pixel.a / 255.0 * peak * peak; // bright pixels decide
+                    red += pixel.r * w;
+                    green += pixel.g * w;
+                    blue += pixel.b * w;
+                    weight += w;
+                }
+            }
+            if (weight <= 0.0) return sf::Color(255, 220, 170);
+            const double top = std::max({red, green, blue});
+            const auto channel = [top](const double value) { return static_cast<std::uint8_t>(value / top * 255.0); };
+            return {channel(red), channel(green), channel(blue)};
+        }
+
+        // "light": an object, false, or (missing) a soft light in the sprite's colour
+        std::optional<components::Light> projectileLight(const Reader& definition, const inventory::Spell& spell) {
+            if (auto light = optionalLight(definition)) {
+                if (light->radius <= 0.f) return std::nullopt;
+                return light;
+            }
+            const sf::Sprite* sprite = spell.getProjectileSprite() ? &spell.getProjectileSprite()->sprite
+                                                                  : spell.getIcon();
+            if (!sprite) return std::nullopt;
+            return components::Light{.color = brightColor(*sprite), .intensity = 0.8f, .radius = 80.f};
+        }
+
+        std::shared_ptr<const ActionTable> optionalEffects(const Reader& definition) {
+            if (!definition.has("effects")) return nullptr;
+            return parseActionTable(definition.child("effects"));
+        }
 
         // "type" in a spell file
         enum class SpellKind { Projectile, StaticProjectile, Modifier, Material, Other, Multicast, Utility };
@@ -189,7 +236,9 @@ namespace ms::content {
             if (definition.has("projectile_sprite")) {
                 spell.setProjectileSprite(spriteAsset(assets, definition, "projectile_sprite"));
             }
-            spell.setProjectileGlow(std::max(0.f, definition.get("glow", 1.f)));
+            spell.setProjectileGlow(std::max(0.f, definition.get("glow", 3.5f)));
+            if (makesProjectile) spell.setProjectileLight(projectileLight(definition, spell));
+            spell.setEffects(optionalEffects(definition));
             return SpellDefinition{
                 .id = definition.required<std::string>("id"),
                 .spell = std::move(spell),
@@ -268,6 +317,9 @@ namespace ms::content {
                 definition.fail("behavior tree XML does not exist: " + enemy.behaviorTree);
             }
             if (!assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
+            enemy.light = optionalLight(definition);
+            if (enemy.light && enemy.light->radius <= 0.f) enemy.light.reset();
+            enemy.effects = optionalEffects(definition);
             return enemy;
         });
     }
@@ -298,6 +350,9 @@ namespace ms::content {
             result.turretMounts.emplace_back(point.required<float>("x"), point.required<float>("y"));
         }
         if (result.turretMounts.size() < mountCount) ship.fail("the ship needs at least one hardpoint per turret mount");
+        result.light = optionalLight(ship);
+        if (result.light && result.light->radius <= 0.f) result.light.reset();
+        result.effects = optionalEffects(ship);
         return result;
     }
 }

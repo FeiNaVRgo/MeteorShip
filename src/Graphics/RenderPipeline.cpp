@@ -1,6 +1,8 @@
 #include "RenderPipeline.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/Sprite.hpp>
@@ -11,6 +13,11 @@
 
 namespace ms::graphics {
     namespace {
+        // how much each blur size adds, tightest first (tuned on captures, see F3)
+        constexpr std::array<float, 5> BloomWeights{1.f, 0.67f, 0.4f, 0.27f, 0.17f};
+        // bloom per unit of Settings::bloomIntensity
+        constexpr float BloomScale = 1.26f;
+
         // Draws all of `source` stretched over all of `target`, through `shader`.
         void blit(const sf::Texture& source, sf::RenderTarget& target, const sf::Shader* shader,
                   const sf::BlendMode& blend) {
@@ -40,40 +47,112 @@ namespace ms::graphics {
             target.setSmooth(true);
             return true;
         }
+
+        std::uint8_t channel(const float value) {
+            return static_cast<std::uint8_t>(std::clamp(value, 0.f, 1.f) * 255.f + 0.5f);
+        }
+
+        sf::Color scaled(const sf::Color color, const float factor) {
+            return {channel(color.r / 255.f * factor), channel(color.g / 255.f * factor),
+                    channel(color.b / 255.f * factor), 255};
+        }
     }
 
     void RenderPipeline::init(utility::AssetManager& assets) {
         bloomDown = assets.findShader("bloom_down");
         bloomUp = assets.findShader("bloom_up");
         composite = assets.findShader("composite");
-        if (!bloomDown || !bloomUp || !composite) {
-            bloomDown = bloomUp = composite = nullptr;
-            logging::warn("post-processing shaders missing from assets/shaders/post; bloom is off");
+        lightShader = assets.findShader("light");
+        if (!bloomDown || !bloomUp || !composite || !lightShader) {
+            bloomDown = bloomUp = composite = lightShader = nullptr;
+            logging::warn("post-processing shaders missing from assets/shaders/post; bloom and lighting are off");
         }
     }
 
     bool RenderPipeline::resize(const sf::Vector2u newSize) {
         if (newSize == size) return true;
         size = {};
-        if (!makeTarget(sceneTarget, newSize, "scene") || !makeTarget(emissiveTarget, newSize, "emissive")) {
+        const sf::Vector2u half{std::max(1u, newSize.x / 2), std::max(1u, newSize.y / 2)};
+        if (!makeTarget(sceneTarget, newSize, "scene") || !makeTarget(emissiveTarget, newSize, "emissive") ||
+            !makeTarget(lightTarget, half, "light")) {
             return false;
         }
+        for (auto& target : postTargets) {
+            if (!makeTarget(target, newSize, "post")) return false;
+        }
         sf::Vector2u levelSize = newSize;
-        for (auto& level : bloomChain) {
+        for (std::size_t i = 0; i < BloomLevels; ++i) {
             levelSize = {std::max(1u, levelSize.x / 2), std::max(1u, levelSize.y / 2)};
-            if (!makeTarget(level, levelSize, "bloom")) return false;
+            if (!makeTarget(bloomChain[i], levelSize, "bloom")) return false;
+            if (i < upChain.size() && !makeTarget(upChain[i], levelSize, "bloom")) return false;
         }
         size = newSize;
         return true;
     }
 
     bool RenderPipeline::begin(const sf::Vector2u windowSize, const sf::View& camera, const sf::Color background) {
+        lightBatch.clear();
         if (windowSize.x == 0 || windowSize.y == 0 || !resize(windowSize)) return false;
+        cameraView = camera;
         sceneTarget.setView(camera);
         emissiveTarget.setView(camera);
-        sceneTarget.clear(background);
+        // alpha 0 marks empty space: the composite lights objects fully and the
+        // background only through Settings::backgroundLight and scatter
+        sceneTarget.clear(sf::Color(background.r, background.g, background.b, 0));
         emissiveTarget.clear(sf::Color::Transparent);
         return true;
+    }
+
+    void RenderPipeline::addLight(const sf::Vector2f position, const float radius, const sf::Color color,
+                                  const float intensity) {
+        if (radius <= 0.f || intensity <= 0.f) return;
+        // a square around the light; the corners' texture coordinates run -1..1 so
+        // light.frag can tell how far from the centre each pixel is
+        const sf::Color vertexColor = scaled(color, intensity / LightHeadroom);
+        const sf::Vector2f corners[4] = {{-1.f, -1.f}, {1.f, -1.f}, {1.f, 1.f}, {-1.f, 1.f}};
+        constexpr int order[6] = {0, 1, 2, 0, 2, 3};
+        for (const int index : order) {
+            lightBatch.append(sf::Vertex{position + corners[index] * radius, vertexColor, corners[index]});
+        }
+    }
+
+    void RenderPipeline::update(const float deltaTime) {
+        clock += deltaTime;
+        for (auto& effect : screenEffects) effect.elapsed += deltaTime;
+        std::erase_if(screenEffects, [](const ShaderEffect& effect) { return effect.finished(); });
+    }
+
+    int RenderPipeline::addScreenEffect(ShaderEffect effect) {
+        if (!effect.shader) return 0;
+        if (screenEffects.size() >= MaxScreenEffects) screenEffects.erase(screenEffects.begin());
+        effect.id = nextEffectId++;
+        effect.elapsed = 0.f;
+        screenEffects.push_back(std::move(effect));
+        return screenEffects.back().id;
+    }
+
+    ShaderEffect* RenderPipeline::findScreenEffect(const std::string_view shaderName) {
+        for (auto& effect : screenEffects) {
+            if (effect.name == shaderName) return &effect;
+        }
+        return nullptr;
+    }
+
+    bool RenderPipeline::removeScreenEffect(const int id) {
+        return std::erase_if(screenEffects, [id](const ShaderEffect& effect) { return effect.id == id; }) > 0;
+    }
+
+    void RenderPipeline::drawLights() {
+        const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
+        lightTarget.clear(scaled(settings.ambientColor, ambient / LightHeadroom));
+        if (settings.lighting && lightBatch.getVertexCount() > 0) {
+            lightTarget.setView(cameraView);
+            sf::RenderStates states;
+            states.shader = lightShader;
+            states.blendMode = sf::BlendAdd;
+            lightTarget.draw(lightBatch, states);
+        }
+        lightTarget.display();
     }
 
     void RenderPipeline::blurEmissive() {
@@ -87,15 +166,47 @@ namespace ms::graphics {
             level.display();
             source = &level.getTexture();
         }
-        // up: each level gets the blurred level below it added on top, so the 1/2 level
-        // ends up holding every blur radius at once
+        // up: upChain[i] = level i * its weight + the blurred upChain[i + 1] (or, at
+        // the bottom, the smallest level * its weight), so upChain[0] ends up holding
+        // every blur radius at once
+        static_assert(BloomWeights.size() == BloomLevels);
         for (std::size_t i = BloomLevels - 1; i-- > 0;) {
-            const sf::Texture& smaller = bloomChain[i + 1].getTexture();
+            const bool bottom = i + 1 == BloomLevels - 1;
+            const sf::Texture& smaller = bottom ? bloomChain[i + 1].getTexture() : upChain[i + 1].getTexture();
             bloomUp->setUniform("source", sf::Shader::CurrentTexture);
+            bloomUp->setUniform("smaller", smaller);
             bloomUp->setUniform("texel", texelOf(smaller));
-            blit(smaller, bloomChain[i], bloomUp, sf::BlendAdd);
-            bloomChain[i].display();
+            bloomUp->setUniform("weight", BloomWeights[i]);
+            bloomUp->setUniform("smallerWeight", bottom ? BloomWeights[i + 1] : 1.f);
+            blit(bloomChain[i].getTexture(), upChain[i], bloomUp, sf::BlendNone);
+            upChain[i].display();
         }
+    }
+
+    void RenderPipeline::runScreenEffects(sf::RenderTarget& window) {
+        // postTargets[0] already holds the composite
+        const sf::Vector2f screen(size);
+        const sf::Vector2f viewSize = cameraView.getSize();
+        const sf::Vector2f viewTopLeft = cameraView.getCenter() - viewSize / 2.f;
+        std::size_t current = 0;
+        for (const auto& effect : screenEffects) {
+            if (!effect.shader) continue;
+            // where it happened, as gl_TexCoord sees it: 0..1 across, y counted from
+            // the bottom (render textures are stored upside down)
+            sf::Vector2f center{0.5f, 0.5f};
+            if (effect.worldCenter) {
+                const sf::Vector2f relative = *effect.worldCenter - viewTopLeft;
+                center = {relative.x / viewSize.x, 1.f - relative.y / viewSize.y};
+            }
+            effect.apply(clock);
+            effect.shader->setUniform("resolution", screen);
+            effect.shader->setUniform("center", center);
+            auto& next = postTargets[1 - current];
+            blit(postTargets[current].getTexture(), next, effect.shader, sf::BlendNone);
+            next.display();
+            current = 1 - current;
+        }
+        blit(postTargets[current].getTexture(), window, nullptr, sf::BlendNone);
     }
 
     void RenderPipeline::present(sf::RenderTarget& window) {
@@ -108,25 +219,42 @@ namespace ms::graphics {
             return;
         }
 
+        drawLights();
         const bool bloomOn = settings.bloom && settings.bloomIntensity > 0.f;
         if (bloomOn || view == DebugView::Bloom) blurEmissive();
 
-        // the 1/2 level holds the sum of all BloomLevels blurs; 0.3 per unit of
-        // intensity keeps it from washing everything out
-        const float bloomStrength = bloomOn || view == DebugView::Bloom ? settings.bloomIntensity * 0.3f : 0.f;
+        const float bloomStrength =
+            bloomOn || view == DebugView::Bloom ? std::max(settings.bloomIntensity, 0.f) * BloomScale : 0.f;
+        const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
+        const sf::Color tint = settings.ambientColor;
         composite->setUniform("scene", sf::Shader::CurrentTexture);
         composite->setUniform("emissive", emissiveTarget.getTexture());
-        composite->setUniform("bloom", bloomChain.front().getTexture());
+        composite->setUniform("bloom", upChain.front().getTexture());
+        composite->setUniform("light", lightTarget.getTexture());
+        composite->setUniform("headroom", GlowHeadroom);
+        composite->setUniform("lightHeadroom", LightHeadroom);
+        composite->setUniform("ambient", sf::Vector3f(tint.r / 255.f * ambient, tint.g / 255.f * ambient,
+                                                      tint.b / 255.f * ambient));
+        composite->setUniform("scatter", settings.lighting ? std::max(settings.scatter, 0.f) : 0.f);
+        composite->setUniform("backgroundLight", std::clamp(settings.backgroundLight, 0.f, 1.f));
         composite->setUniform("emissiveStrength", settings.emissiveStrength);
         composite->setUniform("bloomStrength", bloomStrength);
         composite->setUniform("vignette", settings.vignette);
         composite->setUniform("view", static_cast<int>(view));
-        blit(sceneTarget.getTexture(), window, composite, sf::BlendNone);
+
+        // screen effects only apply to the finished picture, not to the debug views
+        if (screenEffects.empty() || view != DebugView::Final) {
+            blit(sceneTarget.getTexture(), window, composite, sf::BlendNone);
+            return;
+        }
+        blit(sceneTarget.getTexture(), postTargets[0], composite, sf::BlendNone);
+        postTargets[0].display();
+        runScreenEffects(window);
     }
 
     void RenderPipeline::cycleDebugView() {
         view = static_cast<DebugView>((static_cast<int>(view) + 1) % static_cast<int>(DebugView::Count));
-        constexpr const char* names[] = {"final", "scene only", "emissive buffer", "bloom only"};
+        constexpr const char* names[] = {"final", "scene only", "emissive buffer", "bloom only", "light buffer"};
         logging::info("render view: {}", names[static_cast<int>(view)]);
     }
 }

@@ -61,6 +61,14 @@ namespace ms::utility {
         }
     }
 
+    void AssetManager::reloadShaders() {
+        reloadingShaders = true;
+        const auto before = failedFiles;
+        loadShaders(dataPath("assets/shaders"));
+        reloadingShaders = false;
+        logging::info("Shaders reloaded{}", failedFiles > before ? " (some failed, see above)" : "");
+    }
+
     void AssetManager::loadShaders(const std::filesystem::path& folder) {
         if (!std::filesystem::is_directory(folder)) return;
         if (!sf::Shader::isAvailable()) {
@@ -84,7 +92,7 @@ namespace ms::utility {
                                                               stages.geometry, stages.fragment);
     }
 
-    void AssetManager::loadShader(const std::string& name, const std::filesystem::path& vertex,
+    bool AssetManager::loadShader(const std::string& name, const std::filesystem::path& vertex,
                                   const std::filesystem::path& geometry, const std::filesystem::path& fragment) {
         sf::Shader shader;
         bool loaded = false;
@@ -98,17 +106,23 @@ namespace ms::utility {
         } else {
             ++failedFiles;
             logging::error("shader '{}': a geometry stage needs a .vert and a .frag next to it", name);
-            return;
+            return false;
         }
         if (!loaded) {
             // SFML has already printed the compiler's message
             ++failedFiles;
             logging::error("shader '{}' failed to compile or link, see the GL log above", name);
-            return;
+            return false;
         }
-        if (!shaderMap.try_emplace(name, std::move(shader)).second) {
-            logging::warn("two shaders are named '{}'; the second one is ignored", name);
+        if (const auto found = shaderMap.find(name); found != shaderMap.end()) {
+            // a reload replaces the program inside the same object, so everyone
+            // holding a pointer to it gets the new one
+            if (reloadingShaders) found->second = std::move(shader);
+            else logging::warn("two shaders are named '{}'; the second one is ignored", name);
+            return true;
         }
+        shaderMap.emplace(name, std::move(shader));
+        return true;
     }
 
     const sf::Texture& AssetManager::textureFor(const std::string& sheetName, const std::filesystem::path& file) {

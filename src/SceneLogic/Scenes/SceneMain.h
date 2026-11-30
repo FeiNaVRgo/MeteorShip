@@ -33,6 +33,8 @@ namespace ms::systems {
     class AnimationSystem;
     class BehaviorSystem;
     class CollisionSystem;
+    class LightingSystem;
+    class ShaderEffectSystem;
 }
 
 namespace ms::scene_logic::scenes {
@@ -79,8 +81,12 @@ namespace ms::scene_logic::scenes {
         utility::RunningAverage<float> frameTime, stepTime, behaviorTime, collisionTime;
         // owned by the world; stepped on its own during game over / read for the overlay
         systems::AnimationSystem* animationSystem = nullptr;
+        systems::ShaderEffectSystem* shaderEffectSystem = nullptr;
+        systems::LightingSystem* lightingSystem = nullptr;
         systems::BehaviorSystem* behaviorSystem = nullptr;
         systems::CollisionSystem* collisionSystem = nullptr;
+        // F3: save the next frame's render buffers as PNGs (see captureFrame)
+        bool captureRequested = false;
         // reused every frame by drawEnemyIndicators
         std::vector<sf::Vector2f> indicatorPositions;
 

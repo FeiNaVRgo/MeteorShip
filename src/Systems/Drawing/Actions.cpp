@@ -1,0 +1,182 @@
+#include "Actions.h"
+
+#include <string>
+#include <utility>
+
+#include "Components/ActionEffects.h"
+#include "Components/Drawable.h"
+#include "Components/Player.h"
+#include "Components/ShaderEffects.h"
+#include "Components/Transform.h"
+#include "ECS/World.h"
+#include "Game.h"
+#include "Graphics/RenderPipeline.h"
+#include "Scripting/LuaCall.h"
+#include "Systems/Drawing/Effects.h"
+#include "Systems/Queries.h"
+#include "Utility/Log.h"
+
+namespace ms::systems {
+    namespace {
+        // timed shaders an entity keeps at once; the oldest makes room
+        constexpr std::size_t MaxEntityEffects = 8;
+
+        graphics::UniformValue resolve(World& world, const content::UniformSpec& uniform) {
+            return std::visit([&](const auto& value) -> graphics::UniformValue {
+                using V = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<V, std::string>) {
+                    const auto* texture = world.getGame().getAssetManager().findTexture(value);
+                    if (!texture) {
+                        logging::writeOnce<logging::Level::Warn>("uniform texture " + value,
+                                                                 "No texture '{}' for uniform '{}'", value,
+                                                                 uniform.name);
+                    }
+                    return texture;
+                } else {
+                    return value;
+                }
+            }, uniform.value);
+        }
+
+        // the list for `action`: the subject's own table first, then the defaults
+        // ("player_<action>" before "<action>" for the player's ship)
+        const std::vector<content::EffectSpec>* findEffects(
+            World& world, const std::string_view action, const ecs::Entity subject,
+            std::shared_ptr<const content::ActionTable>& keepAlive) {
+            auto& ecs = world.getECS();
+            if (const auto* own = ecs.tryGetComponent<components::ActionEffects>(subject); own && own->table) {
+                if (const auto found = own->table->find(action); found != own->table->end()) {
+                    keepAlive = own->table;
+                    return &found->second;
+                }
+            }
+            keepAlive = world.getGame().getActions();
+            if (!keepAlive) return nullptr;
+            if (ecs.hasComponent<components::Player>(subject)) {
+                if (const auto found = keepAlive->find("player_" + std::string(action)); found != keepAlive->end()) {
+                    return &found->second;
+                }
+            }
+            const auto found = keepAlive->find(action);
+            return found == keepAlive->end() ? nullptr : &found->second;
+        }
+
+        void runEffect(World& world, const content::EffectSpec& spec, const ecs::Entity subject,
+                       const std::optional<sf::Vector2f> position, const std::string_view action) {
+            using Kind = content::EffectSpec::Kind;
+            switch (spec.kind) {
+                case Kind::Shader:
+                    addEntityShader(world, subject, makeShaderEffect(world, spec.name, spec.duration, spec.uniforms));
+                    break;
+                case Kind::Material:
+                    setEntityMaterial(world, subject, makeShaderEffect(world, spec.name, 0.f, spec.uniforms));
+                    break;
+                case Kind::Screen: {
+                    auto effect = makeShaderEffect(world, spec.name, spec.duration, spec.uniforms);
+                    effect.worldCenter = position;
+                    addScreenShader(world, std::move(effect), spec.stack);
+                    break;
+                }
+                case Kind::Light:
+                    if (position) flashLight(world, *position, spec.light, spec.duration);
+                    break;
+                case Kind::Sprite:
+                    if (position) spawnEffect(world, spec.name, *position, spec.scale);
+                    break;
+                case Kind::Sound:
+                    playSound(world, spec.name, spec.volume);
+                    break;
+                case Kind::Lua: {
+                    sol::protected_function function = world.getGame().getScripts().state()[spec.name];
+                    if (!function.valid()) {
+                        logging::writeOnce<logging::Level::Warn>("action lua " + spec.name,
+                                                                 "Action effect calls Lua '{}', which doesn't exist",
+                                                                 spec.name);
+                        break;
+                    }
+                    const sf::Vector2f at = position.value_or(sf::Vector2f{});
+                    scripting::callChecked(function, "action effect " + spec.name, subject, at.x, at.y,
+                                           std::string(action));
+                    break;
+                }
+            }
+        }
+    }
+
+    void triggerAction(World& world, const std::string_view action, const ecs::Entity subject,
+                       std::optional<sf::Vector2f> position) {
+        std::shared_ptr<const content::ActionTable> keepAlive; // the list stays valid while effects run
+        const auto* effects = findEffects(world, action, subject, keepAlive);
+        if (!effects || effects->empty()) return;
+        if (!position) position = positionOf(world.getECS(), subject);
+        for (const auto& spec : *effects) runEffect(world, spec, subject, position, action);
+    }
+
+    graphics::ShaderEffect makeShaderEffect(World& world, const std::string_view shaderName, const float duration,
+                                            const std::vector<content::UniformSpec>& uniforms) {
+        graphics::ShaderEffect effect;
+        effect.name = std::string(shaderName);
+        effect.duration = duration;
+        effect.shader = world.getGame().getAssetManager().findShader(shaderName);
+        if (!effect.shader) {
+            logging::writeOnce<logging::Level::Warn>("shader " + effect.name,
+                                                     "No shader '{}' (or it failed to compile); the effect is skipped",
+                                                     shaderName);
+        }
+        for (const auto& uniform : uniforms) effect.setUniform(uniform.name, resolve(world, uniform));
+        return effect;
+    }
+
+    bool addEntityShader(World& world, const ecs::Entity entity, graphics::ShaderEffect effect) {
+        auto& ecs = world.getECS();
+        if (!effect.shader || !ecs.hasComponent<components::Drawable>(entity)) return false;
+        auto* effects = ecs.tryGetComponent<components::ShaderEffects>(entity);
+        if (!effects) effects = &ecs.addComponent<components::ShaderEffects>(entity);
+        if (effects->timed.size() >= MaxEntityEffects) effects->timed.erase(effects->timed.begin());
+        effect.elapsed = 0.f;
+        effects->timed.push_back(std::move(effect));
+        return true;
+    }
+
+    bool setEntityMaterial(World& world, const ecs::Entity entity, graphics::ShaderEffect effect) {
+        auto& ecs = world.getECS();
+        if (!effect.shader || !ecs.hasComponent<components::Drawable>(entity)) return false;
+        auto* effects = ecs.tryGetComponent<components::ShaderEffects>(entity);
+        if (!effects) effects = &ecs.addComponent<components::ShaderEffects>(entity);
+        effect.duration = 0.f;
+        effects->material = std::move(effect);
+        return true;
+    }
+
+    void clearEntityShaders(World& world, const ecs::Entity entity) {
+        auto& ecs = world.getECS();
+        if (ecs.hasComponent<components::ShaderEffects>(entity)) ecs.removeComponent<components::ShaderEffects>(entity);
+    }
+
+    int addScreenShader(World& world, graphics::ShaderEffect effect, const bool stack) {
+        auto& pipeline = world.getRenderPipeline();
+        if (!effect.shader) return 0;
+        if (!stack) {
+            if (auto* running = pipeline.findScreenEffect(effect.name)) {
+                const int id = running->id;
+                *running = std::move(effect);
+                running->id = id;
+                running->elapsed = 0.f;
+                return id;
+            }
+        }
+        return pipeline.addScreenEffect(std::move(effect));
+    }
+
+    ecs::Entity flashLight(World& world, const sf::Vector2f position, components::Light light, const float duration) {
+        if (light.radius <= 0.f || light.intensity <= 0.f || duration <= 0.f) return ecs::NullEntity;
+        auto& ecs = world.getECS();
+        const auto entity = ecs.createEntity();
+        ecs.addComponent<components::Transform>(entity).setPosition(position);
+        light.duration = duration;
+        light.age = 0.f;
+        light.removeEntity = true;
+        ecs.addComponent<components::Light>(entity, light);
+        return entity;
+    }
+}

@@ -4,6 +4,8 @@
 // What the game's JSON files describe, after loading (see DefinitionLoader and
 // CUSTOM_ENTITIES.md). Each field notes its JSON key.
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -11,7 +13,9 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Light.h"
 #include "Components/Player.h"
+#include "Content/ActionTable.h"
 #include "Inventory/Spell.h"
 #include "Inventory/Turret.h"
 
@@ -53,6 +57,8 @@ namespace ms::content {
         // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
         std::vector<sf::Vector2f> collisionShape;
         std::vector<sf::FloatRect> hitboxes;
+        std::optional<components::Light> light; // "light": a light it carries
+        std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
     };
 
     // assets/ships/player_ship.json
@@ -65,6 +71,8 @@ namespace ms::content {
         std::vector<sf::Vector2f> turretMounts; // "turret_mounts": [{ "x", "y" }], from the sprite's top-left
         std::vector<sf::Vector2f> collisionShape;
         std::vector<sf::FloatRect> hitboxes;
+        std::optional<components::Light> light; // "light": a light it carries
+        std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
     };
 }
 

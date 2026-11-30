@@ -1,0 +1,40 @@
+{
+  "_comment": "What each game action shows. See SHADERS.md for every action and effect kind. An enemy, ship or spell can replace a list with its own \"effects\".",
+
+  "hit": [
+    { "shader": "hit_flash", "duration": 0.12 }
+  ],
+  "player_hit": [
+    { "shader": "hit_flash", "duration": 0.15 },
+    { "screen": "damage_pulse", "duration": 0.45 },
+    { "screen": "chromatic", "duration": 0.3, "uniforms": { "strength": 0.006 } }
+  ],
+  "crit": [
+    { "light": { "color": [255, 240, 200], "radius": 150, "intensity": 2.2 }, "duration": 0.2 }
+  ],
+  "impact": [
+    { "light": { "color": [255, 200, 140], "radius": 90, "intensity": 1.5 }, "duration": 0.15 }
+  ],
+  "explode": [
+    { "light": { "color": [255, 170, 90], "radius": 220, "intensity": 1.9 }, "duration": 0.45 },
+    { "screen": "shockwave", "duration": 0.5, "stack": true, "uniforms": { "strength": 0.02, "size": 0.2 } }
+  ],
+  "death": [
+    { "light": { "color": [255, 160, 80], "radius": 260, "intensity": 2.2 }, "duration": 0.6 },
+    { "screen": "shockwave", "duration": 0.6, "stack": true, "uniforms": { "strength": 0.025, "size": 0.25 } }
+  ],
+  "player_death": [
+    { "light": { "color": [255, 150, 70], "radius": 480, "intensity": 3.5 }, "duration": 1.2 },
+    { "screen": "shockwave", "duration": 0.9, "uniforms": { "strength": 0.04, "size": 0.45 } },
+    { "screen": "chromatic", "duration": 0.9, "uniforms": { "strength": 0.012 } }
+  ],
+  "fire": [
+    { "light": { "color": [255, 220, 160], "radius": 70, "intensity": 1.2 }, "duration": 0.08 }
+  ],
+  "pickup": [
+    { "light": { "color": [255, 210, 110], "radius": 130, "intensity": 1.4 }, "duration": 0.35 }
+  ],
+  "wave_start": [
+    { "screen": "chromatic", "duration": 0.5, "uniforms": { "strength": 0.004 } }
+  ]
+}

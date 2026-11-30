@@ -12,6 +12,7 @@
 
 #include "Audio/AudioManager.h"
 #include "BTNodes/BehaviorTreeRegistry.h"
+#include "Content/ActionTable.h"
 #include "Events/EventBus.h"
 #include "Graphics/RenderPipeline.h"
 #include "SceneLogic/SceneManager.h"
@@ -40,6 +41,8 @@ namespace ms {
         utility::AssetManager assetManager;
         // owns render textures, so it must go before the window closes (declared after it)
         graphics::RenderPipeline renderPipeline;
+        // assets/effects/actions.json: what each game action shows (see SHADERS.md)
+        std::shared_ptr<const content::ActionTable> actions;
         audio::AudioManager audio;
         scene_logic::SceneManager sceneManager;
         systems::OpenCLCollisionDetector collisionDetector;
@@ -76,6 +79,7 @@ namespace ms {
 
         utility::AssetManager& getAssetManager() { return assetManager; }
         graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
+        [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getActions() const { return actions; }
         audio::AudioManager& getAudio() { return audio; }
         utility::Settings& getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made
@@ -86,7 +90,8 @@ namespace ms {
         bt_nodes::BehaviorTreeRegistry& getBehaviorTrees() { return behaviorTrees; }
         scripting::ScriptManager& getScripts() { return scripts; }
 
-        // F5: runs every loaded script again and re-reads behavior tree files on the next spawn
+        // F5: runs every loaded script again, re-reads behavior tree files on the next
+        // spawn, recompiles the shaders and re-reads assets/effects/actions.json
         void reloadScripts();
 
         void update(const sf::Time& elapsed) const;

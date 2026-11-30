@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -20,6 +21,8 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Light.h"
+#include "Content/ActionTable.h"
 #include "ECS/Entity.h"
 #include "Graphics/AnimatedSprite.h"
 #include "Utility/SharedList.h"
@@ -240,7 +243,9 @@ namespace ms::inventory {
         std::string name = "Unnamed";
         std::optional<sf::Sprite> icon;
         std::optional<graphics::AnimatedSprite> projectileSprite;
-        float projectileGlow = 1.f;
+        float projectileGlow = 3.5f;
+        std::optional<components::Light> projectileLight;
+        std::shared_ptr<const content::ActionTable> effects;
         ProjectileType type = Projectile{};
 
     public:
@@ -266,6 +271,12 @@ namespace ms::inventory {
         // how brightly its projectiles glow (Drawable::glow); "glow" in the spell's JSON
         [[nodiscard]] float getProjectileGlow() const { return projectileGlow; }
         void setProjectileGlow(const float g) { projectileGlow = g; }
+        // the light its projectiles carry ("light"; by default one in the sprite's colour)
+        [[nodiscard]] const std::optional<components::Light>& getProjectileLight() const { return projectileLight; }
+        void setProjectileLight(std::optional<components::Light> light) { projectileLight = std::move(light); }
+        // "effects": its projectiles' own action effects ("impact", "launch", ...)
+        [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getEffects() const { return effects; }
+        void setEffects(std::shared_ptr<const content::ActionTable> table) { effects = std::move(table); }
 
         template<typename Self>
         [[nodiscard]] auto& getStats(this Self& self) {

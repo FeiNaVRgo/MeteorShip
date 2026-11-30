@@ -80,6 +80,17 @@ namespace ms {
 
         assetManager.loadAssets();
         renderPipeline.init(assetManager);
+        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
+        {
+            // the "graphics" section of settings.json; the console can change them live
+            // through game.render (see lua_game_bindings.h)
+            const auto& video = settings->graphics;
+            renderPipeline.settings.bloom = video.bloom;
+            renderPipeline.settings.bloomIntensity = static_cast<float>(std::max(0.0, video.bloom_intensity));
+            renderPipeline.settings.vignette = static_cast<float>(std::clamp(video.vignette, 0.0, 1.0));
+            renderPipeline.settings.lighting = video.lighting;
+            renderPipeline.settings.ambient = static_cast<float>(std::clamp(video.ambient, 0.0, 4.0));
+        }
         audio.loadSounds(utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
@@ -149,6 +160,8 @@ namespace ms {
         logging::info("Reloading Lua scripts (F5)");
         behaviorTrees.forgetTrees();
         scripts.reloadAll();
+        assetManager.reloadShaders();
+        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
     }
 
     void Game::run() {

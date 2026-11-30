@@ -1,6 +1,7 @@
 #ifndef METEORSHIP_LUA_GAME_BINDINGS_H
 #define METEORSHIP_LUA_GAME_BINDINGS_H
 
+#include "lua_effects_bindings.h"
 #include "lua_reflection.h"
 
 #include <optional>
@@ -21,6 +22,7 @@
 #include "Components/Projectile.h"
 #include "Components/Rigidbody.h"
 #include "Components/Scene.h"
+#include "Components/Light.h"
 #include "Components/Transform.h"
 #include "Components/TurretMountLayout.h"
 #include "ECS/World.h"
@@ -179,6 +181,7 @@ namespace ms::scripting {
 
     inline void lua_game_bind(sol::state& lua, Game& game) {
         using namespace components;
+        lua_effects_bind(lua, game); // the Light usertype and the effects table
 
         bind_reflected_enum<DamageType>(lua, "ComponentDamageType");
         bind_reflected_enum<inventory::TriggerType>(lua, "ProjectileTriggerType");
@@ -288,6 +291,7 @@ namespace ms::scripting {
             "has_vertices", [](const Drawable& value) { return value.vertices.has_value(); },
             "has_texture", [](const Drawable& value) { return value.texture.has_value(); },
             "has_sprite", [](const Drawable& value) { return value.sprite.has_value(); },
+            "glow", &Drawable::glow,
             "vertices", [](Drawable& value) -> sf::VertexArray* {
                 return value.vertices ? &*value.vertices : nullptr;
             },
@@ -426,6 +430,7 @@ namespace ms::scripting {
         bind_component_access<DamageAmount>(lua, ecsType, "damage_amount");
         bind_component_access<Health>(lua, ecsType, "health");
         bind_component_access<Scene>(lua, ecsType, "scene");
+        bind_component_access<Light>(lua, ecsType, "light");
 
         // every game event type as <Name>Event, and Event with kind() and one accessor per type
         auto gameEvents = lua.create_named_table("events");
@@ -508,7 +513,20 @@ namespace ms::scripting {
                 return it->second;
             });
 
+        // live post-processing knobs, e.g. game.render.bloom_intensity = 1.5 in the console
+        lua.new_usertype<graphics::RenderPipeline::Settings>("RenderSettings", sol::no_constructor,
+            "bloom", &graphics::RenderPipeline::Settings::bloom,
+            "bloom_intensity", &graphics::RenderPipeline::Settings::bloomIntensity,
+            "emissive_strength", &graphics::RenderPipeline::Settings::emissiveStrength,
+            "vignette", &graphics::RenderPipeline::Settings::vignette,
+            "lighting", &graphics::RenderPipeline::Settings::lighting,
+            "ambient", &graphics::RenderPipeline::Settings::ambient,
+            "ambient_color", &graphics::RenderPipeline::Settings::ambientColor,
+            "scatter", &graphics::RenderPipeline::Settings::scatter,
+            "background_light", &graphics::RenderPipeline::Settings::backgroundLight);
+
         lua.new_usertype<Game>("Game", sol::no_constructor,
+            "render", sol::property([](Game& game) { return &game.getRenderPipeline().settings; }),
             "main_window", sol::property(&Game::getMainWindow),
             "event_handler", sol::property(&Game::getEvents),
             "asset_manager", sol::property(&Game::getAssetManager),
@@ -531,6 +549,7 @@ namespace ms::scripting {
         componentTypes["Rigidbody"] = lua.get<sol::object>("Rigidbody");
         componentTypes["Scene"] = lua.get<sol::object>("SceneComponent");
         componentTypes["Transform"] = lua.get<sol::object>("Transform");
+        componentTypes["Light"] = lua.get<sol::object>("Light");
         componentTypes["TurretMountLayout"] = lua.get<sol::object>("TurretMountLayout");
 
 

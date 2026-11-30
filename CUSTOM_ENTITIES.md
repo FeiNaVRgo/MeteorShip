@@ -46,8 +46,9 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
 `crit_chance_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
 `collision`, `timer`, or `expiration`), and `timer_life_time`.
 
-- `glow` (default `1`) is how brightly its projectiles glow and bloom; `0` turns the glow off,
-  values between dim it.
+- `glow` (default `3.5`, up to `4`) is how brightly its projectiles glow and bloom. `1` is
+  the sprite's own brightness, `0` turns the glow off. Small bullets need about 3 to show a
+  halo; a big projectile looks better nearer 1.
 - `uses` limits how many times a spell can be cast. Each cast spends one, the count shows in
   the corner of its inventory slot, and at 0 the turret skips it. Leave it out for unlimited.
   Restart gives the starting spells their uses back.
@@ -112,6 +113,16 @@ random spells and turrets (bought turrets come with their usual `spells`), a hul
 a reroll, and the next wave waits until **NEXT WAVE** is pressed. A spell or turret costs its
 `price` in scrap (default 25 for spells, 80 for turrets); `"price": -1` keeps it out of the
 shop. Bought items and pickups only last for the run: Restart puts the starting inventory back.
+
+## Lights and effects
+
+Enemies, the player's ship (`assets/ships/player_ship.json`) and spells can each have a
+`"light"` they carry and an `"effects"` object: shaders, screen effects, light flashes,
+sprites, sounds or Lua calls to run on actions like `hit`, `death`, `fire` or `impact`.
+Their lists replace the defaults in `assets/effects/actions.json` for that entity. Spells
+get a soft light in their projectile's colour unless they set `"light"` (or
+`"light": false`). See [SHADERS.md](SHADERS.md) for the keys, every action, and writing
+your own shaders.
 
 ## Sounds
 

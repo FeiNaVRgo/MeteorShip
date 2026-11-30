@@ -1,0 +1,22 @@
+#ifndef METEORSHIP_LIGHT_H
+#define METEORSHIP_LIGHT_H
+
+#include <SFML/Graphics/Color.hpp>
+#include <SFML/System/Vector2.hpp>
+
+namespace ms::components {
+    // A point light at the entity's position (plus offset, turned with the entity).
+    // It brightens and tints everything around it; see Graphics/RenderPipeline.h.
+    struct Light {
+        sf::Color color = sf::Color::White;
+        float intensity = 1.f;     // 1 = doubles the brightness at the centre; up to ~3
+        float radius = 120.f;      // px, where it fades to nothing
+        sf::Vector2f offset{};     // from the entity's origin, before rotation
+        float flicker = 0.f;       // 0..1, random wobble of the intensity
+        float duration = 0.f;      // > 0: fades out over this many seconds, then is removed
+        float age = 0.f;
+        bool removeEntity = false; // when it ends, remove the whole entity (flash lights)
+    };
+}
+
+#endif //METEORSHIP_LIGHT_H

@@ -8,6 +8,7 @@
 #include <SFML/Graphics/VertexArray.hpp>
 
 #include "BTNodes/BTContext.h"
+#include "Components/ActionEffects.h"
 #include "Components/BehaviorTree.h"
 #include "Components/BoundingBox.h"
 #include "Components/CollisionShape.h"
@@ -16,6 +17,7 @@
 #include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
+#include "Components/Light.h"
 #include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/Rigidbody.h"
@@ -86,6 +88,7 @@ namespace ms::scene_logic {
         };
         body.transform.setPosition(position);
         attachBody(*world, player, std::move(body));
+        attachLook(player, ship.light, ship.effects);
         return player;
     }
 
@@ -138,11 +141,19 @@ namespace ms::scene_logic {
                 body.transform.setRotation(utility::rotationFromDirection(*facing - position));
             }
             attachBody(*world, enemy, std::move(body));
+            attachLook(enemy, definition.light, definition.effects);
         } catch (...) {
             ecs.destroyEntity(enemy);
             throw;
         }
         return enemy;
+    }
+
+    void EntityFactory::attachLook(const ecs::Entity entity, const std::optional<components::Light>& light,
+                                   const std::shared_ptr<const content::ActionTable>& effects) {
+        auto& ecs = world->getECS();
+        if (light) ecs.addComponent<components::Light>(entity, *light);
+        if (effects) ecs.addComponent<components::ActionEffects>(entity, components::ActionEffects{effects});
     }
 
     void EntityFactory::spawnSpellPickup(const std::string& spellId, const sf::Vector2f position) {
@@ -159,6 +170,7 @@ namespace ms::scene_logic {
         if (const auto* icon = spell->getIcon()) {
             components::Drawable drawable;
             drawable.sprite = graphics::AnimatedSprite::fromSprite(*icon);
+            drawable.glow = 1.5f; // loot stands out against the dark
             ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         }
         ecs.addComponent<components::Pickup>(entity, components::Pickup{.spellId = spellId});
@@ -179,6 +191,7 @@ namespace ms::scene_logic {
         for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], sf::Color(255, 205, 70)};
         components::Drawable drawable;
         drawable.vertices = std::move(diamond);
+        drawable.glow = 1.5f;
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value});
     }

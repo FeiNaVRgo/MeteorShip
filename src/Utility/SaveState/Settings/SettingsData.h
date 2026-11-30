@@ -34,6 +34,10 @@ namespace ms::utility {
             double bloom_intensity = 1.0;
             // how much the screen corners darken, 0 = off
             double vignette = 0.25;
+            // point lights (shots, explosions, the ship); off = everything evenly lit
+            bool lighting = true;
+            // brightness where no light reaches: 1 = as bright as unlit, lower = moodier
+            double ambient = 0.9;
         } graphics;
 
         struct Gameplay {

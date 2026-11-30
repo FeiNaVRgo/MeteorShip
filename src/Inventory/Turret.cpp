@@ -8,6 +8,7 @@
 #include <cmath>
 #include <utility>
 
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Drawing/Effects.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 
@@ -77,6 +78,7 @@ namespace ms::inventory {
             }
         }
         if (fired && !fireSound.empty()) ms::systems::playSound(world, fireSound, fireVolume);
+        if (fired) ms::systems::triggerAction(world, "fire", owner, origin);
     }
 
     bool Turret::setSpell(const std::size_t slot, Spell spell) {

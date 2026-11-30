@@ -26,6 +26,10 @@ namespace ms::scene_logic {
         std::shared_ptr<World> world;
         const Catalog& catalog;
 
+        // the definition's light and own action effects, when it has them
+        void attachLook(ecs::Entity entity, const std::optional<components::Light>& light,
+                        const std::shared_ptr<const content::ActionTable>& effects);
+
     public:
         EntityFactory(Game& game, std::shared_ptr<World> world, const Catalog& catalog)
             : game(game), world(std::move(world)), catalog(catalog) {}

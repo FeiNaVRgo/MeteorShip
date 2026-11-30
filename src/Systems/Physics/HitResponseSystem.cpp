@@ -10,6 +10,7 @@
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/World.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Drawing/Effects.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 #include "Systems/Queries.h"
@@ -45,9 +46,11 @@ namespace ms::systems {
             if (ecs.hasComponent<components::Player>(target)) playSound(world, "player_hit", 0.8f);
             else playSound(world, "hit", 0.5f);
             // sparks where the shot landed (effects add entities, so take the position first)
-            if (const auto position = positionOf(ecs, projectileEntity)) {
-                spawnEffect(world, "Impact", *position, critical ? 1.8f : 1.f);
-            }
+            const auto position = positionOf(ecs, projectileEntity);
+            if (position) spawnEffect(world, "Impact", *position, critical ? 1.8f : 1.f);
+            triggerAction(world, "hit", target, position);
+            if (critical) triggerAction(world, "crit", target, position);
+            triggerAction(world, "impact", projectileEntity, position);
         }
 
         // A spell with a radius explodes where it hits: everything with health within the
@@ -67,6 +70,7 @@ namespace ms::systems {
             }
             spawnEffect(world, "Explosion", *centre, std::max(1.f, radius / 16.f));
             playSound(world, "explosion", 0.6f);
+            triggerAction(world, "explode", projectileEntity, *centre);
         }
 
         void handleProjectileHit(World& world, const ecs::Entity projectileEntity, const ecs::Entity target,
@@ -112,6 +116,7 @@ namespace ms::systems {
             const auto away = *playerPosition - *enemyPosition;
             if (away.lengthSquared() > 0.f) body->velocity += away.normalized() * ContactKnockback;
         }
+        triggerAction(world, "hit", player, playerPosition);
     }
 
     HitResponseSystem::HitResponseSystem(EventBus& events)

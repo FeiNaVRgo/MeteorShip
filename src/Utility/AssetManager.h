@@ -24,9 +24,11 @@ namespace ms::utility {
         void loadFile(const std::filesystem::path& path);
         void loadSpriteSheet(const std::filesystem::path& path);
         void loadShaders(const std::filesystem::path& folder);
-        void loadShader(const std::string& name, const std::filesystem::path& vertex,
+        // false (and logged) when it doesn't compile; a reload keeps the old program then
+        bool loadShader(const std::string& name, const std::filesystem::path& vertex,
                         const std::filesystem::path& geometry, const std::filesystem::path& fragment);
         void loadUiTextures(const std::filesystem::path& folder);
+        bool reloadingShaders = false;
         const sf::Texture& textureFor(const std::string& sheetName, const std::filesystem::path& file);
 
     public:
@@ -39,6 +41,9 @@ namespace ms::utility {
 
         // loads everything under assets/; a bad file is logged and skipped
         void loadAssets();
+        // Recompiles every shader under assets/shaders (F5). A shader that now fails
+        // keeps its old version; pointers from findShader stay valid.
+        void reloadShaders();
 
         [[nodiscard]] const graphics::AnimatedSprite* findSprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture* findTexture(std::string_view name) const;
