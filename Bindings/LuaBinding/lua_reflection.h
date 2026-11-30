@@ -1,9 +1,15 @@
 #ifndef METEORSHIP_LUA_REFLECTION_H
 #define METEORSHIP_LUA_REFLECTION_H
 
+// Clang (and so CLion's clangd) can't parse reflection yet, so it only sees
+// declarations of the reflection-based binders (see the #else below). The game itself
+// is always built by GCC.
+
 #include "sol_optional_compat.h"
 
+#if defined(__cpp_impl_reflection)
 #include <meta>
+#endif
 
 #include <cstddef>
 #include <string>
@@ -21,6 +27,7 @@ namespace ms::scripting {
         return std::string(name);
     }
 
+#if defined(__cpp_impl_reflection)
     namespace detail {
         template<typename Members>
         consteval std::size_t reflected_method_count(const Members& members, std::string_view name) {
@@ -69,6 +76,15 @@ namespace ms::scripting {
         }
     }
 
+#else
+    // clangd only: declared, never defined
+    template<typename T, typename NameTransform = decltype(&reflected_lua_name)>
+    void bind_reflected_fields(sol::usertype<T>& usertype, NameTransform name_transform = reflected_lua_name);
+
+    template<typename T, typename NameTransform = decltype(&to_lua_snake_case)>
+    void bind_reflected_methods(sol::usertype<T>& usertype, NameTransform name_transform = to_lua_snake_case);
+#endif
+
     template<typename T>
     sol::usertype<T> new_reflected_view(sol::state& lua, std::string_view type_name) {
         auto usertype = lua.new_usertype<T>(std::string(type_name), sol::no_constructor);
@@ -78,7 +94,7 @@ namespace ms::scripting {
 
     template<typename T>
     sol::usertype<T> bind_reflected_event(sol::state& lua, sol::table& events) {
-        const std::string event_name(std::meta::identifier_of(^^T));
+        const std::string event_name(utility::typeIdentifier<T>());
         const std::string type_name = event_name + "Event";
         auto usertype = new_reflected_view<T>(lua, type_name);
         events[event_name] = lua.get<sol::object>(type_name);
@@ -90,6 +106,7 @@ namespace ms::scripting {
         (bind_reflected_event<Events>(lua, events), ...);
     }
 
+#if defined(__cpp_impl_reflection)
     template<typename Enum>
     auto bind_reflected_enum(sol::state& lua, std::string_view name) {
         static constexpr auto enumerators = std::define_static_array(std::meta::enumerators_of(^^Enum));
@@ -102,6 +119,11 @@ namespace ms::scripting {
 
         return lua.get<sol::table>(std::string(name));
     }
+#else
+    // clangd only: declared, never defined
+    template<typename Enum>
+    sol::table bind_reflected_enum(sol::state& lua, std::string_view name);
+#endif
 
     template<typename T, typename... Args>
     sol::usertype<T> new_reflected_usertype(sol::state& lua, std::string_view name, Args&&... args) {

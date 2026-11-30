@@ -24,7 +24,6 @@ namespace ms {
         // Nuklear's vertex and index buffers for one frame of UI
         constexpr int maxVertexBuffer = 512 * 1024;
         constexpr int maxElementBuffer = 128 * 1024;
-        const sf::Color backgroundColor(25, 45, 61);
         const sf::ContextSettings contextSettings(24, 8, 4, 3, 3);
 
         // the window size from the settings, kept between 640x360 and the desktop size
@@ -80,6 +79,7 @@ namespace ms {
         subscribeToWindowEvents();
 
         assetManager.loadAssets();
+        renderPipeline.init(assetManager);
         audio.loadSounds(utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
@@ -164,7 +164,7 @@ namespace ms {
     void Game::frame(const sf::Time elapsed) {
         fps.addFrame(elapsed);
         (void)mainWindow.setActive(true);
-        mainWindow.clear(backgroundColor);
+        mainWindow.clear(BackgroundColor);
 
         update(elapsed);
 

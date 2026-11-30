@@ -18,6 +18,9 @@ namespace ms {
     namespace systems {
         class OpenCLCollisionDetector;
     }
+    namespace graphics {
+        class RenderPipeline;
+    }
 
     class World {
         Game& game;
@@ -40,6 +43,8 @@ namespace ms {
         [[nodiscard]] const sf::View& getCamera() const;
         [[nodiscard]] sf::RenderWindow& getMainWindow() const;
         [[nodiscard]] systems::OpenCLCollisionDetector& getCollisionDetector() const;
+        // the off-screen targets the world is drawn into (see Graphics/RenderPipeline.h)
+        [[nodiscard]] graphics::RenderPipeline& getRenderPipeline() const;
 
         // Empties the world for a fresh run: every entity, the spatial index, queued
         // events and system caches, and puts the camera back on the window's view.

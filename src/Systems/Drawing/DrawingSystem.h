@@ -19,6 +19,7 @@
 #include "ECS/System.h"
 #include "ECS/World.h"
 #include "Graphics/DebugDraw.h"
+#include "Graphics/RenderPipeline.h"
 
 namespace ms::systems {
     // Draws every Drawable, health bars over damaged enemies, and with F1 the bounding
@@ -39,19 +40,43 @@ namespace ms::systems {
             return color;
         }
 
-        static void drawEntities(sf::RenderTarget& target, ecs::ECS& ecs) {
+        // `color` with its RGB scaled by `brightness` (0..1)
+        static sf::Color dimmed(const sf::Color color, const float brightness) {
+            const auto scale = [brightness](const std::uint8_t channel) {
+                return static_cast<std::uint8_t>(std::clamp(channel * brightness, 0.f, 255.f));
+            };
+            return {scale(color.r), scale(color.g), scale(color.b), color.a};
+        }
+
+        // Every Drawable into the scene. Glowing ones (Drawable::glow) and hit flashes
+        // are drawn a second time into the emissive buffer, which is what blooms.
+        static void drawEntities(sf::RenderTarget& scene, sf::RenderTarget& emissive, ecs::ECS& ecs) {
+            constexpr float HitFlashGlow = 0.6f;
+            sf::RenderStates glowStates;
+            glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
             ecs.view<components::Transform, components::Drawable>().each(
                 [&](const ecs::Entity entity, const components::Transform& transform, components::Drawable& drawable) {
                     sf::RenderStates states;
                     states.transform *= transform.getTransform();
-                    if (drawable.vertices) target.draw(*drawable.vertices, states);
+                    glowStates.transform = states.transform;
+                    const float glow = std::min(drawable.glow, 1.f);
+                    if (drawable.vertices) {
+                        scene.draw(*drawable.vertices, states);
+                        if (glow > 0.f) emissive.draw(*drawable.vertices, glowStates);
+                    }
                     if (!drawable.sprite) return;
                     auto& sprite = drawable.sprite->sprite;
                     const sf::Color normal = sprite.getColor();
                     const sf::Color color = tint(ecs, entity, drawable, normal);
                     if (color != normal) sprite.setColor(color);
-                    target.draw(sprite, states);
-                    if (color != normal) sprite.setColor(normal);
+                    scene.draw(sprite, states);
+                    // a hit makes the sprite flash brightly, even if it doesn't glow otherwise
+                    const float brightness = drawable.flashFor > 0.f ? std::max(glow, HitFlashGlow) : glow;
+                    if (brightness > 0.f) {
+                        sprite.setColor(dimmed(color, brightness));
+                        emissive.draw(sprite, glowStates);
+                    }
+                    sprite.setColor(normal);
                 });
         }
 
@@ -100,10 +125,11 @@ namespace ms::systems {
     public:
         void render() override {
             auto& world = getWorld();
-            auto& window = world.getMainWindow();
-            drawEntities(window, world.getECS());
-            drawEnemyHealthBars(window, world.getECS());
-            if (world.debugDraw) drawDebug(window, world);
+            auto& pipeline = world.getRenderPipeline();
+            auto& scene = pipeline.scene();
+            drawEntities(scene, pipeline.emissive(), world.getECS());
+            drawEnemyHealthBars(scene, world.getECS());
+            if (world.debugDraw) drawDebug(scene, world);
         }
     };
 }

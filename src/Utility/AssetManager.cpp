@@ -1,6 +1,6 @@
 #include "AssetManager.h"
 
-#include <array>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -12,12 +12,10 @@
 
 namespace ms::utility {
     namespace {
-        // shader file extensions and the stage each one is
-        constexpr std::array<std::pair<std::string_view, sf::Shader::Type>, 3> shaderStages{{
-            {".vert", sf::Shader::Type::Vertex},
-            {".frag", sf::Shader::Type::Fragment},
-            {".geom", sf::Shader::Type::Geometry},
-        }};
+        [[nodiscard]] bool isShaderStage(const std::filesystem::path& path) {
+            const auto extension = path.extension();
+            return extension == ".vert" || extension == ".frag" || extension == ".geom";
+        }
 
         template<typename T>
         const T* find(const StringMap<T>& map, const std::string_view name) {
@@ -45,13 +43,13 @@ namespace ms::utility {
                 logging::error("{}: {}", entry.path().string(), error.what());
             }
         }
+        loadShaders(root / "shaders");
         loadUiTextures(root / "UI");
         if (failedFiles > 0) logging::warn("{} asset file(s) failed to load, see the errors above", failedFiles);
     }
 
     void AssetManager::loadFile(const std::filesystem::path& path) {
         if (path.extension() == ".json") loadSpriteSheet(path);
-        else loadShader(path);
     }
 
     void AssetManager::loadUiTextures(const std::filesystem::path& folder) {
@@ -63,9 +61,53 @@ namespace ms::utility {
         }
     }
 
-    void AssetManager::loadShader(const std::filesystem::path& path) {
-        for (const auto& [extension, stage] : shaderStages) {
-            if (path.extension() == extension) shaderMap[path.stem().string()].emplace_back(path, stage);
+    void AssetManager::loadShaders(const std::filesystem::path& folder) {
+        if (!std::filesystem::is_directory(folder)) return;
+        if (!sf::Shader::isAvailable()) {
+            logging::warn("Shaders are not supported by this GPU/driver; post-processing is off");
+            return;
+        }
+        // name.vert, name.frag and name.geom in one folder are linked into one program "name"
+        struct Stages {
+            std::filesystem::path vertex, geometry, fragment;
+        };
+        std::map<std::filesystem::path, Stages> programs; // keyed by folder/name, sorted for stable logs
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
+            if (!entry.is_regular_file() || !isShaderStage(entry.path())) continue;
+            auto& stages = programs[entry.path().parent_path() / entry.path().stem()];
+            const auto extension = entry.path().extension();
+            if (extension == ".vert") stages.vertex = entry.path();
+            else if (extension == ".geom") stages.geometry = entry.path();
+            else stages.fragment = entry.path();
+        }
+        for (const auto& [key, stages] : programs) loadShader(key.filename().string(), stages.vertex,
+                                                              stages.geometry, stages.fragment);
+    }
+
+    void AssetManager::loadShader(const std::string& name, const std::filesystem::path& vertex,
+                                  const std::filesystem::path& geometry, const std::filesystem::path& fragment) {
+        sf::Shader shader;
+        bool loaded = false;
+        if (!vertex.empty() && !geometry.empty() && !fragment.empty()) {
+            loaded = shader.loadFromFile(vertex, geometry, fragment);
+        } else if (!vertex.empty() && !fragment.empty()) {
+            loaded = shader.loadFromFile(vertex, fragment);
+        } else if (geometry.empty() && (!vertex.empty() || !fragment.empty())) {
+            loaded = vertex.empty() ? shader.loadFromFile(fragment, sf::Shader::Type::Fragment)
+                                    : shader.loadFromFile(vertex, sf::Shader::Type::Vertex);
+        } else {
+            ++failedFiles;
+            logging::error("shader '{}': a geometry stage needs a .vert and a .frag next to it", name);
+            return;
+        }
+        if (!loaded) {
+            // SFML has already printed the compiler's message
+            ++failedFiles;
+            logging::error("shader '{}' failed to compile or link, see the GL log above", name);
+            return;
+        }
+        if (!shaderMap.try_emplace(name, std::move(shader)).second) {
+            logging::warn("two shaders are named '{}'; the second one is ignored", name);
         }
     }
 
@@ -101,6 +143,11 @@ namespace ms::utility {
 
     const sf::Texture* AssetManager::findTexture(const std::string_view name) const {
         return find(textureMap, name);
+    }
+
+    sf::Shader* AssetManager::findShader(const std::string_view name) {
+        const auto found = shaderMap.find(name);
+        return found == shaderMap.end() ? nullptr : &found->second;
     }
 
     const graphics::AnimatedSprite& AssetManager::sprite(const std::string_view name) const {

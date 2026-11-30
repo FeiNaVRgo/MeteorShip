@@ -2,6 +2,10 @@
 // aggregate, container, optional or enum, field by field, with error paths such as
 // "window.width: expected number". Types that need their own format provide
 // tag_invoke(to_json_tag, ...) / tag_invoke(from_json_tag, std::type_identity<T>, ...).
+//
+// Clang (and so CLion's clangd) can't parse reflection yet, so the few reflection
+// helpers below are only declared for it (see the #elif blocks). The game itself is
+// always built by GCC.
 
 
 #ifndef METEORSHIP_SERIALIZATION_H
@@ -17,7 +21,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#if defined(__cpp_impl_reflection)
 #include <meta>
+#endif
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -110,6 +116,7 @@ namespace ms::utility::savestate {
             { tag_invoke(from_json_tag{}, std::type_identity<T>{}, jv) } -> std::same_as<T>;
         };
 
+#if defined(__cpp_impl_reflection)
         template<typename T>
         inline constexpr auto members_v = std::define_static_array(
             std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
@@ -117,6 +124,16 @@ namespace ms::utility::savestate {
         template<typename T>
         inline constexpr auto bases_v = std::define_static_array(
             std::meta::bases_of(^^T, std::meta::access_context::unchecked()));
+#elif defined(__clang__)
+        // clangd only: no members, no bases
+        template<typename T>
+        inline constexpr std::array<int, 0> members_v{};
+
+        template<typename T>
+        inline constexpr std::array<int, 0> bases_v{};
+#else
+#error "Serialization.h needs C++26 reflection: build with GCC 16+ and -freflection"
+#endif
 
         inline boost::json::string_view to_boost_sv(std::string_view sv) noexcept {
             return {sv.data(), sv.size()};
@@ -231,6 +248,7 @@ namespace ms::utility::savestate {
             }
         }
 
+#if defined(__cpp_impl_reflection)
         template<typename T>
         void members_to_json(const T& val, boost::json::object& obj) {
             template for (constexpr auto base : bases_v<T>) {
@@ -272,6 +290,21 @@ namespace ms::utility::savestate {
                      read_member<typename [:std::meta::type_of(members_v<T>[M]):]>(
                          obj, std::meta::identifier_of(members_v<T>[M]))...};
         }
+#else
+        // clangd only: declared, never defined
+        template<typename T>
+        void members_to_json(const T& val, boost::json::object& obj);
+
+        template<typename T>
+        void members_from_json(const boost::json::object& obj, T& val);
+
+        template<typename T>
+        T object_to_new(const boost::json::object& obj);
+
+        template<typename T, std::size_t... B, std::size_t... M>
+        T construct_aggregate(const boost::json::object& obj, std::index_sequence<B...>,
+                              std::index_sequence<M...>);
+#endif
 
         template<typename T>
         T object_to_new(const boost::json::object& obj) {

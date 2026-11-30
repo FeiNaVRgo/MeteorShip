@@ -46,6 +46,8 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
 `crit_chance_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
 `collision`, `timer`, or `expiration`), and `timer_life_time`.
 
+- `glow` (default `1`) is how brightly its projectiles glow and bloom; `0` turns the glow off,
+  values between dim it.
 - `uses` limits how many times a spell can be cast. Each cast spends one, the count shows in
   the corner of its inventory slot, and at 0 the turret skips it. Leave it out for unlimited.
   Restart gives the starting spells their uses back.
@@ -172,7 +174,8 @@ happens after the current step, and `for_each_<component>` may add or destroy en
 ## Debugging
 
 F1 shows hitbox outlines and a panel with frame, step and AI (behavior tree) times, entity, enemy, projectile and
-quadtree node counts, and the number of logged errors. F12 opens a console with the latest
+quadtree node counts, and the number of logged errors. F2 cycles what the screen shows: the
+final image, the scene without post-processing, the glow buffer, and the bloom alone. F12 opens a console with the latest
 log lines. Lua typed into it runs in the shared globals (not inside a script's environment),
 so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier
 commands, and Escape or F12 closes it.

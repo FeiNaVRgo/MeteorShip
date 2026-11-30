@@ -40,6 +40,10 @@ namespace ms {
         return game.getMainWindow();
     }
 
+    graphics::RenderPipeline& World::getRenderPipeline() const {
+        return game.getRenderPipeline();
+    }
+
     systems::OpenCLCollisionDetector& World::getCollisionDetector() const {
         return game.getCollisionDetector();
     }

@@ -240,6 +240,7 @@ namespace ms::inventory {
         std::string name = "Unnamed";
         std::optional<sf::Sprite> icon;
         std::optional<graphics::AnimatedSprite> projectileSprite;
+        float projectileGlow = 1.f;
         ProjectileType type = Projectile{};
 
     public:
@@ -262,6 +263,9 @@ namespace ms::inventory {
             return projectileSprite ? &*projectileSprite : nullptr;
         }
         void setProjectileSprite(graphics::AnimatedSprite s) { projectileSprite = std::move(s); }
+        // how brightly its projectiles glow (Drawable::glow); "glow" in the spell's JSON
+        [[nodiscard]] float getProjectileGlow() const { return projectileGlow; }
+        void setProjectileGlow(const float g) { projectileGlow = g; }
 
         template<typename Self>
         [[nodiscard]] auto& getStats(this Self& self) {

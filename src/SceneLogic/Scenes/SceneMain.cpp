@@ -97,6 +97,8 @@ namespace ms::scene_logic::scenes {
         listen<Event::PlayerDied>([this](const Event::PlayerDied&) { enterGameOver(); });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             if (key.code == sf::Keyboard::Key::F1) world->debugDraw = !world->debugDraw;
+            // final image / scene only / glow buffer / bloom only
+            if (key.code == sf::Keyboard::Key::F2) game.getRenderPipeline().cycleDebugView();
             // pause while playing, resume while paused; nothing during game over
             if (key.code == sf::Keyboard::Key::Escape) setPaused(state == GameState::Playing);
         });
@@ -232,9 +234,20 @@ namespace ms::scene_logic::scenes {
     void SceneMain::drawWorld(const float elapsedTime) {
         updateCamera(elapsedTime, false);
         auto& window = game.getMainWindow();
+        auto& pipeline = game.getRenderPipeline();
+        const auto& video = game.getSettings()->graphics;
+        pipeline.settings.bloom = video.bloom;
+        pipeline.settings.bloomIntensity = static_cast<float>(std::max(0.0, video.bloom_intensity));
+        pipeline.settings.vignette = static_cast<float>(std::clamp(video.vignette, 0.0, 1.0));
+
+        // the world goes into the pipeline's targets and comes out post-processed;
+        // the indicators (and later the UI) are drawn onto the window over it
+        if (pipeline.begin(window.getSize(), world->getCamera(), Game::BackgroundColor)) {
+            starfield.draw(pipeline.scene(), world->getCamera());
+            world->getECS().render();
+            pipeline.present(window);
+        }
         window.setView(world->getCamera());
-        starfield.draw(window, world->getCamera());
-        world->getECS().render();
         drawEnemyIndicators();
     }
 

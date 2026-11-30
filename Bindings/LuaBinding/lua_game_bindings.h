@@ -51,7 +51,7 @@ namespace ms::scripting {
     // bus:on_<event_name>(callback) for every event type the bus carries
     template<typename... Events>
     void bind_event_subscribers(sol::usertype<EventBus>& bus, utility::TypeList<Events...>) {
-        ((bus["on_" + to_lua_snake_case(std::meta::identifier_of(^^Events))] = make_event_subscriber<Events>()), ...);
+        ((bus["on_" + to_lua_snake_case(utility::typeIdentifier<Events>())] = make_event_subscriber<Events>()), ...);
     }
 
     // What Lua gets from ecs:get_<name>(entity). It holds the entity, not a pointer:

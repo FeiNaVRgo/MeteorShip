@@ -4,10 +4,12 @@
 // Textures, sprite sheets and shaders under assets/. A sprite sheet is a .png with a
 // .json array next to it that names its animations (name, width, height,
 // number_of_sprites, and optionally texture, order_of_sprites, frame_duration, loop).
-// Every .png under assets/UI is loaded as a texture by its file name.
+// Every .png under assets/UI is loaded as a texture by its file name. Shaders live under
+// assets/shaders: name.frag (and optionally name.vert / name.geom) become one program "name".
 
 #include <cstddef>
 #include <filesystem>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -21,12 +23,14 @@ namespace ms::utility {
     class AssetManager {
         void loadFile(const std::filesystem::path& path);
         void loadSpriteSheet(const std::filesystem::path& path);
-        void loadShader(const std::filesystem::path& path);
+        void loadShaders(const std::filesystem::path& folder);
+        void loadShader(const std::string& name, const std::filesystem::path& vertex,
+                        const std::filesystem::path& geometry, const std::filesystem::path& fragment);
         void loadUiTextures(const std::filesystem::path& folder);
         const sf::Texture& textureFor(const std::string& sheetName, const std::filesystem::path& file);
 
     public:
-        StringMap<std::vector<sf::Shader>> shaderMap;
+        StringMap<sf::Shader> shaderMap;
         StringMap<sf::Texture> textureMap; // sprite sheets and UI images
         StringMap<graphics::AnimatedSprite> spriteMap;
 
@@ -38,6 +42,8 @@ namespace ms::utility {
 
         [[nodiscard]] const graphics::AnimatedSprite* findSprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture* findTexture(std::string_view name) const;
+        // nullptr when the shader is missing or failed to compile (it was logged at load)
+        [[nodiscard]] sf::Shader* findShader(std::string_view name);
         // throws std::runtime_error naming the asset when it doesn't exist
         [[nodiscard]] const graphics::AnimatedSprite& sprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture& texture(std::string_view name) const;

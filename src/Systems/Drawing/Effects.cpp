@@ -26,6 +26,7 @@ namespace ms::systems {
         drawable.sprite = sprite->createInstance();
         // an effect must end, even if its JSON forgot "loop": false
         drawable.sprite->loop = false;
+        drawable.glow = 1.f; // explosions and impacts bloom
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
     }
 

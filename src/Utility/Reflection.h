@@ -5,8 +5,14 @@
 // one part of the game needs: names in snake_case, and enums to and from those names.
 // JSON files, Lua and the save state all spell enumerators the same way:
 //   FormationType::BiDirectional  <->  "bi_directional"
+//
+// Clang (and so CLion's clangd) can't parse reflection yet. It sees stand-ins with
+// the same signatures (see the #elif below), so the files that include this header
+// still get working code insight. The game itself is always built by GCC.
 
+#if defined(__cpp_impl_reflection)
 #include <meta>
+#endif
 
 #include <array>
 #include <cstddef>
@@ -37,6 +43,7 @@ namespace ms::utility {
     template<typename E>
     concept ReflectableEnum = std::is_enum_v<E>;
 
+#if defined(__cpp_impl_reflection)
     namespace detail {
         template<ReflectableEnum E>
         inline constexpr auto enumerators = std::define_static_array(std::meta::enumerators_of(^^E));
@@ -84,6 +91,28 @@ namespace ms::utility {
     consteval std::string_view typeIdentifier() {
         return std::meta::identifier_of(^^T);
     }
+
+#elif defined(__clang__)
+    // stand-ins for clangd only, never compiled into the game
+
+    template<ReflectableEnum E>
+    constexpr std::string_view enumIdentifier(E) { return {}; }
+
+    template<ReflectableEnum E>
+    std::string enumName(E) { return {}; }
+
+    template<ReflectableEnum E>
+    std::optional<E> enumFromName(std::string_view) { return std::nullopt; }
+
+    template<ReflectableEnum E>
+    std::string enumNameList() { return {}; }
+
+    template<typename T>
+    consteval std::string_view typeIdentifier() { return {}; }
+
+#else
+#error "Reflection.h needs C++26 reflection: build with GCC 16+ and -freflection"
+#endif
 }
 
 #endif //METEORSHIP_REFLECTION_H

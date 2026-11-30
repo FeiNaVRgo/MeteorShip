@@ -13,6 +13,7 @@
 #include "Audio/AudioManager.h"
 #include "BTNodes/BehaviorTreeRegistry.h"
 #include "Events/EventBus.h"
+#include "Graphics/RenderPipeline.h"
 #include "SceneLogic/SceneManager.h"
 #include "Scripting/ScriptManager.h"
 #include "Systems/Physics/OpenCLCollisionDetector.h"
@@ -37,6 +38,8 @@ namespace ms {
         sf::RenderWindow mainWindow;
         EventBus events;
         utility::AssetManager assetManager;
+        // owns render textures, so it must go before the window closes (declared after it)
+        graphics::RenderPipeline renderPipeline;
         audio::AudioManager audio;
         scene_logic::SceneManager sceneManager;
         systems::OpenCLCollisionDetector collisionDetector;
@@ -55,6 +58,9 @@ namespace ms {
         void frame(sf::Time elapsed);
 
     public:
+        // behind the starfield, and the window's clear colour in the menus
+        static constexpr sf::Color BackgroundColor{25, 45, 61};
+
         Game();
         ~Game();
         Game(const Game&) = delete;
@@ -69,6 +75,7 @@ namespace ms {
         void requestClose() { closeRequested = true; }
 
         utility::AssetManager& getAssetManager() { return assetManager; }
+        graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
         audio::AudioManager& getAudio() { return audio; }
         utility::Settings& getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made

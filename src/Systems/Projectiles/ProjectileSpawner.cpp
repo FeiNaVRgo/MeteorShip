@@ -57,6 +57,7 @@ namespace ms::systems {
             drawable.sprite.emplace(icon->getTexture(), icon->getTextureRect(), 1, std::nullopt);
         }
         if (drawable.sprite) {
+            drawable.glow = spellInfo.spell.getProjectileGlow();
             boundsSize = sf::Vector2f(drawable.sprite->rect.size);
             ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         }

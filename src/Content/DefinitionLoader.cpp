@@ -189,6 +189,7 @@ namespace ms::content {
             if (definition.has("projectile_sprite")) {
                 spell.setProjectileSprite(spriteAsset(assets, definition, "projectile_sprite"));
             }
+            spell.setProjectileGlow(std::max(0.f, definition.get("glow", 1.f)));
             return SpellDefinition{
                 .id = definition.required<std::string>("id"),
                 .spell = std::move(spell),

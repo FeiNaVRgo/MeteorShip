@@ -17,6 +17,9 @@ namespace ms::components {
         std::optional<graphics::AnimatedSprite> sprite;
         // while above 0 the sprite is drawn with a red tint (seconds; set on hits)
         float flashFor = 0.f;
+        // 0: drawn normally. Above 0: also drawn into the glow (emissive) buffer at this
+        // brightness, so it blooms; 1 is a full-brightness copy. Bullets and effects glow.
+        float glow = 0.f;
         //think we should make a field with based on what we are drawing so we know what views to use
         //now we can make static functions for initialization of vertices
     };

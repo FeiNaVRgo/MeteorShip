@@ -28,6 +28,14 @@ namespace ms::utility {
             int gpu_min_pairs = 4096;
         } collision;
 
+        struct Graphics {
+            bool bloom = true;
+            // 0 = no glow; 1 = the tuned default; above 1 = stronger
+            double bloom_intensity = 1.0;
+            // how much the screen corners darken, 0 = off
+            double vignette = 0.25;
+        } graphics;
+
         struct Gameplay {
             // 0: a new random seed every run. Anything else: every run uses this seed,
             // so a run logged as "Run seed N" in game.log can be played again
