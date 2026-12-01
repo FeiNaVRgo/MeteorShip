@@ -33,12 +33,13 @@ namespace ms::systems {
         const auto direction = utility::directionFromAngle(sf::radians(angleRadians));
         transform.setRotation(utility::rotationFromDirection(direction));
 
-        const float speed = spellInfo.finalStats.speed ? *spellInfo.finalStats.speed * speedMultiplier : 500.f;
+        // spells from JSON always have a speed; one made in Lua may not
+        const float speed = spellInfo.finalStats.speed.value_or(inventory::DefaultProjectileSpeed) * speedMultiplier;
 
         auto& rigidbody = ecs.addComponent<components::Rigidbody>(entity);
         rigidbody.velocity = direction * speed;
 
-        sf::Vector2f boundsSize(8.f, 8.f);
+        sf::Vector2f boundsSize(inventory::DefaultProjectileSize, inventory::DefaultProjectileSize);
         auto& projectile = ecs.addComponent<components::Projectile>(entity);
         projectile.owner = owner;
         projectile.team = teamOf(ecs, owner);
@@ -66,6 +67,8 @@ namespace ms::systems {
             ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         }
 
+        // the spell's "hitbox" wins over its sprite's size
+        if (const auto& size = spellInfo.spell.getProjectileSize()) boundsSize = *size;
         const auto halfSize = boundsSize / 2.f;
         ecs.addComponent<components::BoundingBox>(
             entity, components::BoundingBox{utility::centeredRect(origin, boundsSize)});
@@ -134,9 +137,15 @@ namespace ms::systems {
         const auto direction = velocity.x == 0.f && velocity.y == 0.f
                                    ? utility::angleToVector(transform.getRotation())
                                    : velocity;
-        const float angleRadians = utility::angleFromDirection(direction).asRadians();
-        const auto payloadAngles = projectile.payloadFormation.calculateAngles(
-            payload.size(), angleRadians);
+        // the spell's on_release hooks may turn the release (B6); copies first, since
+        // hooks may add entities, which moves components
+        const auto formation = projectile.payloadFormation;
+        const auto hooks = projectile.modifierHooks;
+        inventory::ModifierContext context{.world = world, .projectileEntity = projectileEntity,
+                                           .releaseAngle = utility::angleFromDirection(direction).asRadians()};
+        inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onRelease, context);
+        const float angleRadians = context.releaseAngle;
+        const auto payloadAngles = formation.calculateAngles(payload.size(), angleRadians);
 
         for (std::size_t index = 0; index < payload.size(); ++index) {
             const float payloadAngle = index < payloadAngles.size()

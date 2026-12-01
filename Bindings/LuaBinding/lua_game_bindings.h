@@ -4,6 +4,7 @@
 #include "lua_effects_bindings.h"
 #include "lua_reflection.h"
 
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -19,6 +20,7 @@
 #include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
+#include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/Projectile.h"
 #include "Components/Rigidbody.h"
@@ -34,6 +36,7 @@
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Systems/Health/Damage.h"
+#include "Systems/Pickup/Pickups.h"
 #include "Systems/Player/PlayerSystem.h"
 #include "Systems/Targeting.h"
 #include "Utility/AssetManager.h"
@@ -279,7 +282,11 @@ namespace ms::scripting {
                 return context.critical;
             }),
             // on_explode: the blast's reach in px (return false to deal its damage yourself)
-            "radius", sol::readonly_property([](const inventory::ModifierContext& context) { return context.radius; }));
+            "radius", sol::readonly_property([](const inventory::ModifierContext& context) { return context.radius; }),
+            // on_release: the heading its payload would leave around (return an angle to change it)
+            "release_angle", sol::readonly_property([](const inventory::ModifierContext& context) {
+                return context.releaseAngle;
+            }));
         // what a utility spell's function receives when the spell is cast
         lua.new_usertype<inventory::CastContext>("CastContext", sol::no_constructor,
             "world", sol::property([](inventory::CastContext& context) -> World& { return context.world; }),
@@ -385,6 +392,19 @@ namespace ms::scripting {
                 value.rectangles.push_back(rectangle);
             },
             "clear", [](Hitbox& value) { value.rectangles.clear(); });
+        // what a turret's "spread_function" gets for each shot
+        lua.new_usertype<inventory::SpreadContext>("SpreadContext", sol::no_constructor,
+            "world", sol::property([](inventory::SpreadContext& context) -> World& { return context.world; }),
+            "owner", sol::readonly_property([](const inventory::SpreadContext& context) { return context.owner; }),
+            "aim_angle", sol::readonly_property([](const inventory::SpreadContext& context) { return context.aimAngle; }),
+            "spread", sol::readonly_property([](const inventory::SpreadContext& context) {
+                return context.spreadDegrees;
+            }),
+            "index", sol::readonly_property([](const inventory::SpreadContext& context) { return context.index; }),
+            "count", sol::readonly_property([](const inventory::SpreadContext& context) { return context.count; }),
+            "shot_number", sol::readonly_property([](const inventory::SpreadContext& context) {
+                return context.shotNumber;
+            }));
         // what a turret's "target" function gets
         lua.new_usertype<inventory::TargetContext>("TargetContext", sol::no_constructor,
             "world", sol::property([](inventory::TargetContext& context) -> World& { return context.world; }),
@@ -401,14 +421,26 @@ namespace ms::scripting {
             // on_contact: the ship it touched
             "ship", sol::readonly_property([](const EnemyContext& context) {
                 return context.ship == ecs::NullEntity ? std::nullopt : std::optional(context.ship);
-            }),
-            // on_damage: what is about to land (return a number to change it), and from whom
-            "amount", sol::readonly_property([](const EnemyContext& context) { return context.amount; }),
-            "damage_type", sol::readonly_property([](const EnemyContext& context) { return context.damageType; }),
-            "critical", sol::readonly_property([](const EnemyContext& context) { return context.critical; }),
-            "source", sol::readonly_property([](const EnemyContext& context) {
-                return context.source == ecs::NullEntity ? std::nullopt : std::optional(context.source);
             }));
+        // what a world:spawn_pickup on_collect gets
+        lua.new_usertype<PickupContext>("PickupContext", sol::no_constructor,
+            "world", sol::property([](PickupContext& context) -> World& { return context.world; }),
+            "pickup", sol::readonly_property([](const PickupContext& context) { return context.pickup; }),
+            "ship", sol::readonly_property([](const PickupContext& context) { return context.ship; }),
+            "position", sol::readonly_property([](const PickupContext& context) { return context.position; }));
+        // what an "on_damage" hook gets (enemies, the ship, ecs:set_on_damage)
+        lua.new_usertype<DamageContext>("DamageContext", sol::no_constructor,
+            "world", sol::property([](DamageContext& context) -> World& { return context.world; }),
+            "entity", sol::readonly_property([](const DamageContext& context) { return context.entity; }),
+            // what is about to land (return a number to take that much instead)
+            "amount", sol::readonly_property([](const DamageContext& context) { return context.amount; }),
+            "damage_type", sol::readonly_property([](const DamageContext& context) { return context.damageType; }),
+            "critical", sol::readonly_property([](const DamageContext& context) { return context.critical; }),
+            "source", sol::readonly_property([](const DamageContext& context) {
+                return context.source == ecs::NullEntity ? std::nullopt : std::optional(context.source);
+            }),
+            // its health before this hit (return less than this to survive it)
+            "health", sol::readonly_property([](const DamageContext& context) { return context.health; }));
         // what a ship "controller" function gets every step
         lua.new_usertype<ShipContext>("ShipContext", sol::no_constructor,
             "world", sol::property([](ShipContext& context) -> World& { return context.world; }),
@@ -517,6 +549,24 @@ namespace ms::scripting {
                 if (!ecs.isEntityAlive(entity)) throw std::runtime_error("state: the entity is gone");
                 return game.getScripts().entityState(entity);
             },
+            // ecs:set_on_damage(entity, function(context) ... end): runs before any damage lands
+            // on it and may return the damage to take instead; nil removes it
+            "set_on_damage", [](ecs::ECS& ecs, ecs::Entity entity, sol::optional<sol::protected_function> callback) {
+                if (!ecs.isEntityAlive(entity)) throw std::runtime_error("set_on_damage: the entity is gone");
+                if (!callback) {
+                    ecs.removeComponent<OnDamage>(entity);
+                    return;
+                }
+                auto hook = [callback = *callback](DamageContext& context) {
+                    const auto result = callback(context);
+                    if (!checkLuaResult(result, "on_damage (set_on_damage)")) return;
+                    if (const auto amount = numberAnswer(result, "on_damage (set_on_damage)")) {
+                        context.amount = std::max(0.f, *amount);
+                    }
+                };
+                if (auto* existing = ecs.tryGetComponent<OnDamage>(entity)) existing->hook = std::move(hook);
+                else ecs.addComponent<OnDamage>(entity, OnDamage{std::move(hook)});
+            },
             "stop_steering", [](ecs::ECS& ecs, ecs::Entity entity) {
                 if (ecs.hasComponent<Rigidbody>(entity)) ecs.getComponent<Rigidbody>(entity).stopSteering();
             },
@@ -619,6 +669,26 @@ namespace ms::scripting {
             "nearest_enemy", [](World& world, const sf::Vector2f& position, const sol::optional<bool> onScreenOnly) {
                 const auto enemy = systems::nearestEnemy(world, position, onScreenOnly.value_or(true));
                 return enemy == ecs::NullEntity ? std::nullopt : std::optional(enemy);
+            },
+            // world:spawn_pickup(sprite, position, on_collect [, {life, magnetic, scale, glow}])
+            // -> the pickup. on_collect(context) runs when the ship flies over it; return
+            // false to leave it lying there (nothing, or true, takes it)
+            "spawn_pickup", [](World& world, const std::string& sprite, const sf::Vector2f& position,
+                               sol::protected_function onCollect, sol::optional<sol::table> options) {
+                components::Pickup pickup;
+                systems::PickupLook look;
+                if (options) {
+                    pickup.lifeLeft = options->get_or("life", pickup.lifeLeft);
+                    pickup.magnetic = options->get_or("magnetic", pickup.magnetic);
+                    look.scale = options->get_or("scale", look.scale);
+                    look.glow = options->get_or("glow", look.glow);
+                }
+                pickup.onCollect = [onCollect = std::move(onCollect)](PickupContext& context) {
+                    const auto result = onCollect(context);
+                    if (!checkLuaResult(result, "spawn_pickup on_collect")) return false;
+                    return booleanAnswer(result, "spawn_pickup on_collect").value_or(true);
+                };
+                return systems::spawnPickup(world, position, sprite, std::move(pickup), look);
             },
             // world:spawn_enemy(id, position) -> the new enemy, or nil (unknown id, or it failed)
             "spawn_enemy", [](World& world, const std::string& id, const sf::Vector2f& position) {

@@ -21,6 +21,7 @@ namespace ms::scene_logic {
             WavePlan plan;
             plan.loopHealthScale = std::max(1.f, root.get("loop_health_scale", plan.loopHealthScale));
             plan.loopCountScale = std::max(1.f, root.get("loop_count_scale", plan.loopCountScale));
+            plan.script = root.get<std::string>("script", {});
 
             for (const auto& waveObject : root.required<std::vector<utility::json::Object>>("waves")) {
                 const utility::json::Reader waveReader(waveObject, path.string());
@@ -29,13 +30,23 @@ namespace ms::scene_logic {
                 for (const auto& entryObject : waveReader.required<std::vector<utility::json::Object>>("entries")) {
                     const utility::json::Reader entry(entryObject, path.string());
                     const WaveEntry defaults;
-                    wave.entries.push_back({
+                    WaveEntry parsed{
                         .enemy = entry.required<std::string>("enemy"),
                         .count = std::max(0, static_cast<int>(entry.get("count", 1.f))),
                         .delay = std::max(0.f, entry.get("delay", defaults.delay)),
                         .interval = std::max(0.f, entry.get("interval", defaults.interval)),
-                        .spawn = entry.get("spawn", defaults.spawn),
-                    });
+                    };
+                    // "ring", "edge", "formation", or a Lua function from the file's "script"
+                    const auto spawn = entry.get<std::string>("spawn", "ring");
+                    if (const auto pattern = utility::enumFromName<SpawnPattern>(spawn)) {
+                        parsed.spawn = *pattern;
+                    } else if (plan.script.empty()) {
+                        entry.fail("unknown spawn '" + spawn + "' (use ring, edge, formation, or a Lua function "
+                                   "from a \"script\" in the wave file)");
+                    } else {
+                        parsed.spawnFunction = spawn;
+                    }
+                    wave.entries.push_back(std::move(parsed));
                 }
                 plan.waves.push_back(std::move(wave));
             }
@@ -137,7 +148,8 @@ namespace ms::scene_logic {
                     .index = state.spawned,
                     .groupSize = state.total,
                     .side = state.side,
-                    .healthScale = healthScale
+                    .healthScale = healthScale,
+                    .spawnFunction = entry.spawnFunction
                 });
                 ++state.spawned;
                 // a formation arrives in one go

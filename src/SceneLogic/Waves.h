@@ -27,6 +27,9 @@ namespace ms::scene_logic {
         float delay = 0.f;            // seconds after the wave starts
         float interval = 0.3f;        // seconds between spawns (ring and edge)
         SpawnPattern spawn = SpawnPattern::Ring;
+        // "spawn" naming a Lua function of the wave file's "script" instead of a pattern:
+        // it places each enemy (the scene calls it; `spawn` is the fallback)
+        std::string spawnFunction;
     };
 
     struct Wave {
@@ -39,6 +42,8 @@ namespace ms::scene_logic {
         // after the last wave the list starts again, harder each time round
         float loopHealthScale = 1.25f;
         float loopCountScale = 1.25f;
+        // "script": where entries' spawn functions are (a path in the game folder)
+        std::string script;
     };
 
     // Throws std::runtime_error with the file name if the file is missing or malformed.
@@ -51,6 +56,7 @@ namespace ms::scene_logic {
         int groupSize = 1;            // how many this entry spawns in total
         int side = 0;                 // 0 top, 1 right, 2 bottom, 3 left (edge and formation)
         float healthScale = 1.f;
+        std::string spawnFunction;    // the entry's Lua spawn function, if it has one
     };
 
     // how spawn positions are laid out around the view
@@ -98,6 +104,8 @@ namespace ms::scene_logic {
         [[nodiscard]] int waveNumber() const { return wavesStarted; }
         [[nodiscard]] bool betweenWaves() const { return inPause; }
         [[nodiscard]] float pauseRemaining() const { return inPause ? pauseLeft : 0.f; }
+        // the plan's "script", where its spawn functions are
+        [[nodiscard]] const std::string& script() const { return plan.script; }
     };
 }
 

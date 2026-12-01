@@ -140,7 +140,7 @@ namespace ms::scene_logic::scenes {
         world->registerSystem<systems::HealthSystem>();
         world->registerSystem<systems::TurretSystem>(inventory, inventoryPanel);
         world->registerSystem<systems::EnemyWeaponSystem>();
-        world->registerSystem<systems::PickupSystem>([this](const components::Pickup& pickup) {
+        pickupSystem = &world->registerSystem<systems::PickupSystem>([this](const components::Pickup& pickup) {
             return collectPickup(pickup);
         });
         animationSystem = &world->registerSystem<systems::AnimationSystem>();
@@ -206,6 +206,8 @@ namespace ms::scene_logic::scenes {
         const auto ship = content::DefinitionLoader{game.getScripts(), game.getAssetManager()}.loadShip(
             utility::dataPath(shipConfigPath), inventory::DefaultTurretMountCount);
         playerEntity = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
+        // how this ship collects things (its "pickups"), read every run like the rest
+        pickupSystem->setTuning(ship.pickups);
     }
 
     void SceneMain::startWaves() {
@@ -215,6 +217,7 @@ namespace ms::scene_logic::scenes {
             return;
         }
         // the file is read on every run, so wave edits show up on Restart
+        spawnFunctions.clear();
         try {
             waves.reset(loadWavePlan(utility::dataPath(waveFilePath)));
             if (waves.empty()) logging::warn("{} has no waves", waveFilePath);
@@ -363,14 +366,58 @@ namespace ms::scene_logic::scenes {
             const auto* definition = catalog.findEnemy(request.enemy);
             if (!definition) break;
             try {
-                factory.createEnemy(*definition, spawnPosition(request, world->getCamera(), utility::random()),
-                                    request.healthScale, facing);
+                // a Lua spawn function's place, or the entry's pattern (E6)
+                std::optional<sf::Vector2f> position;
+                if (!request.spawnFunction.empty()) position = luaSpawnPosition(request);
+                if (!position) position = spawnPosition(request, world->getCamera(), utility::random());
+                factory.createEnemy(*definition, *position, request.healthScale, facing);
             } catch (const std::exception& error) {
                 logging::writeOnce<logging::Level::Error>("spawn " + definition->id, "Failed to spawn enemy '{}': {}",
                                                           definition->id, error.what());
             }
         }
         spawnRequests.clear();
+    }
+
+    std::optional<sf::Vector2f> SceneMain::luaSpawnPosition(const SpawnRequest& request) {
+        const auto& name = request.spawnFunction;
+        const std::string what = "wave spawn function '" + name + "'";
+        auto& function = spawnFunctions[name];
+        if (function.empty()) {
+            try {
+                function = game.getScripts().function(waves.script(), name);
+            } catch (const std::exception& error) {
+                logging::writeOnce<logging::Level::Error>(what + " load", "{}: {}", what, error.what());
+                return std::nullopt;
+            }
+        }
+        if (!function.defined()) {
+            if (!function.isDisabled()) {
+                logging::writeOnce<logging::Level::Warn>(what + " missing", "{} isn't defined in {}; using ring spawns",
+                                                         what, waves.script());
+            }
+            return std::nullopt;
+        }
+        // what the function gets: the entry's spawn and the view (see CUSTOM_ENTITIES.md, Waves)
+        auto& lua = game.getScripts().state();
+        const auto& camera = world->getCamera();
+        sol::table context = lua.create_table();
+        context["world"] = world.get();
+        context["enemy"] = request.enemy;
+        context["index"] = request.index + 1;
+        context["count"] = request.groupSize;
+        context["side"] = request.side;
+        context["center"] = camera.getCenter();
+        context["view_size"] = camera.getSize();
+        if (const auto* ship = playerTransform()) context["ship"] = ship->getPosition();
+        const auto result = function.call(what, context);
+        if (!result) return std::nullopt;
+        if (result->get_type() == sol::type::userdata && result->get<sol::object>().is<sf::Vector2f>()) {
+            return result->get<sf::Vector2f>();
+        }
+        logging::writeOnce<logging::Level::Warn>(what + " answer", "{} must return an sf.Vector2f; using ring spawns",
+                                                 what);
+        return std::nullopt;
     }
 
     void SceneMain::onEntityDied(const Event::EntityDied& event) {

@@ -66,12 +66,26 @@ namespace ms::inventory {
             auto angles = payloadGroup.formation.calculateAngles(spells.size(), aimAngleRadians);
             for (std::size_t i = 0; i < spells.size(); ++i) {
                 float angle = (i < angles.size()) ? angles[i] : aimAngleRadians;
-                // spread (degrees): each shot leaves up to this far either side of its aim (L6);
-                // a utility spell isn't a shot, so it gets its aim as is
+                // spread (degrees): each shot leaves up to this far either side of its aim (L6),
+                // or where the turret's spread_function says (B7); a utility spell isn't a
+                // shot, so it gets its aim as is
                 const float spread = std::max(
                     0.f, stats.spread + spells[i].finalStats.spreadModification.value_or(0.f));
-                if (spread > 0.f && !spells[i].spell.isUtility()) {
-                    angle += sf::degrees(utility::random().uniform(-spread, spread)).asRadians();
+                if (!spells[i].spell.isUtility()) {
+                    std::optional<float> spreadAngle;
+                    if (spreadFunction) {
+                        const auto function = spreadFunction; // a copy: it may change the turret
+                        SpreadContext context{.world = world, .owner = owner, .aimAngle = angle,
+                                              .spreadDegrees = spread, .index = i + 1, .count = spells.size(),
+                                              .shotNumber = shotsFired};
+                        spreadAngle = function(context);
+                    }
+                    if (spreadAngle) {
+                        angle = *spreadAngle;
+                    } else if (spread > 0.f) {
+                        angle += sf::degrees(utility::random().uniform(-spread, spread)).asRadians();
+                    }
+                    ++shotsFired;
                 }
                 // a utility spell runs its function and makes no projectile
                 if (ms::systems::castSpell(world, owner, origin, angle, stats.speedMultiplier, spells[i]) !=

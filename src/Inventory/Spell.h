@@ -67,6 +67,9 @@ namespace ms::inventory {
         // happens (Lua: return false to deal it yourself; the effects still play)
         float radius = 0.f;
         bool explodes = true;
+        // on_release: the direction (radians) its payload's formation is centred on;
+        // starts as the projectile's heading, a hook may turn it (Lua: return an angle)
+        float releaseAngle = 0.f;
     };
 
     using ModifierFunc = std::function<void(ModifierContext&)>;
@@ -79,12 +82,13 @@ namespace ms::inventory {
         ModifierFunc canHit;      // before it hits something (or catches it in its blast)
         ModifierFunc onDamage;    // before its damage lands on a target
         ModifierFunc onExplode;   // when its blast (a "radius") goes off
+        ModifierFunc onRelease;   // when it releases its payload (a trigger)
 
         using Slot = ModifierFunc ProjectileModifierHook::*;
 
         // every hook by its JSON / Lua name ("on_init"...), so loaders and bindings
         // can walk them instead of naming each one
-        static constexpr std::array<std::pair<std::string_view, Slot>, 7> slots{{
+        static constexpr std::array<std::pair<std::string_view, Slot>, 8> slots{{
             {"on_init", &ProjectileModifierHook::onInit},
             {"on_update", &ProjectileModifierHook::onUpdate},
             {"on_collision", &ProjectileModifierHook::onCollision},
@@ -92,6 +96,7 @@ namespace ms::inventory {
             {"can_hit", &ProjectileModifierHook::canHit},
             {"on_damage", &ProjectileModifierHook::onDamage},
             {"on_explode", &ProjectileModifierHook::onExplode},
+            {"on_release", &ProjectileModifierHook::onRelease},
         }};
 
         [[nodiscard]] bool hasAnyHook() const {
@@ -107,6 +112,12 @@ namespace ms::inventory {
             if (const auto& function = hook.*slot) function(context);
         }
     }
+
+    // A projectile spell's "speed" when its file leaves it out (px/s). Set at load, so a
+    // speed modifier adds to it rather than to nothing.
+    inline constexpr float DefaultProjectileSpeed = 500.f;
+    // the hitbox (px) of a projectile with no sprite and no "hitbox"
+    inline constexpr float DefaultProjectileSize = 8.f;
 
     // Context passed to a utility spell's function when it is cast
     struct CastContext {
@@ -183,7 +194,14 @@ namespace ms::inventory {
         Behind
     };
 
+    // A formation laid out by a function (a multicast's Lua "formation"): the angles
+    // (radians) for `count` shots around `baseAngleRadians`, or nullopt when it has no
+    // usable answer (it failed, or gave the wrong number of angles).
+    using FormationFunction = std::function<std::optional<std::vector<float>>(std::size_t count, float baseAngleRadians)>;
+
     class SpellFormation {
+        FormationFunction function; // private, so the reflected Lua binding leaves it out
+
     public:
         FormationType type = FormationType::None;
         float spreadAngleDegrees = 0.f;
@@ -191,7 +209,11 @@ namespace ms::inventory {
         SpellFormation() = default;
         explicit SpellFormation(const FormationType type, const float spreadAngleDegrees = 0.f)
             : type(type), spreadAngleDegrees(spreadAngleDegrees) {}
+        explicit SpellFormation(FormationFunction function) : function(std::move(function)) {}
 
+        [[nodiscard]] bool hasFunction() const { return static_cast<bool>(function); }
+
+        // the function's angles when it has one and they are usable, else the built-in type's
         [[nodiscard]] std::vector<float> calculateAngles(std::size_t count, float baseAngleRadians) const;
     };
 
@@ -282,6 +304,7 @@ namespace ms::inventory {
         std::optional<sf::Sprite> icon;
         std::optional<graphics::AnimatedSprite> projectileSprite;
         float projectileGlow = 3.5f;
+        std::optional<sf::Vector2f> projectileSize; // "hitbox": [w, h]; else the sprite's size
         std::optional<components::Light> projectileLight;
         std::shared_ptr<const content::ActionTable> effects;
         ProjectileType type = Projectile{};
@@ -309,6 +332,9 @@ namespace ms::inventory {
         // how brightly its projectiles glow (Drawable::glow); "glow" in the spell's JSON
         [[nodiscard]] float getProjectileGlow() const { return projectileGlow; }
         void setProjectileGlow(const float g) { projectileGlow = g; }
+        // "hitbox": [w, h] in px, the projectile's hitbox; nullopt: its sprite's size
+        [[nodiscard]] const std::optional<sf::Vector2f>& getProjectileSize() const { return projectileSize; }
+        void setProjectileSize(std::optional<sf::Vector2f> size) { projectileSize = size; }
         // the light its projectiles carry ("light"; by default one in the sprite's colour)
         [[nodiscard]] const std::optional<components::Light>& getProjectileLight() const { return projectileLight; }
         void setProjectileLight(std::optional<components::Light> light) { projectileLight = std::move(light); }

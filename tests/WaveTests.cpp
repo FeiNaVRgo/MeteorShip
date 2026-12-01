@@ -1,5 +1,6 @@
 #include "TestFramework.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -101,4 +102,31 @@ TEST(waves_loop_harder) {
     CHECK(spawned == 6);                  // 3 scouts x count scale 2
     CHECK(last.back().healthScale == 2.f);
     CHECK(director.waveNumber() == 3);
+}
+
+TEST(wave_spawn_can_name_a_lua_function) {
+    const auto plan = loadWavePlan(writeTempFile("meteorship_waves_lua.json", R"({
+        "script": "scripts/lua/waves.lua",
+        "waves": [{ "entries": [
+            { "enemy": "scout", "count": 2, "spawn": "spiral" },
+            { "enemy": "scout", "count": 1, "spawn": "edge" }
+        ] }]
+    })"));
+    CHECK(plan.script == "scripts/lua/waves.lua");
+    CHECK(plan.waves[0].entries[0].spawnFunction == "spiral");
+    CHECK(plan.waves[0].entries[1].spawnFunction.empty());
+    CHECK(plan.waves[0].entries[1].spawn == SpawnPattern::Edge);
+
+    // the function's name reaches the spawn requests, for the scene to call
+    WaveDirector director;
+    director.reset(plan);
+    std::vector<SpawnRequest> all;
+    for (int step = 0; step < 60; ++step) director.update(0.1f, 0, all); // past the 3 s pause
+    CHECK(director.script() == "scripts/lua/waves.lua");
+    CHECK(std::ranges::count_if(all, [](const SpawnRequest& r) { return r.spawnFunction == "spiral"; }) == 2);
+    CHECK(std::ranges::count_if(all, [](const SpawnRequest& r) { return r.spawnFunction.empty(); }) == 1);
+
+    // a name that isn't a pattern needs a script to look in
+    CHECK_THROWS(loadWavePlan(writeTempFile("meteorship_waves_bad_spawn.json",
+                                            R"({"waves": [{ "entries": [{ "enemy": "scout", "spawn": "sprial" }] }]})")));
 }

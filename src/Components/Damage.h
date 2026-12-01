@@ -1,7 +1,14 @@
 #ifndef METEORSHIP_DAMAGE_H
 #define METEORSHIP_DAMAGE_H
 
+#include <functional>
 #include <unordered_map>
+
+#include "ECS/Entity.h"
+
+namespace ms {
+    class World;
+}
 
 namespace ms::components {
     // The one damage type list (Lua: ComponentDamageType; JSON: "fire", "frost"...).
@@ -33,6 +40,25 @@ namespace ms::components {
 
     // a critical hit does this many times the damage
     inline constexpr float CritMultiplier = 2.f;
+
+    // What an "on_damage" hook gets (Lua: DamageContext).
+    struct DamageContext {
+        World& world;
+        ecs::Entity entity{};                 // what is about to take the damage
+        float amount = 0.f;                   // after resistances; the hook may change it
+        DamageType damageType = DamageType::Projectile;
+        bool critical = false;
+        ecs::Entity source = ecs::NullEntity; // who is credited (a shot's shooter)
+        float health = 0.f;                   // its health before this hit
+    };
+
+    // "on_damage" of an enemy or the ship ("behavior"), or set from Lua with
+    // ecs:set_on_damage: runs before any damage lands on the entity, from any source,
+    // and may change context.amount (Lua: return a number). Armour, shields, a second
+    // life (return less than context.health).
+    struct OnDamage {
+        std::function<void(DamageContext&)> hook;
+    };
 
     // "resistances" of an enemy or the ship: damage of a type is multiplied by its
     // factor (0 = immune, 0.5 = half, 2 = double). Types not listed do full damage.

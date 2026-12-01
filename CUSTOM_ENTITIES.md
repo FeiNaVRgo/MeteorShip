@@ -54,6 +54,9 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
   Restart gives the starting spells their uses back.
 - `crit_chance_bonus` is the percent chance (0 to 100) that a hit is critical and does double
   damage. The old spelling `crit_change_bonus` is still read.
+- `speed` is 500 when a projectile spell leaves it out, and speed modifiers add to that.
+- `hitbox` (next to `stats`, as `[width, height]` in px) sets the projectile's hitbox; without
+  it the sprite's size is used (8 by 8 without a sprite).
 - `radius` makes a hit explode: everything with health within that many pixels that the shot
   is allowed to hit takes the spell's damage too.
 - `damage_type` is what its hits deal: `projectile` (the default), `fire`, `frost`,
@@ -73,12 +76,14 @@ function names from that script; projectile and static-projectile spells can use
 | `on_damage`    | before its damage lands on a target          | a number: the damage to deal instead        |
 | `on_collision` | after it hit something                       | `"keep"` / `"destroy"`, see below           |
 | `on_explode`   | when its blast (`radius`) goes off           | `false`: deal the blast damage yourself     |
+| `on_release`   | when a trigger releases its payload          | an angle (radians) to release it around     |
 | `on_death`     | when it ends                                 |                                             |
 
 Each gets a `ModifierContext`: `world`, `projectile_entity`, `target_entity` (nil when
 there is no target), `hit_normal`, `delta_time`, and for the hooks that ask something, the
 answer so far: `allowed` (can_hit: what the team rules say), `amount`, `damage_type` and
-`critical` (on_damage), `radius` (on_explode), `survives` (on_collision). Returning nothing
+`critical` (on_damage), `radius` (on_explode), `release_angle` (on_release: the heading it
+would use), `survives` (on_collision). Returning nothing
 leaves that answer as it is; with several hooks on one projectile they run in deck order and
 the last one that answers decides.
 
@@ -141,7 +146,20 @@ end
 
 A multicast spell accepts `draw` and optional `formation` (`spread`, `bi_directional`,
 `tri_directional`, `above_and_below`, `hexagonal`, `behind`, or `none`), plus
-`spread_angle_degrees`.
+`spread_angle_degrees`. Any other `formation` names a Lua function from the spell's
+`script` that lays the shots out itself: it gets `(count, base_angle)` (radians) and returns
+a list of `count` angles. A wrong answer is logged once and those shots go straight.
+
+```lua
+-- "formation": "fan_wide": the shots in a 90 degree fan, wider the more there are
+function fan_wide(count, base)
+    local angles = {}
+    for i = 1, count do
+        angles[i] = base + (i - (count + 1) / 2) * math.rad(90) / math.max(count - 1, 1)
+    end
+    return angles
+end
+```
 
 A utility spell makes no projectile. It names a Lua `function` (from its `script`) that runs
 each time the spell is cast. The function receives a `CastContext` with `world`, `owner` (the
@@ -178,6 +196,21 @@ ordered array of spell IDs), and optional `script` / `on_fire`. Turret stats are
 each shot leaves at a random angle up to that far either side of the aim. The `on_fire` Lua function
 receives `(world, owner_entity, origin, aim_angle_radians)` before the turret fires its deck.
 Returning `false` skips the built-in deck shot; return `true` to allow it.
+
+A turret's `spread` throws each shot a random angle either side. To shape it instead, name
+a `spread_function` from its `script`. It runs for every shot with a `SpreadContext`:
+`aim_angle` (radians, where the shot is aimed), `spread` (degrees, the turret's plus the
+spell's `spread_modification`), `index` and `count` (its place in the cast), `shot_number` (how
+many shots the turret has fired before, for patterns that move over time), `owner` and
+`world`. It returns the angle to fire at; if it fails, the random spread is used.
+
+```lua
+-- "spread_function": "sweep": shots sweep from one side of the spread to the other
+function sweep(context)
+    local phase = (context.shot_number % 8) / 7          -- 0 .. 1 over 8 shots
+    return context.aim_angle + math.rad(context.spread) * (phase * 2 - 1)
+end
+```
 
 An automatic turret aims at the nearest enemy on screen. To choose differently, name a
 `target` function from its `script`. It runs every step with a `TargetContext` (`world`,
@@ -240,16 +273,40 @@ enemy's `script`:
 - `on_contact` runs once when it starts touching the ship (`context.ship`). The usual
   `contact_damage` still applies every step of the touch; set it to 0 to leave that to the
   hook.
-- `on_damage` runs before any damage lands on it, from any source, with `context.amount`
-  (after its resistances), `damage_type`, `critical` and `source`. Return a number to take
-  that much instead: armour, a shield that soaks the first hits, a weak spot.
+- `on_damage` runs before any damage lands on it, from any source. It gets a
+  `DamageContext`: `amount` (after its resistances), `damage_type`, `critical`, `source`,
+  and `health` (what it has left before this hit). Return a number to take that much
+  instead: armour, a shield that soaks the first hits, a weak spot.
+
+The ship takes an `on_damage` too, in `player_ship.json`'s own `behavior` (from its
+`script`). That is the way to cheat death: return less than `context.health`.
+
+```lua
+-- one second life per run: the hit that would destroy the ship leaves it at 1 instead
+function second_life(context)
+    local state = context.world.ecs:state(context.entity)
+    if context.amount >= context.health and not state.used_second_life then
+        state.used_second_life = true
+        effects.trigger("second_life", context.entity)
+        return context.health - 1
+    end
+end
+```
+
+`ecs:set_on_damage(entity, function(context) ... end)` gives any entity one from Lua (a
+shield spell, a boss phase), replacing the one it had; `nil` removes it.
 
 Enemies and the ship (`player_ship.json`) can also resist damage types:
 `"resistances": { "fire": 0.5, "explosion": 0 }` multiplies fire damage by 0.5 and makes it
 immune to explosions; 2 would double it. Types not listed do full damage. Resistances apply
 first, then `on_damage`.
 
-Each gets an `EnemyContext` with `world` and `entity` too. `world:spawn_enemy(id, position)`
+An enemy that falls more than `far_distance` screens behind the camera (default 5, per axis)
+comes back to just outside the view on the side it was on, so it keeps chasing and the wave
+still needs it killed. `"when_far": "remove"` removes it instead, for enemies that may be
+left behind.
+
+The other three get an `EnemyContext` with `world` and `entity` too. `world:spawn_enemy(id, position)`
 makes another enemy (at full health, facing the ship) and returns it, or nil for an unknown
 id. Enemies spawned that way count for the wave like any other. `scripts/lua/enemies/behaviors.lua`
 has three to use or copy: `vary_health`, `explode_on_contact` (a kamikaze) and
@@ -312,7 +369,24 @@ id from `loot` is dropped where the enemy died. Flying over it adds the spell to
 inventory (if there is room). Drops blink and vanish after 15 seconds.
 
 Every kill also drops `scrap` (default 5), a gold diamond that drifts to the ship when it
-comes close. Scrap is spent in the shop that opens after each cleared wave: it offers three
+comes close. How the ship collects is in `player_ship.json`:
+`"pickups": { "radius": 30, "magnet_radius": 180, "magnet_speed": 420, "blink_time": 3 }`
+(pixels and seconds; these are the defaults), so an upgrade or a ship can reach further.
+
+Scripts can lay out pickups of their own:
+`world:spawn_pickup(sprite, position, on_collect [, { life = 15, magnetic = false, scale = 2, glow = 1.5 }])`.
+`on_collect(context)` runs when the ship flies over it, with `world`, `pickup`, `ship` and
+`position`; return `false` to leave it lying there, anything else takes it.
+
+```lua
+-- a health orb: heals 20 when the hull isn't full
+world:spawn_pickup("Fire-projectile", position, function(context)
+    local hull = context.world.ecs:get_health(context.ship)
+    if hull.current >= hull.max then return false end
+    hull:heal(20)
+    effects.trigger("pickup", context.ship)
+end, { magnetic = true })
+``` Scrap is spent in the shop that opens after each cleared wave: it offers three
 random spells and turrets (bought turrets come with their usual `spells`), a hull repair and
 a reroll, and the next wave waits until **NEXT WAVE** is pressed. A spell or turret costs its
 `price` in scrap (default 25 for spells, 80 for turrets); `"price": -1` keeps it out of the
@@ -386,9 +460,26 @@ longer read. The master volume is the slider in Settings.
 
 `enemy` is an enemy `id`, `delay` is the seconds after the wave starts, and `interval` is the
 time between two spawns. `spawn` is `ring` (random points just outside the screen), `edge`
-(along one side) or `formation` (a block just outside one side, all at once). Enemies never
-appear inside the view. The next wave starts once every enemy of this one is dead or has drifted
-too far away. After the last wave the list starts again, with health multiplied by
+(along one side) or `formation` (a block just outside one side, all at once). These never
+put enemies inside the view.
+
+`spawn` can also name a Lua function from a `"script"` at the top of the wave file, which
+says where each enemy appears. It gets a table: `enemy`, `index` and `count` (its place in the
+entry, from 1), `side` (0-3, the entry's random side), `center` and `view_size` (the camera),
+`ship` (its position, if any) and `world`; it returns an `sf.Vector2f`. If it fails, the
+enemy appears on the ring. Unlike the patterns, it may put enemies anywhere, on screen too.
+
+```lua
+-- scripts/lua/waves.lua, with "script": "scripts/lua/waves.lua" and "spawn": "circle_ship"
+function circle_ship(context)
+    local angle = (context.index - 1) / context.count * 2 * math.pi
+    local around = context.ship or context.center
+    return around + sf.Vector2f(math.cos(angle), math.sin(angle)) * 500
+end
+```
+
+The next wave starts once every enemy of this one is dead (or gone with `"when_far":
+"remove"`). After the last wave the list starts again, with health multiplied by
 `loop_health_scale` and counts by `loop_count_scale` each round. The file is read again on
 every Restart, so you can tune waves without restarting the game.
 

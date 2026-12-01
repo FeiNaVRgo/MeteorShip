@@ -139,3 +139,25 @@ TEST(modifier_changes_the_damage_type_of_shots_after_it) {
     CHECK(bolt.damageType == components::DamageType::Fire);
     CHECK(bolt.damage == 12.f);
 }
+
+TEST(formation_function_lays_out_the_shots_or_falls_back) {
+    // a function's angles are used when it gives one per shot
+    const inventory::SpellFormation fan{[](const std::size_t count, const float base) {
+        std::vector<float> angles;
+        for (std::size_t i = 0; i < count; ++i) angles.push_back(base + static_cast<float>(i));
+        return std::optional(angles);
+    }};
+    CHECK(fan.hasFunction());
+    CHECK(fan.calculateAngles(3, 1.f) == std::vector<float>({1.f, 2.f, 3.f}));
+
+    // no answer, or the wrong number of angles: the built-in layout (here "none": the
+    // callers send every shot straight along the one angle it gives)
+    const auto straight = inventory::SpellFormation{}.calculateAngles(3, 1.f);
+    const inventory::SpellFormation broken{[](std::size_t, float) { return std::optional(std::vector<float>{0.5f}); }};
+    CHECK(broken.calculateAngles(3, 1.f) == straight);
+    const inventory::SpellFormation failed{[](std::size_t, float) { return std::optional<std::vector<float>>{}; }};
+    CHECK(failed.calculateAngles(3, 1.f) == straight);
+
+    // the built-in layouts are unchanged
+    CHECK(inventory::SpellFormation{inventory::FormationType::Behind}.calculateAngles(2, 0.f).size() == 2);
+}

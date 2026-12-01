@@ -2,6 +2,7 @@
 #define METEORSHIP_TURRET_H
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -51,6 +52,21 @@ namespace ms::inventory {
         std::optional<sf::Vector2f> point;
     };
 
+    // What a turret's "spread_function" gets for each shot (Lua: SpreadContext).
+    struct SpreadContext {
+        World& world;
+        ecs::Entity owner{};
+        float aimAngle = 0.f;      // radians: where this shot is aimed (its formation slot)
+        float spreadDegrees = 0.f; // the turret's spread plus the spell's spread_modification
+        std::size_t index = 0;     // this shot's place in the cast, from 1
+        std::size_t count = 0;     // how many shots the cast has
+        std::uint64_t shotNumber = 0; // how many shots this turret has fired before, for patterns
+    };
+
+    // "spread_function" in a turret's JSON: where each shot goes instead of a random angle
+    // within the spread. nullopt (its Lua function failed) uses the random spread.
+    using SpreadFunction = std::function<std::optional<float>(SpreadContext&)>;
+
     // "target" in a turret's JSON: picks what the turret aims at in automatic mode,
     // instead of the nearest enemy on screen. nullopt means it had no answer (its Lua
     // function failed and was switched off), and the nearest enemy is used.
@@ -74,6 +90,8 @@ namespace ms::inventory {
         TurretTargetMode targetMode = TurretTargetMode::Automatic;
         std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> onFire;
         TargetPicker targetPicker;
+        SpreadFunction spreadFunction;
+        std::uint64_t shotsFired = 0; // every projectile it has fired, for spread patterns
         std::string fireSound = "shoot";
         float fireVolume = 0.4f;
 
@@ -149,6 +167,7 @@ namespace ms::inventory {
             onFire = std::move(hook);
         }
         void setTargetPicker(TargetPicker picker) { targetPicker = std::move(picker); }
+        void setSpreadFunction(SpreadFunction function) { spreadFunction = std::move(function); }
 
         // The target function's pick; nullopt without one (or when it had no answer).
         // A copy of the function runs, so it may change the inventory or the turret.

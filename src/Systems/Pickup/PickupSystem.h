@@ -15,18 +15,13 @@
 #include "Systems/Queries.h"
 
 namespace ms::systems {
-    // Things lying in space: they spin, blink before they vanish, and scrap drifts
-    // towards a ship close by. Touching one hands it to the collector, which says
+    // Things lying in space: they spin, blink before they vanish, and magnetic ones
+    // (scrap) drift towards a ship close by. Touching one collects it: a script's pickup
+    // runs its on_collect, anything else goes to the collector (the scene). Either says
     // whether it was taken (a full inventory leaves a spell where it is).
     class PickupSystem : public ecs::System {
     public:
-        struct Tuning {
-            float pickupRadius = 30.f;
-            float blinkTime = 3.f;     // pickups blink for this long before they vanish
-            float magnetRadius = 180.f;
-            float magnetSpeed = 420.f; // px/s
-            float spinSpeed = 90.f;    // degrees/s
-        };
+        using Tuning = components::PickupTuning;
         using Collector = std::function<bool(const components::Pickup&)>;
 
     private:
@@ -49,6 +44,9 @@ namespace ms::systems {
     public:
         explicit PickupSystem(Collector collect) : collect(std::move(collect)) {}
         PickupSystem(Collector collect, const Tuning& tuning) : collect(std::move(collect)), tuning(tuning) {}
+
+        // the ship's "pickups" settings, set for each run
+        void setTuning(const Tuning& newTuning) { tuning = newTuning; }
 
         void update(const float deltaTime) override {
             auto& ecs = getWorld().getECS();
@@ -75,7 +73,7 @@ namespace ms::systems {
                     const float distanceSquared = toShip.lengthSquared();
                     if (distanceSquared <= tuning.pickupRadius * tuning.pickupRadius) {
                         touched.push_back(entity);
-                    } else if (pickup.scrap > 0 && distanceSquared <= tuning.magnetRadius * tuning.magnetRadius) {
+                    } else if (pickup.magnetic && distanceSquared <= tuning.magnetRadius * tuning.magnetRadius) {
                         const float distance = std::sqrt(distanceSquared);
                         transform.move(toShip / distance * std::min(distance, tuning.magnetSpeed * deltaTime));
                     }
@@ -86,12 +84,21 @@ namespace ms::systems {
                 const auto* pickup = ecs.tryGetComponent<components::Pickup>(entity);
                 if (!pickup || pickup->taken) continue;
                 const components::Pickup item = *pickup; // the collector may move the pools
-                if (!collect(item)) continue;
+                if (!(item.onCollect ? collectScripted(entity, item, *player) : collect(item))) continue;
                 if (auto* stillThere = ecs.tryGetComponent<components::Pickup>(entity)) take(entity, *stillThere);
             }
         }
 
         void reset() override { touched.clear(); }
+
+    private:
+        // a script's pickup: its on_collect says whether it was taken
+        bool collectScripted(const ecs::Entity entity, const components::Pickup& item, const ecs::Entity ship) {
+            auto& world = getWorld();
+            components::PickupContext context{.world = world, .pickup = entity, .ship = ship,
+                                              .position = positionOf(world.getECS(), entity).value_or(sf::Vector2f{})};
+            return item.onCollect(context);
+        }
     };
 }
 

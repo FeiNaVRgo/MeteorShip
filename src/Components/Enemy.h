@@ -12,7 +12,6 @@
 #include <string_view>
 #include <utility>
 
-#include "Components/Damage.h"
 #include "ECS/Entity.h"
 
 namespace ms {
@@ -26,12 +25,6 @@ namespace ms::components {
         ecs::Entity entity{};                 // the enemy
         ecs::Entity killer = ecs::NullEntity; // on_death: who killed it, when known
         ecs::Entity ship = ecs::NullEntity;   // on_contact: the ship it touched
-        // on_damage: the damage about to land (after resistances; the hook may change
-        // it, Lua: return a number), its type, a crit?, and who is credited
-        float amount = 0.f;
-        DamageType damageType = DamageType::Projectile;
-        bool critical = false;
-        ecs::Entity source = ecs::NullEntity;
     };
 
     using EnemyHook = std::function<void(EnemyContext&)>;
@@ -42,15 +35,14 @@ namespace ms::components {
         EnemyHook onSpawn;   // once, when it has been made (before its "spawn" effects)
         EnemyHook onDeath;   // when its health runs out, before its drops and "death" effects
         EnemyHook onContact; // once per contact, when it starts touching the ship
-        EnemyHook onDamage;  // before damage lands on it, from any source
+        // ("on_damage" is a components::OnDamage, which the ship and Lua can give anything)
 
         using Slot = EnemyHook EnemyHooks::*;
         // every hook by its JSON / Lua name, so the loader can walk them
-        static constexpr std::array<std::pair<std::string_view, Slot>, 4> slots{{
+        static constexpr std::array<std::pair<std::string_view, Slot>, 3> slots{{
             {"on_spawn", &EnemyHooks::onSpawn},
             {"on_death", &EnemyHooks::onDeath},
             {"on_contact", &EnemyHooks::onContact},
-            {"on_damage", &EnemyHooks::onDamage},
         }};
     };
 
@@ -63,6 +55,11 @@ namespace ms::components {
         int scoreValue = 10;
         // its definition's hooks; null when it has none
         std::shared_ptr<const EnemyHooks> hooks;
+        // "far_distance": farther than this many screens from the camera (per axis) it
+        // counts as left behind; "when_far": "return" brings it back to just off screen
+        // (the default, so outrunning a wave doesn't skip it), "remove" deletes it
+        float farDistance = 5.f;
+        bool removeWhenFar = false;
     };
 
     // Runs one of the enemy's hooks, if it has one. The hooks are held while it runs,

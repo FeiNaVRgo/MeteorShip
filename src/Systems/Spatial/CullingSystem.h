@@ -6,38 +6,56 @@
 #include "Components/BoundingBox.h"
 #include "Components/Enemy.h"
 #include "Components/Projectile.h"
+#include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
+#include "Utility/Math.h"
 
 namespace ms::systems {
-    // Removes what is too far away to matter: projectiles that left the indexed area
-    // around the camera, and enemies left far behind (the waves spawn new ones).
-    // Ships and anything else are kept. Runs after SpatialIndexSystem.
+    // Deals with what is too far away to matter. Projectiles that left the indexed area
+    // around the camera are removed. An enemy left far behind (Enemy::farDistance
+    // screens from the camera centre, per axis) is brought back to just outside the
+    // view, on the side it was on, so outrunning a wave doesn't skip it; one with
+    // "when_far": "remove" is removed instead. Runs after SpatialIndexSystem.
     class CullingSystem : public ecs::System {
     public:
-        // Enemies whose centre is farther than this many screens from the camera
-        // centre are removed (measured per axis, in screen widths / heights).
-        static constexpr float EnemyDespawnDistanceInScreens = 5.f;
+        // how far outside the view (px) a returned enemy reappears
+        static constexpr float ReturnMargin = 48.f;
 
         void update(float) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
             const auto& indexed = world.getQuadtree().worldBounds;
             const auto& camera = world.getCamera();
-            const auto despawnHalfSize = camera.getSize() * EnemyDespawnDistanceInScreens;
 
             ecs.view<components::Projectile, components::BoundingBox>().each(
                 [&](const ecs::Entity entity, const components::Projectile&, const components::BoundingBox& box) {
                     if (!indexed.findIntersection(box.bounds)) world.queueRemoval(entity);
                 });
             ecs.view<components::Enemy, components::Transform>().each(
-                [&](const ecs::Entity entity, const components::Enemy&, const components::Transform& transform) {
+                [&](const ecs::Entity entity, const components::Enemy& enemy, components::Transform& transform) {
                     const auto offset = transform.getPosition() - camera.getCenter();
-                    if (std::abs(offset.x) > despawnHalfSize.x || std::abs(offset.y) > despawnHalfSize.y) {
+                    const auto far = camera.getSize() * enemy.farDistance;
+                    if (std::abs(offset.x) <= far.x && std::abs(offset.y) <= far.y) return;
+                    if (enemy.removeWhenFar) {
                         world.queueRemoval(entity);
+                        return;
                     }
+                    bringBack(ecs, entity, transform, camera, offset);
                 });
+        }
+
+    private:
+        // just outside the view in the direction it went, facing the middle, at rest
+        static void bringBack(ecs::ECS& ecs, const ecs::Entity entity, components::Transform& transform,
+                              const sf::View& camera, const sf::Vector2f offset) {
+            if (offset == sf::Vector2f{}) return;
+            const auto direction = offset.normalized();
+            const auto half = camera.getSize() / 2.f + sf::Vector2f(ReturnMargin, ReturnMargin);
+            transform.setPosition(camera.getCenter() + direction * utility::distanceToRectEdge(direction, half));
+            transform.setRotation(utility::rotationFromDirection(-direction));
+            if (auto* body = ecs.tryGetComponent<components::Rigidbody>(entity)) body->velocity = {};
         }
     };
 }

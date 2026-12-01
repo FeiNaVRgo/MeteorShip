@@ -55,3 +55,15 @@ TEST(ship_resistances_scale_damage_by_type) {
     // a damage type that doesn't exist is a mistake in the file
     CHECK_THROWS(loadShip(scripts, "bad_resistance"));
 }
+
+TEST(ship_on_damage_and_pickup_settings_load) {
+    scripting::ScriptManager scripts;
+    const auto ship = loadShip(scripts, "shielded");
+    CHECK(static_cast<bool>(ship.onDamage));
+    CHECK(ship.pickups.pickupRadius == 50.f);
+    CHECK(ship.pickups.magnetRadius == 300.f);
+    CHECK(ship.pickups.magnetSpeed == components::PickupTuning{}.magnetSpeed); // not given: the default
+    const auto plain = loadShip(scripts, "plain");
+    CHECK(!plain.onDamage);
+    CHECK(plain.pickups.pickupRadius == components::PickupTuning{}.pickupRadius);
+}

@@ -3,7 +3,6 @@
 #include <algorithm>
 
 #include "Components/Damage.h"
-#include "Components/Enemy.h"
 #include "Components/Health.h"
 #include "ECS/World.h"
 #include "Systems/Drawing/Actions.h"
@@ -24,12 +23,13 @@ namespace ms::systems {
         if (const auto* resistances = ecs.tryGetComponent<components::Resistances>(target)) {
             amount *= std::max(0.f, resistances->factorFor(damage.type));
         }
-        // then an enemy's own on_damage, which may change the amount (armour, shields...)
-        if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(target)) {
-            components::EnemyContext context{.world = world, .entity = target, .amount = amount,
-                                             .damageType = damage.type, .critical = damage.critical,
-                                             .source = credited};
-            components::runEnemyHook(*enemy, &components::EnemyHooks::onDamage, context);
+        // then its own on_damage, which may change the amount (armour, shields, a second life)
+        if (const auto* onDamage = ecs.tryGetComponent<components::OnDamage>(target); onDamage && onDamage->hook) {
+            const auto hook = onDamage->hook; // a copy: the hook may change the entity's components
+            components::DamageContext context{.world = world, .entity = target, .amount = amount,
+                                              .damageType = damage.type, .critical = damage.critical,
+                                              .source = credited, .health = before->current};
+            hook(context);
             amount = context.amount;
         }
         if (!(amount > 0.f)) return false;

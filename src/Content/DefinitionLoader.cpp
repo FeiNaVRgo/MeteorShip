@@ -1,6 +1,7 @@
 #include "DefinitionLoader.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -182,16 +183,28 @@ namespace ms::content {
                 if (!name) continue;
                 // a hook that fails is switched off until F5, for every enemy of this kind
                 (*hooks).*slot = [function = scriptFunction(scripts, definition, *name, "enemy behavior"),
-                                  answers = key == "on_damage",
                                   what = "enemy hook " + std::string(key) + " (" + definition.where() + ")"](
-                                     components::EnemyContext& context) {
-                    const auto result = function.call(what, context);
-                    // on_damage may answer with the damage to take instead
-                    if (!answers || !result) return;
-                    if (const auto amount = scripting::numberAnswer(*result, what)) context.amount = std::max(0.f, *amount);
-                };
+                                     components::EnemyContext& context) { (void)function.call(what, context); };
             }
             return hooks;
+        }
+
+        // "behavior": { "on_damage": name } of an enemy or the ship, as an OnDamage hook:
+        // the function may return the damage to take instead. Empty without one.
+        std::function<void(components::DamageContext&)> damageHook(scripting::ScriptManager& scripts,
+                                                                  const Reader& definition) {
+            if (!definition.has("behavior")) return {};
+            const auto name = definition.child("behavior").optional<std::string>("on_damage");
+            if (!name) return {};
+            return [function = scriptFunction(scripts, definition, *name, "on_damage"),
+                    what = "on_damage '" + *name + "' (" + definition.where() + ")"](
+                       components::DamageContext& context) {
+                if (const auto result = function.call(what, context)) {
+                    if (const auto amount = scripting::numberAnswer(*result, what)) {
+                        context.amount = std::max(0.f, *amount);
+                    }
+                }
+            };
         }
 
         // What a turret's "target" function returned: an entity (aim at it), an
@@ -227,6 +240,34 @@ namespace ms::content {
             return resistances;
         }
 
+        // A multicast's "formation" naming a Lua function: (count, base_angle) -> a list of
+        // `count` angles in radians. A wrong answer is logged once and the shots go
+        // straight; an error switches it off until F5.
+        inventory::SpellFormation luaFormation(scripting::ScriptManager& scripts, const Reader& definition,
+                                               const std::string& name) {
+            return inventory::SpellFormation{
+                [function = scriptFunction(scripts, definition, name, "formation"),
+                 what = "formation '" + name + "' (" + definition.where() + ")"](
+                    const std::size_t count, const float baseAngle) -> std::optional<std::vector<float>> {
+                    const auto result = function.call(what, count, baseAngle);
+                    if (!result) return std::nullopt;
+                    if (result->get_type() == sol::type::table) {
+                        std::vector<float> angles;
+                        const sol::table list = *result;
+                        for (std::size_t index = 1; index <= list.size(); ++index) {
+                            const sol::optional<double> angle = list[index];
+                            if (!angle || !std::isfinite(*angle)) break;
+                            angles.push_back(static_cast<float>(*angle));
+                        }
+                        if (angles.size() == count) return angles;
+                    }
+                    logging::writeOnce<logging::Level::Warn>(what + " answer",
+                                                             "{} must return a list of {} angles (radians)", what,
+                                                             count);
+                    return std::nullopt;
+                }};
+        }
+
         inventory::ProjectileStats spellStats(const Reader& stats, const bool makesProjectile) {
             // "crit_change_bonus" is the old spelling, still read so older files keep working
             auto critChance = stats.optional<float>("crit_chance_bonus");
@@ -241,7 +282,9 @@ namespace ms::content {
                 .rechargeTime = stats.optional<float>("recharge_time"),
                 .spreadModification = stats.optional<float>("spread_modification"),
                 .radius = stats.optional<float>("radius"),
-                .speed = stats.optional<float>("speed"),
+                // a projectile always has a speed, so a speed modifier adds to it (B9)
+                .speed = makesProjectile ? std::optional(stats.get("speed", inventory::DefaultProjectileSpeed))
+                                         : stats.optional<float>("speed"),
                 .critChanceBonus = critChance,
                 .damage = stats.optional<float>("damage"),
                 .damageType = stats.optional<components::DamageType>("damage_type"),
@@ -270,8 +313,14 @@ namespace ms::content {
                 case SpellKind::Multicast: {
                     const int draw = definition.nonNegative("draw", 2);
                     std::optional<inventory::SpellFormation> formation;
-                    if (const auto type = definition.optional<inventory::FormationType>("formation")) {
-                        formation.emplace(*type, definition.get("spread_angle_degrees", 0.f));
+                    if (const auto name = definition.optional<std::string>("formation")) {
+                        // a built-in layout ("spread", "hexagonal"...), or else a Lua function
+                        // from the spell's script (B5)
+                        if (const auto type = utility::enumFromName<inventory::FormationType>(*name)) {
+                            formation.emplace(*type, definition.get("spread_angle_degrees", 0.f));
+                        } else {
+                            formation.emplace(luaFormation(scripts, definition, *name));
+                        }
                     }
                     return inventory::Multicast{draw, formation, std::move(stats)};
                 }
@@ -305,6 +354,10 @@ namespace ms::content {
                 spell.setProjectileSprite(spriteAsset(assets, definition, "projectile_sprite"));
             }
             spell.setProjectileGlow(std::max(0.f, definition.get("glow", 3.5f)));
+            if (const auto size = definition.optional<sf::Vector2f>("hitbox")) {
+                if (!(size->x > 0.f) || !(size->y > 0.f)) definition.fail("'hitbox' must be [width, height] above 0");
+                spell.setProjectileSize(*size);
+            }
             if (makesProjectile) spell.setProjectileLight(projectileLight(definition, spell));
             spell.setEffects(optionalEffects(scripts, definition));
             return SpellDefinition{
@@ -348,6 +401,16 @@ namespace ms::content {
                     return result && result->get_type() == sol::type::boolean && result->get<bool>();
                 });
             }
+            if (const auto name = definition.optional<std::string>("spread_function")) {
+                // where each shot goes (radians) instead of a random angle within the spread
+                turret.setSpreadFunction([function = scriptFunction(scripts, definition, *name, "turret spread"),
+                                          what = "turret spread_function '" + *name + "' (" + definition.where() + ")"](
+                                             inventory::SpreadContext& context) -> std::optional<float> {
+                    const auto result = function.call(what, context);
+                    if (!result) return std::nullopt;
+                    return scripting::numberAnswer(*result, what);
+                });
+            }
             if (const auto name = definition.optional<std::string>("target")) {
                 // what it aims at in automatic mode; on error the nearest enemy, and the
                 // function is switched off until F5
@@ -387,6 +450,7 @@ namespace ms::content {
                 .turrets = definition.get<std::vector<std::string>>("turrets", {}),
                 .fireRange = definition.nonNegative("fire_range", defaults.fireRange),
                 .autoFire = definition.get("auto_fire", defaults.autoFire),
+                .farDistance = definition.positive("far_distance", defaults.farDistance),
                 .dropChance = std::clamp(definition.get("drop_chance", defaults.dropChance), 0.f, 1.f),
                 .loot = definition.get<std::vector<std::string>>("loot", {}),
                 .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
@@ -408,6 +472,13 @@ namespace ms::content {
             }
             enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
             enemy.hooks = enemyHooks(scripts, definition);
+            enemy.onDamage = damageHook(scripts, definition);
+            if (const auto whenFar = definition.optional<std::string>("when_far")) {
+                if (*whenFar != "return" && *whenFar != "remove") {
+                    definition.fail("'when_far' must be \"return\" or \"remove\"");
+                }
+                enemy.removeWhenFar = *whenFar == "remove";
+            }
             enemy.resistances = optionalResistances(definition);
             return enemy;
         });
@@ -443,6 +514,14 @@ namespace ms::content {
         if (result.light && result.light->radius <= 0.f) result.light.reset();
         result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
         result.resistances = optionalResistances(ship);
+        if (ship.has("pickups")) {
+            const auto pickups = ship.child("pickups");
+            auto& tuning = result.pickups;
+            tuning.pickupRadius = pickups.nonNegative("radius", tuning.pickupRadius);
+            tuning.magnetRadius = pickups.nonNegative("magnet_radius", tuning.magnetRadius);
+            tuning.magnetSpeed = pickups.nonNegative("magnet_speed", tuning.magnetSpeed);
+            tuning.blinkTime = pickups.nonNegative("blink_time", tuning.blinkTime);
+        }
 
         // The Lua parts. A broken script, controller or "lua" effect is logged and left
         // out instead of failing the file: there is no run without a ship, and the
@@ -456,6 +535,7 @@ namespace ms::content {
         };
         luaPart("script", [&] { loadScript(scripts, ship); });
         luaPart("effects", [&] { result.effects = optionalEffects(scripts, ship); });
+        luaPart("on_damage", [&] { result.onDamage = damageHook(scripts, ship); });
         if (const auto name = ship.optional<std::string>("controller")) {
             luaPart("controller", [&] {
                 result.handling.controller =

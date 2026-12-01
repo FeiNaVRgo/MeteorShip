@@ -6,6 +6,7 @@
 //   can_hit       true or false: whether it may hit the target
 //   on_damage     a number: the damage to deal instead (spells and enemies)
 //   on_explode    false: skip the built-in blast damage
+//   on_release    a number: the angle (radians) to release the payload around
 // Returning nothing leaves things as they are. Any other answer is logged once.
 
 #include <algorithm>
@@ -85,6 +86,8 @@ namespace ms::scripting {
             if (const auto amount = numberAnswer(result, what)) context.amount = std::max(0.f, *amount);
         } else if (slot == "on_explode") {
             if (const auto explodes = booleanAnswer(result, what)) context.explodes = *explodes;
+        } else if (slot == "on_release") {
+            if (const auto angle = numberAnswer(result, what)) context.releaseAngle = *angle;
         }
     }
 }

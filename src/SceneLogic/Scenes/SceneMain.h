@@ -4,6 +4,7 @@
 // A run: the ship, the waves, the shop between them, and game over.
 
 #include <optional>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "SceneLogic/RunStats.h"
 #include "SceneLogic/Shop.h"
 #include "SceneLogic/Waves.h"
+#include "Scripting/LuaScripts.h"
 #include "UI/GameHud.h"
 #include "UI/InventoryPanel.h"
 #include "Utility/Math.h"
@@ -34,6 +36,7 @@ namespace ms::systems {
     class BehaviorSystem;
     class CollisionSystem;
     class LightingSystem;
+    class PickupSystem;
     class ShaderEffectSystem;
 }
 
@@ -57,6 +60,8 @@ namespace ms::scene_logic::scenes {
         bool newBestScore = false;
         WaveDirector waves;
         std::vector<SpawnRequest> spawnRequests;
+        // the wave file's Lua spawn functions by name, found on first use (cleared each run)
+        std::unordered_map<std::string, scripting::LuaFunctionRef> spawnFunctions;
         int announcedWave = 0;
         bool warnedInventoryFull = false;
 
@@ -84,6 +89,7 @@ namespace ms::scene_logic::scenes {
         systems::ShaderEffectSystem* shaderEffectSystem = nullptr;
         systems::LightingSystem* lightingSystem = nullptr;
         systems::BehaviorSystem* behaviorSystem = nullptr;
+        systems::PickupSystem* pickupSystem = nullptr;
         systems::CollisionSystem* collisionSystem = nullptr;
         // F3: save the next frame's render buffers as PNGs (see captureFrame)
         bool captureRequested = false;
@@ -109,6 +115,8 @@ namespace ms::scene_logic::scenes {
         // one fixed simulation step: systems, waves, then the events they raised
         void step(float deltaTime);
         void spawnWaveEnemies();
+        // where a Lua spawn function puts this enemy; nullopt (logged once) when it can't say
+        std::optional<sf::Vector2f> luaSpawnPosition(const SpawnRequest& request);
         void onEntityDied(const Event::EntityDied& event);
         // score, kill count and the loot roll
         void onEnemyKilled(ecs::Entity enemy, const content::EnemyDefinition* definition,

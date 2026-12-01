@@ -91,6 +91,7 @@ namespace ms::scene_logic {
         attachBody(*world, player, std::move(body));
         attachLook(player, ship.light, ship.effects);
         if (ship.resistances) ecs.addComponent<components::Resistances>(player, *ship.resistances);
+        if (ship.onDamage) ecs.addComponent<components::OnDamage>(player, components::OnDamage{ship.onDamage});
         if (auto* drawable = ecs.tryGetComponent<components::Drawable>(player)) drawable->glow = ship.glow;
         systems::triggerAction(*world, "spawn", player, position);
         return player;
@@ -104,7 +105,9 @@ namespace ms::scene_logic {
             ecs.addComponent<components::Enemy>(enemy, components::Enemy{.definitionId = definition.id,
                                                                          .contactDamage = definition.contactDamage,
                                                                          .scoreValue = definition.score,
-                                                                         .hooks = definition.hooks});
+                                                                         .hooks = definition.hooks,
+                                                                         .farDistance = definition.farDistance,
+                                                                         .removeWhenFar = definition.removeWhenFar});
             if (!definition.turrets.empty()) {
                 components::EnemyWeapons weapons{
                     .turrets = {}, .range = definition.fireRange, .autoFire = definition.autoFire};
@@ -149,6 +152,9 @@ namespace ms::scene_logic {
             attachBody(*world, enemy, std::move(body));
             attachLook(enemy, definition.light, definition.effects);
             if (definition.resistances) ecs.addComponent<components::Resistances>(enemy, *definition.resistances);
+            if (definition.onDamage) {
+                ecs.addComponent<components::OnDamage>(enemy, components::OnDamage{definition.onDamage});
+            }
             if (auto* drawable = ecs.tryGetComponent<components::Drawable>(enemy)) drawable->glow = definition.glow;
         } catch (...) {
             ecs.destroyEntity(enemy);
@@ -209,6 +215,6 @@ namespace ms::scene_logic {
         drawable.vertices = std::move(diamond);
         drawable.glow = 1.5f;
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
-        ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value});
+        ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value, .magnetic = true});
     }
 }

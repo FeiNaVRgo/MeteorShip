@@ -5,6 +5,9 @@
 
 namespace ms::inventory {
     std::vector<float> SpellFormation::calculateAngles(const std::size_t count, const float baseAngleRadians) const {
+        if (function && count > 0) {
+            if (auto custom = function(count, baseAngleRadians); custom && custom->size() == count) return *custom;
+        }
         std::vector<float> angles;
         if (count == 0) return angles;
         angles.reserve(count);
