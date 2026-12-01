@@ -56,6 +56,11 @@ namespace ms::inventory {
         Spell* drawNextSpell(bool& wrapped);
         std::vector<std::unique_ptr<PayloadNode>> evaluateDraw(int drawCount, CastState& state, bool& wrapped,
                                                                std::size_t recursionDepth = 0);
+        // a trigger's payload: a sub-draw of one spell, its costs added to the cast
+        void drawTriggerPayload(PayloadNode& node, CastState& state, bool& wrapped, std::size_t recursionDepth);
+        // an Add Trigger ("other" with "adds_trigger") was cast: the shot it makes, if any
+        std::unique_ptr<PayloadNode> addTrigger(const Other& adder, CastState& state, bool& wrapped,
+                                                std::size_t recursionDepth);
         void flattenTree(const std::vector<std::unique_ptr<PayloadNode>>& nodes, const CastState& state);
 
     public:

@@ -1,0 +1,12 @@
+{
+  "id": "add_timer",
+  "name": "Add Timer",
+  "type": "other",
+  "price": 75,
+  "icon": "Impact",
+  "adds_trigger": "timer",
+  "stats": {
+    "mana_drain": 20,
+    "timer_life_time": 0.33
+  }
+}

@@ -1,6 +1,7 @@
 // Gameplay rules that don't need a running game: how a turret's deck resolves utility
 // spells, enemy shot requests, who is credited with damage, steering, and health.
 
+#include <cmath>
 #include <limits>
 #include <optional>
 
@@ -68,6 +69,102 @@ TEST(utility_spell_after_a_trigger_is_released_by_it) {
     CHECK(shots.size() == 1);
     CHECK(shots[0].payload.size() == 1);
     CHECK(shots[0].payload[0].spell.isUtility());
+}
+
+namespace {
+    inventory::Spell addTriggerSpell() {
+        return inventory::Spell{"Add Trigger",
+                                inventory::Other{{.manaDrain = 10.f}, inventory::TriggerType::Collision}};
+    }
+
+    inventory::Spell modifierSpell(inventory::ProjectileStats stats) {
+        return inventory::Spell{"Mod", inventory::ProjectileModifier{{}, std::move(stats)}};
+    }
+}
+
+TEST(add_trigger_fires_the_next_projectile_carrying_the_spell_after_it) {
+    auto turret = turretWith({addTriggerSpell(), boltSpell({.manaDrain = 5.f, .lifeTime = 1.f}),
+                              boltSpell({.manaDrain = 7.f, .lifeTime = 1.f})},
+                             1);
+    const float manaBefore = turret.getMana();
+    inventory::Payload payload(&turret);
+    const auto& shots = payload.gatherPayloadedSpells().front().resolvedSpells;
+    CHECK(shots.size() == 1);
+    CHECK(shots[0].finalStats.triggerType == inventory::TriggerType::Collision);
+    CHECK(shots[0].payload.size() == 1);
+    CHECK(shots[0].payload[0].finalStats.manaDrain == 7.f);
+    // Add Trigger and the payload are paid for, the target is free
+    CHECK(turret.getMana() == manaBefore - 17.f);
+}
+
+TEST(add_trigger_copies_modifiers_for_free_and_ignores_the_targets_side_effects) {
+    auto turret = turretWith({addTriggerSpell(),
+                              modifierSpell({.manaDrain = 20.f, .castDelay = 0.1f, .damage = 5.f}),
+                              boltSpell({.castDelay = 0.5f, .spreadModification = 3.f, .critChanceBonus = 10.f,
+                                         .damage = 10.f, .lifeTime = 1.f, .triggerType = inventory::TriggerType::Timer}),
+                              boltSpell()},
+                             1);
+    const float manaBefore = turret.getMana();
+    inventory::Payload payload(&turret);
+    const auto& group = payload.gatherPayloadedSpells().front();
+    const auto& shot = group.resolvedSpells.at(0);
+    CHECK(shot.finalStats.damage == 15.f);
+    CHECK(!shot.finalStats.spreadModification);
+    CHECK(!shot.finalStats.critChanceBonus);
+    CHECK(shot.finalStats.triggerType == inventory::TriggerType::Collision); // its own trigger is replaced
+    CHECK(turret.getMana() == manaBefore - 10.f);
+    CHECK(std::abs(group.castDelay - 0.1f) < 1e-5f); // the modifier's delay counts, the target's doesn't
+}
+
+TEST(add_trigger_skips_multicasts_and_affects_only_its_target) {
+    auto twin = inventory::Spell{"Twin", inventory::Multicast{2}};
+    // twin draws Add Trigger (bolt 1 carrying bolt 2) and then bolt 3, a plain shot; the
+    // multicast after Add Trigger is skipped and discarded
+    // (one more bolt at the end, so the deck isn't spent and the cursor shows the discards)
+    auto turret = turretWith({twin, addTriggerSpell(), twin, boltSpell(), boltSpell(), boltSpell(), boltSpell()}, 1);
+    inventory::Payload payload(&turret);
+    const auto& group = payload.gatherPayloadedSpells().front();
+    CHECK(group.resolvedSpells.size() == 2);
+    CHECK(group.resolvedSpells[0].payload.size() == 1);
+    CHECK(group.resolvedSpells[1].finalStats.triggerType == inventory::TriggerType::None);
+    CHECK(turret.getDeckCursor() == 6);
+}
+
+TEST(add_trigger_fails_without_a_projectile_to_target) {
+    // a utility spell has no projectile: nothing is fired and the deck is left as it was
+    auto turret = turretWith({addTriggerSpell(), modifierSpell({.damage = 5.f}), utilitySpell(), boltSpell()}, 1);
+    const float manaBefore = turret.getMana();
+    inventory::Payload payload(&turret);
+    CHECK(payload.gatherPayloadedSpells().empty());
+    CHECK(turret.getDeckCursor() == 1);
+    CHECK(turret.getMana() == manaBefore - 10.f);
+}
+
+TEST(add_trigger_with_nothing_to_carry_casts_the_target_as_it_is) {
+    // the modifier after it is no payload; it keeps the deck from being spent
+    auto turret = turretWith({addTriggerSpell(), boltSpell({.manaDrain = 5.f, .castDelay = 0.2f, .lifeTime = 1.f}),
+                              modifierSpell({.damage = 1.f})},
+                             1);
+    const float manaBefore = turret.getMana();
+    inventory::Payload payload(&turret);
+    const auto& groups = payload.gatherPayloadedSpells();
+    const auto& shot = groups.front().resolvedSpells.at(0);
+    CHECK(shot.finalStats.triggerType == inventory::TriggerType::None);
+    CHECK(shot.payload.empty());
+    CHECK(turret.getMana() == manaBefore - 10.f);
+    CHECK(turret.getDeckCursor() == 2);
+    CHECK(std::abs(groups.front().castDelay - 0.2f) < 1e-5f); // cast as it is: its delay counts
+}
+
+TEST(add_timer_gives_the_target_its_timer) {
+    auto addTimer = inventory::Spell{
+        "Add Timer", inventory::Other{{.manaDrain = 20.f, .timerLifeTime = 0.33f}, inventory::TriggerType::Timer}};
+    auto turret = turretWith({addTimer, boltSpell({.lifeTime = 1.f, .timerLifeTime = 2.f}), boltSpell()}, 1);
+    inventory::Payload payload(&turret);
+    const auto& shot = payload.gatherPayloadedSpells().front().resolvedSpells.at(0);
+    CHECK(shot.finalStats.triggerType == inventory::TriggerType::Timer);
+    CHECK(shot.finalStats.timerLifeTime == 0.33f);
+    CHECK(shot.payload.size() == 1);
 }
 
 TEST(damage_from_a_projectile_is_credited_to_its_shooter) {

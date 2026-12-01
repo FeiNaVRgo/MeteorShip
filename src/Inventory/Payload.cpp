@@ -69,6 +69,13 @@ namespace ms::inventory {
 
             auto& kind = spell->getProjectileType();
 
+            // Add Trigger and its kin take a draw and fire the next projectile in the deck
+            if (const auto* other = std::get_if<Other>(&kind); other && other->addsTrigger) {
+                --drawCount;
+                if (auto node = addTrigger(*other, state, wrapped, recursionDepth)) nodes.push_back(std::move(node));
+                continue;
+            }
+
             // a modifier shapes the spells after it; it takes a draw and gives one back
             if (const auto* modifier = std::get_if<ProjectileModifier>(&kind)) {
                 state.modifiers.combine(modifier->getStats());
@@ -101,17 +108,101 @@ namespace ms::inventory {
 
             // a trigger spell's payload is a sub-draw from the deck
             if (node->combinedStats.triggerType != TriggerType::None) {
-                CastState subState;
-                node->children = evaluateDraw(1, subState, wrapped, recursionDepth + 1);
-                node->payloadFormation = subState.formation.value_or(SpellFormation{});
-                state.manaDrain += subState.manaDrain;
-                state.castDelay += subState.castDelay;
-                state.rechargeTime += subState.rechargeTime;
+                drawTriggerPayload(*node, state, wrapped, recursionDepth);
             }
 
             nodes.push_back(std::move(node));
         }
         return nodes;
+    }
+
+    void Payload::drawTriggerPayload(PayloadNode& node, CastState& state, bool& wrapped,
+                                     const std::size_t recursionDepth) {
+        CastState subState;
+        node.children = evaluateDraw(1, subState, wrapped, recursionDepth + 1);
+        node.payloadFormation = subState.formation.value_or(SpellFormation{});
+        state.manaDrain += subState.manaDrain;
+        state.castDelay += subState.castDelay;
+        state.rechargeTime += subState.rechargeTime;
+    }
+
+    // Add Trigger, as https://noita.wiki.gg/wiki/Add_Trigger describes it. Looking ahead
+    // in what is left of the deck (it doesn't wrap around):
+    // - the target is the first projectile, static projectile, material or utility spell.
+    //   Modifiers on the way are copied into the cast for free (their stats, hooks, cast
+    //   delay and recharge apply, their mana and uses don't); multicasts, "other" spells
+    //   and other Add Triggers are skipped and do nothing.
+    // - no target, or a target with no projectile of its own (a utility spell): it fails.
+    //   Nothing is fired and the skipped spells stay in the deck to be cast as usual (the
+    //   modifier copies still apply).
+    // - otherwise the skipped spells and the target are discarded and the target spends a
+    //   use. If a projectile, static projectile, material or utility spell (uses not
+    //   checked) is still in the deck after it, the target's projectile is fired with the
+    //   adder's trigger, carrying the next spell drawn; its own cast delay, recharge,
+    //   spread, crit and trigger are ignored, and its mana is free. With no such spell the
+    //   target is cast as it is, for free, and releases nothing.
+    std::unique_ptr<Payload::PayloadNode> Payload::addTrigger(const Other& adder, CastState& state, bool& wrapped,
+                                                              const std::size_t recursionDepth) {
+        const auto& order = turret->deckOrder;
+        // the spell at a deck position, or nullptr for an empty slot
+        const auto spellAt = [this, &order](const std::size_t index) -> Spell* {
+            const std::size_t slot = order[index];
+            if (slot >= turret->spellOrder.size() || !turret->spellOrder[slot]) return nullptr;
+            return &*turret->spellOrder[slot];
+        };
+        const auto castable = [](const Spell& spell) { return spell.isProjectile() || spell.isUtility(); };
+
+        std::size_t index = turret->deckCursor;
+        Spell* target = nullptr;
+        for (; index < order.size(); ++index) {
+            Spell* spell = spellAt(index);
+            // a used-up spell is out of the deck, as when drawing
+            if (!spell || spell->getStats().usedUp()) continue;
+            if (castable(*spell)) {
+                target = spell;
+                break;
+            }
+            if (const auto* modifier = std::get_if<ProjectileModifier>(&spell->getProjectileType())) {
+                const auto& stats = modifier->getStats();
+                state.modifiers.combine(stats);
+                if (modifier->hook.hasAnyHook()) state.modifierHooks.push_back(modifier->hook);
+                state.castDelay += stats.castDelay.value_or(0.f);
+                state.rechargeTime += stats.rechargeTime.value_or(0.f);
+            }
+        }
+        if (!target || target->isUtility()) return nullptr;
+
+        bool hasPayload = false;
+        for (std::size_t after = index + 1; after < order.size() && !hasPayload; ++after) {
+            const Spell* spell = spellAt(after);
+            hasPayload = spell && castable(*spell);
+        }
+
+        turret->deckCursor = index + 1;
+        if (auto& uses = target->getStats().uses; uses && *uses > 0) --*uses;
+
+        auto node = std::make_unique<PayloadNode>(*target);
+        auto& stats = node->combinedStats;
+        if (hasPayload) {
+            stats.castDelay.reset();
+            stats.rechargeTime.reset();
+            stats.spreadModification.reset();
+            stats.critChanceBonus.reset();
+        } else {
+            state.castDelay += stats.castDelay.value_or(0.f);
+            state.rechargeTime += stats.rechargeTime.value_or(0.f);
+        }
+        stats.combine(state.modifiers);
+        node->modifierHooks = state.modifierHooks;
+        if (const auto* hook = ownHook(target->getProjectileType()); hook && hook->hasAnyHook()) {
+            node->modifierHooks.push_back(*hook);
+        }
+        if (!hasPayload) return node;
+
+        stats.triggerType = *adder.addsTrigger;
+        if (const auto& timer = adder.getStats().timerLifeTime) stats.timerLifeTime = timer;
+        drawTriggerPayload(*node, state, wrapped, recursionDepth);
+        return node;
     }
 
     void Payload::flattenTree(const std::vector<std::unique_ptr<PayloadNode>>& nodes, const CastState& state) {

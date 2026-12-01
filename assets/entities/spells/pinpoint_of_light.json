@@ -1,0 +1,52 @@
+{
+  "id": "pinpoint_of_light",
+  "name": "Pinpoint of Light",
+  "type": "projectile",
+  "price": 50,
+  "icon": "Pinpoint-icon",
+  "projectile_sprite": "Pinpoint-speck",
+  "glow": 4,
+  "hitbox": [
+    2,
+    14
+  ],
+  "light": {
+    "color": [
+      235,
+      245,
+      255
+    ],
+    "radius": 70,
+    "intensity": 0.9
+  },
+  "script": "scripts/lua/spells/pinpoint.lua",
+  "behavior": {
+    "on_init": "pinpoint_on_init",
+    "can_hit": "pinpoint_can_hit",
+    "on_death": "pinpoint_on_death"
+  },
+  "effects": {
+    "launch": [
+      { "material": "pinpoint_speck" }
+    ],
+    "impact": [
+      { "sprite": "Impact", "scale": 0.8, "glow": 2 },
+      { "light": { "color": [235, 245, 255], "radius": 70, "intensity": 1.2 }, "duration": 0.12 }
+    ],
+    "explode": [
+      { "sound": "explosion", "volume": 0.35 },
+      { "sprite": "Pinpoint-blast", "scale": 1.25, "glow": 3 },
+      { "light": { "color": [240, 245, 255], "radius": 110, "intensity": 1.6 }, "duration": 0.3 }
+    ]
+  },
+  "stats": {
+    "damage": 20,
+    "speed": 850,
+    "life_time": 1.5,
+    "mana_drain": 0,
+    "cast_delay": 0.67,
+    "spread_modification": 6,
+    "piercing": true,
+    "friendly_fire": true
+  }
+}

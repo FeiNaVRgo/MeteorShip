@@ -1,0 +1,5 @@
+[
+  {"name": "Pinpoint-speck", "texture": "Pinpoint-speck", "width": 11, "height": 11, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Pinpoint-blast", "texture": "Pinpoint-blast", "width": 16, "height": 16, "number_of_sprites": 8, "frame_duration": 0.05, "loop": false, "normal_map": false},
+  {"name": "Pinpoint-icon", "texture": "Pinpoint-icon", "width": 8, "height": 8, "number_of_sprites": 1, "normal_map": false}
+]

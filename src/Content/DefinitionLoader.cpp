@@ -308,8 +308,15 @@ namespace ms::content {
                     return inventory::ProjectileModifier{spellHooks(scripts, definition), std::move(stats)};
                 case SpellKind::Material:
                     return inventory::Material{std::move(stats)};
-                case SpellKind::Other:
-                    return inventory::Other{std::move(stats)};
+                case SpellKind::Other: {
+                    // "adds_trigger": Add Trigger and its kin (Payload::addTrigger)
+                    const auto addsTrigger = definition.optional<inventory::TriggerType>("adds_trigger");
+                    if (addsTrigger == inventory::TriggerType::None) definition.fail("'adds_trigger' can't be none");
+                    if (addsTrigger == inventory::TriggerType::Timer && !stats.timerLifeTime) {
+                        definition.fail("'adds_trigger': \"timer\" needs a 'timer_life_time' stat");
+                    }
+                    return inventory::Other{std::move(stats), addsTrigger};
+                }
                 case SpellKind::Multicast: {
                     const int draw = definition.nonNegative("draw", 2);
                     std::optional<inventory::SpellFormation> formation;
@@ -343,8 +350,10 @@ namespace ms::content {
         return loadAll<SpellDefinition>("spells", [this](const Reader& definition) {
             loadScript(scripts, definition);
             const auto kind = definition.get("type", SpellKind::Projectile);
+            // an "other" that adds a trigger fires the next spell's projectile, not its own
             const bool makesProjectile = kind == SpellKind::Projectile || kind == SpellKind::StaticProjectile ||
-                                         kind == SpellKind::Material || kind == SpellKind::Other;
+                                         kind == SpellKind::Material ||
+                                         (kind == SpellKind::Other && !definition.has("adds_trigger"));
             auto stats = spellStats(definition.child("stats"), makesProjectile);
 
             inventory::Spell spell{definition.required<std::string>("name"),

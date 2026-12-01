@@ -46,6 +46,15 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
 `crit_chance_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
 `collision`, `timer`, or `expiration`), `timer_life_time`, and `damage_type`.
 
+- `adds_trigger` (next to `stats`, on an `other` spell: `collision`, `timer` or `expiration`)
+  makes it work like Noita's [Add Trigger](https://noita.wiki.gg/wiki/Add_Trigger) family.
+  Example: `add_trigger.json`. It fires the next projectile left in the deck as a trigger
+  spell that carries the spell after that one. Modifiers between them are copied into the
+  cast for free, and multicasts and other `other` spells between them are skipped. The
+  target's mana, cast delay, recharge, spread, crit and own trigger are ignored. It fails,
+  leaving the deck as it was, when no projectile follows or the next castable spell is a
+  utility. With nothing left to carry, the target is cast normally for free. `timer` needs
+  a `timer_life_time` stat.
 - `glow` (default `3.5`, up to `4`) is how brightly its projectiles glow and bloom. `1` is
   the sprite's own brightness, `0` turns the glow off. Small bullets need about 3 to show a
   halo; a big projectile looks better nearer 1.

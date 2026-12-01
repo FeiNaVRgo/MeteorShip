@@ -1,0 +1,11 @@
+{
+  "id": "add_expiration_trigger",
+  "name": "Add Expiration Trigger",
+  "type": "other",
+  "price": 75,
+  "icon": "Impact",
+  "adds_trigger": "expiration",
+  "stats": {
+    "mana_drain": 20
+  }
+}

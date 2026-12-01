@@ -9,6 +9,6 @@
     "on_update": "seek_on_update"
   },
   "stats": {
-    "mana_drain": 12
+    "mana_drain": 5
   }
 }

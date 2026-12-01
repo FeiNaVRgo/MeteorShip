@@ -11,15 +11,15 @@
     "spells_per_cast": 1,
     "cast_delay": 0.1,
     "recharge_time": 0.35,
-    "mana_max": 100,
-    "mana_charge_speed": 10,
-    "capacity": 3,
+    "mana_max": 800,
+    "mana_charge_speed": 252,
+    "capacity": 10,
     "speed_multiplier": 1,
     "spread": 0
   },
   "spells": [
-    "pulse_bolt",
-    "knockback_modifier",
-    "pulse_bolt"
+    "pinpoint_of_light",
+    "seeking_charm",
+    "pinpoint_of_light"
   ]
 }

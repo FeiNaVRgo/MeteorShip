@@ -1,0 +1,11 @@
+{
+  "id": "add_trigger",
+  "name": "Add Trigger",
+  "type": "other",
+  "price": 50,
+  "icon": "Impact",
+  "adds_trigger": "collision",
+  "stats": {
+    "mana_drain": 10
+  }
+}

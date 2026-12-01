@@ -255,7 +255,19 @@ namespace ms::inventory {
     using Projectile = HookedSpell<struct MovingProjectileTag>;
     using StaticProjectile = HookedSpell<struct StaticProjectileTag>;
     using Material = PlainSpell<struct MaterialTag>;
-    using Other = PlainSpell<struct OtherTag>;
+
+    // "other". With "adds_trigger" it is Noita's Add Trigger / Add Timer / Add Expiration
+    // Trigger (https://noita.wiki.gg/wiki/Add_Trigger): it makes no shot of its own, but
+    // fires the next projectile in the deck as a trigger spell carrying the spell after
+    // it (Payload::addTrigger). Without it, it is cast like a projectile.
+    class Other : public ProjectileBase {
+    public:
+        std::optional<TriggerType> addsTrigger;
+
+        using ProjectileBase::ProjectileBase;
+        Other(ProjectileStats stats, std::optional<TriggerType> addsTrigger)
+            : ProjectileBase(std::move(stats)), addsTrigger(addsTrigger) {}
+    };
 
     // a spell that runs a function when cast (teleport, heal, add mana...) and makes no
     // projectile; see systems::castSpell
