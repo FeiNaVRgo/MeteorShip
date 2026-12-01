@@ -16,6 +16,7 @@
 
 #include "Components/Damage.h"
 #include "Components/Enemy.h"
+#include "Components/HealthBar.h"
 #include "Components/Light.h"
 #include "Components/Pickup.h"
 #include "Components/Player.h"
@@ -70,6 +71,9 @@ namespace ms::content {
         std::shared_ptr<const components::EnemyHooks> hooks;
         // "behavior": on_damage, attached as a components::OnDamage
         std::function<void(components::DamageContext&)> onDamage;
+        // "health_bar": false, or { "width", "height", "above", "color", "low_color",
+        // "low_below", "always" }; nullopt: the default bar
+        std::optional<components::HealthBar> healthBar;
         std::optional<components::Resistances> resistances; // "resistances": damage multipliers by type
     };
 

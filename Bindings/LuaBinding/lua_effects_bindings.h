@@ -10,10 +10,12 @@
 //   effects.material(entity, name [, { uniforms = { ... } }])               -> bool
 //   effects.material_uniform(entity, uniform, value)                        -> bool
 //   effects.clear(entity)
-//   effects.screen(name [, { duration = 0.5, x = .., y = .., stack = false, uniforms = { ... } }]) -> id
+//   effects.screen(name [, { duration = 0.5, x = .., y = .., follow = entity, stack = false, uniforms = { ... } }]) -> id
 //   effects.stop_screen(id)
 //   effects.flash(x, y [, { color = Color(..) or {r, g, b}, radius = 150, intensity = 2,
-//                           duration = 0.3, flicker = 0 }])                  -> entity
+//                           duration = 0.3, flicker = 0, fade = "quadratic" }]) -> entity
+//   effects.sprite(name, x, y [, { scale = 1, glow = 1 }])  a one-shot animation ("Explosion")
+//   effects.sound(name [, volume])                             a sound from assets/sounds
 //   effects.screen_uniform(id, uniform, value)                              -> bool
 //   effects.on(action, function(entity, x, y, action, details) ... end)    -> id
 //     (details: systems::ActionDetails as a table, see SHADERS.md)
@@ -37,6 +39,8 @@
 #include "ECS/World.h"
 #include "Game.h"
 #include "Systems/Drawing/Actions.h"
+#include "Systems/Drawing/Effects.h"
+#include "Utility/Reflection.h"
 #include "lua_reflection.h"
 
 namespace ms::scripting {
@@ -113,6 +117,7 @@ namespace ms::scripting {
 
     inline void lua_effects_bind(sol::state& lua, Game& game) {
         using namespace detail;
+        bind_reflected_enum<components::LightFade>(lua, "LightFade");
         new_reflected_usertype_snake_case<components::Light>(lua, "Light", sol::constructors<sol::types<>>());
 
         auto effects = lua.create_named_table("effects");
@@ -195,6 +200,7 @@ namespace ms::scripting {
                 const sol::optional<float> x = (*options)["x"];
                 const sol::optional<float> y = (*options)["y"];
                 if (x && y) effect.worldCenter = sf::Vector2f(*x, *y);
+                if (const sol::optional<ecs::Entity> follow = (*options)["follow"]) effect.follow = *follow;
                 stack = options->get_or("stack", false);
             }
             return systems::addScreenShader(world, std::move(effect), stack);
@@ -213,8 +219,24 @@ namespace ms::scripting {
                 light.intensity = options->get_or("intensity", light.intensity);
                 light.flicker = options->get_or("flicker", light.flicker);
                 duration = options->get_or("duration", duration);
+                if (const sol::optional<std::string> fade = (*options)["fade"]) {
+                    const auto parsed = utility::enumFromName<components::LightFade>(*fade);
+                    if (!parsed) throw std::runtime_error("effects.flash: fade must be quadratic, linear or none");
+                    light.fade = *parsed;
+                }
             }
             return systems::flashLight(currentWorld(game), {x, y}, light, duration);
+        };
+
+        effects["sprite"] = [&game](const std::string& name, const float x, const float y,
+                                    sol::optional<sol::table> options) {
+            const float scale = options ? options->get_or("scale", 1.f) : 1.f;
+            const float glow = options ? options->get_or("glow", 1.f) : 1.f;
+            systems::spawnEffect(currentWorld(game), name, {x, y}, scale, glow);
+        };
+
+        effects["sound"] = [&game](const std::string& name, sol::optional<float> volume) {
+            systems::playSound(currentWorld(game), name, volume.value_or(1.f));
         };
     }
 }

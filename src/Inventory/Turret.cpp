@@ -30,13 +30,18 @@ namespace ms::inventory {
         return targetMode;
     }
 
-    void Turret::updateCooldown(const float elapsedTime) {
+    bool Turret::updateCooldown(const float elapsedTime) {
         castDelayRemaining = std::max(0.f, castDelayRemaining - elapsedTime);
+        bool recharged = false;
         if (rechargeRemaining > 0.f) {
             rechargeRemaining = std::max(0.f, rechargeRemaining - elapsedTime);
-            if (rechargeRemaining == 0.f) resetDeck();
+            if (rechargeRemaining == 0.f) {
+                resetDeck();
+                recharged = true;
+            }
         }
         mana = std::min(stats.manaMax, mana + stats.manaChargeSpeed * elapsedTime);
+        return recharged;
     }
 
     void Turret::resetDeck() {
@@ -95,7 +100,8 @@ namespace ms::inventory {
             }
         }
         if (fired && !fireSound.empty()) ms::systems::playSound(world, fireSound, fireVolume);
-        if (fired) ms::systems::triggerAction(world, "fire", owner, origin);
+        // at the muzzle; the turret's own "fire" effects first (a muzzle flash), then the ship's
+        if (fired) ms::systems::triggerAction(world, "fire", owner, origin, {.effects = effects});
     }
 
     bool Turret::setSpell(const std::size_t slot, Spell spell) {

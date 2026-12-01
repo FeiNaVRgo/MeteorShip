@@ -123,6 +123,20 @@ namespace ms::graphics {
         bool setScreenUniform(int id, const std::string& uniform, UniformValue value);
         static constexpr std::size_t MaxScreenEffects = 8;
         void clearScreenEffects() { screenEffects.clear(); }
+
+        // Moves the centre of every screen effect that follows an entity to where
+        // positionOf(entity) says it is now; one whose entity is gone stays put.
+        template<typename PositionOf>
+        void followEntities(PositionOf&& positionOf) {
+            for (auto& effect : screenEffects) {
+                if (effect.follow == ecs::NullEntity) continue;
+                if (const std::optional<sf::Vector2f> position = positionOf(effect.follow)) {
+                    effect.worldCenter = *position;
+                } else {
+                    effect.follow = ecs::NullEntity;
+                }
+            }
+        }
         [[nodiscard]] std::size_t screenEffectCount() const { return screenEffects.size(); }
 
         // Lights, blurs and combines everything and draws it over the whole of

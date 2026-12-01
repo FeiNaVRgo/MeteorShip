@@ -6,6 +6,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -91,6 +92,7 @@ namespace ms::inventory {
         std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> onFire;
         TargetPicker targetPicker;
         SpreadFunction spreadFunction;
+        std::shared_ptr<const content::ActionTable> effects;
         std::uint64_t shotsFired = 0; // every projectile it has fired, for spread patterns
         std::string fireSound = "shoot";
         float fireVolume = 0.4f;
@@ -152,7 +154,8 @@ namespace ms::inventory {
         TurretTargetMode getTargetMode() const { return targetMode; }
         void setTargetMode(TurretTargetMode mode) { targetMode = mode; }
         TurretTargetMode toggleTargetMode();
-        void updateCooldown(float elapsedTime);
+        // counts the cooldowns down; true on the call that finished a recharge
+        bool updateCooldown(float elapsedTime);
         bool readyToShoot() const {
             return castDelayRemaining <= 0.f && rechargeRemaining <= 0.f;
         }
@@ -167,6 +170,9 @@ namespace ms::inventory {
             onFire = std::move(hook);
         }
         void setTargetPicker(TargetPicker picker) { targetPicker = std::move(picker); }
+        // "effects": its own "fire" / "recharge" effects (a muzzle flash), before the ship's
+        [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getEffects() const { return effects; }
+        void setEffects(std::shared_ptr<const content::ActionTable> table) { effects = std::move(table); }
         void setSpreadFunction(SpreadFunction function) { spreadFunction = std::move(function); }
 
         // The target function's pick; nullopt without one (or when it had no answer).

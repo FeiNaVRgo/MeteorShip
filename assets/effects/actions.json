@@ -48,6 +48,9 @@
     { "sound": "pickup", "volume": 0.8 },
     { "light": { "color": [255, 210, 110], "radius": 130, "intensity": 1.4 }, "duration": 0.35 }
   ],
+  "pickup_expiring": [
+    { "blink": 0.27, "rate": 6 }
+  ],
   "pickup_scrap": [
     { "sound": "pickup", "volume": 0.35 },
     { "light": { "color": [255, 210, 110], "radius": 130, "intensity": 1.4 }, "duration": 0.35 }

@@ -70,6 +70,8 @@ The game's art direction. Every key is optional.
   - It only shows with normal maps on.
 - `post`: screen shaders that always run, after the timed ones. They aren't affected by
   the SCREEN FX setting.
+- `scrap`: `{ "color": [255, 205, 70], "glow": 1.5 }`, the scrap diamonds.
+- `loot`: `{ "glow": 1.5 }`, the spells enemies drop.
 
 The player's choices come on top: bloom, glow, vignette, screen effects, lights,
 ambient, normal maps and surface strength. They are set on Settings → GRAPHICS and
@@ -168,6 +170,14 @@ The game triggers these actions. The subject is the entity the action happens to
 | `shop_open`  | a cleared wave opened the shop (no subject)                     |
 | `shop_buy`   | something was bought in the shop (no subject)                   |
 | `shop_repair`| the hull was repaired in the shop (the ship)                    |
+| `expire`     | a projectile whose life or trigger timer ran out                |
+| `release`    | a trigger projectile releasing its payload                      |
+| `recharge`   | a turret's deck recharged (the ship's turret, or the enemy)     |
+| `low_health` | a hit took it to 30% of its health or less (once per crossing)  |
+| `invulnerable_end` | it can be hurt again (the ship after its post-hit blink)  |
+| `pickup_expiring` | a pickup with 3 s left (`blink_time`); it blinks by default |
+| `return`     | an enemy left far behind was brought back to the view's edge    |
+| `despawn`    | an enemy with `"when_far": "remove"` is being removed           |
 
 Every sound the game makes, except a turret's `fire_sound`, is a `sound` effect on one of
 these actions in `actions.json`, so a mod can change, add or silence it there.
@@ -225,8 +235,12 @@ Each effect is an object with exactly one of these keys:
 - `screen` runs on the whole picture, centred on the subject.
   - A second copy of the same screen shader restarts the running one; `"stack": true`
     runs both (8 at most).
+  - `"follow": true` keeps it centred on the subject as it moves (a distortion around
+    a boss) until the subject is gone.
   - Skipped when the player turns SCREEN FX off.
-- `light` is a flash at the subject's position that fades out over `duration`.
+- `light` is a flash at the subject's position that fades out over `duration`. Its
+  `"fade"` is `quadratic` (bright, then a quick fade; the default), `linear` or `none`
+  (full brightness until it ends).
 - `sprite` plays a one-shot animation at the subject's position, `scale` times its size,
   blooming at `glow` (0-4, default 1). On `explode` the scale also grows with the blast
   (radius / 16, at least 1).
@@ -236,7 +250,7 @@ Each effect is an object with exactly one of these keys:
 - `blink` makes the subject switch `rate` times a second (default 10) between its normal
   opacity and this much of it (0-1). Without a `duration` it blinks for as long as the
   subject can't be hurt, which is how the ship shows its `invulnerability_time` in
-  `player_hit`.
+  `player_hit`, or for a pickup until it vanishes (`pickup_expiring`).
 - `lua` calls a Lua function `(entity, x, y, action, details)` (see "Action details"
   below). It is looked up in the effect's
   `"script"`, else in the `"script"` of the enemy, ship or spell the effects belong to, else
@@ -300,7 +314,10 @@ effects.material_uniform(entity, "amount", 0.8)          -- change a material's 
 effects.clear(entity)
 local id = effects.screen("shockwave", { x = 100, y = 200, duration = 1, uniforms = { size = 0.5 } })
 effects.stop_screen(id)
-effects.flash(x, y, { color = Color(120, 255, 170), radius = 200, intensity = 2, duration = 0.4 })
+effects.flash(x, y, { color = Color(120, 255, 170), radius = 200, intensity = 2, duration = 0.4, fade = "linear" })
+effects.screen("shockwave", { follow = boss, duration = 2 })  -- centred on `boss` as it moves
+effects.sprite("Explosion", x, y, { scale = 2, glow = 1 })   -- a one-shot animation
+effects.sound("explosion", 0.6)                                -- a sound from assets/sounds
 
 -- reacting to actions (runs after the JSON effects)
 local hook = effects.on("death", function(entity, x, y, action)

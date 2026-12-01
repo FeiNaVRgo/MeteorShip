@@ -13,9 +13,17 @@
 #include "Graphics/RenderPipeline.h"
 
 namespace ms::content {
+    // how things lying in space look ("scrap" and "loot" in look.json)
+    struct PickupsLook {
+        sf::Color scrapColor{255, 205, 70}; // "scrap": { "color" }: the diamond
+        float scrapGlow = 1.5f;             // "scrap": { "glow" }
+        float lootGlow = 1.5f;              // "loot": { "glow" }: dropped spells
+    };
+
     struct Look {
         graphics::RenderPipeline::Settings settings;
         std::vector<EffectSpec> post; // "post": screen effects that run all the time
+        PickupsLook pickups;
     };
 
     // The file's look over the defaults; the defaults alone (logged) when it is

@@ -7,6 +7,7 @@
 #include "Components/ShaderEffects.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
+#include "Systems/Queries.h"
 
 namespace ms::systems {
     // Ages the timed shader effects on entities and drops the finished ones; an
@@ -23,6 +24,9 @@ namespace ms::systems {
                     if (effects.timed.empty() && !effects.material) empty.push_back(entity);
                 });
             for (const auto entity : empty) ecs.removeComponent<components::ShaderEffects>(entity);
+            // screen effects that follow something (a boss's distortion, a gravity well)
+            getWorld().getRenderPipeline().followEntities(
+                [&ecs](const ecs::Entity entity) { return positionOf(ecs, entity); });
         }
     };
 }

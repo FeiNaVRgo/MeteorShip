@@ -161,3 +161,14 @@ TEST(formation_function_lays_out_the_shots_or_falls_back) {
     // the built-in layouts are unchanged
     CHECK(inventory::SpellFormation{inventory::FormationType::Behind}.calculateAngles(2, 0.f).size() == 2);
 }
+
+TEST(turret_reports_the_step_its_recharge_finishes) {
+    auto turret = turretWith({boltSpell()}, 1);
+    inventory::Payload payload(&turret);
+    payload.gatherPayloadedSpells(); // the one spell is cast: the deck is spent, recharge starts
+    CHECK(!turret.readyToShoot());
+    CHECK(!turret.updateCooldown(0.01f));     // still recharging
+    CHECK(turret.updateCooldown(10.f));       // this step finished it: "recharge"
+    CHECK(!turret.updateCooldown(0.01f));     // and only once
+    CHECK(turret.readyToShoot());
+}

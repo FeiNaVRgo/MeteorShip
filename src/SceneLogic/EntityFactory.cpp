@@ -152,6 +152,7 @@ namespace ms::scene_logic {
             attachBody(*world, enemy, std::move(body));
             attachLook(enemy, definition.light, definition.effects);
             if (definition.resistances) ecs.addComponent<components::Resistances>(enemy, *definition.resistances);
+            if (definition.healthBar) ecs.addComponent<components::HealthBar>(enemy, *definition.healthBar);
             if (definition.onDamage) {
                 ecs.addComponent<components::OnDamage>(enemy, components::OnDamage{definition.onDamage});
             }
@@ -192,7 +193,7 @@ namespace ms::scene_logic {
         if (const auto* icon = spell->getIcon()) {
             components::Drawable drawable;
             drawable.sprite = graphics::AnimatedSprite::fromSprite(*icon);
-            drawable.glow = 1.5f; // loot stands out against the dark
+            drawable.glow = game.getLook().pickups.lootGlow; // loot stands out against the dark
             ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         }
         ecs.addComponent<components::Pickup>(entity, components::Pickup{.spellId = spellId});
@@ -210,10 +211,11 @@ namespace ms::scene_logic {
         const float radius = 5.f + std::min(static_cast<float>(value), 20.f) * 0.3f;
         sf::VertexArray diamond(sf::PrimitiveType::TriangleFan, 4);
         const sf::Vector2f corners[] = {{0.f, -radius}, {radius * 0.7f, 0.f}, {0.f, radius}, {-radius * 0.7f, 0.f}};
-        for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], sf::Color(255, 205, 70)};
+        const auto& look = game.getLook().pickups;
+        for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], look.scrapColor};
         components::Drawable drawable;
         drawable.vertices = std::move(diamond);
-        drawable.glow = 1.5f;
+        drawable.glow = look.scrapGlow;
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
         ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value, .magnetic = true});
     }

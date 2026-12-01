@@ -5,6 +5,13 @@
 #include <SFML/System/Vector2.hpp>
 
 namespace ms::components {
+    // how a timed light (a flash) fades over its duration (JSON / Lua "fade")
+    enum class LightFade {
+        Quadratic, // bright, then a quick fade (the default)
+        Linear,    // evenly
+        None       // full brightness until it ends
+    };
+
     // A point light at the entity's position (plus offset, turned with the entity).
     // It brightens and tints everything around it; see Graphics/RenderPipeline.h.
     struct Light {
@@ -16,6 +23,7 @@ namespace ms::components {
         float duration = 0.f;      // > 0: fades out over this many seconds, then is removed
         float age = 0.f;
         bool removeEntity = false; // when it ends, remove the whole entity (flash lights)
+        LightFade fade = LightFade::Quadratic; // timed lights: how they fade out
     };
 }
 

@@ -109,6 +109,7 @@ namespace ms::content {
         spec.rate = effect.positive("rate", spec.rate);
         spec.volume = effect.nonNegative("volume", 1.f);
         spec.stack = effect.get("stack", false);
+        spec.follow = effect.get("follow", false);
         if (const auto* uniforms = effect.find("uniforms")) {
             if (!uniforms->is_object()) effect.fail("'uniforms' must be an object");
             for (const auto& entry : uniforms->as_object()) {
@@ -129,6 +130,7 @@ namespace ms::content {
         defaults.radius = light.nonNegative("radius", defaults.radius);
         defaults.offset = light.get("offset", defaults.offset);
         defaults.flicker = light.nonNegative("flicker", defaults.flicker);
+        defaults.fade = light.get("fade", defaults.fade);
         return defaults;
     }
 

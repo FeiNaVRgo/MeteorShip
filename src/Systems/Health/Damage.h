@@ -21,6 +21,10 @@ namespace ms {
 }
 
 namespace ms::systems {
+    // a hit that takes health from above this share of the maximum to at or below it
+    // triggers "low_health" on the target
+    inline constexpr float LowHealthFraction = 0.3f;
+
     struct DamageInfo {
         // how much health it takes; must be above 0 (crits already multiplied in)
         float amount = 0.f;

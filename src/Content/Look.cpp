@@ -1,5 +1,7 @@
 #include "Look.h"
 
+#include <algorithm>
+
 #include <exception>
 
 #include "Utility/Json.h"
@@ -23,6 +25,15 @@ namespace ms::content {
                 s.sunIntensity = sun.nonNegative("intensity", s.sunIntensity);
                 s.sunAngle = sun.get("angle", s.sunAngle);
                 s.sunHeight = sun.nonNegative("height", s.sunHeight);
+            }
+            if (look.has("scrap")) {
+                const auto scrap = look.child("scrap");
+                result.pickups.scrapColor = parseColor(scrap, "color", result.pickups.scrapColor);
+                result.pickups.scrapGlow = std::clamp(scrap.nonNegative("glow", result.pickups.scrapGlow), 0.f, 4.f);
+            }
+            if (look.has("loot")) {
+                result.pickups.lootGlow =
+                    std::clamp(look.child("loot").nonNegative("glow", result.pickups.lootGlow), 0.f, 4.f);
             }
             if (const auto* post = look.find("post")) {
                 if (!post->is_array()) look.fail("'post' must be an array of screen effects");

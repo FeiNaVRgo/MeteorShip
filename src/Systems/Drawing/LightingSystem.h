@@ -61,7 +61,11 @@ namespace ms::systems {
                     float intensity = light.intensity;
                     if (light.duration > 0.f) {
                         const float left = 1.f - std::min(light.age / light.duration, 1.f);
-                        intensity *= left * left; // bright, then a quick fade
+                        switch (light.fade) {
+                            case components::LightFade::Quadratic: intensity *= left * left; break;
+                            case components::LightFade::Linear: intensity *= left; break;
+                            case components::LightFade::None: break;
+                        }
                     }
                     if (light.flicker > 0.f) intensity *= 1.f + 0.5f * light.flicker * wobble(time, entity);
                     pipeline.addLight(position, light.radius, light.color, intensity);

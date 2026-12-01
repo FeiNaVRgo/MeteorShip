@@ -70,6 +70,7 @@ namespace ms::content {
         float alpha = 0.35f;     // blink: opacity while dimmed, 0-1
         float rate = 10.f;       // blink: switches per second
         bool stack = false;      // screen: run alongside a running copy instead of restarting it
+        bool follow = false;     // screen: its centre follows the subject as it moves
         std::vector<UniformSpec> uniforms;
         components::Light light; // light
     };
@@ -102,7 +103,7 @@ namespace ms::content {
                                                                      const EffectScripts& scripts);
 
     // A "light" object: color ([r, g, b] 0-255, or "#rrggbb"), intensity, radius,
-    // offset [x, y], flicker. Missing keys keep `defaults`.
+    // offset [x, y], flicker, fade ("quadratic", "linear", "none"). Missing keys keep `defaults`.
     [[nodiscard]] components::Light parseLight(const utility::json::Reader& light, components::Light defaults = {});
 
     // The optional "light" key of an entity definition: an object, or false for none.

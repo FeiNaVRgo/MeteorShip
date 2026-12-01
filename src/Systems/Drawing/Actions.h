@@ -17,10 +17,18 @@
 //   shop_open, shop_buy  no subject; shop_repair  subject is the ship
 //   spawn       subject was just made from a definition (an enemy, the ship)
 //   wave_start  no subject
+//   expire      subject is a projectile whose life or timer ran out
+//   release     subject is a trigger projectile releasing its payload
+//   recharge    subject is the turret (player) or the enemy whose deck recharged
+//   low_health  subject dropped to LowHealthFraction of its health or below
+//   invulnerable_end  subject can be hurt again
+//   pickup_expiring   subject is a pickup about to vanish (it blinks by default)
+//   return, despawn   subject is an enemy left far behind: brought back, or removed
 // For the player's ship the defaults are looked up as "player_<action>" first.
 // Lua can trigger any name, so mods can add their own actions, and listen to any with
 // effects.on(action, fn); those listeners run after the JSON effects.
 
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -54,6 +62,9 @@ namespace ms::systems {
         ecs::Entity projectile = ecs::NullEntity; // "projectile": hit, crit: the shot that did it
         ecs::Entity target = ecs::NullEntity;   // "target": impact: what the projectile hit
         std::optional<float> radius;            // "radius": explode: the blast's reach in px
+        // not for Lua: effects to use before the subject's own and the defaults (a
+        // turret's "effects" for its "fire" and "recharge", which happen on the ship)
+        std::shared_ptr<const content::ActionTable> effects;
     };
 
     // Runs the effects for `action` on `subject` (NullEntity for none). `position`

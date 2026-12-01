@@ -29,6 +29,7 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "ECS/Entity.h"
 #include "Graphics/ShaderUniforms.h"
 #include "Utility/Log.h"
 
@@ -47,6 +48,9 @@ namespace ms::graphics {
         float duration = 0.f;          // seconds; 0 = until removed
         float elapsed = 0.f;
         std::optional<sf::Vector2f> worldCenter; // screen effects: where it happened
+        // screen effects: an entity whose position becomes worldCenter every frame
+        // (RenderPipeline::followEntities); NullEntity: it stays where it started
+        ecs::Entity follow = ecs::NullEntity;
         int id = 0;                    // set by whoever stores it, for removal
         // the shader's active uniforms (AssetManager::uniformsOf); nullptr when unknown
         const UniformNames* uses = nullptr;

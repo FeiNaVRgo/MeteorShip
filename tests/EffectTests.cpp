@@ -7,6 +7,7 @@
 
 #include "TestFramework.h"
 #include "Content/ActionTable.h"
+#include "Content/Look.h"
 #include "Graphics/ShaderEffect.h"
 #include "Scripting/ScriptManager.h"
 #include "Utility/DataPath.h"
@@ -102,4 +103,32 @@ TEST(shader_effect_keeps_only_uniforms_the_shader_uses) {
     unknown.setUniform("anything", 1.f);
     CHECK(unknown.uniforms.size() == 1);
     CHECK(!unknown.usesUniform("anything"));
+}
+
+TEST(light_fade_and_screen_follow_are_read) {
+    CHECK(parseOne(R"({"light": {"radius": 100}})").light.fade == components::LightFade::Quadratic);
+    CHECK(parseOne(R"({"light": {"radius": 100, "fade": "linear"}})").light.fade == components::LightFade::Linear);
+    CHECK(parseOne(R"({"light": {"radius": 100, "fade": "none"}})").light.fade == components::LightFade::None);
+    CHECK_THROWS(parseOne(R"({"light": {"fade": "slowly"}})"));
+    CHECK(parseOne(R"({"screen": "shockwave", "follow": true})").follow);
+    CHECK(!parseOne(R"({"screen": "shockwave"})").follow);
+}
+
+TEST(shipped_files_have_the_pickup_looks) {
+    utility::initDataRoot();
+    scripting::ScriptManager scripts;
+    const auto value = boost::json::parse(utility::readTextFile(utility::dataPath("assets/effects/actions.json"),
+                                                                "actions"));
+    const auto table = content::parseActionTable(utility::json::Reader(value.as_object(), "actions.json"),
+                                                 {.manager = &scripts});
+    // the blink before a pickup vanishes, which PickupSystem used to draw itself
+    const auto expiring = table->find("pickup_expiring");
+    CHECK(expiring != table->end());
+    CHECK(expiring->second.front().kind == content::EffectSpec::Kind::Blink);
+    CHECK(!expiring->second.front().durationSet); // lasts as long as the pickup has left
+
+    const auto look = content::loadLook(utility::dataPath("assets/effects/look.json"));
+    CHECK(look.pickups.scrapColor == sf::Color(255, 205, 70));
+    CHECK(look.pickups.scrapGlow == 1.5f);
+    CHECK(look.pickups.lootGlow == 1.5f);
 }

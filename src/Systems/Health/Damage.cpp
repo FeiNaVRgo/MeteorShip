@@ -36,8 +36,12 @@ namespace ms::systems {
 
         // looked up again: the hook may have added entities, which moves components
         auto* health = ecs.tryGetComponent<components::Health>(target);
+        if (!health) return false;
+        const float threshold = health->max * LowHealthFraction;
+        const bool wasAbove = health->current > threshold;
         // applyDamage refuses a dead or invulnerable target; only a hit that landed claims the kill
-        if (!health || !health->applyDamage(amount)) return false;
+        if (!health->applyDamage(amount)) return false;
+        const bool nowLow = wasAbove && health->current <= threshold && !health->isDepleted();
         health->lastAttacker = credited;
 
         // read before the effects run: they add entities, which may move components
@@ -56,6 +60,7 @@ namespace ms::systems {
         // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json
         triggerAction(world, "hit", target, position, details);
         if (damage.critical) triggerAction(world, "crit", target, position, details);
+        if (nowLow) triggerAction(world, "low_health", target, position, details);
         return true;
     }
 }

@@ -19,6 +19,7 @@
 #include "Components/Enemy.h"
 #include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
+#include "Components/HealthBar.h"
 #include "Components/Hitbox.h"
 #include "Components/Pickup.h"
 #include "Components/Player.h"
@@ -376,6 +377,9 @@ namespace ms::scripting {
                 return index >= 1 && weapons.requestShot(static_cast<std::size_t>(index - 1), angle);
             },
             "fire_all", [](EnemyWeapons& weapons, const float angle) { return weapons.requestAll(angle); });
+        // ecs:add_health_bar(e) / get_health_bar(e): visible, always, width, height, above,
+        // low_below, color, low_color, background
+        new_reflected_usertype_snake_case<HealthBar>(lua, "HealthBar", sol::constructors<sol::types<>>());
         lua.new_usertype<OBB2D>("OBB2D",
             sol::constructors<sol::types<const sf::FloatRect&>,
                               sol::types<sf::Vector2f, sf::Vector2f, sf::Angle>>(),
@@ -597,6 +601,7 @@ namespace ms::scripting {
         bind_component_access<BehaviorTree>(lua, ecsType, "behavior_tree");
         bind_component_access<Enemy>(lua, ecsType, "enemy");
         bind_component_access<EnemyWeapons>(lua, ecsType, "enemy_weapons");
+        bind_component_access<HealthBar>(lua, ecsType, "health_bar");
         bind_component_access<TurretMountLayout>(lua, ecsType, "turret_mount_layout");
         bind_component_access<Projectile>(lua, ecsType, "projectile");
         bind_component_access<DamageAmount>(lua, ecsType, "damage_amount");

@@ -6,6 +6,7 @@
 #include "Components/Projectile.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::systems {
@@ -48,6 +49,9 @@ namespace ms::systems {
 
             // after the view, because releasing a payload creates projectiles
             for (const auto& [entity, hooks, releasePayload] : expired) {
+                if (!ecs.isEntityAlive(entity)) continue;
+                // its life or timer ran out (a fizzle, a fade)
+                triggerAction(world, "expire", entity);
                 if (!ecs.isEntityAlive(entity)) continue;
                 if (releasePayload) releaseProjectilePayload(world, entity);
                 inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};

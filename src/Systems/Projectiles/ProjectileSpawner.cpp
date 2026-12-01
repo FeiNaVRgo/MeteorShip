@@ -146,6 +146,7 @@ namespace ms::systems {
         inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onRelease, context);
         const float angleRadians = context.releaseAngle;
         const auto payloadAngles = formation.calculateAngles(payload.size(), angleRadians);
+        if (!payload.empty()) triggerAction(world, "release", projectileEntity, origin);
 
         for (std::size_t index = 0; index < payload.size(); ++index) {
             const float payloadAngle = index < payloadAngles.size()

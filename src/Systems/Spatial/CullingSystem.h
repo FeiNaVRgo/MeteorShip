@@ -2,6 +2,7 @@
 #define METEORSHIP_CULLINGSYSTEM_H
 
 #include <cmath>
+#include <vector>
 
 #include "Components/BoundingBox.h"
 #include "Components/Enemy.h"
@@ -10,6 +11,7 @@
 #include "Components/Transform.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
+#include "Systems/Drawing/Actions.h"
 #include "Utility/Math.h"
 
 namespace ms::systems {
@@ -19,6 +21,9 @@ namespace ms::systems {
     // view, on the side it was on, so outrunning a wave doesn't skip it; one with
     // "when_far": "remove" is removed instead. Runs after SpatialIndexSystem.
     class CullingSystem : public ecs::System {
+        std::vector<ecs::Entity> returned;
+        std::vector<ecs::Entity> despawned;
+
     public:
         // how far outside the view (px) a returned enemy reappears
         static constexpr float ReturnMargin = 48.f;
@@ -28,6 +33,8 @@ namespace ms::systems {
             auto& ecs = world.getECS();
             const auto& indexed = world.getQuadtree().worldBounds;
             const auto& camera = world.getCamera();
+            returned.clear();
+            despawned.clear();
 
             ecs.view<components::Projectile, components::BoundingBox>().each(
                 [&](const ecs::Entity entity, const components::Projectile&, const components::BoundingBox& box) {
@@ -40,10 +47,20 @@ namespace ms::systems {
                     if (std::abs(offset.x) <= far.x && std::abs(offset.y) <= far.y) return;
                     if (enemy.removeWhenFar) {
                         world.queueRemoval(entity);
+                        despawned.push_back(entity);
                         return;
                     }
                     bringBack(ecs, entity, transform, camera, offset);
+                    returned.push_back(entity);
                 });
+            // after the view, because effects add entities; "despawn" runs while it is still there
+            for (const auto entity : returned) triggerAction(world, "return", entity);
+            for (const auto entity : despawned) triggerAction(world, "despawn", entity);
+        }
+
+        void reset() override {
+            returned.clear();
+            despawned.clear();
         }
 
     private:

@@ -14,6 +14,7 @@
 #include "Components/Drawable.h"
 #include "Components/Enemy.h"
 #include "Components/Health.h"
+#include "Components/HealthBar.h"
 #include "Components/Hitbox.h"
 #include "Components/Player.h"
 #include "Components/ShaderEffects.h"
@@ -39,12 +40,14 @@ namespace ms::systems {
                 color = drawable.tintColor;
                 color.a = normal.a;
             }
-            // a wreck doesn't blink
-            if (drawable.blinkFor > 0.f && !isDead(ecs, entity) &&
-                static_cast<int>(drawable.blinkFor * drawable.blinkRate) % 2 == 1) {
-                color.a = static_cast<std::uint8_t>(normal.a * drawable.blinkAlpha);
-            }
+            if (blinkDim(ecs, entity, drawable)) color.a = static_cast<std::uint8_t>(normal.a * drawable.blinkAlpha);
             return color;
+        }
+
+        // true while a "blink" effect has it in its dimmed half (a wreck doesn't blink)
+        static bool blinkDim(ecs::ECS& ecs, const ecs::Entity entity, const components::Drawable& drawable) {
+            return drawable.blinkFor > 0.f && !isDead(ecs, entity) &&
+                   static_cast<int>(drawable.blinkFor * drawable.blinkRate) % 2 == 1;
         }
 
         // An entity's state for the shader it is drawn with, each value only when the
@@ -137,14 +140,23 @@ namespace ms::systems {
                     }
                     const float glow = std::clamp(drawable.glow, 0.f, RenderPipeline::GlowHeadroom);
                     if (drawable.vertices) {
-                        scene.draw(*drawable.vertices, states);
-                        if (glow > 0.f) {
-                            // shapes have no tint to scale, so dim a copy of their colours
-                            sf::VertexArray copy = *drawable.vertices;
-                            for (std::size_t i = 0; i < copy.getVertexCount(); ++i) {
-                                copy[i].color = dimmed(copy[i].color, glow / RenderPipeline::GlowHeadroom);
+                        // a blinking shape (scrap about to vanish) is drawn see-through, without glow
+                        if (blinkDim(ecs, entity, drawable)) {
+                            sf::VertexArray faded = *drawable.vertices;
+                            for (std::size_t i = 0; i < faded.getVertexCount(); ++i) {
+                                faded[i].color.a = static_cast<std::uint8_t>(faded[i].color.a * drawable.blinkAlpha);
                             }
-                            emissive.draw(copy, glowStates);
+                            scene.draw(faded, states);
+                        } else {
+                            scene.draw(*drawable.vertices, states);
+                            if (glow > 0.f) {
+                                // shapes have no tint to scale, so dim a copy of their colours
+                                sf::VertexArray copy = *drawable.vertices;
+                                for (std::size_t i = 0; i < copy.getVertexCount(); ++i) {
+                                    copy[i].color = dimmed(copy[i].color, glow / RenderPipeline::GlowHeadroom);
+                                }
+                                emissive.draw(copy, glowStates);
+                            }
                         }
                     }
                     if (!drawable.sprite) return;
@@ -170,21 +182,24 @@ namespace ms::systems {
         }
 
         // small bars above every damaged enemy, drawn in one batch
-        static void drawEnemyHealthBars(sf::RenderTarget& target, ecs::ECS& ecs) {
-            constexpr float width = 26.f;
-            constexpr float height = 3.f;
-            constexpr float above = 22.f; // px above the enemy's centre
+        // Health bars over damaged entities, drawn in one batch: every enemy (with its
+        // HealthBar's look, or the default one), and anything else with a HealthBar.
+        static void drawHealthBars(sf::RenderTarget& target, ecs::ECS& ecs) {
+            static const components::HealthBar defaultBar;
             sf::VertexArray bars(sf::PrimitiveType::Triangles);
-            ecs.view<components::Enemy, components::Health, components::Transform>().each(
-                [&bars](ecs::Entity, const components::Enemy&, const components::Health& health,
-                        const components::Transform& transform) {
-                    if (health.dead || health.max <= 0.f || health.current >= health.max) return;
+            ecs.view<components::Health, components::Transform>().each(
+                [&](const ecs::Entity entity, const components::Health& health, const components::Transform& transform) {
+                    const auto* own = ecs.tryGetComponent<components::HealthBar>(entity);
+                    if (!own && !ecs.hasComponent<components::Enemy>(entity)) return;
+                    const auto& bar = own ? *own : defaultBar;
+                    if (!bar.visible || health.dead || health.max <= 0.f) return;
+                    if (!bar.always && health.current >= health.max) return;
                     const float fraction = std::clamp(health.current / health.max, 0.f, 1.f);
-                    const sf::Vector2f topLeft = transform.getPosition() - sf::Vector2f(width / 2.f, above);
-                    graphics::appendRect(bars, {topLeft - sf::Vector2f(1.f, 1.f), {width + 2.f, height + 2.f}},
-                                         sf::Color(0, 0, 0, 160));
-                    graphics::appendRect(bars, {topLeft, {width * fraction, height}},
-                                         fraction > 0.5f ? sf::Color(90, 210, 90) : sf::Color(230, 90, 60));
+                    const sf::Vector2f topLeft = transform.getPosition() - sf::Vector2f(bar.width / 2.f, bar.above);
+                    graphics::appendRect(bars, {topLeft - sf::Vector2f(1.f, 1.f), {bar.width + 2.f, bar.height + 2.f}},
+                                         bar.background);
+                    graphics::appendRect(bars, {topLeft, {bar.width * fraction, bar.height}},
+                                         fraction > bar.lowBelow ? bar.color : bar.lowColor);
                 });
             if (bars.getVertexCount() > 0) target.draw(bars);
         }
@@ -217,7 +232,7 @@ namespace ms::systems {
             auto& pipeline = world.getRenderPipeline();
             auto& scene = pipeline.scene();
             drawEntities(pipeline, world.getECS());
-            drawEnemyHealthBars(scene, world.getECS());
+            drawHealthBars(scene, world.getECS());
             if (world.debugDraw) drawDebug(scene, world);
         }
     };

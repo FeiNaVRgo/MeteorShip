@@ -12,10 +12,12 @@
 #include "Components/Transform.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Queries.h"
 
 namespace ms::systems {
-    // Things lying in space: they spin, blink before they vanish, and magnetic ones
+    // Things lying in space: they spin, blink before they vanish ("pickup_expiring" in
+    // actions.json), and magnetic ones
     // (scrap) drift towards a ship close by. Touching one collects it: a script's pickup
     // runs its on_collect, anything else goes to the collector (the scene). Either says
     // whether it was taken (a full inventory leaves a spell where it is).
@@ -28,13 +30,7 @@ namespace ms::systems {
         Collector collect;
         Tuning tuning;
         std::vector<ecs::Entity> touched;
-
-        static void setAlpha(components::Drawable& drawable, const std::uint8_t alpha) {
-            if (drawable.sprite) drawable.sprite->sprite.setColor(sf::Color(255, 255, 255, alpha));
-            if (drawable.vertices) {
-                for (std::size_t i = 0; i < drawable.vertices->getVertexCount(); ++i) (*drawable.vertices)[i].color.a = alpha;
-            }
-        }
+        std::vector<ecs::Entity> expiring;
 
         void take(const ecs::Entity entity, components::Pickup& pickup) {
             pickup.taken = true;
@@ -54,16 +50,16 @@ namespace ms::systems {
             const auto shipPosition = player ? positionOf(ecs, *player) : std::nullopt;
 
             touched.clear();
+            expiring.clear();
             ecs.view<components::Pickup, components::Transform>().each(
                 [&](const ecs::Entity entity, components::Pickup& pickup, components::Transform& transform) {
                     if (pickup.taken) return;
+                    // about to vanish: "pickup_expiring" (actions.json makes it blink)
+                    if (pickup.lifeLeft > tuning.blinkTime && pickup.lifeLeft - deltaTime <= tuning.blinkTime) {
+                        expiring.push_back(entity);
+                    }
                     pickup.lifeLeft -= deltaTime;
                     transform.rotate(sf::degrees(tuning.spinSpeed * deltaTime));
-                    if (auto* drawable = ecs.tryGetComponent<components::Drawable>(entity)) {
-                        const bool dim = pickup.lifeLeft < tuning.blinkTime &&
-                                         static_cast<int>(pickup.lifeLeft * 6.f) % 2 == 1;
-                        setAlpha(*drawable, dim ? 70 : 255);
-                    }
                     if (pickup.lifeLeft <= 0.f) {
                         take(entity, pickup);
                         return;
@@ -79,6 +75,11 @@ namespace ms::systems {
                     }
                 });
 
+            // after the view, because effects add entities
+            for (const auto entity : expiring) {
+                if (ecs.isEntityAlive(entity)) triggerAction(getWorld(), "pickup_expiring", entity);
+            }
+
             // collected after the view, because collecting may add entities (sounds, effects)
             for (const auto entity : touched) {
                 const auto* pickup = ecs.tryGetComponent<components::Pickup>(entity);
@@ -89,7 +90,10 @@ namespace ms::systems {
             }
         }
 
-        void reset() override { touched.clear(); }
+        void reset() override {
+            touched.clear();
+            expiring.clear();
+        }
 
     private:
         // a script's pickup: its on_collect says whether it was taken

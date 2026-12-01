@@ -388,6 +388,7 @@ namespace ms::content {
             inventory::Turret turret{definition.required<std::string>("name"), optionalIcon(assets, definition),
                                      definition.get<std::size_t>("spell_slots", 0), stats};
             turret.setTargetMode(definition.get("target_mode", inventory::TurretTargetMode::Automatic));
+            turret.setEffects(optionalEffects(scripts, definition));
             turret.setFireSound(definition.get<std::string>("fire_sound", "shoot"),
                                 std::clamp(definition.get("fire_volume", 0.4f), 0.f, 1.f));
 
@@ -473,6 +474,23 @@ namespace ms::content {
             enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
             enemy.hooks = enemyHooks(scripts, definition);
             enemy.onDamage = damageHook(scripts, definition);
+            if (const auto* bar = definition.find("health_bar")) {
+                components::HealthBar look;
+                if (bar->is_bool()) {
+                    if (bar->as_bool()) definition.fail("'health_bar' must be false or an object");
+                    look.visible = false;
+                } else {
+                    const auto reader = definition.child("health_bar");
+                    look.width = reader.positive("width", look.width);
+                    look.height = reader.positive("height", look.height);
+                    look.above = reader.get("above", look.above);
+                    look.lowBelow = std::clamp(reader.get("low_below", look.lowBelow), 0.f, 1.f);
+                    look.always = reader.get("always", look.always);
+                    look.color = parseColor(reader, "color", look.color);
+                    look.lowColor = parseColor(reader, "low_color", look.lowColor);
+                }
+                enemy.healthBar = look;
+            }
             if (const auto whenFar = definition.optional<std::string>("when_far")) {
                 if (*whenFar != "return" && *whenFar != "remove") {
                     definition.fail("'when_far' must be \"return\" or \"remove\"");

@@ -12,6 +12,7 @@
 #include "Components/Transform.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Queries.h"
 #include "Utility/Math.h"
 
@@ -25,6 +26,7 @@ namespace ms::systems {
     // shots have no such limit; the script decides.
     class EnemyWeaponSystem : public ecs::System {
         std::vector<ecs::Entity> shooters;
+        std::vector<std::pair<ecs::Entity, std::size_t>> recharged; // enemy, turret
 
     public:
         void update(const float deltaTime) override {
@@ -36,10 +38,13 @@ namespace ms::systems {
             const auto visible = utility::visibleArea(world.getCamera());
 
             shooters.clear();
+            recharged.clear();
             ecs.view<components::Enemy, components::EnemyWeapons, components::Transform>().each(
                 [&](const ecs::Entity entity, components::Enemy&, components::EnemyWeapons& weapons,
                     const components::Transform& transform) {
-                    for (auto& turret : weapons.turrets) turret.updateCooldown(deltaTime);
+                    for (std::size_t i = 0; i < weapons.turrets.size(); ++i) {
+                        if (weapons.turrets[i].updateCooldown(deltaTime)) recharged.emplace_back(entity, i);
+                    }
                     // a destroyed enemy doesn't shoot, whatever its script asked for
                     if (isDead(ecs, entity)) {
                         weapons.requested.clear();
@@ -49,11 +54,20 @@ namespace ms::systems {
                     if (!weapons.requested.empty()) shooters.push_back(entity);
                 });
 
-            // fired after the view, because shooting creates projectile entities
+            // after the view, because shooting and effects create entities
+            for (const auto& [entity, turret] : recharged) {
+                const auto* weapons = ecs.tryGetComponent<components::EnemyWeapons>(entity);
+                if (!weapons || turret >= weapons->turrets.size()) continue;
+                triggerAction(world, "recharge", entity, std::nullopt,
+                              {.effects = weapons->turrets[turret].getEffects()});
+            }
             for (const auto entity : shooters) fireRequested(entity);
         }
 
-        void reset() override { shooters.clear(); }
+        void reset() override {
+            shooters.clear();
+            recharged.clear();
+        }
 
     private:
         static void autoAim(components::EnemyWeapons& weapons, const sf::Vector2f position, const sf::Vector2f target,

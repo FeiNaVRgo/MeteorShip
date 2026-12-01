@@ -11,6 +11,7 @@
 #include "Components/TurretMountLayout.h"
 #include "ECS/World.h"
 #include "Inventory/Inventory.h"
+#include "Systems/Drawing/Actions.h"
 #include "Systems/Queries.h"
 #include "Systems/Targeting.h"
 #include "UI/Console.h"
@@ -121,7 +122,13 @@ namespace ms::systems {
         auto& ecs = getWorld().getECS();
         auto* turret = inventory.turretAt(mountIndex);
         if (!turret || mountIndex >= turretEntities.size() || !turretEntities[mountIndex]) return std::nullopt;
-        turret->updateCooldown(elapsedTime);
+        if (turret->updateCooldown(elapsedTime)) {
+            // on the turret itself, with its own effects first
+            ms::systems::triggerAction(getWorld(), "recharge", *turretEntities[mountIndex], std::nullopt,
+                                       {.effects = turret->getEffects()});
+            turret = inventory.turretAt(mountIndex); // a Lua listener may have changed things
+            if (!turret) return std::nullopt;
+        }
 
         // where the hardpoint is now, from the ship's sprite and its layout
         const auto* transform = ecs.tryGetComponent<components::Transform>(player);

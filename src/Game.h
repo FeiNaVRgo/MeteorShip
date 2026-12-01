@@ -85,6 +85,8 @@ namespace ms {
         utility::AssetManager& getAssetManager() { return assetManager; }
         graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
         [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getActions() const { return actions; }
+        // assets/effects/look.json as loaded (the pickups' looks; the rest is in the render pipeline)
+        [[nodiscard]] const content::Look& getLook() const { return look; }
         // the look with the player's graphics settings on top -> the render pipeline
         void applyGraphicsSettings();
         // re-reads actions.json and look.json, applies the look and restarts its post

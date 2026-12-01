@@ -8,6 +8,7 @@
 #include "Components/ActionEffects.h"
 #include "Components/Drawable.h"
 #include "Components/Health.h"
+#include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/ShaderEffects.h"
 #include "Components/Transform.h"
@@ -46,8 +47,16 @@ namespace ms::systems {
         // ("player_<action>" before "<action>" for the player's ship)
         const std::vector<content::EffectSpec>* findEffects(
             World& world, const std::string_view action, const ecs::Entity subject,
+            const std::shared_ptr<const content::ActionTable>& first,
             std::shared_ptr<const content::ActionTable>& keepAlive) {
             auto& ecs = world.getECS();
+            // a table handed in with the action (a turret's own "effects") comes first
+            if (first) {
+                if (const auto found = first->find(action); found != first->end()) {
+                    keepAlive = first;
+                    return &found->second;
+                }
+            }
             if (const auto* own = ecs.tryGetComponent<components::ActionEffects>(subject); own && own->table) {
                 if (const auto found = own->table->find(action); found != own->table->end()) {
                     keepAlive = own->table;
@@ -96,6 +105,7 @@ namespace ms::systems {
                 case Kind::Screen: {
                     auto effect = makeShaderEffect(world, spec.name, spec.duration, spec.uniforms);
                     effect.worldCenter = position;
+                    if (spec.follow) effect.follow = subject;
                     addScreenShader(world, std::move(effect), spec.stack);
                     break;
                 }
@@ -113,10 +123,17 @@ namespace ms::systems {
                     break;
                 case Kind::Blink: {
                     float duration = spec.duration;
-                    // no "duration": blink for as long as the subject can't be hurt
+                    // no "duration": blink while the subject can't be hurt, or for a pickup
+                    // until it vanishes
                     if (!spec.durationSet) {
-                        const auto* health = world.getECS().tryGetComponent<components::Health>(subject);
-                        duration = health ? health->invulnerableFor : 0.f;
+                        auto& ecs = world.getECS();
+                        if (const auto* health = ecs.tryGetComponent<components::Health>(subject)) {
+                            duration = health->invulnerableFor;
+                        } else if (const auto* pickup = ecs.tryGetComponent<components::Pickup>(subject)) {
+                            duration = pickup->lifeLeft;
+                        } else {
+                            duration = 0.f;
+                        }
                     }
                     if (duration > 0.f) blinkEntity(world, subject, spec.alpha, duration, spec.rate);
                     break;
@@ -148,7 +165,7 @@ namespace ms::systems {
     void triggerAction(World& world, const std::string_view action, const ecs::Entity subject,
                        std::optional<sf::Vector2f> position, const ActionDetails& details) {
         std::shared_ptr<const content::ActionTable> keepAlive; // the list stays valid while effects run
-        const auto* effects = findEffects(world, action, subject, keepAlive);
+        const auto* effects = findEffects(world, action, subject, details.effects, keepAlive);
         // Lua listeners from effects.on(action, fn), copied first: they may add or remove some
         std::vector<sol::protected_function> listeners;
         auto& lua = world.getGame().getScripts().state();

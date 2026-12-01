@@ -212,6 +212,10 @@ function sweep(context)
 end
 ```
 
+A turret can have `"effects"` of its own (see [SHADERS.md](SHADERS.md)) for `fire` (at its
+muzzle: a flash, a sound) and `recharge` (its deck is ready again). They are looked up
+before the ship's or the enemy's own and the defaults, so each turret can look different.
+
 An automatic turret aims at the nearest enemy on screen. To choose differently, name a
 `target` function from its `script`. It runs every step with a `TargetContext` (`world`,
 `owner`: the ship, `origin`: where the turret sits) and returns what to aim at: an enemy,
@@ -300,6 +304,13 @@ Enemies and the ship (`player_ship.json`) can also resist damage types:
 `"resistances": { "fire": 0.5, "explosion": 0 }` multiplies fire damage by 0.5 and makes it
 immune to explosions; 2 would double it. Types not listed do full damage. Resistances apply
 first, then `on_damage`.
+
+An enemy's health bar shows over it once it is damaged. `"health_bar": false` hides it;
+an object changes it: `{ "width": 80, "height": 6, "above": 48, "always": true,
+"color": [220, 60, 60], "low_color": [255, 200, 0], "low_below": 0.5 }` (a boss bar, shown
+even at full health). From Lua, `ecs:add_health_bar(entity)` gives any entity with health a
+bar (`ecs:get_health_bar(entity)` then has the same fields: `visible`, `always`, `width`,
+`height`, `above`, `low_below`, `color`, `low_color`, `background`).
 
 An enemy that falls more than `far_distance` screens behind the camera (default 5, per axis)
 comes back to just outside the view on the side it was on, so it keeps chasing and the wave
