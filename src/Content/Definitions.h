@@ -59,6 +59,7 @@ namespace ms::content {
         std::vector<sf::FloatRect> hitboxes;
         std::optional<components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
+        float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
     };
 
     // assets/ships/player_ship.json
@@ -73,6 +74,7 @@ namespace ms::content {
         std::vector<sf::FloatRect> hitboxes;
         std::optional<components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
+        float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
     };
 }
 

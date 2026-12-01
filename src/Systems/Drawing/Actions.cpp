@@ -2,6 +2,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "Components/ActionEffects.h"
 #include "Components/Drawable.h"
@@ -21,11 +22,11 @@ namespace ms::systems {
         // timed shaders an entity keeps at once; the oldest makes room
         constexpr std::size_t MaxEntityEffects = 8;
 
-        graphics::UniformValue resolve(World& world, const content::UniformSpec& uniform) {
+        graphics::UniformValue resolve(utility::AssetManager& assets, const content::UniformSpec& uniform) {
             return std::visit([&](const auto& value) -> graphics::UniformValue {
                 using V = std::decay_t<decltype(value)>;
                 if constexpr (std::is_same_v<V, std::string>) {
-                    const auto* texture = world.getGame().getAssetManager().findTexture(value);
+                    const auto* texture = assets.findTexture(value);
                     if (!texture) {
                         logging::writeOnce<logging::Level::Warn>("uniform texture " + value,
                                                                  "No texture '{}' for uniform '{}'", value,
@@ -107,23 +108,54 @@ namespace ms::systems {
                        std::optional<sf::Vector2f> position) {
         std::shared_ptr<const content::ActionTable> keepAlive; // the list stays valid while effects run
         const auto* effects = findEffects(world, action, subject, keepAlive);
-        if (!effects || effects->empty()) return;
+        // Lua listeners from effects.on(action, fn), copied first: they may add or remove some
+        std::vector<sol::protected_function> listeners;
+        auto& lua = world.getGame().getScripts().state();
+        if (const sol::optional<sol::table> registered = lua["effects"]["_listeners"][std::string(action)]) {
+            for (const auto& entry : *registered) {
+                if (entry.second.get_type() == sol::type::function) listeners.push_back(entry.second.as<sol::protected_function>());
+            }
+        }
+        if ((!effects || effects->empty()) && listeners.empty()) return;
         if (!position) position = positionOf(world.getECS(), subject);
-        for (const auto& spec : *effects) runEffect(world, spec, subject, position, action);
+        if (effects) {
+            for (const auto& spec : *effects) runEffect(world, spec, subject, position, action);
+        }
+        const sf::Vector2f at = position.value_or(sf::Vector2f{});
+        for (const auto& listener : listeners) {
+            scripting::callChecked(listener, "effects.on('" + std::string(action) + "')", subject, at.x, at.y,
+                                   std::string(action));
+        }
+    }
+
+    void runFrameHooks(Game& game, const float deltaTime) {
+        auto& lua = game.getScripts().state();
+        const sol::optional<sol::table> hooks = lua["effects"]["_frame"];
+        if (!hooks) return;
+        std::vector<sol::protected_function> functions;
+        for (const auto& entry : *hooks) {
+            if (entry.second.get_type() == sol::type::function) functions.push_back(entry.second.as<sol::protected_function>());
+        }
+        for (const auto& function : functions) scripting::callChecked(function, "effects.every_frame", deltaTime);
     }
 
     graphics::ShaderEffect makeShaderEffect(World& world, const std::string_view shaderName, const float duration,
                                             const std::vector<content::UniformSpec>& uniforms) {
+        return makeShaderEffect(world.getGame().getAssetManager(), shaderName, duration, uniforms);
+    }
+
+    graphics::ShaderEffect makeShaderEffect(utility::AssetManager& assets, const std::string_view shaderName,
+                                            const float duration, const std::vector<content::UniformSpec>& uniforms) {
         graphics::ShaderEffect effect;
         effect.name = std::string(shaderName);
         effect.duration = duration;
-        effect.shader = world.getGame().getAssetManager().findShader(shaderName);
+        effect.shader = assets.findShader(shaderName);
         if (!effect.shader) {
             logging::writeOnce<logging::Level::Warn>("shader " + effect.name,
                                                      "No shader '{}' (or it failed to compile); the effect is skipped",
                                                      shaderName);
         }
-        for (const auto& uniform : uniforms) effect.setUniform(uniform.name, resolve(world, uniform));
+        for (const auto& uniform : uniforms) effect.setUniform(uniform.name, resolve(assets, uniform));
         return effect;
     }
 
@@ -155,7 +187,7 @@ namespace ms::systems {
 
     int addScreenShader(World& world, graphics::ShaderEffect effect, const bool stack) {
         auto& pipeline = world.getRenderPipeline();
-        if (!effect.shader) return 0;
+        if (!effect.shader || !pipeline.settings.screenEffects) return 0;
         if (!stack) {
             if (auto* running = pipeline.findScreenEffect(effect.name)) {
                 const int id = running->id;

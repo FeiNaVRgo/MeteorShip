@@ -62,7 +62,7 @@ namespace ms::scene_logic::scenes {
             sf::Texture grab(window.getSize());
             constexpr std::pair<View, const char*> views[] = {
                 {View::Scene, "scene"}, {View::Emissive, "emissive"}, {View::Bloom, "bloom"},
-                {View::Light, "light"}, {View::Final, "final"}};
+                {View::Light, "light"}, {View::Normals, "normals"}, {View::Final, "final"}};
             for (const auto& [view, name] : views) {
                 while (pipeline.debugView() != view) pipeline.cycleDebugView();
                 pipeline.present(window);
@@ -138,7 +138,7 @@ namespace ms::scene_logic::scenes {
         listen<Event::PlayerDied>([this](const Event::PlayerDied&) { enterGameOver(); });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             if (key.code == sf::Keyboard::Key::F1) world->debugDraw = !world->debugDraw;
-            // final image / scene only / glow buffer / bloom only
+            // final image / scene / glow buffer / bloom / light buffer / normals
             if (key.code == sf::Keyboard::Key::F2) game.getRenderPipeline().cycleDebugView();
             // saves this frame as PNGs (scene, glow buffer, bloom, final) for tuning
             if (key.code == sf::Keyboard::Key::F3) captureRequested = true;
@@ -151,6 +151,7 @@ namespace ms::scene_logic::scenes {
         // every run starts from an empty world, whatever the last run left behind
         world->clear();
         game.getRenderPipeline().clearScreenEffects();
+        game.startPostEffects();
         simulation.reset();
         state = GameState::Playing;
         pendingAction = ui::RunMenuChoice::None;
@@ -286,7 +287,9 @@ namespace ms::scene_logic::scenes {
 
         // the world goes into the pipeline's targets and comes out post-processed;
         // the indicators (and later the UI) are drawn onto the window over it
-        if (pipeline.begin(window.getSize(), world->getCamera(), Game::BackgroundColor)) {
+        // Lua's effects.every_frame functions, e.g. to drive a shader from the ship's health
+        systems::runFrameHooks(game, elapsedTime);
+        if (pipeline.begin(window.getSize(), world->getCamera())) {
             starfield.draw(pipeline.scene(), world->getCamera());
             world->getECS().render();
             pipeline.present(window);

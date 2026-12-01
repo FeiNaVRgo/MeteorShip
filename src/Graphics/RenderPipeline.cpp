@@ -63,18 +63,19 @@ namespace ms::graphics {
         bloomUp = assets.findShader("bloom_up");
         composite = assets.findShader("composite");
         lightShader = assets.findShader("light");
+        normalShader = assets.findShader("normal_encode");
         if (!bloomDown || !bloomUp || !composite || !lightShader) {
             bloomDown = bloomUp = composite = lightShader = nullptr;
             logging::warn("post-processing shaders missing from assets/shaders/post; bloom and lighting are off");
         }
+        if (!normalShader) logging::warn("no normal_encode shader; normal maps are off");
     }
 
     bool RenderPipeline::resize(const sf::Vector2u newSize) {
         if (newSize == size) return true;
         size = {};
-        const sf::Vector2u half{std::max(1u, newSize.x / 2), std::max(1u, newSize.y / 2)};
         if (!makeTarget(sceneTarget, newSize, "scene") || !makeTarget(emissiveTarget, newSize, "emissive") ||
-            !makeTarget(lightTarget, half, "light")) {
+            !makeTarget(normalTarget, newSize, "normal")) {
             return false;
         }
         for (auto& target : postTargets) {
@@ -87,19 +88,35 @@ namespace ms::graphics {
             if (i < upChain.size() && !makeTarget(upChain[i], levelSize, "bloom")) return false;
         }
         size = newSize;
+        fullResolutionLights = !usingNormals(); // forces resizeLights to make it
+        return resizeLights();
+    }
+
+    bool RenderPipeline::resizeLights() {
+        // per-pixel normal shading needs every pixel; plain soft circles don't
+        const bool full = usingNormals();
+        if (full == fullResolutionLights && lightTarget.getSize().x > 0) return true;
+        const sf::Vector2u lightSize =
+            full ? size : sf::Vector2u{std::max(1u, size.x / 2), std::max(1u, size.y / 2)};
+        if (!makeTarget(lightTarget, lightSize, "light")) return false;
+        fullResolutionLights = full;
         return true;
     }
 
-    bool RenderPipeline::begin(const sf::Vector2u windowSize, const sf::View& camera, const sf::Color background) {
+    bool RenderPipeline::begin(const sf::Vector2u windowSize, const sf::View& camera) {
         lightBatch.clear();
-        if (windowSize.x == 0 || windowSize.y == 0 || !resize(windowSize)) return false;
+        if (windowSize.x == 0 || windowSize.y == 0 || !resize(windowSize) || !resizeLights()) return false;
         cameraView = camera;
         sceneTarget.setView(camera);
         emissiveTarget.setView(camera);
+        normalTarget.setView(camera);
         // alpha 0 marks empty space: the composite lights objects fully and the
         // background only through Settings::backgroundLight and scatter
+        const sf::Color background = settings.backgroundColor;
         sceneTarget.clear(sf::Color(background.r, background.g, background.b, 0));
         emissiveTarget.clear(sf::Color::Transparent);
+        // facing the camera, alpha 0 = no normal here
+        normalTarget.clear(sf::Color(128, 128, 255, 0));
         return true;
     }
 
@@ -123,8 +140,14 @@ namespace ms::graphics {
     }
 
     int RenderPipeline::addScreenEffect(ShaderEffect effect) {
+        // settings.screenEffects is checked by whoever triggers effects (actions, Lua);
+        // the look's own post chain always runs
         if (!effect.shader) return 0;
-        if (screenEffects.size() >= MaxScreenEffects) screenEffects.erase(screenEffects.begin());
+        if (screenEffects.size() >= MaxScreenEffects) {
+            // the oldest timed effect makes room; permanent ones (the look) stay
+            const auto oldest = std::ranges::find_if(screenEffects, [](const ShaderEffect& e) { return e.duration > 0.f; });
+            screenEffects.erase(oldest != screenEffects.end() ? oldest : screenEffects.begin());
+        }
         effect.id = nextEffectId++;
         effect.elapsed = 0.f;
         screenEffects.push_back(std::move(effect));
@@ -138,6 +161,15 @@ namespace ms::graphics {
         return nullptr;
     }
 
+    bool RenderPipeline::setScreenUniform(const int id, const std::string& uniform, UniformValue value) {
+        for (auto& effect : screenEffects) {
+            if (effect.id != id) continue;
+            effect.setUniform(uniform, std::move(value));
+            return true;
+        }
+        return false;
+    }
+
     bool RenderPipeline::removeScreenEffect(const int id) {
         return std::erase_if(screenEffects, [id](const ShaderEffect& effect) { return effect.id == id; }) > 0;
     }
@@ -147,6 +179,11 @@ namespace ms::graphics {
         lightTarget.clear(scaled(settings.ambientColor, ambient / LightHeadroom));
         if (settings.lighting && lightBatch.getVertexCount() > 0) {
             lightTarget.setView(cameraView);
+            lightShader->setUniform("normals", normalTarget.getTexture());
+            lightShader->setUniform("resolution", sf::Vector2f(lightTarget.getSize()));
+            lightShader->setUniform("normalStrength",
+                                    usingNormals() ? std::clamp(settings.normalStrength, 0.f, 2.f) : 0.f);
+            lightShader->setUniform("lightHeight", std::max(settings.lightHeight, 0.05f));
             sf::RenderStates states;
             states.shader = lightShader;
             states.blendMode = sf::BlendAdd;
@@ -189,7 +226,17 @@ namespace ms::graphics {
         const sf::Vector2f viewSize = cameraView.getSize();
         const sf::Vector2f viewTopLeft = cameraView.getCenter() - viewSize / 2.f;
         std::size_t current = 0;
+        // timed effects (shockwaves, flashes) first, then the permanent ones (the look's
+        // colour grading, ...), so grading applies to everything
+        std::vector<const ShaderEffect*> order;
         for (const auto& effect : screenEffects) {
+            if (effect.duration > 0.f) order.push_back(&effect);
+        }
+        for (const auto& effect : screenEffects) {
+            if (effect.duration <= 0.f) order.push_back(&effect);
+        }
+        for (const auto* running : order) {
+            const auto& effect = *running;
             if (!effect.shader) continue;
             // where it happened, as gl_TexCoord sees it: 0..1 across, y counted from
             // the bottom (render textures are stored upside down)
@@ -213,6 +260,7 @@ namespace ms::graphics {
         if (size.x == 0) return;
         sceneTarget.display();
         emissiveTarget.display();
+        normalTarget.display();
 
         if (!composite) {
             blit(sceneTarget.getTexture(), window, nullptr, sf::BlendNone);
@@ -241,6 +289,18 @@ namespace ms::graphics {
         composite->setUniform("bloomStrength", bloomStrength);
         composite->setUniform("vignette", settings.vignette);
         composite->setUniform("view", static_cast<int>(view));
+        // the sun: a direction towards it (y down, z out of the screen) and its colour
+        const float sunRadians = settings.sunAngle * 3.14159265f / 180.f;
+        const sf::Vector3f towardsSun(std::cos(sunRadians), std::sin(sunRadians), std::max(settings.sunHeight, 0.f));
+        const float sunLength = std::sqrt(towardsSun.x * towardsSun.x + towardsSun.y * towardsSun.y +
+                                          towardsSun.z * towardsSun.z);
+        const float sun = usingNormals() ? std::max(settings.sunIntensity, 0.f) : 0.f;
+        const sf::Color sunTint = settings.sunColor;
+        composite->setUniform("normals", normalTarget.getTexture());
+        composite->setUniform("normalStrength", usingNormals() ? std::clamp(settings.normalStrength, 0.f, 2.f) : 0.f);
+        composite->setUniform("sunDirection", towardsSun / std::max(sunLength, 0.0001f));
+        composite->setUniform("sunColor", sf::Vector3f(sunTint.r / 255.f * sun, sunTint.g / 255.f * sun,
+                                                       sunTint.b / 255.f * sun));
 
         // screen effects only apply to the finished picture, not to the debug views
         if (screenEffects.empty() || view != DebugView::Final) {
@@ -254,7 +314,8 @@ namespace ms::graphics {
 
     void RenderPipeline::cycleDebugView() {
         view = static_cast<DebugView>((static_cast<int>(view) + 1) % static_cast<int>(DebugView::Count));
-        constexpr const char* names[] = {"final", "scene only", "emissive buffer", "bloom only", "light buffer"};
+        constexpr const char* names[] = {"final", "scene only", "emissive buffer", "bloom only", "light buffer",
+                                         "normal buffer"};
         logging::info("render view: {}", names[static_cast<int>(view)]);
     }
 }

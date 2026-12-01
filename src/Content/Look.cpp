@@ -1,0 +1,54 @@
+#include "Look.h"
+
+#include <exception>
+
+#include "Utility/Json.h"
+#include "Utility/Log.h"
+
+namespace ms::content {
+    namespace {
+        using utility::json::Reader;
+
+        void readLook(const Reader& look, Look& result) {
+            auto& s = result.settings;
+            s.backgroundColor = parseColor(look, "background_color", s.backgroundColor);
+            s.ambientColor = parseColor(look, "ambient_color", s.ambientColor);
+            s.scatter = look.nonNegative("scatter", s.scatter);
+            s.backgroundLight = look.nonNegative("background_light", s.backgroundLight);
+            s.emissiveStrength = look.nonNegative("glow_strength", s.emissiveStrength);
+            s.lightHeight = look.positive("light_height", s.lightHeight);
+            if (look.has("sun")) {
+                const auto sun = look.child("sun");
+                s.sunColor = parseColor(sun, "color", s.sunColor);
+                s.sunIntensity = sun.nonNegative("intensity", s.sunIntensity);
+                s.sunAngle = sun.get("angle", s.sunAngle);
+                s.sunHeight = sun.nonNegative("height", s.sunHeight);
+            }
+            if (const auto* post = look.find("post")) {
+                if (!post->is_array()) look.fail("'post' must be an array of screen effects");
+                for (const auto& item : post->as_array()) {
+                    if (!item.is_object()) look.fail("each 'post' entry must be an object");
+                    auto effect = parseEffect(Reader(item.as_object(), look.where() + " (post)"));
+                    if (effect.kind != EffectSpec::Kind::Screen) look.fail("'post' entries must be \"screen\" effects");
+                    result.post.push_back(std::move(effect));
+                }
+            }
+        }
+    }
+
+    Look loadLook(const std::filesystem::path& path) {
+        Look look;
+        if (!std::filesystem::exists(path)) {
+            logging::warn("no {}; using the default look", path.string());
+            return look;
+        }
+        try {
+            const auto object = utility::json::readObjectFile(path, "look");
+            readLook(Reader(object, path.string()), look);
+        } catch (const std::exception& error) {
+            logging::error("{}", error.what());
+            return Look{};
+        }
+        return look;
+    }
+}

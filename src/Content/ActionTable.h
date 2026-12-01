@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -59,6 +60,12 @@ namespace ms::content {
     // {"hit": [effect, ...], "death": [...]} -> a table; throws (naming the file) on
     // a malformed entry
     [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const utility::json::Reader& actions);
+
+    // One effect object ({"shader": ...}, {"screen": ...}, ...); throws when malformed.
+    [[nodiscard]] EffectSpec parseEffect(const utility::json::Reader& effect);
+
+    // `key` as a colour ([r, g, b], [r, g, b, a] in 0-255, or "#rrggbb"), or fallback
+    [[nodiscard]] sf::Color parseColor(const utility::json::Reader& object, std::string_view key, sf::Color fallback);
 
     // The file's table, or an empty one when it is missing or broken (logged).
     [[nodiscard]] std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path);

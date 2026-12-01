@@ -77,6 +77,12 @@ namespace ms::scene_logic::scenes {
             .rightOf(volumeLabel, 8.f);
 
         ui.root->add(ui::widgets::ButtonWidget{
+                         .text = "GRAPHICS",
+                         .onClick = goTo("graphics_settings"),
+                         .style = buttonStyle
+                     }, {180.f, 44.f}).alignToParent(ui::Alignment::Center, {0.f, 14.f});
+
+        ui.root->add(ui::widgets::ButtonWidget{
                          .text = "BACK",
                          .onClick = goTo("main_menu"),
                          .style = buttonStyle

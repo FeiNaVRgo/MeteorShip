@@ -23,6 +23,7 @@
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "Components/TurretMountLayout.h"
+#include "Systems/Drawing/Actions.h"
 #include "Content/ShapeJson.h"
 #include "ECS/World.h"
 #include "Game.h"
@@ -89,6 +90,8 @@ namespace ms::scene_logic {
         body.transform.setPosition(position);
         attachBody(*world, player, std::move(body));
         attachLook(player, ship.light, ship.effects);
+        if (auto* drawable = ecs.tryGetComponent<components::Drawable>(player)) drawable->glow = ship.glow;
+        systems::triggerAction(*world, "spawn", player, position);
         return player;
     }
 
@@ -142,10 +145,12 @@ namespace ms::scene_logic {
             }
             attachBody(*world, enemy, std::move(body));
             attachLook(enemy, definition.light, definition.effects);
+            if (auto* drawable = ecs.tryGetComponent<components::Drawable>(enemy)) drawable->glow = definition.glow;
         } catch (...) {
             ecs.destroyEntity(enemy);
             throw;
         }
+        systems::triggerAction(*world, "spawn", enemy, position);
         return enemy;
     }
 

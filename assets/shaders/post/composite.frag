@@ -7,6 +7,10 @@ uniform sampler2D scene;
 uniform sampler2D emissive;
 uniform sampler2D bloom;
 uniform sampler2D light;
+uniform sampler2D normals;     // world-space normals, a = coverage (normal maps)
+uniform float normalStrength;
+uniform vec3 sunDirection;     // towards the sun (y down, z out of the screen)
+uniform vec3 sunColor;         // its colour * intensity
 uniform float emissiveStrength;
 uniform float bloomStrength;
 uniform float vignette;
@@ -15,7 +19,13 @@ uniform float lightHeadroom;
 uniform vec3 ambient;   // the light buffer's level where no light reaches
 uniform float scatter;  // how much of the lights' own colour shows on the empty background
 uniform float backgroundLight; // how much lights brighten the background itself
-uniform int view;       // 0 final, 1 scene only, 2 emissive, 3 bloom only, 4 light (F2)
+// How much of a light's boost objects take (1 = all of it). Light-coloured pixel art
+// turns white quickly when lights multiply it fully, so they take part of it.
+const float LightResponse = 0.6;
+// Where lit surfaces start easing towards white instead of clipping.
+const float HighlightKnee = 0.5;
+
+uniform int view;       // 0 final, 1 scene, 2 emissive, 3 bloom, 4 light, 5 normals (F2)
 
 void main() {
     vec2 uv = gl_TexCoord[0].xy;
@@ -25,18 +35,32 @@ void main() {
     vec3 glow = texture2D(emissive, uv).rgb * headroom;
     vec3 blurred = texture2D(bloom, uv).rgb * headroom;
     vec3 lightLevel = texture2D(light, uv).rgb * lightHeadroom;
+    vec4 encodedNormal = texture2D(normals, uv);
 
     if (view == 1) { gl_FragColor = vec4(base, 1.0); return; }
     if (view == 2) { gl_FragColor = vec4(1.0 - exp(-glow), 1.0); return; }
     if (view == 3) { gl_FragColor = vec4(1.0 - exp(-blurred * bloomStrength), 1.0); return; }
     if (view == 4) { gl_FragColor = vec4(lightLevel / lightHeadroom, 1.0); return; }
+    if (view == 5) { gl_FragColor = vec4(encodedNormal.rgb * encodedNormal.a, 1.0); return; }
+
+    // the sun only moves light around on shaped surfaces: brighter where they face
+    // it, darker where they face away, unchanged where flat
+    vec3 n = encodedNormal.rgb * 2.0 - 1.0;
+    float sunFacing = max(dot(n, sunDirection), 0.0) - sunDirection.z;
+    lightLevel += sunColor * sunFacing * encodedNormal.a * min(normalStrength, 1.0);
 
     // Lights multiply objects. Empty space mostly keeps its own colour (multiplying
     // its blue by an orange light only makes murky green) and instead gets a haze in
     // the light's own colour.
-    vec3 surfaceLight = mix(mix(vec3(1.0), lightLevel, backgroundLight), lightLevel, solid);
+    vec3 objectLight = 1.0 + (lightLevel - 1.0) * LightResponse;
+    vec3 surfaceLight = mix(mix(vec3(1.0), lightLevel, backgroundLight), objectLight, solid);
     vec3 added = max(lightLevel - ambient, 0.0);
-    vec3 lit = base * surfaceLight + added * scatter;
+    // A soft shoulder: unchanged up to the knee, then easing towards white, so a
+    // brightly lit hull keeps its colour and detail instead of clipping flat.
+    vec3 litSurface = base * surfaceLight;
+    vec3 over = max(litSurface - HighlightKnee, 0.0);
+    litSurface = min(litSurface, HighlightKnee) + (1.0 - HighlightKnee) * (1.0 - exp(-over / (1.0 - HighlightKnee)));
+    vec3 lit = litSurface + added * scatter;
     lit = clamp(lit, 0.0, 1.0);
 
     vec3 glowLight = glow * emissiveStrength + blurred * bloomStrength;

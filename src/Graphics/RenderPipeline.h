@@ -8,14 +8,21 @@
 //               drawn additively, so it is also the bloom's input. It holds glow / 4
 //               (GlowHeadroom), so a tiny bullet can glow up to 4x brighter than its
 //               sprite without the 8-bit buffer clipping
+//   normals  <- which way each lit sprite's surface faces (its normal map, or one made
+//               from its shape), turned with the entity; flat where nothing was drawn
 //   light    <- the ambient level plus every point light (components::Light), drawn
-//               as one batch of soft circles at half resolution, also stored / 4
+//               as one batch of soft circles, also stored / 4. With normal maps each
+//               light shades surfaces by the direction it hits them from
 //   bloom    <- the emissive buffer blurred down a chain of half-size targets and back
 //               up again (dual-filter blur), which gives wide, soft glows cheaply. The
 //               tight levels weigh more than the wide ones, so small things get a
 //               visible halo and big explosions don't wash the screen out
-//   window   <- composite.frag: scene * light + emissive + bloom, a light vignette,
-//               then every running screen effect (shockwave, chromatic, ...) in turn
+//   window   <- composite.frag: scene * (light + sun) + emissive + bloom, a light
+//               vignette, then every running screen effect (shockwave, ...) in turn
+//
+// Settings holds both the art direction (assets/effects/look.json) and the player's
+// choices (the graphics settings page, settings.json); Game::applyGraphicsSettings
+// merges them. Lua can change any of it live through game.render.
 //
 // The UI (Nuklear, offscreen indicators) is drawn onto the window afterwards, so it
 // is never blurred. Shaders come from assets/shaders. If the post shaders are missing
@@ -23,6 +30,7 @@
 
 #include <array>
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -43,7 +51,7 @@ namespace ms::graphics {
     class RenderPipeline {
     public:
         // what present() puts on screen; F2 in the main scene cycles through them
-        enum class DebugView { Final, Scene, Emissive, Bloom, Light, Count };
+        enum class DebugView { Final, Scene, Emissive, Bloom, Light, Normals, Count };
 
         // Drawable::glow is stored in the emissive buffer divided by this, and the
         // composite multiplies it back; glow above it is clamped
@@ -61,6 +69,19 @@ namespace ms::graphics {
             sf::Color ambientColor = sf::Color::White;
             float scatter = 0.15f;         // how much a light's own colour shows on the empty background
             float backgroundLight = 0.f;   // 0..1: how much lights also brighten the background itself
+            sf::Color backgroundColor = sf::Color::Black; // empty space
+
+            // normal maps: sprites shaded by the direction light reaches them from
+            bool normalMaps = true;
+            float normalStrength = 1.f;    // 0 = flat, 1 = as authored, up to 2
+            float lightHeight = 0.45f;     // how far above the plane point lights sit (x radius)
+            // a soft key light from one direction, so shapes read even with no lights near
+            sf::Color sunColor{255, 240, 220};
+            float sunIntensity = 0.35f;
+            float sunAngle = 225.f;        // degrees it comes from: 0 right, 90 below, 225 top-left
+            float sunHeight = 0.8f;        // 0 = grazing, higher = from overhead
+
+            bool screenEffects = true;     // shockwaves, flashes, ... from actions and Lua
         };
 
         Settings settings;
@@ -68,13 +89,18 @@ namespace ms::graphics {
         // looks up the post-processing shaders; call after the assets are loaded
         void init(utility::AssetManager& assets);
 
-        // Sizes the targets to `size`, clears them (the scene to `background`, the
-        // emissive buffer to black, the lights) and gives them the camera. False when
-        // the window has no area (minimised); draw nothing this frame then.
-        bool begin(sf::Vector2u size, const sf::View& camera, sf::Color background);
+        // Sizes the targets to `size`, clears them (the scene to settings.backgroundColor,
+        // the emissive buffer to black, the normals to flat, the lights) and gives them
+        // the camera. False when the window has no area (minimised); draw nothing then.
+        bool begin(sf::Vector2u size, const sf::View& camera);
 
         [[nodiscard]] sf::RenderTarget& scene() { return sceneTarget; }
         [[nodiscard]] sf::RenderTarget& emissive() { return emissiveTarget; }
+        // where sprites write their normals; only drawn into when usingNormals()
+        [[nodiscard]] sf::RenderTarget& normals() { return normalTarget; }
+        [[nodiscard]] bool usingNormals() const { return normalShader && settings.lighting && settings.normalMaps; }
+        // draws a sprite's normal map into normals(), see normal_encode.frag
+        [[nodiscard]] sf::Shader* normalEncoder() const { return normalShader; }
         [[nodiscard]] const sf::View& camera() const { return cameraView; }
 
         // One point light for this frame, in world coordinates (LightingSystem calls it
@@ -93,6 +119,8 @@ namespace ms::graphics {
         bool removeScreenEffect(int id);
         // the running screen effect using this shader, if any
         [[nodiscard]] ShaderEffect* findScreenEffect(std::string_view shaderName);
+        // changes a uniform of a running screen effect; false if it's no longer running
+        bool setScreenUniform(int id, const std::string& uniform, UniformValue value);
         static constexpr std::size_t MaxScreenEffects = 8;
         void clearScreenEffects() { screenEffects.clear(); }
         [[nodiscard]] std::size_t screenEffectCount() const { return screenEffects.size(); }
@@ -111,7 +139,8 @@ namespace ms::graphics {
 
         sf::RenderTexture sceneTarget;
         sf::RenderTexture emissiveTarget;
-        sf::RenderTexture lightTarget; // half the window size
+        sf::RenderTexture lightTarget;  // full size with normal maps, else half
+        sf::RenderTexture normalTarget; // full size
         // bloomChain[i] is 1 / 2^(i+1) of the window size and holds the down pass;
         // upChain[i] is the same size and holds level i plus every smaller one, blurred
         std::array<sf::RenderTexture, BloomLevels> bloomChain;
@@ -122,7 +151,9 @@ namespace ms::graphics {
         sf::Shader* bloomUp = nullptr;
         sf::Shader* composite = nullptr;
         sf::Shader* lightShader = nullptr;
+        sf::Shader* normalShader = nullptr;
         sf::Vector2u size{};
+        bool fullResolutionLights = false;
         sf::View cameraView;
         DebugView view = DebugView::Final;
 
@@ -132,6 +163,7 @@ namespace ms::graphics {
         float clock = 0.f;
 
         bool resize(sf::Vector2u newSize);
+        bool resizeLights();
         void drawLights();
         void blurEmissive();
         void runScreenEffects(sf::RenderTarget& window);

@@ -1,10 +1,15 @@
 #include "AssetManager.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
+
+#include <SFML/Graphics/Image.hpp>
 
 #include "Utility/DataPath.h"
 #include "Utility/Json.h"
@@ -12,6 +17,79 @@
 
 namespace ms::utility {
     namespace {
+        // Box blur, `radius` pixels each way, edges clamped.
+        std::vector<float> blurred(const std::vector<float>& values, const unsigned width, const unsigned height,
+                                   const int radius) {
+            std::vector<float> across(values.size()), result(values.size());
+            const auto at = [](const std::vector<float>& v, const unsigned w, int x, int y, const int maxX,
+                               const int maxY) {
+                x = std::clamp(x, 0, maxX);
+                y = std::clamp(y, 0, maxY);
+                return v[static_cast<std::size_t>(y) * w + static_cast<std::size_t>(x)];
+            };
+            const int maxX = static_cast<int>(width) - 1, maxY = static_cast<int>(height) - 1;
+            const float count = static_cast<float>(radius * 2 + 1);
+            for (int y = 0; y <= maxY; ++y) {
+                for (int x = 0; x <= maxX; ++x) {
+                    float sum = 0.f;
+                    for (int k = -radius; k <= radius; ++k) sum += at(values, width, x + k, y, maxX, maxY);
+                    across[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)] = sum / count;
+                }
+            }
+            for (int y = 0; y <= maxY; ++y) {
+                for (int x = 0; x <= maxX; ++x) {
+                    float sum = 0.f;
+                    for (int k = -radius; k <= radius; ++k) sum += at(across, width, x, y + k, maxX, maxY);
+                    result[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)] = sum / count;
+                }
+            }
+            return result;
+        }
+
+        // A normal map made from a sprite's shape: its outline is bevelled (the blurred
+        // alpha) and bright details stand out a little (luminance), so lights catch the
+        // edges and panel lines. Stored the usual way: green = up.
+        sf::Image makeNormalMap(const sf::Image& sheet) {
+            const auto [width, height] = sheet.getSize();
+            std::vector<float> alpha(static_cast<std::size_t>(width) * height), detail(alpha.size());
+            for (unsigned y = 0; y < height; ++y) {
+                for (unsigned x = 0; x < width; ++x) {
+                    const sf::Color pixel = sheet.getPixel({x, y});
+                    const float a = pixel.a / 255.f;
+                    alpha[static_cast<std::size_t>(y) * width + x] = a;
+                    detail[static_cast<std::size_t>(y) * width + x] =
+                        a * (0.299f * pixel.r + 0.587f * pixel.g + 0.114f * pixel.b) / 255.f;
+                }
+            }
+            const auto bevel = blurred(blurred(alpha, width, height, 1), width, height, 1);
+            std::vector<float> heightField(alpha.size());
+            for (std::size_t i = 0; i < heightField.size(); ++i) {
+                heightField[i] = bevel[i] * alpha[i] + 0.35f * detail[i];
+            }
+            constexpr float Steepness = 2.f;
+            sf::Image normals({width, height}, sf::Color(128, 128, 255));
+            const auto heightAt = [&](const int x, const int y) {
+                const int cx = std::clamp(x, 0, static_cast<int>(width) - 1);
+                const int cy = std::clamp(y, 0, static_cast<int>(height) - 1);
+                return heightField[static_cast<std::size_t>(cy) * width + static_cast<std::size_t>(cx)];
+            };
+            const auto encode = [](const float v) {
+                return static_cast<std::uint8_t>(std::clamp(v * 0.5f + 0.5f, 0.f, 1.f) * 255.f + 0.5f);
+            };
+            for (unsigned y = 0; y < height; ++y) {
+                for (unsigned x = 0; x < width; ++x) {
+                    const int ix = static_cast<int>(x), iy = static_cast<int>(y);
+                    const float dx = (heightAt(ix + 1, iy) - heightAt(ix - 1, iy)) * Steepness;
+                    const float dy = (heightAt(ix, iy + 1) - heightAt(ix, iy - 1)) * Steepness;
+                    const float length = std::sqrt(dx * dx + dy * dy + 1.f);
+                    // the surface's normal with y down is (-dx, -dy, 1); green is stored up
+                    normals.setPixel({x, y}, sf::Color(encode(-dx / length), encode(dy / length),
+                                                       encode(1.f / length)));
+                }
+            }
+            return normals;
+        }
+
         [[nodiscard]] bool isShaderStage(const std::filesystem::path& path) {
             const auto extension = path.extension();
             return extension == ".vert" || extension == ".frag" || extension == ".geom";
@@ -125,6 +203,33 @@ namespace ms::utility {
         return true;
     }
 
+    const sf::Texture* AssetManager::normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
+                                                  const sf::Texture& sheet, const json::Reader& sprite) {
+        const auto* setting = sprite.find("normal_map");
+        if (setting && setting->is_bool()) {
+            if (setting->as_bool()) sprite.fail("'normal_map' must be a file name or false");
+            return nullptr;
+        }
+        if (const auto found = normalMapMap.find(sheetName); found != normalMapMap.end()) return &found->second;
+
+        // a named file, else <sheet>_n.png, else one made from the sheet
+        const auto file = setting ? folder / (sprite.required<std::string>("normal_map") + ".png")
+                                  : folder / (sheetName + "_n.png");
+        sf::Texture normals;
+        if (std::filesystem::is_regular_file(file)) {
+            if (!normals.loadFromFile(file)) throw std::runtime_error("failed to load normal map " + file.string());
+            if (normals.getSize() != sheet.getSize()) {
+                logging::warn("normal map {} is not the size of its sheet; it may not line up", file.string());
+            }
+        } else {
+            if (setting) throw std::runtime_error("normal map " + file.string() + " does not exist");
+            if (!normals.loadFromImage(makeNormalMap(sheet.copyToImage()))) {
+                throw std::runtime_error("failed to make a normal map for " + sheetName);
+            }
+        }
+        return &normalMapMap.emplace(sheetName, std::move(normals)).first->second;
+    }
+
     const sf::Texture& AssetManager::textureFor(const std::string& sheetName, const std::filesystem::path& file) {
         if (const auto found = textureMap.find(sheetName); found != textureMap.end()) return found->second;
         sf::Texture texture;
@@ -144,10 +249,13 @@ namespace ms::utility {
             const auto& texture = textureFor(sheetName, path.parent_path() / (sheetName + ".png"));
             const sf::IntRect frame({0, 0}, {sprite.required<int>("width"), sprite.required<int>("height")});
 
-            spriteMap.try_emplace(name, graphics::AnimatedSprite(
+            graphics::AnimatedSprite animated(
                 texture, frame, sprite.required<int>("number_of_sprites"),
                 sprite.optional<std::vector<int>>("order_of_sprites"),
-                sprite.get("frame_duration", 0.1f), sprite.get("loop", true)));
+                sprite.get("frame_duration", 0.1f), sprite.get("loop", true));
+            animated.normalMap = normalMapFor(sheetName, path.parent_path(), texture, sprite);
+            animated.normalDepth = sprite.nonNegative("normal_depth", 1.f);
+            spriteMap.try_emplace(name, std::move(animated));
         }
     }
 

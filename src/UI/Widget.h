@@ -56,6 +56,8 @@ namespace ms::ui {
         struct CheckboxWidget {
             std::string text;
             int checked = false;
+            // called with the new state whenever the player ticks or unticks it
+            std::function<void(bool)> onChanged;
         };
 
         struct PropertyWidget {

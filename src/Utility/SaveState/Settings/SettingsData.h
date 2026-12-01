@@ -38,6 +38,12 @@ namespace ms::utility {
             bool lighting = true;
             // brightness where no light reaches: 1 = as bright as unlit, lower = moodier
             double ambient = 0.9;
+            // sprites shaded by the direction light comes from (their normal maps)
+            bool normal_maps = true;
+            // 0 = flat, 1 = as authored, 2 = exaggerated
+            double normal_strength = 1.0;
+            // shockwaves, chromatic flashes and other full-screen effects from actions
+            bool screen_effects = true;
         } graphics;
 
         struct Gameplay {

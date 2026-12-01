@@ -523,7 +523,17 @@ namespace ms::scripting {
             "ambient", &graphics::RenderPipeline::Settings::ambient,
             "ambient_color", &graphics::RenderPipeline::Settings::ambientColor,
             "scatter", &graphics::RenderPipeline::Settings::scatter,
-            "background_light", &graphics::RenderPipeline::Settings::backgroundLight);
+            "background_light", &graphics::RenderPipeline::Settings::backgroundLight,
+            "background_color", &graphics::RenderPipeline::Settings::backgroundColor,
+            "glow_strength", &graphics::RenderPipeline::Settings::emissiveStrength,
+            "normal_maps", &graphics::RenderPipeline::Settings::normalMaps,
+            "normal_strength", &graphics::RenderPipeline::Settings::normalStrength,
+            "light_height", &graphics::RenderPipeline::Settings::lightHeight,
+            "sun_color", &graphics::RenderPipeline::Settings::sunColor,
+            "sun_intensity", &graphics::RenderPipeline::Settings::sunIntensity,
+            "sun_angle", &graphics::RenderPipeline::Settings::sunAngle,
+            "sun_height", &graphics::RenderPipeline::Settings::sunHeight,
+            "screen_effects", &graphics::RenderPipeline::Settings::screenEffects);
 
         lua.new_usertype<Game>("Game", sol::no_constructor,
             "render", sol::property([](Game& game) { return &game.getRenderPipeline().settings; }),

@@ -13,6 +13,7 @@
 #include "Audio/AudioManager.h"
 #include "BTNodes/BehaviorTreeRegistry.h"
 #include "Content/ActionTable.h"
+#include "Content/Look.h"
 #include "Events/EventBus.h"
 #include "Graphics/RenderPipeline.h"
 #include "SceneLogic/SceneManager.h"
@@ -43,6 +44,9 @@ namespace ms {
         graphics::RenderPipeline renderPipeline;
         // assets/effects/actions.json: what each game action shows (see SHADERS.md)
         std::shared_ptr<const content::ActionTable> actions;
+        // assets/effects/look.json: colours, sun, permanent post effects
+        content::Look look;
+        std::vector<int> postEffectIds;
         audio::AudioManager audio;
         scene_logic::SceneManager sceneManager;
         systems::OpenCLCollisionDetector collisionDetector;
@@ -62,7 +66,8 @@ namespace ms {
 
     public:
         // behind the starfield, and the window's clear colour in the menus
-        static constexpr sf::Color BackgroundColor{25, 45, 61};
+        // static constexpr sf::Color BackgroundColor{25, 45, 61};
+        static constexpr sf::Color BackgroundColor{0, 0, 0};
 
         Game();
         ~Game();
@@ -80,6 +85,13 @@ namespace ms {
         utility::AssetManager& getAssetManager() { return assetManager; }
         graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
         [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getActions() const { return actions; }
+        // the look with the player's graphics settings on top -> the render pipeline
+        void applyGraphicsSettings();
+        // re-reads actions.json and look.json, applies the look and restarts its post
+        // effects (F5, and effects.reload() in Lua)
+        void reloadEffects();
+        // (re)starts the look's permanent screen effects; the main scene calls it per run
+        void startPostEffects();
         audio::AudioManager& getAudio() { return audio; }
         utility::Settings& getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made

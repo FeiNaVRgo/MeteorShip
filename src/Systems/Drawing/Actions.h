@@ -13,9 +13,11 @@
 //   fire        subject's turret fired (at the muzzle)
 //   launch      subject is a projectile that was just fired
 //   pickup      subject is the ship that picked something up
+//   spawn       subject was just made from a definition (an enemy, the ship)
 //   wave_start  no subject
 // For the player's ship the defaults are looked up as "player_<action>" first.
-// Lua can trigger any name, so mods can add their own actions.
+// Lua can trigger any name, so mods can add their own actions, and listen to any with
+// effects.on(action, fn); those listeners run after the JSON effects.
 
 #include <optional>
 #include <string_view>
@@ -28,7 +30,12 @@
 #include "Graphics/ShaderEffect.h"
 
 namespace ms {
+    class Game;
     class World;
+}
+
+namespace ms::utility {
+    class AssetManager;
 }
 
 namespace ms::systems {
@@ -41,6 +48,12 @@ namespace ms::systems {
     // logged once) when there is no such shader.
     [[nodiscard]] graphics::ShaderEffect makeShaderEffect(World& world, std::string_view shaderName, float duration,
                                                           const std::vector<content::UniformSpec>& uniforms = {});
+    [[nodiscard]] graphics::ShaderEffect makeShaderEffect(utility::AssetManager& assets, std::string_view shaderName,
+                                                          float duration,
+                                                          const std::vector<content::UniformSpec>& uniforms = {});
+
+    // Calls every Lua effects.every_frame(fn) function with the frame time.
+    void runFrameHooks(Game& game, float deltaTime);
 
     // a timed shader on the entity; false if it has nothing to draw or the shader is missing
     bool addEntityShader(World& world, ecs::Entity entity, graphics::ShaderEffect effect);
@@ -49,7 +62,8 @@ namespace ms::systems {
     void clearEntityShaders(World& world, ecs::Entity entity);
 
     // A full-screen shader. Unless `stack`, a running effect with the same shader is
-    // restarted instead of adding a second. Returns its id (0 if it didn't start).
+    // restarted instead of adding a second. Returns its id (0 if it didn't start, or
+    // when the player turned screen effects off).
     int addScreenShader(World& world, graphics::ShaderEffect effect, bool stack = false);
 
     // a light at `position` that fades out over `duration` seconds

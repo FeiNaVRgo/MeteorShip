@@ -2,6 +2,7 @@
 #define METEORSHIP_DRAWINGSYSTEM_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include <SFML/Graphics/Color.hpp>
@@ -49,12 +50,37 @@ namespace ms::systems {
             return {scale(color.r), scale(color.g), scale(color.b), color.a};
         }
 
+        // Writes the sprite's normal map, turned with the entity, into the normal buffer.
+        static void drawNormals(graphics::RenderPipeline& pipeline, const components::Transform& transform,
+                                graphics::AnimatedSprite& animated, const sf::RenderStates& placed) {
+            auto* encoder = pipeline.normalEncoder();
+            auto& sprite = animated.sprite;
+            const sf::Texture& albedo = sprite.getTexture();
+            const float angle = transform.getRotation().asRadians();
+            const sf::Vector2f scale = transform.getScale();
+            encoder->setUniform("source", sf::Shader::CurrentTexture);
+            encoder->setUniform("albedo", albedo);
+            encoder->setUniform("rotation", sf::Vector2f(std::cos(angle), std::sin(angle)));
+            encoder->setUniform("flip", sf::Vector2f(scale.x < 0.f ? -1.f : 1.f, scale.y < 0.f ? -1.f : 1.f));
+            encoder->setUniform("depth", animated.normalDepth * std::clamp(pipeline.settings.normalStrength, 0.f, 2.f));
+            sf::RenderStates states;
+            states.transform = placed.transform;
+            states.shader = encoder;
+            sprite.setTexture(*animated.normalMap, false);
+            pipeline.normals().draw(sprite, states);
+            sprite.setTexture(albedo, false);
+        }
+
         // Every Drawable into the scene. Glowing ones (Drawable::glow) and hit flashes
         // are drawn a second time into the emissive buffer, which is what blooms. An
         // entity with ShaderEffects is drawn (both times) through its current shader.
-        static void drawEntities(sf::RenderTarget& scene, sf::RenderTarget& emissive, ecs::ECS& ecs,
-                                 const float time) {
+        // Sprites that don't glow write their normals for lighting.
+        static void drawEntities(graphics::RenderPipeline& pipeline, ecs::ECS& ecs) {
             using graphics::RenderPipeline;
+            auto& scene = pipeline.scene();
+            auto& emissive = pipeline.emissive();
+            const float time = pipeline.time();
+            const bool normals = pipeline.usingNormals();
             constexpr float HitFlashGlow = 1.f;
             sf::RenderStates glowStates;
             glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
@@ -89,6 +115,10 @@ namespace ms::systems {
                     const sf::Color color = tint(ecs, entity, drawable, normal);
                     if (color != normal) sprite.setColor(color);
                     scene.draw(sprite, states);
+                    // light sources (anything that glows) aren't shaded
+                    if (normals && glow <= 0.f && drawable.sprite->normalMap) {
+                        drawNormals(pipeline, transform, *drawable.sprite, states);
+                    }
                     // a hit makes the sprite flash brightly, even if it doesn't glow otherwise
                     const float brightness = drawable.flashFor > 0.f ? std::max(glow, HitFlashGlow) : glow;
                     if (brightness > 0.f) {
@@ -146,7 +176,7 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& pipeline = world.getRenderPipeline();
             auto& scene = pipeline.scene();
-            drawEntities(scene, pipeline.emissive(), world.getECS(), pipeline.time());
+            drawEntities(pipeline, world.getECS());
             drawEnemyHealthBars(scene, world.getECS());
             if (world.debugDraw) drawDebug(scene, world);
         }

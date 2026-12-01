@@ -101,7 +101,9 @@ void ms::ui::WidgetDrawer::operator()(widgets::SliderWidget &w) const {
     if (nk_slider_float(ctx, w.min, &w.value, w.max, w.step) && w.onChanged) w.onChanged(w.value);
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::CheckboxWidget &w) const { nk_checkbox_label(ctx, w.text.c_str(), &w.checked); }
+void ms::ui::WidgetDrawer::operator()(widgets::CheckboxWidget &w) const {
+    if (nk_checkbox_label(ctx, w.text.c_str(), &w.checked) && w.onChanged) w.onChanged(w.checked != 0);
+}
 
 void ms::ui::WidgetDrawer::operator()(widgets::PropertyWidget &w) const { nk_property_int(ctx, w.name.c_str(), w.min, &w.value, w.max, w.step, 1.0f); }
 

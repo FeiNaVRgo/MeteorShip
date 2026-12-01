@@ -1,7 +1,20 @@
-# Shaders, lights and action effects
+# Shaders, lights and effects
 
-Everything here is data: drop a shader into `assets/shaders`, name it in JSON or Lua,
-and press F5 in game to recompile shaders and re-read `assets/effects/actions.json`.
+Almost everything about how the game looks is data. Drop a shader into
+`assets/shaders`, name it in JSON or Lua, and press F5 in game. F5 recompiles the
+shaders and re-reads `assets/effects/actions.json` and `assets/effects/look.json`.
+
+What you can change, and where:
+
+| what                                                           | where                                    |
+|----------------------------------------------------------------|------------------------------------------|
+| colours, sun, haze, background, always-on post effects        | `assets/effects/look.json`               |
+| what happens on hits, deaths, shots, pickups, ...              | `assets/effects/actions.json`            |
+| one enemy's, ship's or spell's own effects, light, glow        | its JSON (`"effects"`, `"light"`, `"glow"`) |
+| a sprite sheet's normal map                                    | its `spritesheets_config.json`           |
+| new looks                                                      | `.frag` files under `assets/shaders`     |
+| anything live, or driven by game state                         | Lua (`effects`, `game.render`)           |
+| the player's own preferences                                   | Settings → GRAPHICS (saved to `settings.json`) |
 
 ## How a frame is drawn
 
@@ -9,22 +22,79 @@ and press F5 in game to recompile shaders and re-read `assets/effects/actions.js
 
 1. The world is drawn into a **scene** buffer. Anything that glows (`glow` on a sprite:
    bullets, explosions, loot, hit flashes) is drawn again into an **emissive** buffer.
+   Sprites that don't glow also write their **normals** (which way each pixel's surface
+   faces), turned with the entity.
 2. Every `Light` in view is drawn into a **light** buffer as a soft circle, on top of the
-   ambient level.
-3. `composite.frag` combines them: objects are multiplied by the light, while empty space
-   keeps its colour and gets a haze in the light's colour instead. The emissive copy and
-   its **bloom** go on top, then a vignette.
-4. Running **screen effects** (shockwave, chromatic, ...) are applied one after another.
+   ambient level. With normal maps, a surface facing the light gets more of it.
+3. `composite.frag` combines them. Objects are multiplied by the light, plus the **sun**
+   (a soft key light from one direction) on their normals. Empty space keeps its colour
+   and gets a haze in the light's colour instead. The emissive copy and its **bloom** go
+   on top, then a vignette.
+4. Running **screen effects** (shockwave, chromatic, ...) are applied one after another,
+   then the look's permanent ones (colour grading).
 5. The UI is drawn last, untouched.
 
-F2 cycles the screen through the final image, the scene, the glow, the bloom and the
-light buffer. F3 saves all of them as PNGs to the save folder's `screenshots/`.
+F2 cycles the screen through the final image, the scene, the glow, the bloom, the
+light buffer and the normals. F3 saves all of them as PNGs to the save folder's
+`screenshots/`.
+
+## The look (`assets/effects/look.json`)
+
+The game's art direction. Every key is optional.
+
+```json
+{
+  "background_color": [0, 0, 0],
+  "ambient_color": [255, 255, 255],
+  "scatter": 0.15,
+  "background_light": 0.0,
+  "glow_strength": 0.5,
+  "light_height": 0.45,
+  "sun": { "color": [255, 240, 220], "intensity": 0.35, "angle": 225, "height": 0.8 },
+  "post": [
+    { "screen": "grade", "uniforms": { "contrast": 1.05, "saturation": 1.1, "tint": [1.0, 0.98, 1.02] } }
+  ]
+}
+```
+
+- `background_color`: empty space.
+- `ambient_color`: tints everything where no light reaches.
+- `scatter`: how much of each light's colour shows as haze on empty space.
+- `background_light`: 0-1, how much lights also brighten empty space itself.
+- `glow_strength`: how much the sharp glow copy adds on top of bloom.
+- `light_height`: how high above the plane point lights sit, in radii. Lower values
+  make normal-mapped edges more dramatic.
+- `sun`: a soft key light that gives sprites shape even with no lights near.
+  - `angle` is where it comes from, in degrees: 0 right, 90 below, 225 top-left.
+  - `height`: 0 grazes the surface, higher shines from overhead.
+  - It only shows with normal maps on.
+- `post`: screen shaders that always run, after the timed ones. They aren't affected by
+  the SCREEN FX setting.
+
+The player's choices come on top: bloom, glow, vignette, screen effects, lights,
+ambient, normal maps and surface strength. They are set on Settings → GRAPHICS and
+saved to `settings.json`'s `graphics` section.
+
+## Normal maps
+
+Lights shade a sprite by which way its surface faces. Each sprite sheet gets a normal
+map:
+
+1. the file named by a sprite's `"normal_map"` key (without `.png`), next to its JSON;
+2. else `<sheet>_n.png` next to the sheet, e.g. `JetFighter-Var3-Spritesheet_n.png`;
+3. else one made from the sprite's shape: rounded, bevelled edges, with bright details
+   standing out a little.
+
+`"normal_map": false` turns it off for that sheet. `"normal_depth": 1.5` makes the bumps
+steeper (default 1). An authored normal map must match the sheet's size and layout and
+use the usual convention (green = up, as most tools export). Sprites that glow (bullets,
+explosions) are light sources and are never shaded.
 
 ## Writing a shader
 
-A shader is a fragment shader (`name.frag`) anywhere under `assets/shaders`. It is
-known by its file name, so names must be unique. A `name.vert` next to it is linked into
-the same program. Start the file with `#version 120`: that lets uniforms have defaults
+A shader is a fragment shader (`name.frag`) anywhere under `assets/shaders`. It is known
+by its file name, so names must be unique. A `name.vert` next to it is linked into the
+same program. Start the file with `#version 120`: that lets uniforms have defaults
 (`uniform float amount = 0.8;`), which is what you get when JSON or Lua doesn't set them.
 
 Every shader gets:
@@ -59,6 +129,7 @@ use. That's harmless.
 | `shockwave`    | screen | `strength` 0.03, `size` 0.3, `thickness` 0.06                     |
 | `chromatic`    | screen | `strength` 0.006                                                 |
 | `damage_pulse` | screen | `color` (0.85,0.08,0.08), `strength` 0.45                         |
+| `grade`        | screen (post) | `contrast` 1, `saturation` 1, `brightness` 0, `tint` (1,1,1) |
 
 ## Actions
 
@@ -66,17 +137,19 @@ The game triggers these actions. The subject is the entity the action happens to
 
 | action       | subject / when                                                  |
 |--------------|-----------------------------------------------------------------|
+| `spawn`      | an enemy or the ship was just made (good for a `material`)       |
 | `hit`        | took damage from a shot, or by ramming                          |
 | `crit`       | took a critical hit (after `hit`)                               |
 | `impact`     | the projectile that landed                                      |
 | `explode`    | a projectile with a `radius` that went off                      |
 | `death`      | died (still there while its effects run)                        |
 | `fire`       | its turret fired (at the muzzle)                                |
-| `launch`     | a projectile that was just fired                                |
+| `launch`     | a projectile that was just fired (the projectile's `spawn`)     |
 | `pickup`     | the ship picked up scrap or a spell                             |
 | `wave_start` | a new wave began (no subject)                                   |
 
-Lua can trigger any name with `effects.trigger`, so mods can make their own.
+Lua can trigger any name with `effects.trigger` (so mods can make their own) and listen
+to any with `effects.on`.
 
 ### Where the effects come from
 
@@ -84,6 +157,7 @@ Lua can trigger any name with `effects.trigger`, so mods can make their own.
    action, its list is used. `[]` means nothing happens for that entity.
 2. Otherwise `assets/effects/actions.json`. For the player's ship, `player_<action>` is
    looked up first (`player_hit`, `player_death`, ...).
+3. Then every Lua listener from `effects.on(action, fn)`.
 
 ### Effect kinds
 
@@ -101,20 +175,26 @@ Each effect is an object with exactly one of these keys:
 
 - `shader` runs on the subject for `duration` seconds. The newest timed shader wins
   while it runs.
-- `material` stays on the subject until `effects.clear` is called. Timed shaders draw
-  over it.
-- `screen` runs on the whole picture, centred on the subject. Normally a second copy of
-  the same screen shader restarts the running one; `"stack": true` runs both (8 at most).
+- `material` stays on the subject until `effects.clear`. Put it on `spawn` to give an
+  enemy a permanent look. Timed shaders draw over it.
+- `screen` runs on the whole picture, centred on the subject.
+  - A second copy of the same screen shader restarts the running one; `"stack": true`
+    runs both (8 at most).
+  - Skipped when the player turns SCREEN FX off.
 - `light` is a flash at the subject's position that fades out over `duration`.
 - `lua` calls a global function `(entity, x, y, action)`.
 
-Uniform values can be a number, `[x, y]`, `[x, y, z]`, `[x, y, z, w]`, or a texture
-name (any `.png` under `assets/UI`, or a sprite sheet's name).
+Uniform values can be a number, `[x, y]`, `[x, y, z]`, `[x, y, z, w]`, or a texture name
+(any `.png` under `assets/UI`, or a sprite sheet's name).
 
-Example: an enemy that dissolves and makes a big blue shockwave when it dies:
+Example: an enemy with a slow blue pulse that dissolves and makes a big blue shockwave
+when it dies:
 
 ```json
+"glow": 0,
+"light": { "color": "#6ab4ff", "radius": 120, "intensity": 0.6 },
 "effects": {
+  "spawn": [ { "material": "pulse", "uniforms": { "color": [0.4, 0.7, 1.0], "speed": 2 } } ],
   "death": [
     { "shader": "dissolve", "duration": 0.5 },
     { "screen": "shockwave", "duration": 0.7, "uniforms": { "size": 0.5 } },
@@ -128,8 +208,8 @@ It looks best on things that stay, or as a `hit` effect.)
 
 ## Lights
 
-A `Light` brightens and tints everything around it. Ships, enemies and spells can carry
-one:
+A `Light` brightens and tints everything around it, and shades normal-mapped sprites by
+direction. Ships, enemies and spells can carry one:
 
 ```json
 "light": { "color": [140, 190, 255], "radius": 150, "intensity": 0.7, "offset": [0, 14], "flicker": 0.15 }
@@ -142,22 +222,13 @@ one:
 - `flicker`: 0-1.
 
 Spells get a soft light in their projectile's colour unless they set `"light"` (or
-`"light": false`).
-
-The look as a whole is set in `settings.json` (`graphics`: `lighting`, `ambient`,
-`bloom`, `bloom_intensity`, `vignette`), or live from the console:
-
-```lua
-game.render.ambient = 0.7          -- darker where no light reaches
-game.render.ambient_color = Color(180, 200, 255)
-game.render.scatter = 0.25         -- more of the lights' colour as haze on empty space
-game.render.background_light = 0.3 -- lights also brighten the background itself
-game.render.lighting = false
-```
+`"light": false`). Enemies and the ship can also set `"glow"` (0-4) to bloom like
+bullets do.
 
 ## Lua
 
 ```lua
+-- effects on demand
 effects.trigger("death", entity)                        -- or any custom action name
 effects.shader(entity, "hit_flash", { duration = 0.2, uniforms = { color = Color(255, 80, 80) } })
 effects.material(entity, "pulse", { uniforms = { speed = 6 } })
@@ -167,9 +238,39 @@ local id = effects.screen("shockwave", { x = 100, y = 200, duration = 1, uniform
 effects.stop_screen(id)
 effects.flash(x, y, { color = Color(120, 255, 170), radius = 200, intensity = 2, duration = 0.4 })
 
-local light = game.world.ecs:add_light(entity)            -- a permanent light
+-- reacting to actions (runs after the JSON effects)
+local hook = effects.on("death", function(entity, x, y, action)
+    effects.flash(x, y, { color = Color(255, 60, 200), radius = 400, intensity = 3 })
+end)
+effects.off(hook)
+
+-- driving a shader from game state: a red edge that grows as the ship's hull drops
+local warning = effects.screen("damage_pulse", { duration = 0, uniforms = { strength = 0 } })
+effects.every_frame(function(dt)
+    local world = game.world
+    if not world then return end
+    local ship = world.ecs:entities_with_player()[1]
+    if not ship or not world.ecs:has_health(ship) then return end
+    local hull = world.ecs:get_health(ship)
+    local danger = 1 - hull.current / hull.max
+    effects.screen_uniform(warning, "strength", danger * 0.5)
+end)
+
+-- a permanent light on any entity
+local light = game.world.ecs:add_light(entity)
 light.color = Color(255, 120, 40); light.radius = 180; light.flicker = 0.3
+
+-- the whole look, live (the Settings page and F5 put the saved values back)
+game.render.ambient = 0.7
+game.render.ambient_color = Color(180, 200, 255)
+game.render.sun_angle = 315; game.render.sun_intensity = 0.6
+game.render.normal_strength = 1.5
+game.render.background_color = Color(10, 0, 20)
+
+effects.reload()   -- shaders, actions.json and look.json again, without rerunning scripts
 ```
 
-A uniform value in Lua can be a number, `{x, y}`, `{x, y, z}`, `{x, y, z, w}`, a
-`Vector2f`, a `Color` (sent as 0..1 rgba) or a texture name.
+Listeners from `effects.on` and `effects.every_frame` are dropped when F5 reruns the
+scripts, so they don't pile up. A uniform value in Lua can be a number, `{x, y}`,
+`{x, y, z}`, `{x, y, z, w}`, a `Vector2f`, a `Color` (sent as 0..1 rgba) or a texture
+name. A `duration = 0` screen effect runs until `effects.stop_screen`.

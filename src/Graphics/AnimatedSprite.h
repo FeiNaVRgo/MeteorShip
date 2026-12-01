@@ -22,6 +22,10 @@ namespace ms::graphics {
         bool loop = true;
         bool finished = false;
         float elapsed = 0.f;
+        // the sheet's normal map (same layout), for lighting; nullptr = drawn flat
+        const sf::Texture* normalMap = nullptr;
+        // how strongly the normal map tilts the surface ("normal_depth")
+        float normalDepth = 1.f;
 
         //TODO:
         //one sprite sheet
@@ -56,8 +60,10 @@ namespace ms::graphics {
 
         // a fresh copy that starts at the first frame
         [[nodiscard]] AnimatedSprite createInstance() const {
-            return AnimatedSprite(sprite.getTexture(), rect, number_of_sprites, order_of_sprites,
-                                  frameDuration, loop);
+            AnimatedSprite copy(sprite.getTexture(), rect, number_of_sprites, order_of_sprites, frameDuration, loop);
+            copy.normalMap = normalMap;
+            copy.normalDepth = normalDepth;
+            return copy;
         }
 
         // Advances by simulation time; called from AnimationSystem every fixed step.

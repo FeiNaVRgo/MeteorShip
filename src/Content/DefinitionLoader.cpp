@@ -320,6 +320,7 @@ namespace ms::content {
             enemy.light = optionalLight(definition);
             if (enemy.light && enemy.light->radius <= 0.f) enemy.light.reset();
             enemy.effects = optionalEffects(definition);
+            enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
             return enemy;
         });
     }
@@ -353,6 +354,7 @@ namespace ms::content {
         result.light = optionalLight(ship);
         if (result.light && result.light->radius <= 0.f) result.light.reset();
         result.effects = optionalEffects(ship);
+        result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
         return result;
     }
 }

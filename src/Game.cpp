@@ -12,9 +12,11 @@
 #include <stdexcept>
 
 #include "../Bindings/LuaBinding/lua_bindings.h"
+#include "SceneLogic/Scenes/SceneGraphicsSettings.h"
 #include "SceneLogic/Scenes/SceneMain.h"
 #include "SceneLogic/Scenes/SceneMainMenu.h"
 #include "SceneLogic/Scenes/SceneSettings.h"
+#include "Systems/Drawing/Actions.h"
 #include "Utility/DataPath.h"
 #include "Utility/Log.h"
 #include "Utility/Math.h"
@@ -81,22 +83,15 @@ namespace ms {
         assetManager.loadAssets();
         renderPipeline.init(assetManager);
         actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
-        {
-            // the "graphics" section of settings.json; the console can change them live
-            // through game.render (see lua_game_bindings.h)
-            const auto& video = settings->graphics;
-            renderPipeline.settings.bloom = video.bloom;
-            renderPipeline.settings.bloomIntensity = static_cast<float>(std::max(0.0, video.bloom_intensity));
-            renderPipeline.settings.vignette = static_cast<float>(std::clamp(video.vignette, 0.0, 1.0));
-            renderPipeline.settings.lighting = video.lighting;
-            renderPipeline.settings.ambient = static_cast<float>(std::clamp(video.ambient, 0.0, 4.0));
-        }
+        look = content::loadLook(utility::dataPath("assets/effects/look.json"));
+        applyGraphicsSettings();
         audio.loadSounds(utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
         sceneManager.addScene<scene_logic::scenes::SceneMainMenu>(*this, "main_menu");
         sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
+        sceneManager.addScene<scene_logic::scenes::SceneGraphicsSettings>(*this, "graphics_settings");
         sceneManager.changeScene("main_menu");
     }
 
@@ -130,6 +125,39 @@ namespace ms {
         }));
     }
 
+    void Game::applyGraphicsSettings() {
+        // the look first, then what the player chose on top
+        auto merged = look.settings;
+        const auto& video = settings->graphics;
+        merged.bloom = video.bloom;
+        merged.bloomIntensity = static_cast<float>(std::clamp(video.bloom_intensity, 0.0, 3.0));
+        merged.vignette = static_cast<float>(std::clamp(video.vignette, 0.0, 1.0));
+        merged.lighting = video.lighting;
+        merged.ambient = static_cast<float>(std::clamp(video.ambient, 0.0, 4.0));
+        merged.normalMaps = video.normal_maps;
+        merged.normalStrength = static_cast<float>(std::clamp(video.normal_strength, 0.0, 2.0));
+        merged.screenEffects = video.screen_effects;
+        renderPipeline.settings = merged;
+    }
+
+    void Game::reloadEffects() {
+        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
+        look = content::loadLook(utility::dataPath("assets/effects/look.json"));
+        applyGraphicsSettings();
+        startPostEffects();
+        logging::info("Reloaded actions.json and look.json");
+    }
+
+    void Game::startPostEffects() {
+        for (const int id : postEffectIds) renderPipeline.removeScreenEffect(id);
+        postEffectIds.clear();
+        for (const auto& spec : look.post) {
+            // permanent: the look's chain runs as long as the world is drawn
+            auto effect = systems::makeShaderEffect(assetManager, spec.name, 0.f, spec.uniforms);
+            if (const int id = renderPipeline.addScreenEffect(std::move(effect))) postEffectIds.push_back(id);
+        }
+    }
+
     void Game::update(const sf::Time& elapsed) const {
         sceneManager.updateCurrentScene(elapsed.asSeconds());
     }
@@ -159,9 +187,11 @@ namespace ms {
     void Game::reloadScripts() {
         logging::info("Reloading Lua scripts (F5)");
         behaviorTrees.forgetTrees();
+        // listeners the scripts registered come back when the scripts run again
+        (void)scripts.state().safe_script("if effects then effects._listeners = {}; effects._frame = {} end");
         scripts.reloadAll();
         assetManager.reloadShaders();
-        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
+        reloadEffects();
     }
 
     void Game::run() {

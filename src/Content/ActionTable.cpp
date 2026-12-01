@@ -18,7 +18,7 @@ namespace ms::content {
         }
 
         // [r, g, b], [r, g, b, a] (0-255) or "#rrggbb"
-        sf::Color parseColor(const json::Value& value, const std::string& field, const std::string& where) {
+        sf::Color parseColorValue(const json::Value& value, const std::string& field, const std::string& where) {
             if (value.is_string()) {
                 const auto& text = value.as_string();
                 unsigned rgb = 0;
@@ -55,40 +55,47 @@ namespace ms::content {
                        where);
         }
 
-        EffectSpec parseEffect(const json::Reader& effect) {
-            using Kind = EffectSpec::Kind;
-            constexpr std::array<std::pair<std::string_view, Kind>, 7> kinds{{
-                {"shader", Kind::Shader}, {"material", Kind::Material}, {"screen", Kind::Screen},
-                {"light", Kind::Light}, {"sprite", Kind::Sprite}, {"sound", Kind::Sound}, {"lua", Kind::Lua},
-            }};
-            EffectSpec spec;
-            int found = 0;
-            for (const auto& [key, kind] : kinds) {
-                if (!effect.has(key)) continue;
-                ++found;
-                spec.kind = kind;
-                if (kind == Kind::Light) spec.light = parseLight(effect.child(key));
-                else spec.name = effect.required<std::string>(key);
-            }
-            if (found != 1) {
-                effect.fail("each effect needs exactly one of shader, material, screen, light, sprite, sound, lua");
-            }
-            spec.duration = effect.nonNegative("duration", spec.kind == Kind::Screen ? 0.5f : 0.25f);
-            spec.scale = effect.positive("scale", 1.f);
-            spec.volume = effect.nonNegative("volume", 1.f);
-            spec.stack = effect.get("stack", false);
-            if (const auto* uniforms = effect.find("uniforms")) {
-                if (!uniforms->is_object()) effect.fail("'uniforms' must be an object");
-                for (const auto& entry : uniforms->as_object()) {
-                    spec.uniforms.push_back(parseUniform(std::string(entry.key()), entry.value(), effect.where()));
-                }
-            }
-            return spec;
+
+    }
+
+    EffectSpec parseEffect(const json::Reader& effect) {
+        using Kind = EffectSpec::Kind;
+        constexpr std::array<std::pair<std::string_view, Kind>, 7> kinds{{
+            {"shader", Kind::Shader}, {"material", Kind::Material}, {"screen", Kind::Screen},
+            {"light", Kind::Light}, {"sprite", Kind::Sprite}, {"sound", Kind::Sound}, {"lua", Kind::Lua},
+        }};
+        EffectSpec spec;
+        int found = 0;
+        for (const auto& [key, kind] : kinds) {
+            if (!effect.has(key)) continue;
+            ++found;
+            spec.kind = kind;
+            if (kind == Kind::Light) spec.light = parseLight(effect.child(key));
+            else spec.name = effect.required<std::string>(key);
         }
+        if (found != 1) {
+            effect.fail("each effect needs exactly one of shader, material, screen, light, sprite, sound, lua");
+        }
+        spec.duration = effect.nonNegative("duration", spec.kind == Kind::Screen ? 0.5f : 0.25f);
+        spec.scale = effect.positive("scale", 1.f);
+        spec.volume = effect.nonNegative("volume", 1.f);
+        spec.stack = effect.get("stack", false);
+        if (const auto* uniforms = effect.find("uniforms")) {
+            if (!uniforms->is_object()) effect.fail("'uniforms' must be an object");
+            for (const auto& entry : uniforms->as_object()) {
+                spec.uniforms.push_back(parseUniform(std::string(entry.key()), entry.value(), effect.where()));
+            }
+        }
+        return spec;
+    }
+
+    sf::Color parseColor(const json::Reader& object, const std::string_view key, const sf::Color fallback) {
+        const auto* value = object.find(key);
+        return value ? parseColorValue(*value, std::string(key), object.where()) : fallback;
     }
 
     components::Light parseLight(const json::Reader& light, components::Light defaults) {
-        if (const auto* color = light.find("color")) defaults.color = parseColor(*color, "color", light.where());
+        if (const auto* color = light.find("color")) defaults.color = parseColorValue(*color, "color", light.where());
         defaults.intensity = light.nonNegative("intensity", defaults.intensity);
         defaults.radius = light.nonNegative("radius", defaults.radius);
         defaults.offset = light.get("offset", defaults.offset);

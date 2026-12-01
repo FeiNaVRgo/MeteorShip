@@ -14,6 +14,11 @@
 //   effects.stop_screen(id)
 //   effects.flash(x, y [, { color = Color(..) or {r, g, b}, radius = 150, intensity = 2,
 //                           duration = 0.3, flicker = 0 }])                  -> entity
+//   effects.screen_uniform(id, uniform, value)                              -> bool
+//   effects.on(action, function(entity, x, y, action) ... end)             -> id
+//   effects.every_frame(function(dt) ... end)                               -> id
+//   effects.off(id)
+//   effects.reload()   shaders, actions.json and look.json again (like F5, without scripts)
 //
 // A uniform value is a number, {x, y}, {x, y, z}, {x, y, z, w}, a Vector2f, a Color
 // (sent as 0..1 rgba) or the name of a texture.
@@ -110,6 +115,42 @@ namespace ms::scripting {
         new_reflected_usertype_snake_case<components::Light>(lua, "Light", sol::constructors<sol::types<>>());
 
         auto effects = lua.create_named_table("effects");
+
+        // Listeners live in Lua tables, so Actions.cpp can find them and F5 can clear
+        // them before the scripts that made them run again.
+        lua.script(R"(
+            effects._listeners = {}
+            effects._frame = {}
+            effects._next = 0
+            function effects.on(action, fn)
+                effects._next = effects._next + 1
+                local list = effects._listeners[action] or {}
+                effects._listeners[action] = list
+                list[effects._next] = fn
+                return effects._next
+            end
+            function effects.every_frame(fn)
+                effects._next = effects._next + 1
+                effects._frame[effects._next] = fn
+                return effects._next
+            end
+            function effects.off(id)
+                effects._frame[id] = nil
+                for _, list in pairs(effects._listeners) do list[id] = nil end
+            end
+        )");
+
+        effects["screen_uniform"] = [&game](const int id, const std::string& uniform, const sol::object& value) {
+            auto& pipeline = game.getRenderPipeline();
+            const auto converted = luaUniform(game, value);
+            if (!converted) throw std::runtime_error("effects: uniform '" + uniform + "' has an unusable value");
+            return pipeline.setScreenUniform(id, uniform, *converted);
+        };
+
+        effects["reload"] = [&game] {
+            game.getAssetManager().reloadShaders();
+            game.reloadEffects();
+        };
 
         effects["trigger"] = [&game](const std::string& action, sol::optional<ecs::Entity> entity,
                                      sol::optional<float> x, sol::optional<float> y) {

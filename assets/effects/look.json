@@ -1,0 +1,16 @@
+{
+  "_comment": "The game's art direction. The player's own choices (bloom, vignette, darkness, normal maps, screen effects) are in settings.json and the Graphics settings page. See SHADERS.md.",
+
+  "background_color": [0, 0, 0],
+  "ambient_color": [255, 255, 255],
+  "scatter": 0.15,
+  "background_light": 0.0,
+  "glow_strength": 0.5,
+  "light_height": 0.45,
+
+  "sun": { "color": [255, 240, 220], "intensity": 0.35, "angle": 225, "height": 0.8 },
+
+  "post": [
+    { "screen": "grade", "uniforms": { "contrast": 1.05, "saturation": 1.1, "tint": [1.0, 0.98, 1.02] } }
+  ]
+}

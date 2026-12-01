@@ -6,6 +6,9 @@
 // number_of_sprites, and optionally texture, order_of_sprites, frame_duration, loop).
 // Every .png under assets/UI is loaded as a texture by its file name. Shaders live under
 // assets/shaders: name.frag (and optionally name.vert / name.geom) become one program "name".
+// Each sprite sheet gets a normal map for lighting: <sheet>_n.png next to it, the file a
+// sprite's "normal_map" names, or else one made from the sprite's shape ("normal_map":
+// false turns it off).
 
 #include <cstddef>
 #include <filesystem>
@@ -19,6 +22,10 @@
 #include "Graphics/AnimatedSprite.h"
 #include "Utility/StringMap.h"
 
+namespace ms::utility::json {
+    class Reader;
+}
+
 namespace ms::utility {
     class AssetManager {
         void loadFile(const std::filesystem::path& path);
@@ -29,11 +36,15 @@ namespace ms::utility {
                         const std::filesystem::path& geometry, const std::filesystem::path& fragment);
         void loadUiTextures(const std::filesystem::path& folder);
         bool reloadingShaders = false;
+        // the sheet's normal map, loaded or made once per sheet; nullptr when turned off
+        const sf::Texture* normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
+                                        const sf::Texture& sheet, const utility::json::Reader& sprite);
         const sf::Texture& textureFor(const std::string& sheetName, const std::filesystem::path& file);
 
     public:
         StringMap<sf::Shader> shaderMap;
         StringMap<sf::Texture> textureMap; // sprite sheets and UI images
+        StringMap<sf::Texture> normalMapMap; // by sheet name
         StringMap<graphics::AnimatedSprite> spriteMap;
 
         // number of asset files that failed to load in the last loadAssets()

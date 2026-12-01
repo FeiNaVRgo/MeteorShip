@@ -116,12 +116,19 @@ shop. Bought items and pickups only last for the run: Restart puts the starting 
 
 ## Lights and effects
 
-Enemies, the player's ship (`assets/ships/player_ship.json`) and spells can each have a
-`"light"` they carry and an `"effects"` object: shaders, screen effects, light flashes,
-sprites, sounds or Lua calls to run on actions like `hit`, `death`, `fire` or `impact`.
-Their lists replace the defaults in `assets/effects/actions.json` for that entity. Spells
-get a soft light in their projectile's colour unless they set `"light"` (or
-`"light": false`). See [SHADERS.md](SHADERS.md) for the keys, every action, and writing
+Enemies, the player's ship (`assets/ships/player_ship.json`) and spells can each have:
+
+- `"light"`: a light they carry.
+- `"glow"`: 0-4, how much they bloom (enemies and the ship).
+- `"effects"`: shaders, screen effects, light flashes, sprites, sounds or Lua calls to run
+  on actions like `spawn`, `hit`, `death`, `fire` or `impact`. Their lists replace the
+  defaults in `assets/effects/actions.json` for that entity.
+
+Spells get a soft light in their projectile's colour unless they set `"light"` (or
+`"light": false`). Sprite sheets get normal maps for lighting automatically; a sprite
+entry can name its own with `"normal_map"`, turn it off with `"normal_map": false`, or
+set `"normal_depth"`. The overall look (colours, sun, post effects) is in
+`assets/effects/look.json`. See [SHADERS.md](SHADERS.md) for all of it and for writing
 your own shaders.
 
 ## Sounds
