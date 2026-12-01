@@ -82,7 +82,7 @@ namespace ms {
 
         assetManager.loadAssets();
         renderPipeline.init(assetManager);
-        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
+        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
         look = content::loadLook(utility::dataPath("assets/effects/look.json"));
         applyGraphicsSettings();
         audio.loadSounds(utility::dataPath("assets/sounds"));
@@ -141,7 +141,7 @@ namespace ms {
     }
 
     void Game::reloadEffects() {
-        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"));
+        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
         look = content::loadLook(utility::dataPath("assets/effects/look.json"));
         applyGraphicsSettings();
         startPostEffects();

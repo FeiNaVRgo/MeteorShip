@@ -66,15 +66,18 @@ namespace ms::inventory {
             auto angles = payloadGroup.formation.calculateAngles(spells.size(), aimAngleRadians);
             for (std::size_t i = 0; i < spells.size(); ++i) {
                 float angle = (i < angles.size()) ? angles[i] : aimAngleRadians;
-                // spread (degrees): each shot leaves up to this far either side of its aim (L6)
+                // spread (degrees): each shot leaves up to this far either side of its aim (L6);
+                // a utility spell isn't a shot, so it gets its aim as is
                 const float spread = std::max(
                     0.f, stats.spread + spells[i].finalStats.spreadModification.value_or(0.f));
-                if (spread > 0.f) {
+                if (spread > 0.f && !spells[i].spell.isUtility()) {
                     angle += sf::degrees(utility::random().uniform(-spread, spread)).asRadians();
                 }
-                ms::systems::spawnProjectile(
-                    world, owner, origin, angle, stats.speedMultiplier, spells[i]);
-                fired = true;
+                // a utility spell runs its function and makes no projectile
+                if (ms::systems::castSpell(world, owner, origin, angle, stats.speedMultiplier, spells[i]) !=
+                    ecs::NullEntity) {
+                    fired = true;
+                }
             }
         }
         if (fired && !fireSound.empty()) ms::systems::playSound(world, fireSound, fireVolume);

@@ -63,8 +63,32 @@ Modifier spells can provide a `script` and a `behavior` object with any of `on_i
 receives a `ModifierContext` (`world`, `projectile_entity`, `target_entity`, `hit_normal`,
 `delta_time`); `target_entity` is `nil` except in `on_collision`. Projectile and static-projectile spells can also use those hooks. A multicast
 spell accepts `draw` and optional `formation` (`spread`, `bi_directional`, `tri_directional`,
-`above_and_below`, `hexagonal`, `behind`, or `none`), plus `spread_angle_degrees`. A utility
-spell uses a Lua `function` name; that function is called without arguments.
+`above_and_below`, `hexagonal`, `behind`, or `none`), plus `spread_angle_degrees`.
+
+A utility spell makes no projectile. It names a Lua `function` (from its `script`) that runs
+each time the spell is cast. The function receives a `CastContext` with `world`, `owner` (the
+ship or enemy that cast it), `origin` (where the cast left from) and `aim_angle` (radians).
+The spell costs its draw, mana, uses and cast delay like any other. Spread doesn't move its
+aim, and a cast that is only utility spells doesn't play the turret's `fire_sound` or trigger
+`fire`, so the function makes its own effects. As the payload of a trigger spell it runs where
+the projectile goes off, with that projectile's owner.
+
+```json
+{ "id": "blink", "name": "Blink", "type": "utility", "script": "scripts/lua/spells/blink.lua",
+  "function": "blink_cast", "stats": { "mana_drain": 30 } }
+```
+
+```lua
+-- scripts/lua/spells/blink.lua: jump the caster 120 px along the aim
+function blink_cast(context)
+    local ecs = context.world.ecs
+    if not ecs:has_transform(context.owner) then return end
+    local transform = ecs:get_transform(context.owner)
+    local step = sf.Vector2f(math.cos(context.aim_angle), math.sin(context.aim_angle)) * 120
+    transform.position = transform.position + step
+    effects.trigger("blink", context.owner)
+end
+```
 
 ## Turrets
 
@@ -83,8 +107,24 @@ Enemies have `id`, `name`, a `sprite` asset name, a `behavior_tree` path to a
 BehaviorTree.CPP XML file, and an optional `health` (default 30). Projectile hits subtract the
 spell's `damage` from it, once per projectile per target, and the enemy is removed when it
 reaches zero. The player ship's health is the `health` field in `assets/ships/player_ship.json`
-(default 100). Lua can read and change health through `ecs:get_health(entity)`, which exposes
-`current`, `max`, `apply_damage(amount)`, `heal(amount)`, and `is_depleted()`.
+(default 100).
+
+To hurt something from Lua, use `ecs:damage(target, amount [, source [, damage_type]])`. It
+works exactly like a projectile hit: the target flashes, plays its hit sound and triggers
+`hit`, and `source` is credited with the kill (`last_attacker`, then the `killer` of the
+`EntityDied` event). A projectile as the source counts as whoever fired it, so a spell hook
+can pass `context.projectile_entity`. It returns `true` when the damage landed and `false`
+when the target has no health, is already dead or invulnerable, or `amount` isn't above 0.
+`damage_type` is a `ComponentDamageType` (reserved, see below).
+
+```lua
+-- in a spell's on_collision: 5 extra damage, credited to the shooter
+context.world.ecs:damage(context.target_entity, 5, context.projectile_entity)
+```
+
+`ecs:get_health(entity)` reads and changes the numbers directly: `current`, `max`,
+`last_attacker`, `heal(amount)`, `is_depleted()`, and `apply_damage(amount)`, which only
+lowers `current` (no flash, no effects, nobody credited).
 
 Enemies also take `contact_damage` (default 10), dealt to the player when they touch, and
 `score` (default 10), the points the kill is worth. After a hit the player ignores damage for
@@ -123,6 +163,9 @@ Enemies, the player's ship (`assets/ships/player_ship.json`) and spells can each
 - `"effects"`: shaders, screen effects, light flashes, sprites, sounds or Lua calls to run
   on actions like `spawn`, `hit`, `death`, `fire` or `impact`. Their lists replace the
   defaults in `assets/effects/actions.json` for that entity.
+- `"script"`: a Lua script whose functions their `{ "lua": "name" }` effects call, unless an
+  effect names its own `"script"`. Spells already use it for their hooks; enemies and the
+  ship read it for their effects.
 
 Spells get a soft light in their projectile's colour unless they set `"light"` (or
 `"light": false`). Sprite sheets get normal maps for lighting automatically; a sprite
@@ -168,6 +211,12 @@ encoded as `json:{...}` in the XML attribute (for example
 `parameters="json:{&quot;speed&quot;:45}"`). The `scout.json`, `normal_enemy.xml`, and
 `scout.lua` files show a complete Groot2-authored tree using Lua nodes.
 
+To move an enemy, steer it: `ecs:steer(entity, velocity)` (or `body:steer(velocity)` on its
+rigidbody) makes it head for that velocity at its `max_acceleration`, so knockback still
+shows and fades. Writing `velocity` directly cancels knockback every tick.
+`ecs:stop_steering(entity)` hands it back to plain physics. The built-in C++ nodes
+`MoveForward`, `MoveTowards` and `RotateTowards` steer the same way.
+
 ## Units and errors
 
 Velocity is in pixels per second and the engine applies delta time when it moves things, so
@@ -176,8 +225,9 @@ a timer yourself.
 
 A Lua error never closes the game. It is written once to `logs/game.log` in the save folder
 (`%LOCALAPPDATA%\MeteorShip` on Windows): a failing behavior node returns `FAILURE`, a failing
-spell or turret hook is switched off after its first error (F5 switches it back on), and a definition file whose JSON or
-Lua function is broken is skipped at load time.
+spell hook, utility spell, turret hook or `lua` action effect is switched off after its first
+error (F5 switches it back on), and a definition file whose JSON, script or Lua function is
+broken is skipped at load time.
 
 ## Component references
 

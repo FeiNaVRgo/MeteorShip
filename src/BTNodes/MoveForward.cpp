@@ -13,7 +13,8 @@ namespace ms::bt_nodes {
         const auto speed = nonNegativeInput("speed");
         const auto rotation = scope.get<components::Transform>().getRotation();
         if (!speed || !std::isfinite(rotation.asDegrees())) return BT::NodeStatus::FAILURE;
-        scope.get<components::Rigidbody>().velocity = utility::angleToVector(rotation) * *speed;
+        // steered, not set, so knockback still shows (see Rigidbody::steer)
+        scope.get<components::Rigidbody>().steer(utility::angleToVector(rotation) * *speed);
         return BT::NodeStatus::SUCCESS;
     }
 }

@@ -5,7 +5,7 @@
 // behind them that Lua uses too.
 //
 // The game triggers these actions; `subject` is the entity it happens to:
-//   hit         subject took damage (from a shot or by ramming)
+//   hit         subject took damage (systems::dealDamage: a shot, ramming, Lua's ecs:damage)
 //   crit        subject took a critical hit (after "hit")
 //   impact      subject is the projectile that landed
 //   explode     subject is a projectile with a radius that went off

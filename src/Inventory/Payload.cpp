@@ -16,7 +16,6 @@ namespace ms::inventory {
                 .finalStats = node.combinedStats,
                 .payloadFormation = node.payloadFormation,
                 .modifierHooks = SharedList<ProjectileModifierHook>(node.modifierHooks),
-                .utility = node.utility,
                 .payload = SharedList<ShootableSpell>(std::move(payload)),
             };
         }
@@ -90,16 +89,15 @@ namespace ms::inventory {
             node->combinedStats.combine(state.modifiers);
             node->modifierHooks = state.modifierHooks;
 
-            if (const auto* utility = std::get_if<Utility>(&kind)) {
-                if (utility->uti) state.utilityFuncs.push_back(utility->uti);
-                node->utility = state.utilityFuncs;
+            // a utility spell is cast like a shot, but runs its function instead of
+            // making a projectile (systems::castSpell); it has no trigger payload
+            if (std::holds_alternative<Utility>(kind)) {
                 nodes.push_back(std::move(node));
                 continue;
             }
 
             // projectile, static projectile, material or other
             if (const auto* hook = ownHook(kind); hook && hook->hasAnyHook()) node->modifierHooks.push_back(*hook);
-            node->utility = state.utilityFuncs;
 
             // a trigger spell's payload is a sub-draw from the deck
             if (node->combinedStats.triggerType != TriggerType::None) {

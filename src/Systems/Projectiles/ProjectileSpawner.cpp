@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <variant>
 
 #include "Components/ActionEffects.h"
 #include "Components/Damage.h"
@@ -93,6 +94,24 @@ namespace ms::systems {
         return entity;
     }
 
+    ecs::Entity castSpell(
+        World& world,
+        const ecs::Entity owner,
+        const sf::Vector2f origin,
+        const float angleRadians,
+        const float speedMultiplier,
+        const inventory::ShootableSpell& spellInfo) {
+        if (const auto* utility = std::get_if<inventory::Utility>(&spellInfo.spell.getProjectileType())) {
+            if (utility->uti) {
+                inventory::CastContext context{
+                    .world = world, .owner = owner, .origin = origin, .aimAngle = angleRadians};
+                utility->uti(context);
+            }
+            return ecs::NullEntity;
+        }
+        return spawnProjectile(world, owner, origin, angleRadians, speedMultiplier, spellInfo);
+    }
+
     void releaseProjectilePayload(World& world, const ecs::Entity projectileEntity) {
         auto& ecs = world.getECS();
         if (!ecs.isEntityAlive(projectileEntity) ||
@@ -123,9 +142,9 @@ namespace ms::systems {
             const float payloadAngle = index < payloadAngles.size()
                                            ? payloadAngles[index]
                                            : angleRadians;
-            const auto child =
-                spawnProjectile(world, owner, origin, payloadAngle, speedMultiplier, payload[index]);
-            ecs.getComponent<components::Projectile>(child).team = team;
+            const auto child = castSpell(world, owner, origin, payloadAngle, speedMultiplier, payload[index]);
+            // a utility spell makes no projectile, and an on_init hook may have removed it
+            if (auto* projectile = ecs.tryGetComponent<components::Projectile>(child)) projectile->team = team;
         }
     }
 }

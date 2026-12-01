@@ -66,9 +66,11 @@ namespace ms::content {
             return components::Light{.color = brightColor(*sprite), .intensity = 0.8f, .radius = 80.f};
         }
 
-        std::shared_ptr<const ActionTable> optionalEffects(const Reader& definition) {
+        // "effects": its "lua" entries look in the definition's "script" unless they name another
+        std::shared_ptr<const ActionTable> optionalEffects(scripting::ScriptManager& scripts, const Reader& definition) {
             if (!definition.has("effects")) return nullptr;
-            return parseActionTable(definition.child("effects"));
+            return parseActionTable(definition.child("effects"),
+                                    {.manager = &scripts, .defaultScript = definition.get<std::string>("script", {})});
         }
 
         // "type" in a spell file
@@ -211,10 +213,13 @@ namespace ms::content {
                     return inventory::Multicast{draw, formation, std::move(stats)};
                 }
                 case SpellKind::Utility: {
+                    // runs on every cast with a CastContext (world, owner, origin, aim_angle);
+                    // switched off after its first error until F5, like spell hooks
                     const auto name = definition.required<std::string>("function");
                     return inventory::Utility{
                         [function = scriptFunction(scripts, definition, name, "utility spell"),
-                         what = "utility spell '" + name + "'"] { (void)function.call(what); },
+                         what = "utility spell '" + name + "' (" + definition.where() + ")"](
+                            inventory::CastContext& context) { (void)function.call(what, context); },
                         std::move(stats)};
                 }
             }
@@ -238,7 +243,7 @@ namespace ms::content {
             }
             spell.setProjectileGlow(std::max(0.f, definition.get("glow", 3.5f)));
             if (makesProjectile) spell.setProjectileLight(projectileLight(definition, spell));
-            spell.setEffects(optionalEffects(definition));
+            spell.setEffects(optionalEffects(scripts, definition));
             return SpellDefinition{
                 .id = definition.required<std::string>("id"),
                 .spell = std::move(spell),
@@ -292,6 +297,7 @@ namespace ms::content {
 
     std::vector<EnemyDefinition> DefinitionLoader::loadEnemies() const {
         return loadAll<EnemyDefinition>("enemies", [this](const Reader& definition) {
+            loadScript(scripts, definition);
             const EnemyDefinition defaults;
             EnemyDefinition enemy{
                 .id = definition.required<std::string>("id"),
@@ -319,15 +325,16 @@ namespace ms::content {
             if (!assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
             enemy.light = optionalLight(definition);
             if (enemy.light && enemy.light->radius <= 0.f) enemy.light.reset();
-            enemy.effects = optionalEffects(definition);
+            enemy.effects = optionalEffects(scripts, definition);
             enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
             return enemy;
         });
     }
 
-    ShipDefinition DefinitionLoader::loadShip(const std::filesystem::path& path, const std::size_t mountCount) {
+    ShipDefinition DefinitionLoader::loadShip(const std::filesystem::path& path, const std::size_t mountCount) const {
         const auto object = utility::json::readObjectFile(path, "ship layout");
         const Reader ship(object, path.string());
+        loadScript(scripts, ship);
         const ShipDefinition defaults;
         const components::Player handling = defaults.handling;
 
@@ -353,7 +360,7 @@ namespace ms::content {
         if (result.turretMounts.size() < mountCount) ship.fail("the ship needs at least one hardpoint per turret mount");
         result.light = optionalLight(ship);
         if (result.light && result.light->radius <= 0.f) result.light.reset();
-        result.effects = optionalEffects(ship);
+        result.effects = optionalEffects(scripts, ship);
         result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
         return result;
     }

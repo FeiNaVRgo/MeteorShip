@@ -31,7 +31,7 @@ namespace ms::content {
         [[nodiscard]] std::vector<EnemyDefinition> loadEnemies() const;
 
         // Throws std::runtime_error naming the file and field when it is missing or wrong.
-        [[nodiscard]] static ShipDefinition loadShip(const std::filesystem::path& path, std::size_t mountCount);
+        [[nodiscard]] ShipDefinition loadShip(const std::filesystem::path& path, std::size_t mountCount) const;
     };
 }
 

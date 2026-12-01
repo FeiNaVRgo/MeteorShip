@@ -26,6 +26,11 @@ namespace ms::utility::json {
     class Reader;
 }
 
+namespace ms::scripting {
+    class ScriptManager;
+    class LuaFunctionRef;
+}
+
 namespace ms::content {
     // A uniform as written in JSON: a number, [x, y], [x, y, z], [x, y, z, w], or the
     // name of a texture (resolved when the effect runs).
@@ -42,11 +47,16 @@ namespace ms::content {
             Light,    // "light": a flash of light that fades out
             Sprite,   // "sprite": a one-shot animation (like "Explosion")
             Sound,    // "sound": a file from assets/sounds
-            Lua,      // "lua": a global Lua function(entity, x, y, action)
+            Lua,      // "lua": a Lua function(entity, x, y, action), see EffectScripts
         };
 
         Kind kind = Kind::Shader;
         std::string name;        // shader, sprite, sound or Lua function
+        // lua: the script the function is in ("script", else the definition's own
+        // "script"); empty = the shared globals
+        std::string script;
+        // lua: the function, found when the table was loaded (never null for Lua)
+        std::shared_ptr<const scripting::LuaFunctionRef> function;
         float duration = 0.25f;  // seconds (shader, screen, light)
         float scale = 1.f;       // sprite
         float volume = 1.f;      // sound
@@ -57,18 +67,30 @@ namespace ms::content {
 
     using ActionTable = utility::StringMap<std::vector<EffectSpec>>;
 
+    // Where "lua" effects find their function: the effect's own "script", else
+    // defaultScript (the "script" of the enemy, ship or spell the table belongs to),
+    // else the shared globals. A named script is loaded with the table and must define
+    // the function; a global may be defined later (by main.lua or the console).
+    // Without a manager, "lua" effects are refused.
+    struct EffectScripts {
+        scripting::ScriptManager* manager = nullptr;
+        std::string defaultScript;
+    };
+
     // {"hit": [effect, ...], "death": [...]} -> a table; throws (naming the file) on
-    // a malformed entry
-    [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const utility::json::Reader& actions);
+    // a malformed entry or a "lua" effect whose script or function is missing
+    [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const utility::json::Reader& actions,
+                                                                      const EffectScripts& scripts);
 
     // One effect object ({"shader": ...}, {"screen": ...}, ...); throws when malformed.
-    [[nodiscard]] EffectSpec parseEffect(const utility::json::Reader& effect);
+    [[nodiscard]] EffectSpec parseEffect(const utility::json::Reader& effect, const EffectScripts& scripts);
 
     // `key` as a colour ([r, g, b], [r, g, b, a] in 0-255, or "#rrggbb"), or fallback
     [[nodiscard]] sf::Color parseColor(const utility::json::Reader& object, std::string_view key, sf::Color fallback);
 
     // The file's table, or an empty one when it is missing or broken (logged).
-    [[nodiscard]] std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path);
+    [[nodiscard]] std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
+                                                                     const EffectScripts& scripts);
 
     // A "light" object: color ([r, g, b] 0-255, or "#rrggbb"), intensity, radius,
     // offset [x, y], flicker. Missing keys keep `defaults`.

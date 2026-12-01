@@ -31,6 +31,7 @@
 #include "Inventory/Spell.h"
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
+#include "Systems/Health/Damage.h"
 #include "Utility/AssetManager.h"
 #include "Utility/DataPath.h"
 #include "Scripting/LuaCall.h"
@@ -226,6 +227,7 @@ namespace ms::scripting {
             "is_modifier", &inventory::Spell::isModifier,
             "is_multicast", &inventory::Spell::isMulticast,
             "is_projectile", &inventory::Spell::isProjectile,
+            "is_utility", &inventory::Spell::isUtility,
             "has_trigger", &inventory::Spell::hasTrigger);
         lua.new_usertype<inventory::ShootableSpell>("ShootableSpell",
             sol::constructors<sol::types<>>(),
@@ -251,6 +253,12 @@ namespace ms::scripting {
             }),
             "hit_normal", &inventory::ModifierContext::hitNormal,
             "delta_time", &inventory::ModifierContext::deltaTime);
+        // what a utility spell's function receives when the spell is cast
+        lua.new_usertype<inventory::CastContext>("CastContext", sol::no_constructor,
+            "world", sol::property([](inventory::CastContext& context) -> World& { return context.world; }),
+            "owner", sol::readonly_property([](const inventory::CastContext& context) { return context.owner; }),
+            "origin", sol::readonly_property([](const inventory::CastContext& context) { return context.origin; }),
+            "aim_angle", sol::readonly_property([](const inventory::CastContext& context) { return context.aimAngle; }));
 
         lua.new_usertype<BT::Tree>("BehaviorTreeHandle", sol::no_constructor,
             "tick_once", [](BT::Tree& tree) { (void)tree.tickOnce(); },
@@ -373,7 +381,8 @@ namespace ms::scripting {
             "has_hit_entity", [](const Projectile& value, ecs::Entity entity) { return value.hitEntities.contains(entity); },
             "mark_hit_entity", [](Projectile& value, ecs::Entity entity) { value.hitEntities.insert(entity); },
             "clear_hit_entities", [](Projectile& value) { value.hitEntities.clear(); });
-        new_reflected_usertype<Rigidbody>(lua, "Rigidbody", sol::constructors<sol::types<>>());
+        auto rigidbody = new_reflected_usertype<Rigidbody>(lua, "Rigidbody", sol::constructors<sol::types<>>());
+        bind_reflected_methods(rigidbody); // body:steer(velocity), body:stop_steering()
         auto health = new_reflected_usertype_snake_case<Health>(
             lua, "Health", sol::constructors<sol::types<>>());
         bind_reflected_methods(health);
@@ -407,12 +416,25 @@ namespace ms::scripting {
             // AI movement: blend toward this velocity at the rigidbody's max_acceleration
             "steer", [](ecs::ECS& ecs, ecs::Entity entity, const sf::Vector2f& velocity) {
                 if (!ecs.hasComponent<Rigidbody>(entity)) throw std::runtime_error("steer: entity has no rigidbody");
-                auto& body = ecs.getComponent<Rigidbody>(entity);
-                body.steering = true;
-                body.desiredVelocity = velocity;
+                ecs.getComponent<Rigidbody>(entity).steer(velocity);
             },
             "stop_steering", [](ecs::ECS& ecs, ecs::Entity entity) {
-                if (ecs.hasComponent<Rigidbody>(entity)) ecs.getComponent<Rigidbody>(entity).steering = false;
+                if (ecs.hasComponent<Rigidbody>(entity)) ecs.getComponent<Rigidbody>(entity).stopSteering();
+            },
+            // ecs:damage(target, amount [, source [, damage_type]]) -> true when it landed.
+            // The same path as a projectile hit (systems::dealDamage): the source (a
+            // projectile counts as whoever fired it) is credited with the kill, and the
+            // target flashes, plays its hit sound and triggers "hit". Prefer it to
+            // health:apply_damage, which only changes the number.
+            "damage", [&game](ecs::ECS& ecs, ecs::Entity target, float amount, sol::optional<ecs::Entity> source,
+                              sol::optional<DamageType> type) {
+                const auto world = game.getCurrentWorld();
+                if (!world || &world->getECS() != &ecs) {
+                    throw std::runtime_error("damage: only the running world's ecs can deal damage");
+                }
+                return systems::dealDamage(*world, target, {.amount = amount,
+                                                            .source = source.value_or(ecs::NullEntity),
+                                                            .type = type.value_or(DamageType::Projectile)});
             },
             "update", &ecs::ECS::update,
             "render", &ecs::ECS::render);

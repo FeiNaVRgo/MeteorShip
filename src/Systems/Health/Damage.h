@@ -1,0 +1,57 @@
+#ifndef METEORSHIP_DAMAGE_SYSTEM_H
+#define METEORSHIP_DAMAGE_SYSTEM_H
+
+// Dealing damage. Every source goes through dealDamage: projectile hits, explosions,
+// enemies touching the ship, and Lua (ecs:damage). That keeps kill credit, the hit
+// flash, the hit sound and the "hit" / "crit" actions the same for all of them.
+//
+// This is also where future damage rules belong, so they apply to every source at
+// once: resistances by DamageType, an on_damage Lua hook, an EntityDamaged event.
+
+#include <optional>
+
+#include <SFML/System/Vector2.hpp>
+
+#include "Components/Damage.h"
+#include "Components/Projectile.h"
+#include "ECS/ECS.h"
+
+namespace ms {
+    class World;
+}
+
+namespace ms::systems {
+    struct DamageInfo {
+        // how much health it takes; must be above 0 (crits already multiplied in)
+        float amount = 0.f;
+        // Who is responsible: credited with the kill (Health::lastAttacker, then
+        // EntityDied::killer). A projectile stands for whoever fired it.
+        // NullEntity when nobody is.
+        ecs::Entity source = ecs::NullEntity;
+        // what kind of damage; reserved for resistances, every type does full damage
+        components::DamageType type = components::DamageType::Projectile;
+        // where it landed, for the "hit" and "crit" actions; the target's position if unset
+        std::optional<sf::Vector2f> position;
+        // a critical hit, which also triggers the "crit" action
+        bool critical = false;
+    };
+
+    // The entity credited with damage dealt by `source`: a projectile's owner, or else
+    // the source itself (NullEntity stays NullEntity).
+    [[nodiscard]] inline ecs::Entity responsibleFor(ecs::ECS& ecs, const ecs::Entity source) {
+        if (const auto* projectile = ecs.tryGetComponent<components::Projectile>(source)) return projectile->owner;
+        return source;
+    }
+
+    // Takes damage.amount from the target's Health, credits damage.source, flashes the
+    // target, plays the hit sound and triggers "hit" (and "crit" for a critical hit).
+    // Returns true when the damage landed. False, with nothing changed, when the target
+    // is gone, has no Health, is already dead or invulnerable, or the amount isn't
+    // above 0.
+    //
+    // It runs action effects, which may add entities: don't hold component references
+    // across the call.
+    bool dealDamage(World& world, ecs::Entity target, const DamageInfo& damage);
+}
+
+#endif //METEORSHIP_DAMAGE_SYSTEM_H

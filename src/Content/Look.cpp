@@ -28,7 +28,8 @@ namespace ms::content {
                 if (!post->is_array()) look.fail("'post' must be an array of screen effects");
                 for (const auto& item : post->as_array()) {
                     if (!item.is_object()) look.fail("each 'post' entry must be an object");
-                    auto effect = parseEffect(Reader(item.as_object(), look.where() + " (post)"));
+                    // no scripts: post effects are screen shaders only
+                    auto effect = parseEffect(Reader(item.as_object(), look.where() + " (post)"), {});
                     if (effect.kind != EffectSpec::Kind::Screen) look.fail("'post' entries must be \"screen\" effects");
                     result.post.push_back(std::move(effect));
                 }

@@ -7,7 +7,8 @@
 #include "Components/Rigidbody.h"
 
 namespace ms::bt_nodes {
-    // sets the entity's velocity to `speed` straight at the player (zero without one)
+    // steers the entity to `speed` straight at the player (to a stop without one);
+    // Rigidbody::steer, so knockback shows
     class MoveTowards
         : public EntityNode<MoveTowards, BT::SyncActionNode, components::Transform, components::Rigidbody> {
     public:

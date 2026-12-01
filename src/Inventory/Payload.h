@@ -31,7 +31,6 @@ namespace ms::inventory {
             ProjectileStats combinedStats;
             SpellFormation payloadFormation;
             std::vector<ProjectileModifierHook> modifierHooks;
-            std::vector<UtilitySpellFunc> utility;
             std::vector<std::unique_ptr<PayloadNode>> children;
 
             explicit PayloadNode(Spell s) : spell(std::move(s)), combinedStats(spell.getStats()) {}
@@ -44,7 +43,6 @@ namespace ms::inventory {
         struct CastState {
             ProjectileStats modifiers;
             std::vector<ProjectileModifierHook> modifierHooks;
-            std::vector<UtilitySpellFunc> utilityFuncs;
             std::optional<SpellFormation> formation;
             float castDelay = 0.f;
             float rechargeTime = 0.f;

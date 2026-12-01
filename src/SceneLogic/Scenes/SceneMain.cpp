@@ -186,8 +186,8 @@ namespace ms::scene_logic::scenes {
     void SceneMain::createPlayer() {
         // handling and health come from the ship file, read every run so they can be
         // tuned without rebuilding
-        const auto ship = content::DefinitionLoader::loadShip(utility::dataPath(shipConfigPath),
-                                                              inventory::DefaultTurretMountCount);
+        const auto ship = content::DefinitionLoader{game.getScripts(), game.getAssetManager()}.loadShip(
+            utility::dataPath(shipConfigPath), inventory::DefaultTurretMountCount);
         playerEntity = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
     }
 

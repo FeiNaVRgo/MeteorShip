@@ -13,6 +13,7 @@
 #include "Game.h"
 #include "Graphics/RenderPipeline.h"
 #include "Scripting/LuaCall.h"
+#include "Scripting/LuaScripts.h"
 #include "Systems/Drawing/Effects.h"
 #include "Systems/Queries.h"
 #include "Utility/Log.h"
@@ -88,16 +89,23 @@ namespace ms::systems {
                     playSound(world, spec.name, spec.volume);
                     break;
                 case Kind::Lua: {
-                    sol::protected_function function = world.getGame().getScripts().state()[spec.name];
-                    if (!function.valid()) {
-                        logging::writeOnce<logging::Level::Warn>("action lua " + spec.name,
-                                                                 "Action effect calls Lua '{}', which doesn't exist",
-                                                                 spec.name);
+                    // found in its script (or the globals) when the table loaded; follows F5
+                    const auto* function = spec.function.get();
+                    if (!function) break;
+                    if (!function->defined()) {
+                        // switched off after an error (already logged), or never defined
+                        if (!function->isDisabled()) {
+                            logging::writeOnce<logging::Level::Warn>(
+                                "action lua " + spec.script + ":" + spec.name,
+                                "Action '{}' calls Lua '{}' {}, which isn't defined", action, spec.name,
+                                spec.script.empty() ? std::string("(a shared global)") : "in " + spec.script);
+                        }
                         break;
                     }
                     const sf::Vector2f at = position.value_or(sf::Vector2f{});
-                    scripting::callChecked(function, "action effect " + spec.name, subject, at.x, at.y,
-                                           std::string(action));
+                    // a failing function is switched off until F5, like spell hooks
+                    (void)function->call("action effect lua '" + spec.name + "'", subject, at.x, at.y,
+                                         std::string(action));
                     break;
                 }
             }

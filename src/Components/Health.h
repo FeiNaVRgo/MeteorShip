@@ -20,7 +20,10 @@ namespace ms::components {
         float invulnerabilityTime = 0.f;
         float invulnerableFor = 0.f;
 
-        // returns false when the damage was ignored (dead or invulnerable)
+        // Only the number: returns false when the damage was ignored (dead or
+        // invulnerable). Gameplay damage goes through systems::dealDamage
+        // (Systems/Health/Damage.h; Lua: ecs:damage), which calls this and also credits
+        // the attacker, flashes the target and runs the "hit" effects.
         bool applyDamage(const float amount) {
             if (dead || invulnerableFor > 0.f) return false;
             current = std::max(0.f, current - amount);

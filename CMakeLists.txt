@@ -65,16 +65,26 @@ option(METEORSHIP_BUILD_TESTS "Build the unit tests" ON)
 if(METEORSHIP_BUILD_TESTS)
     enable_testing()
     file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/*.cpp")
+    # The game code under test. Code that needs a running Game (a window, a World) stays
+    # out; tests/EngineStubs.cpp stands in for the few engine calls these files make.
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
+            "${CMAKE_CURRENT_LIST_DIR}/src/Content/ActionTable.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Payload.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Spell.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Turret.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Waves.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Shop.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Scripting/ScriptManager.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Physics/OpenCLCollisionDetector.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Utility/DataPath.cpp"
     )
     target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_options(MeteorShipTests PRIVATE -freflection)
-    target_link_libraries(MeteorShipTests PRIVATE Boost::json SFML::Graphics SFML::Window SFML::System)
+    target_link_libraries(MeteorShipTests PRIVATE
+            Boost::json Boost::signals2
+            SFML::Graphics SFML::Window SFML::System
+            unofficial::lua::lua sol2::sol2)
     # the tests read the OpenCL kernel straight from the source folder
     target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     if(OpenCL_FOUND)

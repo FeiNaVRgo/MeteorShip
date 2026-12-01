@@ -12,6 +12,7 @@
 #include "ECS/World.h"
 #include "Systems/Drawing/Actions.h"
 #include "Systems/Drawing/Effects.h"
+#include "Systems/Health/Damage.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 #include "Systems/Queries.h"
 #include "Utility/Random.h"
@@ -26,11 +27,12 @@ namespace ms::systems {
             return projectile.team != teamOf(ecs, target);
         }
 
-        // damage, flash, sound and sparks for one target of one projectile
+        // damage (through dealDamage, which also does the flash, sound and "hit"), then
+        // sparks and "impact" for one target of one projectile
         void applyProjectileDamage(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
             auto& ecs = world.getECS();
             const auto* damage = ecs.tryGetComponent<components::DamageAmount>(projectileEntity);
-            auto* health = ecs.tryGetComponent<components::Health>(target);
+            const auto* health = ecs.tryGetComponent<components::Health>(target);
             if (!damage || !health) return;
             auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
             // hits are reported every step while overlapping; piercing projectiles
@@ -39,18 +41,18 @@ namespace ms::systems {
 
             // a critical hit, rolled per target, multiplies the damage (L6)
             const bool critical = damage->critChance > 0.f && utility::random().chance(damage->critChance);
-            // only a hit that actually landed (not during invulnerability) claims the kill
-            if (!health->applyDamage(critical ? damage->amount * components::CritMultiplier : damage->amount)) return;
-            health->lastAttacker = projectile.owner;
-            flashEntity(world, target);
-            if (ecs.hasComponent<components::Player>(target)) playSound(world, "player_hit", 0.8f);
-            else playSound(world, "hit", 0.5f);
-            // sparks where the shot landed (effects add entities, so take the position first)
-            const auto position = positionOf(ecs, projectileEntity);
-            if (position) spawnEffect(world, "Impact", *position, critical ? 1.8f : 1.f);
-            triggerAction(world, "hit", target, position);
-            if (critical) triggerAction(world, "crit", target, position);
-            triggerAction(world, "impact", projectileEntity, position);
+            // copied before dealDamage: its effects add entities, which may move components
+            const DamageInfo hit{
+                .amount = critical ? damage->amount * components::CritMultiplier : damage->amount,
+                .source = projectileEntity, // credits whoever fired it
+                .type = damage->type,
+                .position = positionOf(ecs, projectileEntity),
+                .critical = critical,
+            };
+            if (!dealDamage(world, target, hit)) return;
+            // sparks where the shot landed
+            if (hit.position) spawnEffect(world, "Impact", *hit.position, critical ? 1.8f : 1.f);
+            triggerAction(world, "impact", projectileEntity, hit.position);
         }
 
         // A spell with a radius explodes where it hits: everything with health within the
@@ -103,20 +105,20 @@ namespace ms::systems {
     void HitResponseSystem::applyContactDamage(World& world, const ecs::Entity player, const ecs::Entity enemy,
                                                const float damage) {
         auto& ecs = world.getECS();
-        auto* health = ecs.tryGetComponent<components::Health>(player);
-        if (!health || damage <= 0.f || !health->applyDamage(damage)) return; // invulnerable or already dead
-        health->lastAttacker = enemy;
-        flashEntity(world, player);
-        playSound(world, "player_hit", 0.8f);
-        // shove the ship away from the enemy so it can escape
-        auto* body = ecs.tryGetComponent<components::Rigidbody>(player);
         const auto playerPosition = positionOf(ecs, player);
         const auto enemyPosition = positionOf(ecs, enemy);
+        // nothing more happens while the ship is invulnerable or already dead
+        if (!dealDamage(world, player, {.amount = damage, .source = enemy, .type = components::DamageType::Melee,
+                                        .position = playerPosition})) {
+            return;
+        }
+        // shove the ship away from the enemy so it can escape (looked up after
+        // dealDamage, whose effects may have moved the component)
+        auto* body = ecs.tryGetComponent<components::Rigidbody>(player);
         if (body && playerPosition && enemyPosition) {
             const auto away = *playerPosition - *enemyPosition;
             if (away.lengthSquared() > 0.f) body->velocity += away.normalized() * ContactKnockback;
         }
-        triggerAction(world, "hit", player, playerPosition);
     }
 
     HitResponseSystem::HitResponseSystem(EventBus& events)

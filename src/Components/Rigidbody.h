@@ -14,10 +14,22 @@ namespace ms::components {
         float drag = 0.f;
         // When steering, velocity turns toward desiredVelocity by at most
         // maxAcceleration px/s per second, so knockback shows and then fades.
-        // AI sets this through ecs:steer(entity, velocity) instead of writing velocity.
+        // AI sets this through steer() (Lua: ecs:steer(entity, velocity)) instead of
+        // writing velocity, which would cancel knockback every step.
         bool steering = false;
         sf::Vector2f desiredVelocity;
         float maxAcceleration = 0.f;
+
+        // AI movement: head for this velocity; MovementSystem blends into it at
+        // maxAcceleration (or jumps to it when maxAcceleration is 0). The one way
+        // C++ behavior nodes and Lua move an AI-driven body.
+        void steer(const sf::Vector2f velocity) {
+            steering = true;
+            desiredVelocity = velocity;
+        }
+
+        // hand the body back to plain physics (velocity, drag, knockback)
+        void stopSteering() { steering = false; }
     };
 }
 

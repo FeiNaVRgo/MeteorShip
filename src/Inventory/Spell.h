@@ -83,7 +83,16 @@ namespace ms::inventory {
         }
     }
 
-    using UtilitySpellFunc = std::function<void()>;
+    // Context passed to a utility spell's function when it is cast
+    struct CastContext {
+        World& world;
+        ecs::Entity owner{};      // who cast it: the ship or enemy (may be gone for a payload)
+        sf::Vector2f origin{};    // where the cast left from: the turret, or the projectile that released it
+        float aimAngle = 0.f;     // radians, the direction the cast was aimed (its formation slot)
+    };
+
+    // runs once each time the spell is cast, instead of making a projectile
+    using UtilitySpellFunc = std::function<void(CastContext&)>;
 
     struct ProjectileStats {
         template<typename T>
@@ -199,6 +208,8 @@ namespace ms::inventory {
     using Material = PlainSpell<struct MaterialTag>;
     using Other = PlainSpell<struct OtherTag>;
 
+    // a spell that runs a function when cast (teleport, heal, add mana...) and makes no
+    // projectile; see systems::castSpell
     class Utility : public ProjectileBase {
     public:
         UtilitySpellFunc uti;
@@ -289,6 +300,7 @@ namespace ms::inventory {
         [[nodiscard]] bool isModifier() const { return is<ProjectileModifier>(); }
         [[nodiscard]] bool isMulticast() const { return is<Multicast>(); }
         [[nodiscard]] bool isProjectile() const { return is<Projectile>() || is<StaticProjectile>() || is<Material>(); }
+        [[nodiscard]] bool isUtility() const { return is<Utility>(); }
         [[nodiscard]] bool hasTrigger() const { return getStats().triggerType != TriggerType::None; }
     };
 
@@ -299,7 +311,6 @@ namespace ms::inventory {
         ProjectileStats finalStats;
         SpellFormation payloadFormation;
         SharedList<ProjectileModifierHook> modifierHooks;
-        std::vector<UtilitySpellFunc> utility;
         // Nested payload: spells triggered on collision/timer/death
         SharedList<ShootableSpell> payload;
     };

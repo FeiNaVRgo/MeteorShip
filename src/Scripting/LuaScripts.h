@@ -87,24 +87,36 @@ namespace ms::scripting {
         }
 
         // The function as the script defines it now, or nullptr if it doesn't define
-        // one (or it failed and was disabled; a reload switches it back on).
+        // one (or it failed and was disabled; a reload switches it back on). A function
+        // that isn't there is looked for again on the next call, so a global defined
+        // later (by main.lua or the console) is still found; a found one is kept until
+        // the next reload.
         sol::protected_function* get() const {
             if (empty()) return nullptr;
             auto& state = *cache;
-            if (!state.resolved || state.version != state.script->version) {
-                state.resolved = true;
+            if (state.version != state.script->version) {
                 state.version = state.script->version;
+                state.resolved = false;
                 state.disabled = false;
+            }
+            if (!state.resolved) {
                 const sol::object object = state.script->scope.get<sol::object>(state.name);
                 state.function = object.valid() && object.get_type() == sol::type::function
                     ? object.as<sol::protected_function>()
                     : sol::protected_function{};
+                state.resolved = state.function.valid();
             }
             if (state.disabled || !state.function.valid()) return nullptr;
             return &state.function;
         }
 
         [[nodiscard]] bool defined() const { return get() != nullptr; }
+
+        // true after a call failed, until the scripts are reloaded
+        [[nodiscard]] bool isDisabled() const {
+            (void)get(); // a reload switches it back on
+            return cache && cache->disabled;
+        }
 
         // stop calling it until the scripts are reloaded
         void disable() const {

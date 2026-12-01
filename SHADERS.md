@@ -138,7 +138,7 @@ The game triggers these actions. The subject is the entity the action happens to
 | action       | subject / when                                                  |
 |--------------|-----------------------------------------------------------------|
 | `spawn`      | an enemy or the ship was just made (good for a `material`)       |
-| `hit`        | took damage from a shot, or by ramming                          |
+| `hit`        | took damage: a shot, ramming, or Lua's `ecs:damage`             |
 | `crit`       | took a critical hit (after `hit`)                               |
 | `impact`     | the projectile that landed                                      |
 | `explode`    | a projectile with a `radius` that went off                      |
@@ -182,7 +182,15 @@ Each effect is an object with exactly one of these keys:
     runs both (8 at most).
   - Skipped when the player turns SCREEN FX off.
 - `light` is a flash at the subject's position that fades out over `duration`.
-- `lua` calls a global function `(entity, x, y, action)`.
+- `lua` calls a Lua function `(entity, x, y, action)`. It is looked up in the effect's
+  `"script"`, else in the `"script"` of the enemy, ship or spell the effects belong to, else
+  in the shared globals (where `actions.json` entries without a script look, for example a
+  function `main.lua` defines). A named script must define the function, or the file is
+  rejected when it loads. A function that fails is switched off until F5.
+
+  ```json
+  "death": [ { "lua": "split_on_death", "script": "scripts/lua/enemies/splitter.lua" } ]
+  ```
 
 Uniform values can be a number, `[x, y]`, `[x, y, z]`, `[x, y, z, w]`, or a texture name
 (any `.png` under `assets/UI`, or a sprite sheet's name).

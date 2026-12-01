@@ -7,7 +7,7 @@
 #include "Components/Rigidbody.h"
 
 namespace ms::bt_nodes {
-    // sets the entity's velocity to `speed` along its nose
+    // steers the entity to `speed` along its nose (Rigidbody::steer, so knockback shows)
     class MoveForward
         : public EntityNode<MoveForward, BT::SyncActionNode, components::Transform, components::Rigidbody> {
     public:

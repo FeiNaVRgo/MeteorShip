@@ -4,6 +4,7 @@
 #include <charconv>
 #include <utility>
 
+#include "Scripting/ScriptManager.h"
 #include "Utility/Json.h"
 #include "Utility/Log.h"
 
@@ -55,10 +56,28 @@ namespace ms::content {
                        where);
         }
 
+        // a "lua" effect's function, from its "script", the table's default script or the globals
+        void resolveLuaEffect(const json::Reader& effect, const EffectScripts& scripts, EffectSpec& spec) {
+            if (!scripts.manager) effect.fail("'lua' effects can't be used here");
+            spec.script = effect.get<std::string>("script", scripts.defaultScript);
+            std::optional<scripting::LuaFunctionRef> function;
+            try {
+                // runs the script the first time (later tables share it)
+                function = scripts.manager->function(spec.script, spec.name);
+            } catch (const std::exception& error) {
+                effect.fail(error.what());
+            }
+            // a global may still be defined later (main.lua runs after the defaults load)
+            if (!spec.script.empty() && !function->defined()) {
+                effect.fail("Lua function '" + spec.name + "' is not defined in " + function->scriptPath());
+            }
+            spec.function = std::make_shared<const scripting::LuaFunctionRef>(std::move(*function));
+        }
+
 
     }
 
-    EffectSpec parseEffect(const json::Reader& effect) {
+    EffectSpec parseEffect(const json::Reader& effect, const EffectScripts& scripts) {
         using Kind = EffectSpec::Kind;
         constexpr std::array<std::pair<std::string_view, Kind>, 7> kinds{{
             {"shader", Kind::Shader}, {"material", Kind::Material}, {"screen", Kind::Screen},
@@ -76,6 +95,8 @@ namespace ms::content {
         if (found != 1) {
             effect.fail("each effect needs exactly one of shader, material, screen, light, sprite, sound, lua");
         }
+        if (spec.kind == Kind::Lua) resolveLuaEffect(effect, scripts, spec);
+        else if (effect.has("script")) effect.fail("'script' only goes with a 'lua' effect");
         spec.duration = effect.nonNegative("duration", spec.kind == Kind::Screen ? 0.5f : 0.25f);
         spec.scale = effect.positive("scale", 1.f);
         spec.volume = effect.nonNegative("volume", 1.f);
@@ -113,7 +134,7 @@ namespace ms::content {
         return parseLight(definition.child("light"));
     }
 
-    std::shared_ptr<const ActionTable> parseActionTable(const json::Reader& actions) {
+    std::shared_ptr<const ActionTable> parseActionTable(const json::Reader& actions, const EffectScripts& scripts) {
         auto table = std::make_shared<ActionTable>();
         for (const auto& entry : actions.object()) {
             const std::string name(entry.key());
@@ -123,20 +144,22 @@ namespace ms::content {
             auto& effects = (*table)[name];
             for (const auto& item : list.as_array()) {
                 if (!item.is_object()) actions.fail("each effect in '" + name + "' must be an object");
-                effects.push_back(parseEffect(json::Reader(item.as_object(), actions.where() + " (" + name + ")")));
+                effects.push_back(
+                    parseEffect(json::Reader(item.as_object(), actions.where() + " (" + name + ")"), scripts));
             }
         }
         return table;
     }
 
-    std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path) {
+    std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
+                                                       const EffectScripts& scripts) {
         if (!std::filesystem::exists(path)) {
             logging::warn("no {}; actions have no effects", path.string());
             return std::make_shared<ActionTable>();
         }
         try {
             const auto object = json::readObjectFile(path, "action effects");
-            return parseActionTable(json::Reader(object, path.string()));
+            return parseActionTable(json::Reader(object, path.string()), scripts);
         } catch (const std::exception& error) {
             logging::error("{}", error.what());
             return std::make_shared<ActionTable>();
