@@ -104,7 +104,8 @@ namespace ms::scene_logic {
                                                                          .contactDamage = definition.contactDamage,
                                                                          .scoreValue = definition.score});
             if (!definition.turrets.empty()) {
-                components::EnemyWeapons weapons{.turrets = {}, .range = definition.fireRange};
+                components::EnemyWeapons weapons{
+                    .turrets = {}, .range = definition.fireRange, .autoFire = definition.autoFire};
                 for (const auto& id : definition.turrets) {
                     if (const auto* turret = catalog.findTurret(id)) {
                         weapons.turrets.push_back(*turret);

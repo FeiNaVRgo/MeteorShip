@@ -1,0 +1,1 @@
+{ "script": "tests/lua/ship.lua", "controller": "fly", "turret_mounts": [{ "x": 10, "y": 10 }] }

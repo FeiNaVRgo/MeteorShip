@@ -70,6 +70,7 @@ if(METEORSHIP_BUILD_TESTS)
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
             "${CMAKE_CURRENT_LIST_DIR}/src/Content/ActionTable.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Content/DefinitionLoader.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Payload.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Spell.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Turret.cpp"
@@ -77,6 +78,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Scripting/ScriptManager.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Physics/OpenCLCollisionDetector.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Utility/AssetManager.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Utility/DataPath.cpp"
     )
     target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

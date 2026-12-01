@@ -1,16 +1,60 @@
 #ifndef METEORSHIP_ENEMYWEAPONS_H
 #define METEORSHIP_ENEMYWEAPONS_H
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <vector>
 
 #include "Inventory/Turret.h"
 
 namespace ms::components {
-    // Turrets an enemy fires at the player (enemy JSON "turrets"). Each enemy has its
-    // own copies, so cooldowns and mana are per enemy. EnemyWeaponSystem aims and fires.
+    // Turrets an enemy fires (enemy JSON "turrets"). Each enemy has its own copies, so
+    // cooldowns and mana are per enemy.
+    //
+    // Who decides when to shoot: with autoFire (the default) EnemyWeaponSystem fires
+    // every ready turret at the player while the enemy is on screen and within range.
+    // Behavior trees and Lua can fire too, at any angle, through requestShot (Lua:
+    // ecs:get_enemy_weapons(e):fire(i, angle)); set autoFire off ("auto_fire": false)
+    // to leave all of it to them. Requested shots are fired by EnemyWeaponSystem later
+    // in the same step, so a behavior node never creates entities in the middle of
+    // another system's loop.
     struct EnemyWeapons {
+        struct Shot {
+            std::size_t turret; // index into turrets
+            float angle;        // radians
+        };
+
         std::vector<inventory::Turret> turrets;
-        float range = 320.f; // px; the enemy only shoots when the player is this close
+        float range = 320.f;   // px; auto fire only shoots when the player is this close
+        bool autoFire = true;  // "auto_fire": EnemyWeaponSystem aims and fires by itself
+        std::vector<Shot> requested; // asked for since the last EnemyWeaponSystem update
+
+        [[nodiscard]] bool isRequested(const std::size_t turret) const {
+            return std::ranges::any_of(requested, [turret](const Shot& shot) { return shot.turret == turret; });
+        }
+
+        // the turret exists, is off cooldown and has no shot waiting
+        [[nodiscard]] bool ready(const std::size_t turret) const {
+            return turret < turrets.size() && turrets[turret].readyToShoot() && !isRequested(turret);
+        }
+
+        // Asks for one shot of the turret at `angle` (radians). False, and nothing
+        // queued, when the turret isn't ready() or the angle isn't a number.
+        bool requestShot(const std::size_t turret, const float angle) {
+            if (!std::isfinite(angle) || !ready(turret)) return false;
+            requested.push_back({turret, angle});
+            return true;
+        }
+
+        // requestShot for every ready turret; how many were queued
+        std::size_t requestAll(const float angle) {
+            std::size_t queued = 0;
+            for (std::size_t turret = 0; turret < turrets.size(); ++turret) {
+                if (requestShot(turret, angle)) ++queued;
+            }
+            return queued;
+        }
     };
 }
 

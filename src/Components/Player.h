@@ -5,13 +5,36 @@
 #ifndef METEORSHIP_PLAYER_H
 #define METEORSHIP_PLAYER_H
 
+#include <functional>
+
+#include "ECS/Entity.h"
+
+namespace ms {
+    class World;
+}
+
 namespace ms::components {
+    // What a ship controller gets every step (Lua: ShipContext, with fly_default() and
+    // forward() on top).
+    struct ShipContext {
+        World& world;
+        ecs::Entity entity{}; // the ship
+        float deltaTime = 0.f;
+    };
+
+    // "controller" in player_ship.json: flies the ship each step in place of the
+    // built-in W/A/S/D handling (systems::flyWithKeyboard). Returns false when it
+    // couldn't (its Lua function is missing or was switched off after an error), and
+    // the built-in handling flies the ship instead, so it never becomes uncontrollable.
+    using ShipController = std::function<bool(ShipContext&)>;
+
     // Ship handling, read from assets/ships/player_ship.json.
     struct Player {
         float thrust = 320.f;        // px/s² forward while W is held
         float reverseThrust = 140.f; // px/s² backward while S is held
         float turnRate = 180.f;      // degrees per second for A / D
         float maxSpeed = 280.f;      // px/s
+        ShipController controller;   // empty: the built-in handling
     };
 }
 

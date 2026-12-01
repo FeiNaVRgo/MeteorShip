@@ -1,9 +1,11 @@
 // Gameplay rules that don't need a running game: how a turret's deck resolves utility
-// spells, who is credited with damage, steering, and health.
+// spells, enemy shot requests, who is credited with damage, steering, and health.
 
+#include <limits>
 #include <optional>
 
 #include "TestFramework.h"
+#include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
 #include "Components/Projectile.h"
 #include "Components/Rigidbody.h"
@@ -102,4 +104,28 @@ TEST(health_ignores_damage_while_invulnerable_or_dead) {
     health.dead = true;
     CHECK(!health.applyDamage(4.f));
     CHECK(health.current == 6.f);
+}
+
+TEST(enemy_turret_takes_one_shot_request_per_step) {
+    components::EnemyWeapons weapons{.turrets = {inventory::Turret{"A"}, inventory::Turret{"B"}}};
+    CHECK(weapons.ready(0));
+    CHECK(weapons.requestShot(0, 1.5f));
+    // asked once already: a second request in the same step is refused
+    CHECK(!weapons.ready(0));
+    CHECK(!weapons.requestShot(0, 0.f));
+    CHECK(weapons.requested.size() == 1);
+    CHECK(weapons.requested.front().turret == 0);
+    CHECK(weapons.requested.front().angle == 1.5f);
+    // the other turret is still free; fire_all takes only what is ready
+    CHECK(weapons.requestAll(0.5f) == 1);
+    CHECK(weapons.requested.size() == 2);
+}
+
+TEST(enemy_shot_request_rejects_bad_turrets_and_angles) {
+    components::EnemyWeapons weapons{.turrets = {inventory::Turret{"A"}}};
+    CHECK(!weapons.requestShot(1, 0.f)); // no second turret
+    CHECK(!weapons.requestShot(0, std::numeric_limits<float>::quiet_NaN()));
+    CHECK(!weapons.requestShot(0, std::numeric_limits<float>::infinity()));
+    CHECK(weapons.requested.empty());
+    CHECK(weapons.autoFire); // auto fire stays on unless the JSON turns it off
 }

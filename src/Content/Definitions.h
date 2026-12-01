@@ -49,7 +49,8 @@ namespace ms::content {
         float contactDamage = 10.f;    // "contact_damage"
         int score = 10;
         std::vector<std::string> turrets; // turret ids the enemy fires
-        float fireRange = 320.f;       // "fire_range", px
+        float fireRange = 320.f;       // "fire_range", px; how close auto fire waits for
+        bool autoFire = true;          // "auto_fire": false leaves firing to the behavior tree / Lua
         std::string deathSound = "explosion"; // "death_sound", a file in assets/sounds
         float dropChance = 0.f;        // "drop_chance", 0..1
         std::vector<std::string> loot; // spell ids, one is picked per drop
@@ -65,7 +66,9 @@ namespace ms::content {
     // assets/ships/player_ship.json
     struct ShipDefinition {
         std::string sprite = "JetFighter-Var3-Spritesheet";
-        components::Player handling;   // "thrust", "reverse_thrust", "turn_rate", "max_speed"
+        // "thrust", "reverse_thrust", "turn_rate", "max_speed", and "controller": a Lua
+        // function from "script" that flies the ship instead of W/A/S/D
+        components::Player handling;
         float drag = 1.2f;
         float health = 100.f;
         float invulnerabilityTime = 0.75f; // "invulnerability_time", seconds

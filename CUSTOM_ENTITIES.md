@@ -61,9 +61,38 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
 Modifier spells can provide a `script` and a `behavior` object with any of `on_init`,
 `on_update`, `on_collision`, and `on_death` set to Lua function names from that script. Each function
 receives a `ModifierContext` (`world`, `projectile_entity`, `target_entity`, `hit_normal`,
-`delta_time`); `target_entity` is `nil` except in `on_collision`. Projectile and static-projectile spells can also use those hooks. A multicast
-spell accepts `draw` and optional `formation` (`spread`, `bi_directional`, `tri_directional`,
-`above_and_below`, `hexagonal`, `behind`, or `none`), plus `spread_angle_degrees`.
+`delta_time`, `survives`); `target_entity` is `nil` except in `on_collision`. Projectile and
+static-projectile spells can also use those hooks.
+
+`on_collision` decides whether the projectile survives the hit: return `"keep"` and it flies
+on, `"destroy"` and it ends there (running `on_death`), or nothing to leave it to the spell's
+`piercing` / `penetrating` stats. With several hooks on one projectile (a spell plus its
+modifiers), they run in deck order and the last one that answers decides; `context.survives`
+says what has been decided so far. `hit_normal` points from the target's centre towards the
+projectile, which is enough for a bounce. Each target takes a projectile's damage only once,
+so a projectile that comes back for another hit calls `projectile:clear_damaged_entities()`.
+
+```lua
+-- a bounce modifier: up to 3 bounces off whatever it hits, then it ends
+local bounces = {}
+function bounce_on_collision(context)
+    local ecs = context.world.ecs
+    local shot = context.projectile_entity
+    local left = bounces[shot] or 3
+    if left == 0 or (context.hit_normal.x == 0 and context.hit_normal.y == 0) then return "destroy" end
+    bounces[shot] = left - 1
+    local body = ecs:get_rigidbody(shot)
+    local v, n = body.velocity, context.hit_normal
+    local along = v.x * n.x + v.y * n.y
+    if along < 0 then body.velocity = v - n * (2 * along) end -- reflect off the target
+    return "keep"
+end
+function bounce_on_death(context) bounces[context.projectile_entity] = nil end
+```
+
+A multicast spell accepts `draw` and optional `formation` (`spread`, `bi_directional`,
+`tri_directional`, `above_and_below`, `hexagonal`, `behind`, or `none`), plus
+`spread_angle_degrees`.
 
 A utility spell makes no projectile. It names a Lua `function` (from its `script`) that runs
 each time the spell is cast. The function receives a `CastContext` with `world`, `owner` (the
@@ -136,6 +165,46 @@ An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]
 shooter's own side, even after the shooter dies. Spells and turrets marked
 `"enemy_only": true` are kept out of the player's inventory and mounts.
 
+An enemy's behavior tree or Lua can also decide when and where it shoots. Set
+`"auto_fire": false` to stop the automatic firing above and leave all of it to the
+scripts (leave it on to add scripted shots on top). `ecs:get_enemy_weapons(entity)` gives
+its turrets, numbered from 1:
+
+- `turret_count()`, and `is_ready(i)`: off cooldown and not already asked to fire.
+- `fire(i, angle)` asks turret `i` to fire at `angle` (radians, `math.atan(dy, dx)`) and
+  returns whether it will. `fire_all(angle)` asks every ready turret and returns how
+  many will. The shots leave later in the same step, from the enemy's position.
+- `range` and `auto_fire` can be read and changed.
+
+Scripted shots fire from off screen too; `context.world:is_on_screen(position [, margin])`
+checks. `scripts/lua/enemies/weapons.lua` has a ready-made `fire_at_player` action that
+does what auto fire does, plus `lead_speed` (aim where the player is going) and
+`fire_range` / `on_screen_only` parameters. It returns `FAILURE` when it didn't fire, so
+put it last in a `Sequence` or inside `ForceSuccess`:
+
+```xml
+<ForceSuccess>
+  <LuaAction script="scripts/lua/enemies/weapons.lua" function="fire_at_player"
+             parameters="json:{&quot;lead_speed&quot;:500}"
+             bt_parameters="{bt_parameters}" bt_context="{bt_context}"/>
+</ForceSuccess>
+```
+
+Your own function can do bursts, spirals or holding fire until it is behind the player:
+
+```lua
+-- fire turret 1 in a slow spin; each enemy keeps its own angle
+local spin = {}
+function spin_fire(context, parameters)
+    local weapons = context.world.ecs:get_enemy_weapons(context.entity)
+    local angle = ((spin[context.entity] or 0) + context.delta_time * 3) % (2 * math.pi)
+    spin[context.entity] = angle
+    weapons:fire(1, angle)
+    return "SUCCESS"
+end
+game.event_handler:on_entity_died(function(event) spin[event.entity] = nil end)
+```
+
 An enemy's outline for bumping into things is `collision_shape`, a list of `[x, y]` points in
 order around its edge, and what projectiles hit is `hitboxes`, a list of
 `{ "x", "y", "w", "h" }` rectangles (`x`, `y` is the top-left corner). Both are in pixels from
@@ -153,6 +222,32 @@ random spells and turrets (bought turrets come with their usual `spells`), a hul
 a reroll, and the next wave waits until **NEXT WAVE** is pressed. A spell or turret costs its
 `price` in scrap (default 25 for spells, 80 for turrets); `"price": -1` keeps it out of the
 shop. Bought items and pickups only last for the run: Restart puts the starting inventory back.
+
+## Flying the ship
+
+`assets/ships/player_ship.json` sets the built-in handling: `thrust` and `reverse_thrust`
+(W / S), `turn_rate` (A / D, degrees per second) and `max_speed`. To fly it your own way,
+name a Lua function as its `controller`, from the file's `script`:
+
+```json
+"script": "scripts/lua/ships/player.lua",
+"controller": "fly_with_dash",
+```
+
+The controller runs once per simulation step in place of the built-in handling, with a
+`ShipContext`: `world`, `entity` (the ship), `delta_time`, `fly_default()` (runs the built-in
+handling, for controllers that add to it rather than replace it) and `forward()` (the way the
+nose points, length 1). Read keys with `sf.Keyboard.is_key_pressed(sf.Keyboard.Key.LShift)`,
+and the handling numbers with `ecs:get_player(entity)` (`thrust`, `reverse_thrust`,
+`turn_rate`, `max_speed`). Change the ship's `velocity` on its rigidbody and turn it with
+`ecs:get_transform(entity):rotate(sf.degrees(angle))`; without `fly_default()` nothing caps the
+speed. It doesn't run while the F12 console is open or after the ship is destroyed.
+`scripts/lua/ships/player.lua` is a working example: the built-in flying plus a dash on Left
+Shift.
+
+A controller that fails is switched off until F5, and the built-in handling flies the ship
+meanwhile. A ship file whose `script`, `controller` or `lua` effect is broken still loads
+without that part (the error is in the log), so a typo never leaves you without a ship.
 
 ## Lights and effects
 

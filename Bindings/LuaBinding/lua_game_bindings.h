@@ -16,6 +16,7 @@
 #include "Components/Damage.h"
 #include "Components/Drawable.h"
 #include "Components/Enemy.h"
+#include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Player.h"
@@ -32,8 +33,11 @@
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Systems/Health/Damage.h"
+#include "Systems/Player/PlayerSystem.h"
 #include "Utility/AssetManager.h"
 #include "Utility/DataPath.h"
+#include "Utility/Math.h"
+#include "Scripting/HookAnswer.h"
 #include "Scripting/LuaCall.h"
 #include "Scripting/LuaScripts.h"
 
@@ -209,10 +213,14 @@ namespace ms::scripting {
         // hook:set_on_init(fn), set_on_update, set_on_collision, set_on_death
         for (const auto& [hookName, slot] : inventory::ProjectileModifierHook::slots) {
             hookType["set_" + std::string(hookName)] =
-                [slot, what = std::string(hookName) + " hook"](inventory::ProjectileModifierHook& hook,
-                                                               sol::protected_function callback) {
-                    hook.*slot = [callback = std::move(callback), what](inventory::ModifierContext& context) mutable {
-                        (void)checkLuaResult(callback(context), what);
+                [slot, what = std::string(hookName) + " hook", answers = hookName == "on_collision"](
+                    inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
+                    hook.*slot = [callback = std::move(callback), what, answers](
+                                     inventory::ModifierContext& context) mutable {
+                        const auto result = callback(context);
+                        if (!checkLuaResult(result, what) || !answers) return;
+                        // on_collision may say whether the projectile survives the hit
+                        if (const auto survives = collisionAnswer(result, what)) context.survives = *survives;
                     };
                 };
         }
@@ -252,7 +260,11 @@ namespace ms::scripting {
                 return context.targetEntity;
             }),
             "hit_normal", &inventory::ModifierContext::hitNormal,
-            "delta_time", &inventory::ModifierContext::deltaTime);
+            "delta_time", &inventory::ModifierContext::deltaTime,
+            // on collision: whether the projectile survives so far (return "keep" / "destroy" to change it)
+            "survives", sol::readonly_property([](const inventory::ModifierContext& context) {
+                return context.survives;
+            }));
         // what a utility spell's function receives when the spell is cast
         lua.new_usertype<inventory::CastContext>("CastContext", sol::no_constructor,
             "world", sol::property([](inventory::CastContext& context) -> World& { return context.world; }),
@@ -320,6 +332,20 @@ namespace ms::scripting {
         lua.new_usertype<Enemy>("Enemy", sol::constructors<sol::types<>>(),
             "contact_damage", &Enemy::contactDamage,
             "score_value", &Enemy::scoreValue);
+        // ecs:get_enemy_weapons(e): an enemy's turrets, numbered from 1 like Lua lists.
+        // fire / fire_all only ask for the shot; EnemyWeaponSystem fires it later in the
+        // same step. See Components/EnemyWeapons.h.
+        lua.new_usertype<EnemyWeapons>("EnemyWeapons", sol::no_constructor,
+            "range", &EnemyWeapons::range,
+            "auto_fire", &EnemyWeapons::autoFire,
+            "turret_count", [](const EnemyWeapons& weapons) { return weapons.turrets.size(); },
+            "is_ready", [](const EnemyWeapons& weapons, const int index) {
+                return index >= 1 && weapons.ready(static_cast<std::size_t>(index - 1));
+            },
+            "fire", [](EnemyWeapons& weapons, const int index, const float angle) {
+                return index >= 1 && weapons.requestShot(static_cast<std::size_t>(index - 1), angle);
+            },
+            "fire_all", [](EnemyWeapons& weapons, const float angle) { return weapons.requestAll(angle); });
         lua.new_usertype<OBB2D>("OBB2D",
             sol::constructors<sol::types<const sf::FloatRect&>,
                               sol::types<sf::Vector2f, sf::Vector2f, sf::Angle>>(),
@@ -336,6 +362,20 @@ namespace ms::scripting {
                 value.rectangles.push_back(rectangle);
             },
             "clear", [](Hitbox& value) { value.rectangles.clear(); });
+        // what a ship "controller" function gets every step
+        lua.new_usertype<ShipContext>("ShipContext", sol::no_constructor,
+            "world", sol::property([](ShipContext& context) -> World& { return context.world; }),
+            "entity", sol::readonly_property([](const ShipContext& context) { return context.entity; }),
+            "delta_time", sol::readonly_property([](const ShipContext& context) { return context.deltaTime; }),
+            // the built-in W/A/S/D handling, for controllers that add to it rather than replace it
+            "fly_default", [](const ShipContext& context) {
+                systems::flyWithKeyboard(context.world.getECS(), context.entity, context.deltaTime);
+            },
+            // the way the ship's nose points, length 1
+            "forward", [](const ShipContext& context) {
+                const auto* transform = context.world.getECS().tryGetComponent<Transform>(context.entity);
+                return transform ? utility::angleToVector(transform->getRotation()) : sf::Vector2f{};
+            });
         lua.new_usertype<Player>("Player", sol::constructors<sol::types<>>(),
             "thrust", &Player::thrust,
             "reverse_thrust", &Player::reverseThrust,
@@ -380,7 +420,13 @@ namespace ms::scripting {
             },
             "has_hit_entity", [](const Projectile& value, ecs::Entity entity) { return value.hitEntities.contains(entity); },
             "mark_hit_entity", [](Projectile& value, ecs::Entity entity) { value.hitEntities.insert(entity); },
-            "clear_hit_entities", [](Projectile& value) { value.hitEntities.clear(); });
+            "clear_hit_entities", [](Projectile& value) { value.hitEntities.clear(); },
+            // each target takes a projectile's damage once; clear it to let a kept
+            // (bouncing, returning) projectile hurt the same target again
+            "has_damaged_entity", [](const Projectile& value, ecs::Entity entity) {
+                return value.damagedEntities.contains(entity);
+            },
+            "clear_damaged_entities", [](Projectile& value) { value.damagedEntities.clear(); });
         auto rigidbody = new_reflected_usertype<Rigidbody>(lua, "Rigidbody", sol::constructors<sol::types<>>());
         bind_reflected_methods(rigidbody); // body:steer(velocity), body:stop_steering()
         auto health = new_reflected_usertype_snake_case<Health>(
@@ -447,6 +493,7 @@ namespace ms::scripting {
         bind_component_access<Player>(lua, ecsType, "player");
         bind_component_access<BehaviorTree>(lua, ecsType, "behavior_tree");
         bind_component_access<Enemy>(lua, ecsType, "enemy");
+        bind_component_access<EnemyWeapons>(lua, ecsType, "enemy_weapons");
         bind_component_access<TurretMountLayout>(lua, ecsType, "turret_mount_layout");
         bind_component_access<Projectile>(lua, ecsType, "projectile");
         bind_component_access<DamageAmount>(lua, ecsType, "damage_amount");
@@ -513,6 +560,15 @@ namespace ms::scripting {
             "event_dispatcher", sol::property(&World::getEventDispatcher),
             "main_window", sol::property(&World::getMainWindow),
             "collision_detector", sol::property(&World::getCollisionDetector),
+            // world:is_on_screen(position [, margin]): inside the camera's view, grown by
+            // margin px on every side (negative shrinks it)
+            "is_on_screen", [](World& world, const sf::Vector2f& position, const sol::optional<float> margin) {
+                auto area = utility::visibleArea(world.getCamera());
+                const float grow = margin.value_or(0.f);
+                area.position -= {grow, grow};
+                area.size += {2.f * grow, 2.f * grow};
+                return area.contains(position);
+            },
             "update", &World::update);
 
         lua.new_usertype<scene_logic::scenes::SceneBase>("Scene", sol::no_constructor,
@@ -574,6 +630,7 @@ namespace ms::scripting {
         componentTypes["DamageAmount"] = lua.get<sol::object>("DamageAmount");
         componentTypes["Drawable"] = lua.get<sol::object>("DrawableComponent");
         componentTypes["Enemy"] = lua.get<sol::object>("Enemy");
+        componentTypes["EnemyWeapons"] = lua.get<sol::object>("EnemyWeapons");
         componentTypes["Health"] = lua.get<sol::object>("Health");
         componentTypes["Hitbox"] = lua.get<sol::object>("Hitbox");
         componentTypes["Player"] = lua.get<sol::object>("Player");

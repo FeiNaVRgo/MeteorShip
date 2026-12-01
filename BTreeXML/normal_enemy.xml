@@ -15,6 +15,13 @@
                    bt_context="{bt_context}"/>
         <RotateTowards speed="200"
                        bt_context="{bt_context}"/>
+        <ForceSuccess>
+          <LuaAction parameters=""
+                     script="scripts/lua/enemies/weapons.lua"
+                     bt_parameters="{bt_parameters}"
+                     function="fire_at_player"
+                     bt_context="{bt_context}"/>
+        </ForceSuccess>
       </Sequence>
       <LuaAction parameters=""
                  script="scripts/lua/enemies/scout.lua"

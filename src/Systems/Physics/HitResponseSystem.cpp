@@ -75,6 +75,14 @@ namespace ms::systems {
             triggerAction(world, "explode", projectileEntity, *centre);
         }
 
+        // from the target's centre towards the projectile, length 1; zero when unknown
+        sf::Vector2f hitNormalOf(ecs::ECS& ecs, const ecs::Entity projectile, const ecs::Entity target) {
+            const auto from = positionOf(ecs, target);
+            const auto to = positionOf(ecs, projectile);
+            if (!from || !to || *from == *to) return {};
+            return (*to - *from).normalized();
+        }
+
         void handleProjectileHit(World& world, const ecs::Entity projectileEntity, const ecs::Entity target,
                                  const sf::Vector2f hitNormal) {
             auto& ecs = world.getECS();
@@ -86,16 +94,17 @@ namespace ms::systems {
 
             // copies: the hooks may add entities and move the component
             const auto hooks = projectile.modifierHooks;
-            const bool survivesHit = projectile.piercing || projectile.penetrating;
             const auto triggerType = projectile.triggerType;
             inventory::ModifierContext context{
-                .world = world, .projectileEntity = projectileEntity, .targetEntity = target, .hitNormal = hitNormal};
+                .world = world, .projectileEntity = projectileEntity, .targetEntity = target, .hitNormal = hitNormal,
+                // the stats' answer; on_collision hooks may overrule it (B1)
+                .survives = projectile.piercing || projectile.penetrating};
             if (triggerType == inventory::TriggerType::Collision || triggerType == inventory::TriggerType::Timer) {
                 releaseProjectilePayload(world, projectileEntity);
             }
 
             inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onCollision, context);
-            if (survivesHit || !ecs.hasComponent<components::Projectile>(projectileEntity)) return;
+            if (context.survives || !ecs.hasComponent<components::Projectile>(projectileEntity)) return;
 
             inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onDeath, context);
             ecs.destroyEntity(projectileEntity);
@@ -161,6 +170,6 @@ namespace ms::systems {
         if (!pair) return;
         const auto [projectile, target] = *pair;
         if (!canProjectileHit(ecs, ecs.getComponent<components::Projectile>(projectile), target)) return;
-        handleProjectileHit(world, projectile, target, {});
+        handleProjectileHit(world, projectile, target, hitNormalOf(ecs, projectile, target));
     }
 }

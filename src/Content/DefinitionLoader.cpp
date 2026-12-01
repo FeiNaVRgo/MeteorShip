@@ -16,6 +16,7 @@
 #include "Content/ActionTable.h"
 #include "Content/ShapeJson.h"
 #include "ECS/World.h"
+#include "Scripting/HookAnswer.h"
 #include "Scripting/LuaCall.h"
 #include "Scripting/ScriptManager.h"
 #include "Utility/AssetManager.h"
@@ -159,8 +160,13 @@ namespace ms::content {
                 // a hook that fails is switched off until F5; the ref's cache is shared, so
                 // every projectile copied from this spell sees that
                 hooks.*slot = [function = std::move(function),
-                               what = "spell hook " + std::string(key) + " (" + definition.where() + ")"](
-                                  inventory::ModifierContext& context) { (void)function.call(what, context); };
+                               what = "spell hook " + std::string(key) + " (" + definition.where() + ")",
+                               answers = key == "on_collision"](inventory::ModifierContext& context) {
+                    const auto result = function.call(what, context);
+                    // on_collision may say whether the projectile survives the hit
+                    if (!answers || !result) return;
+                    if (const auto survives = scripting::collisionAnswer(*result, what)) context.survives = *survives;
+                };
             }
             return hooks;
         }
@@ -312,6 +318,7 @@ namespace ms::content {
                 .score = std::min(definition.nonNegative("score", defaults.score), MaxAmount),
                 .turrets = definition.get<std::vector<std::string>>("turrets", {}),
                 .fireRange = definition.nonNegative("fire_range", defaults.fireRange),
+                .autoFire = definition.get("auto_fire", defaults.autoFire),
                 .deathSound = definition.get("death_sound", defaults.deathSound),
                 .dropChance = std::clamp(definition.get("drop_chance", defaults.dropChance), 0.f, 1.f),
                 .loot = definition.get<std::vector<std::string>>("loot", {}),
@@ -334,7 +341,6 @@ namespace ms::content {
     ShipDefinition DefinitionLoader::loadShip(const std::filesystem::path& path, const std::size_t mountCount) const {
         const auto object = utility::json::readObjectFile(path, "ship layout");
         const Reader ship(object, path.string());
-        loadScript(scripts, ship);
         const ShipDefinition defaults;
         const components::Player handling = defaults.handling;
 
@@ -360,8 +366,28 @@ namespace ms::content {
         if (result.turretMounts.size() < mountCount) ship.fail("the ship needs at least one hardpoint per turret mount");
         result.light = optionalLight(ship);
         if (result.light && result.light->radius <= 0.f) result.light.reset();
-        result.effects = optionalEffects(scripts, ship);
         result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
+
+        // The Lua parts. A broken script, controller or "lua" effect is logged and left
+        // out instead of failing the file: there is no run without a ship, and the
+        // built-in handling and default effects keep it playable while you fix it (F5).
+        const auto luaPart = [&ship](const std::string_view what, const auto& load) {
+            try {
+                load();
+            } catch (const std::exception& error) {
+                logging::error("{}; the ship goes without its {}", error.what(), what);
+            }
+        };
+        luaPart("script", [&] { loadScript(scripts, ship); });
+        luaPart("effects", [&] { result.effects = optionalEffects(scripts, ship); });
+        if (const auto name = ship.optional<std::string>("controller")) {
+            luaPart("controller", [&] {
+                result.handling.controller =
+                    [function = scriptFunction(scripts, ship, *name, "ship controller"),
+                     what = "ship controller '" + *name + "' (" + ship.where() + ")"](
+                        components::ShipContext& context) { return function.call(what, context).has_value(); };
+            });
+        }
         return result;
     }
 }

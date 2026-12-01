@@ -8,6 +8,7 @@
   "max_acceleration": 240,
   "turrets": ["scout_blaster"],
   "fire_range": 320,
+  "auto_fire": false,
   "drop_chance": 0.12,
   "scrap": 5,
   "collision_shape": [
@@ -29,6 +30,7 @@
     "speed": 90,
     "patrol_speed": 30,
     "patrol_turn_rate": 1.2,
-    "sight_range": 650
+    "sight_range": 650,
+    "lead_speed": 260
   }
 }

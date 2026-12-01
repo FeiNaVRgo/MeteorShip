@@ -8,6 +8,7 @@
 
 #include "TestFramework.h"
 #include "Content/ActionTable.h"
+#include "Scripting/HookAnswer.h"
 #include "Scripting/ScriptManager.h"
 #include "Utility/DataPath.h"
 #include "Utility/Json.h"
@@ -141,4 +142,22 @@ TEST(effects_without_lua_need_no_scripts) {
     CHECK(effect.kind == content::EffectSpec::Kind::Shader);
     CHECK(effect.name == "hit_flash");
     CHECK(!effect.function);
+}
+
+TEST(on_collision_answers_keep_destroy_or_nothing) {
+    scripting::ScriptManager scripts;
+    auto& lua = scripts.state();
+    const auto answer = [&lua](const std::string& body) {
+        const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();
+        return scripting::collisionAnswer(function(), "test hook");
+    };
+    CHECK(answer("return 'keep'") == std::optional(true));
+    CHECK(answer("return 'destroy'") == std::optional(false));
+    // no answer: the spell's piercing / penetrating stats decide
+    CHECK(!answer("").has_value());
+    CHECK(!answer("return nil").has_value());
+    // anything else is logged and ignored, and so is a hook that failed
+    CHECK(!answer("return 'bounce'").has_value());
+    CHECK(!answer("return true").has_value());
+    CHECK(!answer("error('on purpose')").has_value());
 }

@@ -46,8 +46,14 @@ namespace ms::inventory {
         World& world;
         ecs::Entity projectileEntity{};
         std::optional<ecs::Entity> targetEntity; // set only on collision / hit
+        // on collision: from the target's centre towards the projectile, length 1
+        // (zero when they share a centre); a rough surface normal, good for bounces
         sf::Vector2f hitNormal{};
         float deltaTime = 0.f;
+        // On collision: whether the projectile survives this hit. Starts as the
+        // spell's piercing / penetrating say; each on_collision hook may change it
+        // (Lua: return "keep" or "destroy"), and the last one to answer decides.
+        bool survives = false;
     };
 
     using ModifierFunc = std::function<void(ModifierContext&)>;
