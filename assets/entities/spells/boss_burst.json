@@ -1,0 +1,10 @@
+{
+  "id": "boss_burst",
+  "name": "Burst",
+  "type": "multicast",
+  "enemy_only": true,
+  "icon": "Explosion",
+  "draw": 6,
+  "formation": "hexagonal",
+  "stats": {}
+}

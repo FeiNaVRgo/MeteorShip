@@ -1,6 +1,7 @@
 {
   "id": "pulse_turret",
   "name": "Pulse Turret",
+  "starting": true,
   "icon": "JetFighter-Var3-Spritesheet",
   "spell_slots": 3,
   "price": 80,

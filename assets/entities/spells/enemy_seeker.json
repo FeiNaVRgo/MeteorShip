@@ -1,0 +1,19 @@
+{
+  "id": "enemy_seeker",
+  "name": "Hunter Missile",
+  "type": "projectile",
+  "enemy_only": true,
+  "icon": "Missile-projectile",
+  "projectile_sprite": "Missile-projectile",
+  "glow": 2,
+  "script": "scripts/lua/spells/arcana.lua",
+  "behavior": {
+    "on_update": "seek_on_update"
+  },
+  "stats": {
+    "damage": 14,
+    "speed": 200,
+    "life_time": 4,
+    "damage_type": "explosion"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "heavy_bolt",
+  "name": "Heavy Bolt",
+  "type": "projectile",
+  "enemy_only": true,
+  "icon": "Flame-projectile",
+  "projectile_sprite": "Flame-projectile",
+  "glow": 3,
+  "stats": {
+    "damage": 9,
+    "speed": 230,
+    "life_time": 3.5,
+    "damage_type": "fire"
+  }
+}

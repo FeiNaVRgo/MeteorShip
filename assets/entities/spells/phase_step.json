@@ -1,0 +1,13 @@
+{
+  "id": "phase_step",
+  "name": "Phase Step",
+  "type": "utility",
+  "price": 45,
+  "icon": "Impact",
+  "script": "scripts/lua/spells/arcana.lua",
+  "function": "phase_step",
+  "stats": {
+    "mana_drain": 40,
+    "cast_delay": 0.2
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "rime_shard",
+  "name": "Rime Shard",
+  "type": "projectile",
+  "price": 30,
+  "icon": "Frost-projectile",
+  "projectile_sprite": "Frost-projectile",
+  "light": {
+    "color": [
+      140,
+      210,
+      255
+    ],
+    "radius": 70,
+    "intensity": 0.8
+  },
+  "script": "scripts/lua/spells/arcana.lua",
+  "behavior": {
+    "on_collision": "chill_on_collision"
+  },
+  "stats": {
+    "damage": 7,
+    "speed": 600,
+    "life_time": 1.5,
+    "mana_drain": 10,
+    "damage_type": "frost"
+  }
+}

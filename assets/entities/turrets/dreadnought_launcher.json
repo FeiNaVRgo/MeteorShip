@@ -1,0 +1,21 @@
+{
+  "id": "dreadnought_launcher",
+  "name": "Dreadnought Launcher",
+  "enemy_only": true,
+  "icon": "Missile-projectile",
+  "spell_slots": 1,
+  "fire_sound": "enemy_shoot",
+  "fire_volume": 0.5,
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0,
+    "recharge_time": 3.5,
+    "mana_max": 100,
+    "mana_charge_speed": 20,
+    "speed_multiplier": 1,
+    "capacity": 1
+  },
+  "spells": [
+    "enemy_seeker"
+  ]
+}

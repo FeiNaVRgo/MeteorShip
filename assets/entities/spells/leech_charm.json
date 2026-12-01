@@ -1,0 +1,14 @@
+{
+  "id": "leech_charm",
+  "name": "Leech Charm",
+  "type": "modifier",
+  "price": 40,
+  "icon": "Impact",
+  "script": "scripts/lua/spells/arcana.lua",
+  "behavior": {
+    "on_damage": "leech_on_damage"
+  },
+  "stats": {
+    "mana_drain": 10
+  }
+}

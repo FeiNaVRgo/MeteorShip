@@ -1,0 +1,12 @@
+{
+  "id": "kindle",
+  "name": "Kindle",
+  "type": "modifier",
+  "price": 25,
+  "icon": "Flame-projectile",
+  "stats": {
+    "damage": 3,
+    "mana_drain": 4,
+    "damage_type": "fire"
+  }
+}

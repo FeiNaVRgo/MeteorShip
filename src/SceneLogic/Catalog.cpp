@@ -42,7 +42,8 @@ namespace ms::scene_logic {
             catalog.spells.emplace(definition.id, definition.spell);
             if (definition.enemyOnly) continue;
             catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
-            if (!starting.storeSpell(std::move(definition.spell))) {
+            // only the starter kit is in the inventory from the start; the rest is found or bought
+            if (definition.starting && !starting.storeSpell(std::move(definition.spell))) {
                 logging::warn("Spell inventory is full; '{}' was not added", definition.id);
             }
         }
@@ -58,6 +59,7 @@ namespace ms::scene_logic {
 
             if (definition.enemyOnly) continue;
             catalog.shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
+            if (!definition.starting) continue;
             if (mount < starting.turretMountCount()) {
                 mountTurret(starting, mount++, definition, catalog);
             } else if (logging::once("more turrets than mounts")) {

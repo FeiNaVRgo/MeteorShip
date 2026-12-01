@@ -1,0 +1,181 @@
+{
+  "id": "gunship",
+  "name": "Gunship",
+  "sprite": "JetFighter-Var2-Spritesheet",
+  "behavior_tree": "BTreeXML/orbit_enemy.xml",
+  "scale": 1.35,
+  "color": [
+    255,
+    150,
+    130
+  ],
+  "health": 110,
+  "drag": 2,
+  "max_acceleration": 160,
+  "contact_damage": 15,
+  "score": 30,
+  "scrap": 15,
+  "turrets": [
+    "gunship_cannon"
+  ],
+  "fire_range": 460,
+  "auto_fire": false,
+  "resistances": {
+    "explosion": 0.5
+  },
+  "drop_chance": 0.35,
+  "loot": [
+    "heavy_payload",
+    "fan_cast",
+    "arc_lance",
+    "seeker_missile",
+    "twin_cast"
+  ],
+  "health_bar": {
+    "width": 40,
+    "height": 4,
+    "above": 30
+  },
+  "parameters": {
+    "patrol_speed": 30,
+    "patrol_turn_rate": 1.2,
+    "speed": 70,
+    "sight_range": 800,
+    "orbit_radius": 340,
+    "fire_range": 460
+  },
+  "collision_shape": [
+    [
+      0,
+      -16
+    ],
+    [
+      2,
+      -15
+    ],
+    [
+      3,
+      -5
+    ],
+    [
+      5,
+      -4
+    ],
+    [
+      6,
+      -2
+    ],
+    [
+      7,
+      0
+    ],
+    [
+      9,
+      2
+    ],
+    [
+      11,
+      4
+    ],
+    [
+      13,
+      6
+    ],
+    [
+      14,
+      7
+    ],
+    [
+      14,
+      14
+    ],
+    [
+      8,
+      15
+    ],
+    [
+      4,
+      16
+    ],
+    [
+      -4,
+      16
+    ],
+    [
+      -8,
+      15
+    ],
+    [
+      -14,
+      14
+    ],
+    [
+      -14,
+      7
+    ],
+    [
+      -13,
+      6
+    ],
+    [
+      -11,
+      4
+    ],
+    [
+      -9,
+      2
+    ],
+    [
+      -7,
+      0
+    ],
+    [
+      -6,
+      -2
+    ],
+    [
+      -5,
+      -4
+    ],
+    [
+      -3,
+      -5
+    ],
+    [
+      -2,
+      -15
+    ]
+  ],
+  "hitboxes": [
+    {
+      "x": -4,
+      "y": -16,
+      "w": 8,
+      "h": 32
+    },
+    {
+      "x": -16,
+      "y": -1.6,
+      "w": 5.6,
+      "h": 5.6
+    },
+    {
+      "x": -16,
+      "y": 4,
+      "w": 5.6,
+      "h": 5.6
+    },
+    {
+      "x": 10.4,
+      "y": -1.6,
+      "w": 5.6,
+      "h": 5.6
+    },
+    {
+      "x": 10.4,
+      "y": 4,
+      "w": 5.6,
+      "h": 5.6
+    }
+  ]
+}

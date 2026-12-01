@@ -1,0 +1,41 @@
+{
+  "id": "scatter_cannon",
+  "name": "Scatter Cannon",
+  "icon": "Explosion",
+  "spell_slots": 4,
+  "price": 90,
+  "fire_sound": "shoot",
+  "fire_volume": 0.5,
+  "effects": {
+    "fire": [
+      {
+        "light": {
+          "color": [
+            255,
+            190,
+            120
+          ],
+          "radius": 110,
+          "intensity": 1.0
+        },
+        "duration": 0.08
+      }
+    ]
+  },
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0.3,
+    "recharge_time": 0.9,
+    "mana_max": 120,
+    "mana_charge_speed": 30,
+    "speed_multiplier": 1,
+    "capacity": 6,
+    "spread": 14
+  },
+  "spells": [
+    "fan_cast",
+    "ember_dart",
+    "ember_dart",
+    "ember_dart"
+  ]
+}

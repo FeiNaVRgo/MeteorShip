@@ -1,0 +1,15 @@
+{
+  "id": "splitter_shell",
+  "name": "Splitter Shell",
+  "type": "projectile",
+  "price": 35,
+  "icon": "Fire-projectile",
+  "projectile_sprite": "Fire-projectile",
+  "stats": {
+    "damage": 6,
+    "speed": 520,
+    "life_time": 2,
+    "mana_drain": 10,
+    "trigger": "collision"
+  }
+}

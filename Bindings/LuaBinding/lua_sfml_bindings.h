@@ -63,9 +63,13 @@ namespace ms::scripting {
             "elapsed_time", &Clock::getElapsedTime,
             "restart", &Clock::restart);
 
-        new_reflected_usertype<Color>(lua, "Color",
+        auto colorType = new_reflected_usertype<Color>(lua, "Color",
             sol::constructors<sol::types<>, sol::types<std::uint8_t, std::uint8_t, std::uint8_t>,
                               sol::types<std::uint8_t, std::uint8_t, std::uint8_t, std::uint8_t>>());
+        // sf.Color(r, g, b [, a]) as well as sf.Color.new(r, g, b [, a])
+        colorType[sol::call_constructor] =
+            sol::constructors<sol::types<>, sol::types<std::uint8_t, std::uint8_t, std::uint8_t>,
+                              sol::types<std::uint8_t, std::uint8_t, std::uint8_t, std::uint8_t>>();
         lua["Color"]["Black"] = Color::Black;
         lua["Color"]["White"] = Color::White;
         lua["Color"]["Red"] = Color::Red;

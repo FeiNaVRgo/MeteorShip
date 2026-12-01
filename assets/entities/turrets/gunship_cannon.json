@@ -1,0 +1,40 @@
+{
+  "id": "gunship_cannon",
+  "name": "Gunship Cannon",
+  "enemy_only": true,
+  "icon": "Flame-projectile",
+  "spell_slots": 4,
+  "fire_sound": "enemy_shoot",
+  "fire_volume": 0.55,
+  "effects": {
+    "fire": [
+      {
+        "light": {
+          "color": [
+            255,
+            140,
+            80
+          ],
+          "radius": 90,
+          "intensity": 1.0
+        },
+        "duration": 0.1
+      }
+    ]
+  },
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0,
+    "recharge_time": 2.2,
+    "mana_max": 100,
+    "mana_charge_speed": 50,
+    "speed_multiplier": 1,
+    "capacity": 4
+  },
+  "spells": [
+    "fan_cast",
+    "heavy_bolt",
+    "heavy_bolt",
+    "heavy_bolt"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "mend",
+  "name": "Mend",
+  "type": "utility",
+  "price": 50,
+  "icon": "Impact",
+  "script": "scripts/lua/spells/arcana.lua",
+  "function": "mend",
+  "stats": {
+    "mana_drain": 60,
+    "uses": 6,
+    "cast_delay": 0.3
+  }
+}

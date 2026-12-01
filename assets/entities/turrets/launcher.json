@@ -1,0 +1,44 @@
+{
+  "id": "launcher",
+  "name": "Launcher",
+  "icon": "Missile-projectile",
+  "spell_slots": 2,
+  "price": 110,
+  "script": "scripts/lua/turrets/arsenal.lua",
+  "target": "target_weakest",
+  "fire_sound": "enemy_shoot",
+  "fire_volume": 0.4,
+  "effects": {
+    "fire": [
+      {
+        "light": {
+          "color": [
+            255,
+            170,
+            90
+          ],
+          "radius": 120,
+          "intensity": 1.3
+        },
+        "duration": 0.12
+      },
+      {
+        "sprite": "Impact",
+        "scale": 1.2
+      }
+    ]
+  },
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0.4,
+    "recharge_time": 1.2,
+    "mana_max": 100,
+    "mana_charge_speed": 22,
+    "speed_multiplier": 1,
+    "capacity": 3
+  },
+  "spells": [
+    "seeker_missile",
+    "seeker_missile"
+  ]
+}

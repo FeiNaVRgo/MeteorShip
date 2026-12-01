@@ -1,0 +1,22 @@
+{
+  "id": "drift_mine",
+  "name": "Drift Mine",
+  "type": "static_projectile",
+  "price": 40,
+  "icon": "Explosion",
+  "projectile_sprite": "Fire-projectile",
+  "glow": 2.5,
+  "hitbox": [
+    14,
+    14
+  ],
+  "stats": {
+    "damage": 28,
+    "radius": 70,
+    "speed": 0,
+    "life_time": 9,
+    "mana_drain": 20,
+    "cast_delay": 0.25,
+    "damage_type": "explosion"
+  }
+}

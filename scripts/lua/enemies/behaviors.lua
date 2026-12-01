@@ -35,3 +35,7 @@ function split_on_death(context)
         if half then ecs:state(half).is_half = true end
     end
 end
+
+-- An enemy with a script of its own can borrow these:
+--   explode_on_contact = require("enemies.behaviors").explode_on_contact
+return { vary_health = vary_health, explode_on_contact = explode_on_contact, split_on_death = split_on_death }

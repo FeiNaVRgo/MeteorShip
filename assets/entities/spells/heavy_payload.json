@@ -1,0 +1,13 @@
+{
+  "id": "heavy_payload",
+  "name": "Heavy Payload",
+  "type": "modifier",
+  "price": 30,
+  "icon": "Impact",
+  "stats": {
+    "damage": 10,
+    "speed": -200,
+    "cast_delay": 0.15,
+    "mana_drain": 5
+  }
+}

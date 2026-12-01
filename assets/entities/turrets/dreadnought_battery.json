@@ -1,0 +1,29 @@
+{
+  "id": "dreadnought_battery",
+  "name": "Dreadnought Battery",
+  "enemy_only": true,
+  "icon": "Frost-projectile",
+  "spell_slots": 7,
+  "script": "scripts/lua/turrets/arsenal.lua",
+  "spread_function": "spiral",
+  "fire_sound": "enemy_shoot",
+  "fire_volume": 0.6,
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0,
+    "recharge_time": 0.9,
+    "mana_max": 200,
+    "mana_charge_speed": 200,
+    "speed_multiplier": 0.9,
+    "capacity": 7
+  },
+  "spells": [
+    "boss_burst",
+    "scout_bolt",
+    "scout_bolt",
+    "scout_bolt",
+    "scout_bolt",
+    "scout_bolt",
+    "scout_bolt"
+  ]
+}

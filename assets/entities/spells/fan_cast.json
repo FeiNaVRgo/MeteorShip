@@ -1,0 +1,14 @@
+{
+  "id": "fan_cast",
+  "name": "Fan Cast",
+  "type": "multicast",
+  "price": 55,
+  "icon": "Explosion",
+  "draw": 3,
+  "formation": "fan_formation",
+  "script": "scripts/lua/spells/arcana.lua",
+  "stats": {
+    "mana_drain": 10,
+    "cast_delay": 0.05
+  }
+}

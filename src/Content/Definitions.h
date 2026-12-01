@@ -29,6 +29,7 @@ namespace ms::content {
         std::string id;
         inventory::Spell spell;
         bool enemyOnly = false;        // "enemy_only": kept out of the player's inventory
+        bool starting = false;         // "starting": in the inventory when a run starts
         static constexpr int DefaultPrice = 25;
         int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
     };
@@ -38,6 +39,7 @@ namespace ms::content {
         inventory::Turret turret;
         std::vector<std::string> spells; // "spells": spell ids, one per slot
         bool enemyOnly = false;        // "enemy_only": never mounted on the player
+        bool starting = false;         // "starting": mounted when a run starts
         static constexpr int DefaultPrice = 80;
         int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
     };
@@ -67,6 +69,8 @@ namespace ms::content {
         std::optional<components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
+        float scale = 1.f;                      // "scale": its size (sprite, outline, hitboxes)
+        std::optional<sf::Color> color;         // "color": a tint over its sprite
         // "behavior": on_spawn / on_death / on_contact, Lua functions from its "script"
         std::shared_ptr<const components::EnemyHooks> hooks;
         // "behavior": on_damage, attached as a components::OnDamage

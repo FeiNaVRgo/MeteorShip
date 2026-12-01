@@ -1,0 +1,11 @@
+{
+  "id": "keen_edge",
+  "name": "Keen Edge",
+  "type": "modifier",
+  "price": 30,
+  "icon": "Impact",
+  "stats": {
+    "crit_chance_bonus": 35,
+    "mana_drain": 6
+  }
+}

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4">
+  <!-- Keeps its distance: circles the ship (orbit_radius, speed), faces it and fires.
+       Without a target in sight it wanders like a scout. -->
+  <BehaviorTree ID="orbit_enemy">
+    <Fallback>
+      <Sequence>
+        <LuaCondition parameters=""
+                      script="scripts/lua/enemies/scout.lua"
+                      bt_parameters="{bt_parameters}"
+                      function="scout_has_target"
+                      bt_context="{bt_context}"/>
+        <LuaAction parameters=""
+                   script="scripts/lua/enemies/tactics.lua"
+                   bt_parameters="{bt_parameters}"
+                   function="orbit_player"
+                   bt_context="{bt_context}"/>
+        <RotateTowards speed="160"
+                       bt_context="{bt_context}"/>
+        <ForceSuccess>
+          <LuaAction parameters=""
+                     script="scripts/lua/enemies/weapons.lua"
+                     bt_parameters="{bt_parameters}"
+                     function="fire_at_player"
+                     bt_context="{bt_context}"/>
+        </ForceSuccess>
+      </Sequence>
+      <LuaAction parameters=""
+                 script="scripts/lua/enemies/scout.lua"
+                 bt_parameters="{bt_parameters}"
+                 function="scout_patrol"
+                 bt_context="{bt_context}"/>
+    </Fallback>
+  </BehaviorTree>
+
+  <!-- Description of Node Models (used by Groot) -->
+  <TreeNodesModel>
+    <Action ID="LuaAction">
+      <input_port name="parameters" type="std::string">json:{}</input_port>
+      <input_port name="script" type="std::string"/>
+      <input_port name="bt_parameters" type="std::string"/>
+      <input_port name="function" type="std::string"/>
+      <input_port name="bt_context" type="ms::bt_nodes::BTContext"/>
+    </Action>
+    <Condition ID="LuaCondition">
+      <input_port name="parameters" type="std::string">json:{}</input_port>
+      <input_port name="script" type="std::string"/>
+      <input_port name="bt_parameters" type="std::string"/>
+      <input_port name="function" type="std::string"/>
+      <input_port name="bt_context" type="ms::bt_nodes::BTContext"/>
+    </Condition>
+    <Action ID="RotateTowards">
+      <input_port name="speed" type="float"/>
+      <input_port name="bt_context" type="ms::bt_nodes::BTContext"/>
+    </Action>
+  </TreeNodesModel>
+</root>

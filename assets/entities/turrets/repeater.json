@@ -1,0 +1,25 @@
+{
+  "id": "repeater",
+  "name": "Repeater",
+  "icon": "Flame-projectile",
+  "spell_slots": 4,
+  "price": 70,
+  "fire_sound": "shoot",
+  "fire_volume": 0.25,
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0.04,
+    "recharge_time": 0.5,
+    "mana_max": 80,
+    "mana_charge_speed": 25,
+    "speed_multiplier": 1,
+    "capacity": 5,
+    "spread": 4
+  },
+  "spells": [
+    "ember_dart",
+    "ember_dart",
+    "ember_dart",
+    "ember_dart"
+  ]
+}

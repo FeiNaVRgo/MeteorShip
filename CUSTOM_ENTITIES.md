@@ -239,7 +239,8 @@ Enemies have `id`, `name`, a `sprite` asset name, a `behavior_tree` path to a
 BehaviorTree.CPP XML file, and an optional `health` (default 30). Projectile hits subtract the
 spell's `damage` from it, once per projectile per target, and the enemy is removed when it
 reaches zero. The player ship's health is the `health` field in `assets/ships/player_ship.json`
-(default 100).
+(default 100). `"scale"` sizes an enemy (its sprite, outline and hitboxes together; 3 makes a
+boss) and `"color": [r, g, b]` tints its sprite, so the same ship art can be several enemies.
 
 To hurt something from Lua, use `ecs:damage(target, amount [, source [, damage_type]])`. It
 works exactly like a projectile hit: the target flashes, plays its hit sound and triggers
@@ -328,7 +329,12 @@ An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]
 `fire_range` in pixels (default 320). It fires each turret, loaded with that turret's
 `spells`, at the player whenever it is on screen and within range. Shots never hurt the
 shooter's own side, even after the shooter dies. Spells and turrets marked
-`"enemy_only": true` are kept out of the player's inventory and mounts.
+`"enemy_only": true` are kept out of the player's inventory, mounts and shop.
+
+A run starts with only the spells and turrets marked `"starting": true` (the starter kit:
+`pulse_bolt`, `knockback_modifier`, `pulse_turret`). Everything else is found as enemy loot
+or bought in the shop, so a new spell or turret file only needs its `price` and a place in
+some enemy's `loot` to show up in play.
 
 An enemy's behavior tree or Lua can also decide when and where it shoots. Set
 `"auto_fire": false` to stop the automatic firing above and leave all of it to the

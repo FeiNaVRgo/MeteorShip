@@ -1,0 +1,21 @@
+{
+  "id": "sapper_dropper",
+  "name": "Sapper Dropper",
+  "enemy_only": true,
+  "icon": "Explosion",
+  "spell_slots": 1,
+  "fire_sound": "pickup",
+  "fire_volume": 0.25,
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0,
+    "recharge_time": 3,
+    "mana_max": 100,
+    "mana_charge_speed": 20,
+    "speed_multiplier": 1,
+    "capacity": 1
+  },
+  "spells": [
+    "enemy_mine"
+  ]
+}

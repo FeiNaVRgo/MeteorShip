@@ -1,0 +1,20 @@
+{
+  "id": "enemy_mine",
+  "name": "Proximity Mine",
+  "type": "static_projectile",
+  "enemy_only": true,
+  "icon": "Explosion",
+  "projectile_sprite": "Frost-projectile",
+  "glow": 2.5,
+  "hitbox": [
+    14,
+    14
+  ],
+  "stats": {
+    "damage": 16,
+    "radius": 55,
+    "speed": 0,
+    "life_time": 10,
+    "damage_type": "explosion"
+  }
+}

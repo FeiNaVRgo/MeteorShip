@@ -1,0 +1,12 @@
+{
+  "id": "volatile",
+  "name": "Volatile",
+  "type": "modifier",
+  "price": 35,
+  "icon": "Explosion",
+  "stats": {
+    "radius": 45,
+    "mana_drain": 15,
+    "cast_delay": 0.1
+  }
+}

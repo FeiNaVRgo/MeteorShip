@@ -1,0 +1,27 @@
+{
+  "id": "arc_lance",
+  "name": "Arc Lance",
+  "type": "projectile",
+  "price": 35,
+  "icon": "Frost-projectile",
+  "projectile_sprite": "Frost-projectile",
+  "glow": 4,
+  "light": {
+    "color": [
+      150,
+      200,
+      255
+    ],
+    "radius": 90,
+    "intensity": 1.0
+  },
+  "stats": {
+    "damage": 9,
+    "speed": 950,
+    "life_time": 1.2,
+    "mana_drain": 12,
+    "cast_delay": 0.1,
+    "piercing": true,
+    "damage_type": "electric"
+  }
+}

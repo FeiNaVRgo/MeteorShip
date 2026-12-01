@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Missile-projectile",
+    "texture": "Missile-Spritesheet",
+    "width": 8,
+    "height": 8,
+    "number_of_sprites": 3,
+    "order_of_sprites": [0, 1, 2, 1]
+  }
+]

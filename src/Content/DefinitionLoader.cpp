@@ -364,6 +364,7 @@ namespace ms::content {
                 .id = definition.required<std::string>("id"),
                 .spell = std::move(spell),
                 .enemyOnly = definition.get("enemy_only", false),
+                .starting = definition.get("starting", false),
                 .price = shopPrice(definition, SpellDefinition::DefaultPrice),
             };
         });
@@ -428,6 +429,7 @@ namespace ms::content {
                 .turret = std::move(turret),
                 .spells = definition.get<std::vector<std::string>>("spells", {}),
                 .enemyOnly = definition.get("enemy_only", false),
+                .starting = definition.get("starting", false),
                 .price = shopPrice(definition, TurretDefinition::DefaultPrice),
             };
         });
@@ -472,6 +474,8 @@ namespace ms::content {
                               definition.where());
             }
             enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
+            enemy.scale = definition.positive("scale", enemy.scale);
+            if (definition.has("color")) enemy.color = parseColor(definition, "color", sf::Color::White);
             enemy.hooks = enemyHooks(scripts, definition);
             enemy.onDamage = damageHook(scripts, definition);
             if (const auto* bar = definition.find("health_bar")) {

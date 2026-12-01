@@ -1,0 +1,13 @@
+{
+  "id": "twin_cast",
+  "name": "Twin Cast",
+  "type": "multicast",
+  "price": 40,
+  "icon": "Explosion",
+  "draw": 2,
+  "formation": "spread",
+  "spread_angle_degrees": 10,
+  "stats": {
+    "mana_drain": 5
+  }
+}

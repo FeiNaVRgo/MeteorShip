@@ -1,0 +1,23 @@
+{
+  "id": "mine_rack",
+  "name": "Mine Rack",
+  "icon": "Explosion",
+  "spell_slots": 2,
+  "price": 80,
+  "target_mode": "manual",
+  "fire_sound": "pickup",
+  "fire_volume": 0.3,
+  "stats": {
+    "spells_per_cast": 1,
+    "cast_delay": 0.6,
+    "recharge_time": 2,
+    "mana_max": 100,
+    "mana_charge_speed": 15,
+    "speed_multiplier": 1,
+    "capacity": 3
+  },
+  "spells": [
+    "drift_mine",
+    "drift_mine"
+  ]
+}

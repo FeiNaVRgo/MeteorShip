@@ -1,0 +1,14 @@
+{
+  "id": "seeking_charm",
+  "name": "Seeking Charm",
+  "type": "modifier",
+  "price": 40,
+  "icon": "Missile-projectile",
+  "script": "scripts/lua/spells/arcana.lua",
+  "behavior": {
+    "on_update": "seek_on_update"
+  },
+  "stats": {
+    "mana_drain": 12
+  }
+}

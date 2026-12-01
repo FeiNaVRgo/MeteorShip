@@ -1,0 +1,17 @@
+{
+  "id": "fuse_orb",
+  "name": "Fuse Orb",
+  "type": "projectile",
+  "price": 35,
+  "icon": "Flame-projectile",
+  "projectile_sprite": "Flame-projectile",
+  "glow": 3,
+  "stats": {
+    "damage": 4,
+    "speed": 380,
+    "life_time": 2,
+    "mana_drain": 10,
+    "trigger": "timer",
+    "timer_life_time": 0.4
+  }
+}

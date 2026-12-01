@@ -1,0 +1,15 @@
+{
+  "id": "rebound_charm",
+  "name": "Rebound Charm",
+  "type": "modifier",
+  "price": 35,
+  "icon": "Impact",
+  "script": "scripts/lua/spells/arcana.lua",
+  "behavior": {
+    "on_collision": "rebound_on_collision"
+  },
+  "stats": {
+    "mana_drain": 10,
+    "life_time": 1
+  }
+}

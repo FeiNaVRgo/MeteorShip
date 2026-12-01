@@ -1,0 +1,19 @@
+{
+  "id": "ricochet_shard",
+  "name": "Ricochet Shard",
+  "type": "projectile",
+  "price": 30,
+  "icon": "Fire-projectile",
+  "projectile_sprite": "Fire-projectile",
+  "script": "scripts/lua/spells/arcana.lua",
+  "behavior": {
+    "on_collision": "rebound_on_collision"
+  },
+  "stats": {
+    "damage": 8,
+    "speed": 540,
+    "life_time": 3,
+    "mana_drain": 8,
+    "damage_type": "slice"
+  }
+}

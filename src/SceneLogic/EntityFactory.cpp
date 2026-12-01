@@ -145,6 +145,8 @@ namespace ms::scene_logic {
                 .health = {.current = health, .max = health},
             };
             body.transform.setPosition(position);
+            body.transform.setScale({definition.scale, definition.scale});
+            if (definition.color) body.drawable.sprite->sprite.setColor(*definition.color);
             // arrive nose first
             if (facing && (*facing - position).lengthSquared() > 0.f) {
                 body.transform.setRotation(utility::rotationFromDirection(*facing - position));

@@ -1,0 +1,17 @@
+{
+  "id": "ember_dart",
+  "name": "Ember Dart",
+  "type": "projectile",
+  "price": 20,
+  "icon": "Flame-projectile",
+  "projectile_sprite": "Flame-projectile",
+  "stats": {
+    "damage": 5,
+    "speed": 760,
+    "life_time": 0.9,
+    "mana_drain": 3,
+    "cast_delay": -0.05,
+    "damage_type": "fire",
+    "spread_modification": -2
+  }
+}
