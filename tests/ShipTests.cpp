@@ -43,3 +43,15 @@ TEST(broken_ship_lua_is_left_out_instead_of_failing_the_ship) {
     CHECK(!ship.effects);
     CHECK(static_cast<bool>(ship.handling.controller));
 }
+
+TEST(ship_resistances_scale_damage_by_type) {
+    scripting::ScriptManager scripts;
+    const auto ship = loadShip(scripts, "resistant");
+    CHECK(ship.resistances.has_value());
+    CHECK(ship.resistances->factorFor(components::DamageType::Fire) == 0.5f);
+    CHECK(ship.resistances->factorFor(components::DamageType::Explosion) == 0.f);
+    CHECK(ship.resistances->factorFor(components::DamageType::Frost) == 1.f); // not listed: full damage
+    CHECK(!loadShip(scripts, "plain").resistances);
+    // a damage type that doesn't exist is a mistake in the file
+    CHECK_THROWS(loadShip(scripts, "bad_resistance"));
+}

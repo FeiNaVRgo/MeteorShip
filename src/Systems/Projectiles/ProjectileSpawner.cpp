@@ -74,7 +74,7 @@ namespace ms::systems {
             components::Hitbox{{sf::FloatRect(-halfSize, boundsSize)}});
 
         auto& damage = ecs.addComponent<components::DamageAmount>(entity);
-        damage.type = components::DamageType::Projectile;
+        damage.type = spellInfo.finalStats.damageType.value_or(components::DamageType::Projectile);
         damage.amount = spellInfo.finalStats.damage.value_or(damage.amount);
         damage.critChance = std::clamp(spellInfo.finalStats.critChanceBonus.value_or(0.f) / 100.f, 0.f, 1.f);
         damage.radius = std::max(0.f, spellInfo.finalStats.radius.value_or(0.f));

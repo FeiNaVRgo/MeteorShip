@@ -13,6 +13,7 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Damage.h"
 #include "Components/Enemy.h"
 #include "Components/Light.h"
 #include "Components/Player.h"
@@ -61,8 +62,9 @@ namespace ms::content {
         std::optional<components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
-        // "behavior": on_spawn / on_death / on_contact, Lua functions from its "script"
+        // "behavior": on_spawn / on_death / on_contact / on_damage, Lua functions from its "script"
         std::shared_ptr<const components::EnemyHooks> hooks;
+        std::optional<components::Resistances> resistances; // "resistances": damage multipliers by type
     };
 
     // assets/ships/player_ship.json
@@ -80,6 +82,7 @@ namespace ms::content {
         std::optional<components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
+        std::optional<components::Resistances> resistances; // "resistances": damage multipliers by type
     };
 }
 

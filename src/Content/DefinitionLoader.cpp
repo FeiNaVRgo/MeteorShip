@@ -159,13 +159,13 @@ namespace ms::content {
                 auto function = scriptFunction(scripts, definition, *name, "spell behavior");
                 // a hook that fails is switched off until F5; the ref's cache is shared, so
                 // every projectile copied from this spell sees that
-                hooks.*slot = [function = std::move(function),
-                               what = "spell hook " + std::string(key) + " (" + definition.where() + ")",
-                               answers = key == "on_collision"](inventory::ModifierContext& context) {
-                    const auto result = function.call(what, context);
-                    // on_collision may say whether the projectile survives the hit
-                    if (!answers || !result) return;
-                    if (const auto survives = scripting::collisionAnswer(*result, what)) context.survives = *survives;
+                hooks.*slot = [function = std::move(function), slotName = key,
+                               what = "spell hook " + std::string(key) + " (" + definition.where() + ")"](
+                                  inventory::ModifierContext& context) {
+                    // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
+                    if (const auto result = function.call(what, context)) {
+                        scripting::applyHookAnswer(slotName, *result, context, what);
+                    }
                 };
             }
             return hooks;
@@ -182,8 +182,14 @@ namespace ms::content {
                 if (!name) continue;
                 // a hook that fails is switched off until F5, for every enemy of this kind
                 (*hooks).*slot = [function = scriptFunction(scripts, definition, *name, "enemy behavior"),
+                                  answers = key == "on_damage",
                                   what = "enemy hook " + std::string(key) + " (" + definition.where() + ")"](
-                                     components::EnemyContext& context) { (void)function.call(what, context); };
+                                     components::EnemyContext& context) {
+                    const auto result = function.call(what, context);
+                    // on_damage may answer with the damage to take instead
+                    if (!answers || !result) return;
+                    if (const auto amount = scripting::numberAnswer(*result, what)) context.amount = std::max(0.f, *amount);
+                };
             }
             return hooks;
         }
@@ -204,6 +210,23 @@ namespace ms::content {
             return std::nullopt;
         }
 
+        // "resistances": {"fire": 0.5, "explosion": 0} -> damage multipliers by type
+        std::optional<components::Resistances> optionalResistances(const Reader& definition) {
+            const auto* value = definition.find("resistances");
+            if (!value) return std::nullopt;
+            if (!value->is_object()) definition.fail("'resistances' must be an object like {\"fire\": 0.5}");
+            components::Resistances resistances;
+            for (const auto& entry : value->as_object()) {
+                const std::string name(entry.key());
+                const auto type = utility::json::as<components::DamageType>(boost::json::value(name),
+                                                                            "resistances." + name, definition.where());
+                const auto factor = utility::json::as<float>(entry.value(), "resistances." + name, definition.where());
+                if (factor < 0.f) definition.fail("'resistances." + name + "' must not be negative");
+                resistances.factors[type] = factor;
+            }
+            return resistances;
+        }
+
         inventory::ProjectileStats spellStats(const Reader& stats, const bool makesProjectile) {
             // "crit_change_bonus" is the old spelling, still read so older files keep working
             auto critChance = stats.optional<float>("crit_chance_bonus");
@@ -221,6 +244,7 @@ namespace ms::content {
                 .speed = stats.optional<float>("speed"),
                 .critChanceBonus = critChance,
                 .damage = stats.optional<float>("damage"),
+                .damageType = stats.optional<components::DamageType>("damage_type"),
                 .lifeTime = stats.get("life_time", makesProjectile ? 5.f : 0.f),
                 .timerLifeTime = stats.optional<float>("timer_life_time"),
                 .friendlyFire = stats.get("friendly_fire", false),
@@ -384,6 +408,7 @@ namespace ms::content {
             }
             enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
             enemy.hooks = enemyHooks(scripts, definition);
+            enemy.resistances = optionalResistances(definition);
             return enemy;
         });
     }
@@ -417,6 +442,7 @@ namespace ms::content {
         result.light = optionalLight(ship);
         if (result.light && result.light->radius <= 0.f) result.light.reset();
         result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
+        result.resistances = optionalResistances(ship);
 
         // The Lua parts. A broken script, controller or "lua" effect is logged and left
         // out instead of failing the file: there is no run without a ship, and the

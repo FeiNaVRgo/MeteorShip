@@ -26,6 +26,26 @@ namespace ms::systems {
             return projectile.team != teamOf(ecs, target);
         }
 
+        // the projectile's hooks, copied: a hook may add entities and move the component
+        inventory::SharedList<inventory::ProjectileModifierHook> hooksOf(ecs::ECS& ecs, const ecs::Entity projectile) {
+            const auto* component = ecs.tryGetComponent<components::Projectile>(projectile);
+            return component ? component->modifierHooks : inventory::SharedList<inventory::ProjectileModifierHook>{};
+        }
+
+        // The team rules (canProjectileHit), then the spell's can_hit hooks, which may
+        // say otherwise (B2): a shot that heals allies, one that passes through shields...
+        bool mayHit(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
+            auto& ecs = world.getECS();
+            const auto* projectile = ecs.tryGetComponent<components::Projectile>(projectileEntity);
+            if (!projectile) return false;
+            inventory::ModifierContext context{.world = world, .projectileEntity = projectileEntity,
+                                               .targetEntity = target,
+                                               .allowed = canProjectileHit(ecs, *projectile, target)};
+            inventory::invokeHooks(hooksOf(ecs, projectileEntity), &inventory::ProjectileModifierHook::canHit,
+                                   context);
+            return context.allowed && ecs.isEntityAlive(projectileEntity) && ecs.isEntityAlive(target);
+        }
+
         // damage (through dealDamage, which also does the flash, sound and "hit"), then
         // sparks and "impact" for one target of one projectile
         void applyProjectileDamage(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
@@ -40,12 +60,21 @@ namespace ms::systems {
 
             // a critical hit, rolled per target, multiplies the damage (L6)
             const bool critical = damage->critChance > 0.f && utility::random().chance(damage->critChance);
-            // copied before dealDamage: its effects add entities, which may move components
-            const DamageInfo hit{
+            // the spell's on_damage hooks may change the amount (B3); copied first, since
+            // hooks and dealDamage's effects add entities, which may move components
+            inventory::ModifierContext context{
+                .world = world, .projectileEntity = projectileEntity, .targetEntity = target,
                 .amount = critical ? damage->amount * components::CritMultiplier : damage->amount,
+                .damageType = damage->type, .critical = critical};
+            const auto position = positionOf(ecs, projectileEntity);
+            inventory::invokeHooks(hooksOf(ecs, projectileEntity), &inventory::ProjectileModifierHook::onDamage,
+                                   context);
+            if (!ecs.isEntityAlive(projectileEntity)) return;
+            const DamageInfo hit{
+                .amount = context.amount,
                 .source = projectileEntity, // credits whoever fired it
-                .type = damage->type,
-                .position = positionOf(ecs, projectileEntity),
+                .type = context.damageType,
+                .position = position,
                 .critical = critical,
             };
             if (!dealDamage(world, target, hit)) return;
@@ -62,13 +91,20 @@ namespace ms::systems {
             const auto centre = positionOf(ecs, projectileEntity);
             if (!damage || damage->radius <= 0.f || !centre) return;
             const float radius = damage->radius;
+            // the spell's on_explode hooks may take the blast damage over (B4)
+            inventory::ModifierContext context{
+                .world = world, .projectileEntity = projectileEntity, .damageType = damage->type, .radius = radius};
+            inventory::invokeHooks(hooksOf(ecs, projectileEntity), &inventory::ProjectileModifierHook::onExplode,
+                                   context);
             // copy the candidates first: damage, effects and sounds may add entities
-            for (const auto entity : world.getQuadtree().query(radius, *centre)) {
-                if (entity == projectileEntity || !ecs.hasComponent<components::Health>(entity)) continue;
-                const auto* projectile = ecs.tryGetComponent<components::Projectile>(projectileEntity);
-                if (!projectile || !canProjectileHit(ecs, *projectile, entity)) continue;
-                applyProjectileDamage(world, projectileEntity, entity);
+            if (context.explodes && ecs.isEntityAlive(projectileEntity)) {
+                for (const auto entity : world.getQuadtree().query(radius, *centre)) {
+                    if (entity == projectileEntity || !ecs.hasComponent<components::Health>(entity)) continue;
+                    if (!mayHit(world, projectileEntity, entity)) continue;
+                    applyProjectileDamage(world, projectileEntity, entity);
+                }
             }
+            if (!ecs.isEntityAlive(projectileEntity)) return;
             // its effects (actions.json: sprite, light, sound) go off; the sprites grow with the blast
             triggerAction(world, "explode", projectileEntity, *centre,
                           {.scale = std::max(1.f, radius / 16.f), .source = responsibleFor(ecs, projectileEntity),
@@ -179,7 +215,7 @@ namespace ms::systems {
         const auto pair = oneWith<components::Projectile>(ecs, event.first, event.second);
         if (!pair) return;
         const auto [projectile, target] = *pair;
-        if (!canProjectileHit(ecs, ecs.getComponent<components::Projectile>(projectile), target)) return;
+        if (!mayHit(world, projectile, target)) return;
         handleProjectileHit(world, projectile, target, hitNormalOf(ecs, projectile, target));
     }
 }

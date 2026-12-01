@@ -184,3 +184,22 @@ TEST(entity_state_is_kept_per_entity_until_it_is_gone) {
     CHECK(scripts.entityStateCount() == 1);
     CHECK(!scripts.entityState(1)["heading"].valid()); // a fresh table
 }
+
+TEST(hook_answers_for_can_hit_on_damage_and_on_explode) {
+    scripting::ScriptManager scripts;
+    auto& lua = scripts.state();
+    const auto run = [&lua](const std::string& body) {
+        const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();
+        return function();
+    };
+    // can_hit / on_explode: true or false
+    CHECK(scripting::booleanAnswer(run("return false"), "test") == std::optional(false));
+    CHECK(scripting::booleanAnswer(run("return true"), "test") == std::optional(true));
+    CHECK(!scripting::booleanAnswer(run(""), "test").has_value());
+    CHECK(!scripting::booleanAnswer(run("return 'no'"), "test").has_value());
+    // on_damage: a number
+    CHECK(scripting::numberAnswer(run("return 7.5"), "test") == std::optional(7.5f));
+    CHECK(!scripting::numberAnswer(run(""), "test").has_value());
+    CHECK(!scripting::numberAnswer(run("return 'lots'"), "test").has_value());
+    CHECK(!scripting::numberAnswer(run("return 0/0"), "test").has_value());
+}

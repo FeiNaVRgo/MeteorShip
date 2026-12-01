@@ -1,5 +1,9 @@
 #include "Damage.h"
 
+#include <algorithm>
+
+#include "Components/Damage.h"
+#include "Components/Enemy.h"
 #include "Components/Health.h"
 #include "ECS/World.h"
 #include "Systems/Drawing/Actions.h"
@@ -10,15 +14,36 @@ namespace ms::systems {
         auto& ecs = world.getECS();
         // written so that NaN fails too
         if (!(damage.amount > 0.f)) return false;
+        const auto* before = ecs.tryGetComponent<components::Health>(target);
+        // a dead or invulnerable target takes nothing: no resistances, no hooks
+        if (!before || before->dead || before->invulnerableFor > 0.f) return false;
+        const auto credited = responsibleFor(ecs, damage.source);
+
+        // its resistances to this type ("resistances": 0 = immune, 0.5 = half...)
+        float amount = damage.amount;
+        if (const auto* resistances = ecs.tryGetComponent<components::Resistances>(target)) {
+            amount *= std::max(0.f, resistances->factorFor(damage.type));
+        }
+        // then an enemy's own on_damage, which may change the amount (armour, shields...)
+        if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(target)) {
+            components::EnemyContext context{.world = world, .entity = target, .amount = amount,
+                                             .damageType = damage.type, .critical = damage.critical,
+                                             .source = credited};
+            components::runEnemyHook(*enemy, &components::EnemyHooks::onDamage, context);
+            amount = context.amount;
+        }
+        if (!(amount > 0.f)) return false;
+
+        // looked up again: the hook may have added entities, which moves components
         auto* health = ecs.tryGetComponent<components::Health>(target);
         // applyDamage refuses a dead or invulnerable target; only a hit that landed claims the kill
-        if (!health || !health->applyDamage(damage.amount)) return false;
-        health->lastAttacker = responsibleFor(ecs, damage.source);
+        if (!health || !health->applyDamage(amount)) return false;
+        health->lastAttacker = credited;
 
         // read before the effects run: they add entities, which may move components
         const auto position = damage.position ? damage.position : positionOf(ecs, target);
         const ActionDetails details{
-            .amount = damage.amount,
+            .amount = amount,
             .critical = damage.critical,
             .damageType = damage.type,
             .source = health->lastAttacker,
@@ -27,7 +52,7 @@ namespace ms::systems {
 
         // for Lua's on_entity_damaged and any C++ listener, after this step
         world.getEventDispatcher().push(Event::EntityDamaged{
-            .entity = target, .source = details.source, .amount = damage.amount, .critical = damage.critical});
+            .entity = target, .source = details.source, .amount = amount, .critical = damage.critical});
         // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json
         triggerAction(world, "hit", target, position, details);
         if (damage.critical) triggerAction(world, "crit", target, position, details);

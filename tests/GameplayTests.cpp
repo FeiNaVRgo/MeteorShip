@@ -129,3 +129,13 @@ TEST(enemy_shot_request_rejects_bad_turrets_and_angles) {
     CHECK(weapons.requested.empty());
     CHECK(weapons.autoFire); // auto fire stays on unless the JSON turns it off
 }
+
+TEST(modifier_changes_the_damage_type_of_shots_after_it) {
+    inventory::ProjectileStats bolt{.damage = 10.f, .lifeTime = 1.f};
+    CHECK(!bolt.damageType); // projectile damage unless something says otherwise
+    bolt.combine({.damageType = components::DamageType::Fire});
+    CHECK(bolt.damageType == components::DamageType::Fire);
+    bolt.combine({.damage = 2.f}); // a modifier without a type keeps it
+    CHECK(bolt.damageType == components::DamageType::Fire);
+    CHECK(bolt.damage == 12.f);
+}

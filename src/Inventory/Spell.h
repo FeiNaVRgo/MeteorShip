@@ -21,6 +21,7 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Damage.h"
 #include "Components/Light.h"
 #include "Content/ActionTable.h"
 #include "ECS/Entity.h"
@@ -54,6 +55,18 @@ namespace ms::inventory {
         // spell's piercing / penetrating say; each on_collision hook may change it
         // (Lua: return "keep" or "destroy"), and the last one to answer decides.
         bool survives = false;
+        // can_hit: whether the projectile may hit target_entity. Starts as the team
+        // rules say; a hook may change it (Lua: return true or false).
+        bool allowed = true;
+        // on_damage: the damage about to be dealt to target_entity, crits included;
+        // a hook may change it (Lua: return a number). Its type and whether it is a crit.
+        float amount = 0.f;
+        components::DamageType damageType = components::DamageType::Projectile;
+        bool critical = false;
+        // on_explode: the blast's reach (px), and whether the built-in blast damage
+        // happens (Lua: return false to deal it yourself; the effects still play)
+        float radius = 0.f;
+        bool explodes = true;
     };
 
     using ModifierFunc = std::function<void(ModifierContext&)>;
@@ -63,16 +76,22 @@ namespace ms::inventory {
         ModifierFunc onUpdate;    // every step (homing, gravity, trails...)
         ModifierFunc onCollision; // on a hit
         ModifierFunc onDeath;     // when the projectile dies or expires
+        ModifierFunc canHit;      // before it hits something (or catches it in its blast)
+        ModifierFunc onDamage;    // before its damage lands on a target
+        ModifierFunc onExplode;   // when its blast (a "radius") goes off
 
         using Slot = ModifierFunc ProjectileModifierHook::*;
 
         // every hook by its JSON / Lua name ("on_init"...), so loaders and bindings
         // can walk them instead of naming each one
-        static constexpr std::array<std::pair<std::string_view, Slot>, 4> slots{{
+        static constexpr std::array<std::pair<std::string_view, Slot>, 7> slots{{
             {"on_init", &ProjectileModifierHook::onInit},
             {"on_update", &ProjectileModifierHook::onUpdate},
             {"on_collision", &ProjectileModifierHook::onCollision},
             {"on_death", &ProjectileModifierHook::onDeath},
+            {"can_hit", &ProjectileModifierHook::canHit},
+            {"on_damage", &ProjectileModifierHook::onDamage},
+            {"on_explode", &ProjectileModifierHook::onExplode},
         }};
 
         [[nodiscard]] bool hasAnyHook() const {
@@ -113,6 +132,7 @@ namespace ms::inventory {
         opt<float> speed;  // refer to https://noita.wiki.gg/wiki/Spells#Spell_List_By_Type
         opt<float> critChanceBonus; // percent chance of a critical hit (CritMultiplier x damage)
         opt<float> damage;
+        opt<components::DamageType> damageType; // what its hits deal (default projectile)
 
         float lifeTime{};
         opt<float> timerLifeTime;
@@ -122,14 +142,15 @@ namespace ms::inventory {
 
         TriggerType triggerType = TriggerType::None;
 
-        // Adds a modifier on top: numbers add up, flags switch on, and uses, the timer
-        // and the trigger are replaced when the modifier sets them.
+        // Adds a modifier on top: numbers add up, flags switch on, and uses, the timer,
+        // the damage type and the trigger are replaced when the modifier sets them.
         void combine(const ProjectileStats& mod) {
             constexpr auto summed = std::tuple{
                 &ProjectileStats::damage, &ProjectileStats::speed, &ProjectileStats::castDelay,
                 &ProjectileStats::rechargeTime, &ProjectileStats::manaDrain, &ProjectileStats::spreadModification,
                 &ProjectileStats::radius, &ProjectileStats::critChanceBonus};
-            constexpr auto replaced = std::tuple{&ProjectileStats::uses, &ProjectileStats::timerLifeTime};
+            constexpr auto replaced =
+                std::tuple{&ProjectileStats::uses, &ProjectileStats::timerLifeTime, &ProjectileStats::damageType};
             constexpr auto flags = std::tuple{
                 &ProjectileStats::friendlyFire, &ProjectileStats::Piercing, &ProjectileStats::Penetrating};
 

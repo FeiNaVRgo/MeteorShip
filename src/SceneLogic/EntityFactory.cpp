@@ -90,6 +90,7 @@ namespace ms::scene_logic {
         body.transform.setPosition(position);
         attachBody(*world, player, std::move(body));
         attachLook(player, ship.light, ship.effects);
+        if (ship.resistances) ecs.addComponent<components::Resistances>(player, *ship.resistances);
         if (auto* drawable = ecs.tryGetComponent<components::Drawable>(player)) drawable->glow = ship.glow;
         systems::triggerAction(*world, "spawn", player, position);
         return player;
@@ -147,6 +148,7 @@ namespace ms::scene_logic {
             }
             attachBody(*world, enemy, std::move(body));
             attachLook(enemy, definition.light, definition.effects);
+            if (definition.resistances) ecs.addComponent<components::Resistances>(enemy, *definition.resistances);
             if (auto* drawable = ecs.tryGetComponent<components::Drawable>(enemy)) drawable->glow = definition.glow;
         } catch (...) {
             ecs.destroyEntity(enemy);

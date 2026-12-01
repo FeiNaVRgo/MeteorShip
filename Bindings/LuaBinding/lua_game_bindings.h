@@ -215,14 +215,13 @@ namespace ms::scripting {
         // hook:set_on_init(fn), set_on_update, set_on_collision, set_on_death
         for (const auto& [hookName, slot] : inventory::ProjectileModifierHook::slots) {
             hookType["set_" + std::string(hookName)] =
-                [slot, what = std::string(hookName) + " hook", answers = hookName == "on_collision"](
+                [slot, slotName = hookName, what = std::string(hookName) + " hook"](
                     inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
-                    hook.*slot = [callback = std::move(callback), what, answers](
+                    hook.*slot = [callback = std::move(callback), slotName, what](
                                      inventory::ModifierContext& context) mutable {
                         const auto result = callback(context);
-                        if (!checkLuaResult(result, what) || !answers) return;
-                        // on_collision may say whether the projectile survives the hit
-                        if (const auto survives = collisionAnswer(result, what)) context.survives = *survives;
+                        // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
+                        if (checkLuaResult(result, what)) applyHookAnswer(slotName, result, context, what);
                     };
                 };
         }
@@ -266,7 +265,21 @@ namespace ms::scripting {
             // on collision: whether the projectile survives so far (return "keep" / "destroy" to change it)
             "survives", sol::readonly_property([](const inventory::ModifierContext& context) {
                 return context.survives;
-            }));
+            }),
+            // can_hit: what the team rules say (return true / false to change it)
+            "allowed", sol::readonly_property([](const inventory::ModifierContext& context) {
+                return context.allowed;
+            }),
+            // on_damage: the damage about to land (return a number to change it), its type, a crit?
+            "amount", sol::readonly_property([](const inventory::ModifierContext& context) { return context.amount; }),
+            "damage_type", sol::readonly_property([](const inventory::ModifierContext& context) {
+                return context.damageType;
+            }),
+            "critical", sol::readonly_property([](const inventory::ModifierContext& context) {
+                return context.critical;
+            }),
+            // on_explode: the blast's reach in px (return false to deal its damage yourself)
+            "radius", sol::readonly_property([](const inventory::ModifierContext& context) { return context.radius; }));
         // what a utility spell's function receives when the spell is cast
         lua.new_usertype<inventory::CastContext>("CastContext", sol::no_constructor,
             "world", sol::property([](inventory::CastContext& context) -> World& { return context.world; }),
@@ -388,6 +401,13 @@ namespace ms::scripting {
             // on_contact: the ship it touched
             "ship", sol::readonly_property([](const EnemyContext& context) {
                 return context.ship == ecs::NullEntity ? std::nullopt : std::optional(context.ship);
+            }),
+            // on_damage: what is about to land (return a number to change it), and from whom
+            "amount", sol::readonly_property([](const EnemyContext& context) { return context.amount; }),
+            "damage_type", sol::readonly_property([](const EnemyContext& context) { return context.damageType; }),
+            "critical", sol::readonly_property([](const EnemyContext& context) { return context.critical; }),
+            "source", sol::readonly_property([](const EnemyContext& context) {
+                return context.source == ecs::NullEntity ? std::nullopt : std::optional(context.source);
             }));
         // what a ship "controller" function gets every step
         lua.new_usertype<ShipContext>("ShipContext", sol::no_constructor,

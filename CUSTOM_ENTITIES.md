@@ -44,7 +44,7 @@ Each spell has an `id`, `name`, `type` (`projectile`, `static_projectile`, `modi
 optional `icon` and `projectile_sprite` asset names. Supported stats are `damage`, `speed`,
 `life_time`, `mana_drain`, `cast_delay`, `recharge_time`, `spread_modification`, `radius`,
 `crit_chance_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
-`collision`, `timer`, or `expiration`), and `timer_life_time`.
+`collision`, `timer`, or `expiration`), `timer_life_time`, and `damage_type`.
 
 - `glow` (default `3.5`, up to `4`) is how brightly its projectiles glow and bloom. `1` is
   the sprite's own brightness, `0` turns the glow off. Small bullets need about 3 to show a
@@ -56,13 +56,63 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
   damage. The old spelling `crit_change_bonus` is still read.
 - `radius` makes a hit explode: everything with health within that many pixels that the shot
   is allowed to hit takes the spell's damage too.
+- `damage_type` is what its hits deal: `projectile` (the default), `fire`, `frost`,
+  `electric`, `poison`, `explosion`, `melee`, `drill`, `slice`, `healing`, `radioactive`,
+  `curse`, `holy` or `bite`. A modifier with a `damage_type` changes it for the spells
+  after it (a "fire modifier"). Enemies and the ship can resist types, see Enemies.
 - `spread_modification` adds degrees to the turret's `spread` (it can be negative).
 
-Modifier spells can provide a `script` and a `behavior` object with any of `on_init`,
-`on_update`, `on_collision`, and `on_death` set to Lua function names from that script. Each function
-receives a `ModifierContext` (`world`, `projectile_entity`, `target_entity`, `hit_normal`,
-`delta_time`, `survives`); `target_entity` is `nil` except in `on_collision`. Projectile and
-static-projectile spells can also use those hooks.
+Modifier spells can provide a `script` and a `behavior` object with any of these set to Lua
+function names from that script; projectile and static-projectile spells can use them too:
+
+| hook           | runs                                        | may return                                  |
+|----------------|---------------------------------------------|---------------------------------------------|
+| `on_init`      | once, when the projectile is made            |                                             |
+| `on_update`    | every step                                   |                                             |
+| `can_hit`      | before it hits something, or catches it in its blast | `true` / `false`: may it?           |
+| `on_damage`    | before its damage lands on a target          | a number: the damage to deal instead        |
+| `on_collision` | after it hit something                       | `"keep"` / `"destroy"`, see below           |
+| `on_explode`   | when its blast (`radius`) goes off           | `false`: deal the blast damage yourself     |
+| `on_death`     | when it ends                                 |                                             |
+
+Each gets a `ModifierContext`: `world`, `projectile_entity`, `target_entity` (nil when
+there is no target), `hit_normal`, `delta_time`, and for the hooks that ask something, the
+answer so far: `allowed` (can_hit: what the team rules say), `amount`, `damage_type` and
+`critical` (on_damage), `radius` (on_explode), `survives` (on_collision). Returning nothing
+leaves that answer as it is; with several hooks on one projectile they run in deck order and
+the last one that answers decides.
+
+```lua
+-- can_hit: a shot that passes through anything with more than half its health left
+function finisher_can_hit(context)
+    local ecs = context.world.ecs
+    local health = ecs:has_health(context.target_entity) and ecs:get_health(context.target_entity)
+    if health and health.current > health.max / 2 then return false end
+end
+
+-- on_damage: double damage against anything moving slowly
+function ambush_on_damage(context)
+    local ecs = context.world.ecs
+    if ecs:has_rigidbody(context.target_entity)
+        and ecs:get_rigidbody(context.target_entity).velocity:length() < 20 then
+        return context.amount * 2
+    end
+end
+
+-- on_explode: a blast that hurts less the further away it lands
+function falloff_on_explode(context)
+    local ecs = context.world.ecs
+    local centre = ecs:get_transform(context.projectile_entity).position
+    for _, e in ipairs(context.world.quadtree:query_radius(context.radius, centre)) do
+        if ecs:has_enemy(e) and ecs:has_transform(e) then
+            local distance = (ecs:get_transform(e).position - centre):length()
+            local share = math.max(0, 1 - distance / context.radius)
+            ecs:damage(e, 20 * share, context.projectile_entity, ComponentDamageType.Explosion)
+        end
+    end
+    return false -- the built-in blast deals nothing; its effects still play
+end
+```
 
 `on_collision` decides whether the projectile survives the hit: return `"keep"` and it flies
 on, `"destroy"` and it ends there (running `on_death`), or nothing to leave it to the spell's
@@ -190,6 +240,14 @@ enemy's `script`:
 - `on_contact` runs once when it starts touching the ship (`context.ship`). The usual
   `contact_damage` still applies every step of the touch; set it to 0 to leave that to the
   hook.
+- `on_damage` runs before any damage lands on it, from any source, with `context.amount`
+  (after its resistances), `damage_type`, `critical` and `source`. Return a number to take
+  that much instead: armour, a shield that soaks the first hits, a weak spot.
+
+Enemies and the ship (`player_ship.json`) can also resist damage types:
+`"resistances": { "fire": 0.5, "explosion": 0 }` multiplies fire damage by 0.5 and makes it
+immune to explosions; 2 would double it. Types not listed do full damage. Resistances apply
+first, then `on_damage`.
 
 Each gets an `EnemyContext` with `world` and `entity` too. `world:spawn_enemy(id, position)`
 makes another enemy (at full health, facing the ship) and returns it, or nil for an unknown
@@ -440,7 +498,6 @@ settings.json makes the following runs roll the same way (0 means a new seed eac
 
 ## Reserved
 
-These are read or listed but do nothing yet: the damage types in `ComponentDamageType`
-(every hit does full damage until resistances exist) and the `language` setting. In
+These are read or listed but do nothing yet: the `language` setting. In
 settings.json, `window.fullscreen: true` opens the game fullscreen at the desktop resolution
 on the next start, and `audio.master_volume` is the Settings slider.
