@@ -37,6 +37,25 @@ namespace ms::inventory {
         Manual
     };
 
+    // What a turret's "target" function gets (Lua: TargetContext).
+    struct TargetContext {
+        World& world;
+        ecs::Entity owner{};   // the ship carrying the turret
+        sf::Vector2f origin{}; // where the turret sits
+    };
+
+    // A target function's answer: an entity or a point to aim at, or neither (the
+    // turret holds fire). TurretSystem looks the entity's position up.
+    struct TurretTarget {
+        ecs::Entity entity = ecs::NullEntity;
+        std::optional<sf::Vector2f> point;
+    };
+
+    // "target" in a turret's JSON: picks what the turret aims at in automatic mode,
+    // instead of the nearest enemy on screen. nullopt means it had no answer (its Lua
+    // function failed and was switched off), and the nearest enemy is used.
+    using TargetPicker = std::function<std::optional<TurretTarget>(TargetContext&)>;
+
 
     class Turret {
         using SpellsOrder = std::vector<std::optional<Spell>>;
@@ -54,6 +73,7 @@ namespace ms::inventory {
         std::size_t deckCursor = 0;
         TurretTargetMode targetMode = TurretTargetMode::Automatic;
         std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> onFire;
+        TargetPicker targetPicker;
         std::string fireSound = "shoot";
         float fireVolume = 0.4f;
 
@@ -127,6 +147,16 @@ namespace ms::inventory {
         }
         void setOnFireHook(std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> hook) {
             onFire = std::move(hook);
+        }
+        void setTargetPicker(TargetPicker picker) { targetPicker = std::move(picker); }
+
+        // The target function's pick; nullopt without one (or when it had no answer).
+        // A copy of the function runs, so it may change the inventory or the turret.
+        std::optional<TurretTarget> pickTarget(World& world, const ecs::Entity owner, const sf::Vector2f origin) const {
+            if (!targetPicker) return std::nullopt;
+            const auto picker = targetPicker;
+            TargetContext context{.world = world, .owner = owner, .origin = origin};
+            return picker(context);
         }
         void resetDeck();
         // puts a spell into a slot (for turrets that live outside the Inventory, such

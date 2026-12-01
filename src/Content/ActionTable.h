@@ -47,7 +47,9 @@ namespace ms::content {
             Light,    // "light": a flash of light that fades out
             Sprite,   // "sprite": a one-shot animation (like "Explosion")
             Sound,    // "sound": a file from assets/sounds
-            Lua,      // "lua": a Lua function(entity, x, y, action), see EffectScripts
+            Lua,      // "lua": a Lua function(entity, x, y, action, details), see EffectScripts
+            Tint,     // "tint": the entity drawn in a colour for a moment (the hit flash)
+            Blink,    // "blink": the entity blinks (by default while it can't be hurt)
         };
 
         Kind kind = Kind::Shader;
@@ -57,9 +59,16 @@ namespace ms::content {
         std::string script;
         // lua: the function, found when the table was loaded (never null for Lua)
         std::shared_ptr<const scripting::LuaFunctionRef> function;
-        float duration = 0.25f;  // seconds (shader, screen, light)
+        float duration = 0.25f;  // seconds (shader, screen, light, tint, blink)
+        // false when the JSON left "duration" out: a blink then lasts while the entity
+        // is invulnerable
+        bool durationSet = false;
         float scale = 1.f;       // sprite
         float volume = 1.f;      // sound
+        float glow = 1.f;        // sprite: how much it blooms; tint: at least this much glow
+        sf::Color color = sf::Color::White; // tint
+        float alpha = 0.35f;     // blink: opacity while dimmed, 0-1
+        float rate = 10.f;       // blink: switches per second
         bool stack = false;      // screen: run alongside a running copy instead of restarting it
         std::vector<UniformSpec> uniforms;
         components::Light light; // light

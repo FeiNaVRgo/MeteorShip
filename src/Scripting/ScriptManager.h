@@ -5,6 +5,7 @@
 // (no io/os/debug/package, text chunks only), each in an environment of its own, and
 // are cached by path, so loading the same script twice touches the disk once.
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 
 #include <sol/sol.hpp>
 
+#include "ECS/Entity.h"
 #include "Scripting/LuaScripts.h"
 
 namespace ms::scripting {
@@ -31,6 +33,8 @@ namespace ms::scripting {
         // require()d modules by name; cleared by reloadAll
         std::unordered_map<std::string, sol::object> modules;
         std::unordered_set<std::string> modulesLoading;
+        // ecs:state(entity) tables, until the entity is gone; F5 keeps them (they are data)
+        std::unordered_map<ecs::Entity, sol::table> entityStates;
 
         void setUpSandbox();
         // runs the file into a fresh environment; throws "<what>: <error>" on failure
@@ -63,6 +67,14 @@ namespace ms::scripting {
 
         // F5: runs every loaded script again. A script that fails keeps its old version.
         void reloadAll();
+
+        // The Lua table kept for this entity (ecs:state), made on first use. Every
+        // script sees the same table, so name keys after what they are for.
+        sol::table entityState(ecs::Entity entity);
+        // Drops the tables of entities for which `alive` says false. Entity handles are
+        // never reused, so a stale table can't reach a new entity; this only frees them.
+        void forgetEntityState(const std::function<bool(ecs::Entity)>& alive);
+        [[nodiscard]] std::size_t entityStateCount() const { return entityStates.size(); }
     };
 }
 

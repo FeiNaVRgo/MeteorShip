@@ -29,20 +29,14 @@ function scout_chase(context, parameters)
     return "SUCCESS"
 end
 
--- each scout's current wander heading in radians, keyed by entity
-local wander_heading = {}
-
 function scout_patrol(context, parameters)
-    local heading = wander_heading[context.entity] or (math.random() * 2 * math.pi)
+    -- each scout's wander heading in radians, kept in its own state (dropped with it)
+    local state = context.world.ecs:state(context.entity)
+    local heading = state.wander_heading or (math.random() * 2 * math.pi)
     -- drift the heading a little each tick for a slow, meandering turn
     heading = heading + (math.random() - 0.5) * 2 * parameters.patrol_turn_rate * context.delta_time
-    wander_heading[context.entity] = heading
+    state.wander_heading = heading
     local speed = parameters.patrol_speed or 30
     context.world.ecs:steer(context.entity, sf.Vector2f(math.cos(heading) * speed, math.sin(heading) * speed))
     return "SUCCESS"
 end
-
--- forget the heading of scouts that die, so the table doesn't grow forever
-game.event_handler:on_entity_died(function(event)
-    wander_heading[event.entity] = nil
-end)

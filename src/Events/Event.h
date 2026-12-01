@@ -44,7 +44,27 @@ namespace ms {
             ecs::Entity entity;
         };
 
-        using Types = utility::TypeList<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied>;
+        // damage landed on an entity (systems::dealDamage: shots, explosions, ramming,
+        // Lua's ecs:damage); source is who is credited, NullEntity when nobody
+        struct EntityDamaged {
+            ecs::Entity entity;
+            ecs::Entity source;
+            float amount;
+            bool critical;
+        };
+
+        // an enemy was made (by a wave or Lua's world:spawn_enemy), after its on_spawn
+        struct EnemySpawned {
+            ecs::Entity entity;
+        };
+
+        // a wave began (the first is 1)
+        struct WaveStarted {
+            int wave;
+        };
+
+        using Types = utility::TypeList<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied,
+                                        EntityDamaged, EnemySpawned, WaveStarted>;
         using events_t = Types::apply<std::variant>;
         events_t event_data;
 

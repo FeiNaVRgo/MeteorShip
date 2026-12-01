@@ -13,6 +13,9 @@
 //   resolution  the screen size in pixels
 //   center      where the effect happened, in the same 0..1 space as gl_TexCoord
 //               (the middle of the screen when it has no position)
+// Entity shaders also get their entity's state (see systems::applyEntityUniforms).
+// Each of these is only set when the shader uses it (`uses`), so a shader declares just
+// the ones it needs.
 
 #include <algorithm>
 #include <optional>
@@ -25,6 +28,9 @@
 #include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
+
+#include "Graphics/ShaderUniforms.h"
+#include "Utility/Log.h"
 
 namespace ms::graphics {
     using UniformValue = std::variant<float, sf::Vector2f, sf::Vector3f, sf::Glsl::Vec4, const sf::Texture*>;
@@ -42,6 +48,20 @@ namespace ms::graphics {
         float elapsed = 0.f;
         std::optional<sf::Vector2f> worldCenter; // screen effects: where it happened
         int id = 0;                    // set by whoever stores it, for removal
+        // the shader's active uniforms (AssetManager::uniformsOf); nullptr when unknown
+        const UniformNames* uses = nullptr;
+
+        // true when the shader is known to use this uniform
+        [[nodiscard]] bool usesUniform(const std::string& uniformName) const {
+            return uses && uses->contains(uniformName);
+        }
+
+        // Sets a value every shader may get (source, time, resolution...): skipped when
+        // the shader is known not to use it, so SFML doesn't complain every frame.
+        template<typename T>
+        void setIfUsed(const std::string& uniformName, const T& value) const {
+            if (shader && (!uses || uses->contains(uniformName))) shader->setUniform(uniformName, value);
+        }
 
         [[nodiscard]] float progress() const {
             return duration > 0.f ? std::clamp(elapsed / duration, 0.f, 1.f) : 0.f;
@@ -49,6 +69,13 @@ namespace ms::graphics {
         [[nodiscard]] bool finished() const { return duration > 0.f && elapsed >= duration; }
 
         void setUniform(const std::string& uniformName, UniformValue value) {
+            // a typo, or a uniform the compiler dropped because the shader never reads it
+            if (uses && !uses->contains(uniformName)) {
+                logging::writeOnce<logging::Level::Warn>("uniform " + name + "." + uniformName,
+                                                         "Shader '{}' doesn't use a uniform '{}'; it is ignored", name,
+                                                         uniformName);
+                return;
+            }
             for (auto& uniform : uniforms) {
                 if (uniform.name == uniformName) {
                     uniform.value = std::move(value);
@@ -61,9 +88,9 @@ namespace ms::graphics {
         // source, time, progress and this effect's own uniforms
         void apply(const float time) const {
             if (!shader) return;
-            shader->setUniform("source", sf::Shader::CurrentTexture);
-            shader->setUniform("time", time);
-            shader->setUniform("progress", progress());
+            setIfUsed("source", sf::Shader::CurrentTexture);
+            setIfUsed("time", time);
+            setIfUsed("progress", progress());
             for (const auto& [uniformName, value] : uniforms) {
                 std::visit([&](const auto& v) {
                     using V = std::decay_t<decltype(v)>;

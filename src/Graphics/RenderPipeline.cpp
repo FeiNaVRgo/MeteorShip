@@ -246,8 +246,8 @@ namespace ms::graphics {
                 center = {relative.x / viewSize.x, 1.f - relative.y / viewSize.y};
             }
             effect.apply(clock);
-            effect.shader->setUniform("resolution", screen);
-            effect.shader->setUniform("center", center);
+            effect.setIfUsed("resolution", screen);
+            effect.setIfUsed("center", center);
             auto& next = postTargets[1 - current];
             blit(postTargets[current].getTexture(), next, effect.shader, sf::BlendNone);
             next.display();

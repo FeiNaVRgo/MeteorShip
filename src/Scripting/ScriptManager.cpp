@@ -82,14 +82,20 @@ namespace ms::scripting {
     ScriptManager::RunResult ScriptManager::runFile(const std::string& relativePath, const std::string& what) {
         const auto file = utility::modDataPath(relativePath);
         if (!std::filesystem::is_regular_file(file)) throw std::runtime_error(what + ": no file " + relativePath);
-        sol::load_result chunk = lua.load_file(file.string(), sol::load_mode::text);
-        if (!chunk.valid()) {
-            const sol::error error = chunk;
-            throw std::runtime_error(what + ": " + error.what());
+        sol::protected_function run;
+        {
+            // The load_result must be gone before the chunk runs: it pops its stack slot
+            // when destroyed, which would otherwise take the chunk's return values with it
+            // (require then got nil back instead of the module's table).
+            sol::load_result chunk = lua.load_file(file.string(), sol::load_mode::text);
+            if (!chunk.valid()) {
+                const sol::error error = chunk;
+                throw std::runtime_error(what + ": " + error.what());
+            }
+            run = chunk;
         }
         // its globals land in its own environment; reads fall back to the shared globals
         sol::environment environment(lua, sol::create, lua.globals());
-        sol::protected_function run = chunk;
         environment.set_on(run);
         return {std::move(environment), run()};
     }
@@ -166,6 +172,16 @@ namespace ms::scripting {
             : sol::make_object(lua, true);
         modules.emplace(name, value);
         return value;
+    }
+
+    sol::table ScriptManager::entityState(const ecs::Entity entity) {
+        auto [found, made] = entityStates.try_emplace(entity);
+        if (made) found->second = lua.create_table();
+        return found->second;
+    }
+
+    void ScriptManager::forgetEntityState(const std::function<bool(ecs::Entity)>& alive) {
+        std::erase_if(entityStates, [&alive](const auto& entry) { return !alive(entry.first); });
     }
 
     void ScriptManager::reloadAll() {

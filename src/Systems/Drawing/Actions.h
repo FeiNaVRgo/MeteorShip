@@ -12,7 +12,9 @@
 //   death       subject died (still there while the effects run)
 //   fire        subject's turret fired (at the muzzle)
 //   launch      subject is a projectile that was just fired
-//   pickup      subject is the ship that picked something up
+//   pickup      subject is the ship that picked up a spell
+//   pickup_scrap  subject is the ship that picked up scrap
+//   shop_open, shop_buy  no subject; shop_repair  subject is the ship
 //   spawn       subject was just made from a definition (an enemy, the ship)
 //   wave_start  no subject
 // For the player's ship the defaults are looked up as "player_<action>" first.
@@ -24,6 +26,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Damage.h"
 #include "Components/Light.h"
 #include "Content/ActionTable.h"
 #include "ECS/Entity.h"
@@ -39,10 +42,24 @@ namespace ms::utility {
 }
 
 namespace ms::systems {
+    // What else is known when an action happens. Effects use `scale`; Lua gets the
+    // rest as a table, the 5th argument of effects.on listeners and "lua" effects, with
+    // only the fields that are set (Lua names in quotes).
+    struct ActionDetails {
+        float scale = 1.f;                      // "scale": sprite effects' size (explode: grows with the blast)
+        std::optional<float> amount;            // "amount": hit, crit: the damage that landed
+        bool critical = false;                  // "critical": hit, crit (given with amount)
+        std::optional<components::DamageType> damageType; // "damage_type": hit, crit (ComponentDamageType)
+        ecs::Entity source = ecs::NullEntity;   // "source": hit, crit, impact: who is credited; death: the killer
+        ecs::Entity projectile = ecs::NullEntity; // "projectile": hit, crit: the shot that did it
+        ecs::Entity target = ecs::NullEntity;   // "target": impact: what the projectile hit
+        std::optional<float> radius;            // "radius": explode: the blast's reach in px
+    };
+
     // Runs the effects for `action` on `subject` (NullEntity for none). `position`
     // defaults to the subject's.
     void triggerAction(World& world, std::string_view action, ecs::Entity subject,
-                       std::optional<sf::Vector2f> position = std::nullopt);
+                       std::optional<sf::Vector2f> position = std::nullopt, const ActionDetails& details = {});
 
     // A ShaderEffect for the named shader asset; shader is nullptr (and a warning is
     // logged once) when there is no such shader.

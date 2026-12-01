@@ -2,8 +2,8 @@
 #define METEORSHIP_DAMAGE_SYSTEM_H
 
 // Dealing damage. Every source goes through dealDamage: projectile hits, explosions,
-// enemies touching the ship, and Lua (ecs:damage). That keeps kill credit, the hit
-// flash, the hit sound and the "hit" / "crit" actions the same for all of them.
+// enemies touching the ship, and Lua (ecs:damage). That keeps kill credit and the
+// "hit" / "crit" actions (the hit flash and sound) the same for all of them.
 //
 // This is also where future damage rules belong, so they apply to every source at
 // once: resistances by DamageType, an on_damage Lua hook, an EntityDamaged event.
@@ -43,8 +43,9 @@ namespace ms::systems {
         return source;
     }
 
-    // Takes damage.amount from the target's Health, credits damage.source, flashes the
-    // target, plays the hit sound and triggers "hit" (and "crit" for a critical hit).
+    // Takes damage.amount from the target's Health, credits damage.source and triggers
+    // "hit" (and "crit" for a critical hit), whose effects in actions.json flash the
+    // target, make the ship blink and play the hit sound.
     // Returns true when the damage landed. False, with nothing changed, when the target
     // is gone, has no Health, is already dead or invulnerable, or the amount isn't
     // above 0.

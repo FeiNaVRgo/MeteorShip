@@ -171,6 +171,39 @@ namespace ms::content {
             return hooks;
         }
 
+        // an enemy's "behavior": on_spawn / on_death / on_contact from its "script"; null without any
+        std::shared_ptr<const components::EnemyHooks> enemyHooks(scripting::ScriptManager& scripts,
+                                                                  const Reader& definition) {
+            if (!definition.has("behavior")) return nullptr;
+            const auto behavior = definition.child("behavior");
+            auto hooks = std::make_shared<components::EnemyHooks>();
+            for (const auto& [key, slot] : components::EnemyHooks::slots) {
+                const auto name = behavior.optional<std::string>(key);
+                if (!name) continue;
+                // a hook that fails is switched off until F5, for every enemy of this kind
+                (*hooks).*slot = [function = scriptFunction(scripts, definition, *name, "enemy behavior"),
+                                  what = "enemy hook " + std::string(key) + " (" + definition.where() + ")"](
+                                     components::EnemyContext& context) { (void)function.call(what, context); };
+            }
+            return hooks;
+        }
+
+        // What a turret's "target" function returned: an entity (aim at it), an
+        // sf.Vector2f (aim there) or nil (no target: hold fire). Anything else is logged
+        // once and counts as no answer, so the nearest enemy is used.
+        std::optional<inventory::TurretTarget> turretTargetAnswer(const sol::protected_function_result& result,
+                                                                  const std::string& what) {
+            const auto type = result.return_count() == 0 ? sol::type::lua_nil : result.get_type();
+            if (type == sol::type::lua_nil || type == sol::type::none) return inventory::TurretTarget{};
+            if (type == sol::type::number) return inventory::TurretTarget{.entity = result.get<ecs::Entity>()};
+            if (type == sol::type::userdata && result.get<sol::object>().is<sf::Vector2f>()) {
+                return inventory::TurretTarget{.point = result.get<sf::Vector2f>()};
+            }
+            logging::writeOnce<logging::Level::Warn>(what + " answer",
+                                                     "{} must return an entity, an sf.Vector2f or nil", what);
+            return std::nullopt;
+        }
+
         inventory::ProjectileStats spellStats(const Reader& stats, const bool makesProjectile) {
             // "crit_change_bonus" is the old spelling, still read so older files keep working
             auto critChance = stats.optional<float>("crit_chance_bonus");
@@ -291,6 +324,17 @@ namespace ms::content {
                     return result && result->get_type() == sol::type::boolean && result->get<bool>();
                 });
             }
+            if (const auto name = definition.optional<std::string>("target")) {
+                // what it aims at in automatic mode; on error the nearest enemy, and the
+                // function is switched off until F5
+                turret.setTargetPicker([function = scriptFunction(scripts, definition, *name, "turret target"),
+                                        what = "turret target '" + *name + "' (" + definition.where() + ")"](
+                                           inventory::TargetContext& context) -> std::optional<inventory::TurretTarget> {
+                    const auto result = function.call(what, context);
+                    if (!result) return std::nullopt;
+                    return turretTargetAnswer(*result, what);
+                });
+            }
             return TurretDefinition{
                 .id = definition.required<std::string>("id"),
                 .turret = std::move(turret),
@@ -319,7 +363,6 @@ namespace ms::content {
                 .turrets = definition.get<std::vector<std::string>>("turrets", {}),
                 .fireRange = definition.nonNegative("fire_range", defaults.fireRange),
                 .autoFire = definition.get("auto_fire", defaults.autoFire),
-                .deathSound = definition.get("death_sound", defaults.deathSound),
                 .dropChance = std::clamp(definition.get("drop_chance", defaults.dropChance), 0.f, 1.f),
                 .loot = definition.get<std::vector<std::string>>("loot", {}),
                 .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
@@ -333,7 +376,14 @@ namespace ms::content {
             enemy.light = optionalLight(definition);
             if (enemy.light && enemy.light->radius <= 0.f) enemy.light.reset();
             enemy.effects = optionalEffects(scripts, definition);
+            // the death sound moved into the "death" effects (actions.json, or the enemy's own)
+            if (definition.has("death_sound")) {
+                logging::warn("{}: 'death_sound' is no longer read; put {{ \"sound\": \"...\" }} in its "
+                              "\"effects\": {{ \"death\": [...] }} instead (see SHADERS.md)",
+                              definition.where());
+            }
             enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
+            enemy.hooks = enemyHooks(scripts, definition);
             return enemy;
         });
     }

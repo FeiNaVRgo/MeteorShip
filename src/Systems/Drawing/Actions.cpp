@@ -1,11 +1,13 @@
 #include "Actions.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Components/ActionEffects.h"
 #include "Components/Drawable.h"
+#include "Components/Health.h"
 #include "Components/Player.h"
 #include "Components/ShaderEffects.h"
 #include "Components/Transform.h"
@@ -63,8 +65,26 @@ namespace ms::systems {
             return found == keepAlive->end() ? nullptr : &found->second;
         }
 
+        // the details as Lua sees them: only the fields that are set
+        sol::table detailsTable(sol::state& lua, const ActionDetails& details) {
+            sol::table table = lua.create_table();
+            if (details.scale != 1.f) table["scale"] = details.scale;
+            if (details.amount) {
+                table["amount"] = *details.amount;
+                table["critical"] = details.critical;
+            }
+            if (details.damageType) table["damage_type"] = *details.damageType;
+            if (details.source != ecs::NullEntity) table["source"] = details.source;
+            if (details.projectile != ecs::NullEntity) table["projectile"] = details.projectile;
+            if (details.target != ecs::NullEntity) table["target"] = details.target;
+            if (details.radius) table["radius"] = *details.radius;
+            return table;
+        }
+
         void runEffect(World& world, const content::EffectSpec& spec, const ecs::Entity subject,
-                       const std::optional<sf::Vector2f> position, const std::string_view action) {
+                       const std::optional<sf::Vector2f> position, const std::string_view action,
+                       const ActionDetails& details, const sol::table& luaDetails) {
+            const float scale = details.scale;
             using Kind = content::EffectSpec::Kind;
             switch (spec.kind) {
                 case Kind::Shader:
@@ -83,11 +103,24 @@ namespace ms::systems {
                     if (position) flashLight(world, *position, spec.light, spec.duration);
                     break;
                 case Kind::Sprite:
-                    if (position) spawnEffect(world, spec.name, *position, spec.scale);
+                    if (position) spawnEffect(world, spec.name, *position, spec.scale * scale, spec.glow);
                     break;
                 case Kind::Sound:
                     playSound(world, spec.name, spec.volume);
                     break;
+                case Kind::Tint:
+                    tintEntity(world, subject, spec.color, spec.duration, spec.glow);
+                    break;
+                case Kind::Blink: {
+                    float duration = spec.duration;
+                    // no "duration": blink for as long as the subject can't be hurt
+                    if (!spec.durationSet) {
+                        const auto* health = world.getECS().tryGetComponent<components::Health>(subject);
+                        duration = health ? health->invulnerableFor : 0.f;
+                    }
+                    if (duration > 0.f) blinkEntity(world, subject, spec.alpha, duration, spec.rate);
+                    break;
+                }
                 case Kind::Lua: {
                     // found in its script (or the globals) when the table loaded; follows F5
                     const auto* function = spec.function.get();
@@ -105,7 +138,7 @@ namespace ms::systems {
                     const sf::Vector2f at = position.value_or(sf::Vector2f{});
                     // a failing function is switched off until F5, like spell hooks
                     (void)function->call("action effect lua '" + spec.name + "'", subject, at.x, at.y,
-                                         std::string(action));
+                                         std::string(action), luaDetails);
                     break;
                 }
             }
@@ -113,7 +146,7 @@ namespace ms::systems {
     }
 
     void triggerAction(World& world, const std::string_view action, const ecs::Entity subject,
-                       std::optional<sf::Vector2f> position) {
+                       std::optional<sf::Vector2f> position, const ActionDetails& details) {
         std::shared_ptr<const content::ActionTable> keepAlive; // the list stays valid while effects run
         const auto* effects = findEffects(world, action, subject, keepAlive);
         // Lua listeners from effects.on(action, fn), copied first: they may add or remove some
@@ -126,13 +159,18 @@ namespace ms::systems {
         }
         if ((!effects || effects->empty()) && listeners.empty()) return;
         if (!position) position = positionOf(world.getECS(), subject);
+        // made only when some Lua will see it
+        const bool luaEffects = effects && std::ranges::any_of(*effects, [](const content::EffectSpec& spec) {
+            return spec.kind == content::EffectSpec::Kind::Lua;
+        });
+        const sol::table luaDetails = luaEffects || !listeners.empty() ? detailsTable(lua, details) : sol::table{};
         if (effects) {
-            for (const auto& spec : *effects) runEffect(world, spec, subject, position, action);
+            for (const auto& spec : *effects) runEffect(world, spec, subject, position, action, details, luaDetails);
         }
         const sf::Vector2f at = position.value_or(sf::Vector2f{});
         for (const auto& listener : listeners) {
             scripting::callChecked(listener, "effects.on('" + std::string(action) + "')", subject, at.x, at.y,
-                                   std::string(action));
+                                   std::string(action), luaDetails);
         }
     }
 
@@ -158,6 +196,7 @@ namespace ms::systems {
         effect.name = std::string(shaderName);
         effect.duration = duration;
         effect.shader = assets.findShader(shaderName);
+        effect.uses = assets.uniformsOf(effect.shader);
         if (!effect.shader) {
             logging::writeOnce<logging::Level::Warn>("shader " + effect.name,
                                                      "No shader '{}' (or it failed to compile); the effect is skipped",

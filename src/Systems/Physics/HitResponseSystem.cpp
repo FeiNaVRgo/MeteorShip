@@ -11,7 +11,6 @@
 #include "Components/Transform.h"
 #include "ECS/World.h"
 #include "Systems/Drawing/Actions.h"
-#include "Systems/Drawing/Effects.h"
 #include "Systems/Health/Damage.h"
 #include "Systems/Projectiles/ProjectileSpawner.h"
 #include "Systems/Queries.h"
@@ -50,9 +49,9 @@ namespace ms::systems {
                 .critical = critical,
             };
             if (!dealDamage(world, target, hit)) return;
-            // sparks where the shot landed
-            if (hit.position) spawnEffect(world, "Impact", *hit.position, critical ? 1.8f : 1.f);
-            triggerAction(world, "impact", projectileEntity, hit.position);
+            // the sparks where the shot landed are "impact" (and "crit") effects in actions.json
+            triggerAction(world, "impact", projectileEntity, hit.position,
+                          {.source = responsibleFor(ecs, projectileEntity), .target = target});
         }
 
         // A spell with a radius explodes where it hits: everything with health within the
@@ -70,9 +69,10 @@ namespace ms::systems {
                 if (!projectile || !canProjectileHit(ecs, *projectile, entity)) continue;
                 applyProjectileDamage(world, projectileEntity, entity);
             }
-            spawnEffect(world, "Explosion", *centre, std::max(1.f, radius / 16.f));
-            playSound(world, "explosion", 0.6f);
-            triggerAction(world, "explode", projectileEntity, *centre);
+            // its effects (actions.json: sprite, light, sound) go off; the sprites grow with the blast
+            triggerAction(world, "explode", projectileEntity, *centre,
+                          {.scale = std::max(1.f, radius / 16.f), .source = responsibleFor(ecs, projectileEntity),
+                           .radius = radius});
         }
 
         // from the target's centre towards the projectile, length 1; zero when unknown
@@ -151,20 +151,30 @@ namespace ms::systems {
         auto& ecs = world.getECS();
         if (!ecs.isEntityAlive(event.first) || !ecs.isEntityAlive(event.second)) return;
 
-        // Enemy touching the player: damage every step of the contact; the player's
-        // invulnerability time keeps it from draining health 60 times a second.
+        // Overlaps are reported every step. Only the first step of a contact counts for
+        // hooks and knockback, so they fire once per contact at any frame rate.
+        const auto key = ecs::pairKey(event.first, event.second);
+        currentContacts.insert(key);
+        const bool newContact = !previousContacts.contains(key);
+
+        // Enemy touching the player: its on_contact once, then damage every step of the
+        // contact; the player's invulnerability time keeps it from draining health 60
+        // times a second.
         if (const auto pair = oneWith<components::Player>(ecs, event.first, event.second)) {
             const auto [player, other] = *pair;
             if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(other)) {
-                applyContactDamage(world, player, other, enemy->contactDamage);
+                if (newContact && !isDead(ecs, other)) {
+                    components::runEnemyHook(*enemy, &components::EnemyHooks::onContact,
+                                             {.world = world, .entity = other, .ship = player});
+                }
+                // looked up again: the hook may have changed or removed it
+                if (const auto* still = ecs.tryGetComponent<components::Enemy>(other)) {
+                    applyContactDamage(world, player, other, still->contactDamage);
+                }
                 return;
             }
         }
-        // Overlaps are reported every step. Only the first step of a contact counts,
-        // so knockback and on_collision hooks fire once per contact at any frame rate.
-        const auto key = ecs::pairKey(event.first, event.second);
-        currentContacts.insert(key);
-        if (previousContacts.contains(key)) return;
+        if (!newContact) return;
 
         const auto pair = oneWith<components::Projectile>(ecs, event.first, event.second);
         if (!pair) return;

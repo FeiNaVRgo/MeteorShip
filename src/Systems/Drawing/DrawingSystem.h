@@ -17,29 +17,67 @@
 #include "Components/Hitbox.h"
 #include "Components/Player.h"
 #include "Components/ShaderEffects.h"
+#include "Components/Rigidbody.h"
+#include "Components/Projectile.h"
 #include "Components/Transform.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
 #include "Graphics/DebugDraw.h"
 #include "Graphics/RenderPipeline.h"
+#include "Systems/Queries.h"
 
 namespace ms::systems {
     // Draws every Drawable, health bars over damaged enemies, and with F1 the bounding
     // boxes, collision outlines, hitboxes and quadtree.
     class DrawingSystem : public ecs::System {
-        // the sprite's tint this frame: red after a hit, see-through while the player blinks
+        // The sprite's colour this frame, from its "tint" and "blink" effects
+        // (actions.json: the hit flash, and the ship blinking while it can't be hurt).
         static sf::Color tint(ecs::ECS& ecs, const ecs::Entity entity, const components::Drawable& drawable,
                               const sf::Color normal) {
             sf::Color color = normal;
-            if (drawable.flashFor > 0.f) color = sf::Color(255, 90, 90, normal.a);
-            // the player's ship blinks while it can't be damaged
-            if (const auto* health = ecs.tryGetComponent<components::Health>(entity);
-                health && !health->dead && health->invulnerableFor > 0.f &&
-                ecs.hasComponent<components::Player>(entity) &&
-                static_cast<int>(health->invulnerableFor * 10.f) % 2 == 1) {
-                color.a = static_cast<std::uint8_t>(normal.a * 0.35f);
+            if (drawable.tintFor > 0.f) {
+                color = drawable.tintColor;
+                color.a = normal.a;
+            }
+            // a wreck doesn't blink
+            if (drawable.blinkFor > 0.f && !isDead(ecs, entity) &&
+                static_cast<int>(drawable.blinkFor * drawable.blinkRate) % 2 == 1) {
+                color.a = static_cast<std::uint8_t>(normal.a * drawable.blinkAlpha);
             }
             return color;
+        }
+
+        // An entity's state for the shader it is drawn with, each value only when the
+        // shader uses it (SHADERS.md, "Entity state"). Set before the effect's own
+        // uniforms, so a value given in JSON or Lua wins.
+        //   health        0..1: current / max health (1 without Health)
+        //   life          0..1: a projectile's life left (1 for anything else)
+        //   speed         px/s
+        //   velocity      px/s, as vec2
+        //   invulnerable  1 while it can't be hurt, else 0
+        static void applyEntityUniforms(ecs::ECS& ecs, const ecs::Entity entity, const graphics::ShaderEffect& effect) {
+            if (!effect.uses) return;
+            const auto* health = ecs.tryGetComponent<components::Health>(entity);
+            if (effect.usesUniform("health")) {
+                effect.shader->setUniform("health", health && health->max > 0.f
+                                                         ? std::clamp(health->current / health->max, 0.f, 1.f)
+                                                         : 1.f);
+            }
+            if (effect.usesUniform("invulnerable")) {
+                effect.shader->setUniform("invulnerable", health && health->invulnerableFor > 0.f ? 1.f : 0.f);
+            }
+            if (effect.usesUniform("life")) {
+                const auto* projectile = ecs.tryGetComponent<components::Projectile>(entity);
+                const float total = projectile ? projectile->lifeTime + projectile->age : 0.f;
+                effect.shader->setUniform("life", total > 0.f ? std::clamp(projectile->lifeTime / total, 0.f, 1.f)
+                                                              : 1.f);
+            }
+            if (effect.usesUniform("speed") || effect.usesUniform("velocity")) {
+                const auto* body = ecs.tryGetComponent<components::Rigidbody>(entity);
+                const sf::Vector2f velocity = body ? body->velocity : sf::Vector2f{};
+                if (effect.usesUniform("speed")) effect.shader->setUniform("speed", velocity.length());
+                if (effect.usesUniform("velocity")) effect.shader->setUniform("velocity", velocity);
+            }
         }
 
         // `color` with its RGB scaled by `brightness` (0..1)
@@ -81,7 +119,6 @@ namespace ms::systems {
             auto& emissive = pipeline.emissive();
             const float time = pipeline.time();
             const bool normals = pipeline.usingNormals();
-            constexpr float HitFlashGlow = 1.f;
             sf::RenderStates glowStates;
             glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
             ecs.view<components::Transform, components::Drawable>().each(
@@ -92,6 +129,7 @@ namespace ms::systems {
                     glowStates.shader = nullptr;
                     if (const auto* effects = ecs.tryGetComponent<components::ShaderEffects>(entity)) {
                         if (const auto* effect = effects->current(); effect && effect->shader) {
+                            applyEntityUniforms(ecs, entity, *effect);
                             effect->apply(time);
                             states.shader = effect->shader;
                             glowStates.shader = effect->shader;
@@ -119,8 +157,10 @@ namespace ms::systems {
                     if (normals && glow <= 0.f && drawable.sprite->normalMap) {
                         drawNormals(pipeline, transform, *drawable.sprite, states);
                     }
-                    // a hit makes the sprite flash brightly, even if it doesn't glow otherwise
-                    const float brightness = drawable.flashFor > 0.f ? std::max(glow, HitFlashGlow) : glow;
+                    // a tint (the hit flash) makes it glow too, even if it doesn't otherwise
+                    const float brightness = drawable.tintFor > 0.f
+                        ? std::clamp(std::max(glow, drawable.tintGlow), 0.f, RenderPipeline::GlowHeadroom)
+                        : glow;
                     if (brightness > 0.f) {
                         sprite.setColor(dimmed(color, brightness / RenderPipeline::GlowHeadroom));
                         emissive.draw(sprite, glowStates);

@@ -71,6 +71,7 @@ if(METEORSHIP_BUILD_TESTS)
             ${TEST_SOURCES}
             "${CMAKE_CURRENT_LIST_DIR}/src/Content/ActionTable.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Content/DefinitionLoader.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Graphics/ShaderUniforms.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Payload.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Spell.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Turret.cpp"
@@ -85,6 +86,7 @@ if(METEORSHIP_BUILD_TESTS)
     target_compile_options(MeteorShipTests PRIVATE -freflection)
     target_link_libraries(MeteorShipTests PRIVATE
             Boost::json Boost::signals2
+            glad::glad
             SFML::Graphics SFML::Window SFML::System
             unofficial::lua::lua sol2::sol2)
     # the tests read the OpenCL kernel straight from the source folder

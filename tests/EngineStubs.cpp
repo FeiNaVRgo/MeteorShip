@@ -26,7 +26,7 @@ namespace ms::systems {
 
     void playSound(World&, std::string_view, float) { unavailable("systems::playSound"); }
 
-    void triggerAction(World&, std::string_view, ecs::Entity, std::optional<sf::Vector2f>) {
+    void triggerAction(World&, std::string_view, ecs::Entity, std::optional<sf::Vector2f>, const ActionDetails&) {
         unavailable("systems::triggerAction");
     }
 }

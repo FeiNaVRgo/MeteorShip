@@ -161,3 +161,26 @@ TEST(on_collision_answers_keep_destroy_or_nothing) {
     CHECK(!answer("return true").has_value());
     CHECK(!answer("error('on purpose')").has_value());
 }
+
+TEST(require_returns_what_the_module_returns) {
+    utility::initDataRoot();
+    scripting::ScriptManager scripts;
+    // scripts/lua/turrets/targeting.lua returns a table of its functions
+    CHECK(callForString(scripts.function("tests/lua/uses_module.lua", "module_kind")) == "table");
+    CHECK(callForString(scripts.function("tests/lua/uses_module.lua", "has_borrowed")) == "function");
+}
+
+TEST(entity_state_is_kept_per_entity_until_it_is_gone) {
+    scripting::ScriptManager scripts;
+    auto first = scripts.entityState(1);
+    first["heading"] = 2.5;
+    // the same table comes back for the same entity, another for another entity
+    CHECK(scripts.entityState(1).get<double>("heading") == 2.5);
+    CHECK(!scripts.entityState(2)["heading"].valid());
+    CHECK(scripts.entityStateCount() == 2);
+
+    // the sweep after each step drops the tables of removed entities only
+    scripts.forgetEntityState([](const ecs::Entity entity) { return entity == 2; });
+    CHECK(scripts.entityStateCount() == 1);
+    CHECK(!scripts.entityState(1)["heading"].valid()); // a fresh table
+}

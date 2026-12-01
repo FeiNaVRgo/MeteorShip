@@ -102,7 +102,8 @@ namespace ms::scene_logic {
         try {
             ecs.addComponent<components::Enemy>(enemy, components::Enemy{.definitionId = definition.id,
                                                                          .contactDamage = definition.contactDamage,
-                                                                         .scoreValue = definition.score});
+                                                                         .scoreValue = definition.score,
+                                                                         .hooks = definition.hooks});
             if (!definition.turrets.empty()) {
                 components::EnemyWeapons weapons{
                     .turrets = {}, .range = definition.fireRange, .autoFire = definition.autoFire};
@@ -151,7 +152,14 @@ namespace ms::scene_logic {
             ecs.destroyEntity(enemy);
             throw;
         }
-        systems::triggerAction(*world, "spawn", enemy, position);
+        // its Lua on_spawn sees the finished enemy, and may change it before "spawn" shows it
+        if (const auto* made = ecs.tryGetComponent<components::Enemy>(enemy)) {
+            components::runEnemyHook(*made, &components::EnemyHooks::onSpawn, {.world = *world, .entity = enemy});
+        }
+        if (ecs.isEntityAlive(enemy)) {
+            systems::triggerAction(*world, "spawn", enemy, position);
+            world->getEventDispatcher().push(Event::EnemySpawned{.entity = enemy});
+        }
         return enemy;
     }
 

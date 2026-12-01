@@ -22,7 +22,6 @@
 #include "Systems/Drawing/DrawingSystem.h"
 #include "Systems/Drawing/LightingSystem.h"
 #include "Systems/Drawing/ShaderEffectSystem.h"
-#include "Systems/Drawing/Effects.h"
 #include "Systems/Enemy/EnemyWeaponSystem.h"
 #include "Systems/Health/HealthSystem.h"
 #include "Systems/Physics/CollisionResponseSystem.h"
@@ -103,6 +102,24 @@ namespace ms::scene_logic::scenes {
           bestScore(game.getSaveDirs().saves),
           hud(menuButtonSkin()) {
         registerSystems();
+        // Lua's world:spawn_enemy (summoners, enemies that split on death...); full health,
+        // facing the ship. Logged and NullEntity when the id is unknown or it fails.
+        world->setEnemySpawner([this](const std::string& id, const sf::Vector2f position) -> ecs::Entity {
+            const auto* definition = catalog.findEnemy(id);
+            if (!definition) {
+                logging::writeOnce<logging::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
+                return ecs::NullEntity;
+            }
+            const auto* ship = playerTransform();
+            try {
+                return factory.createEnemy(*definition, position, 1.f,
+                                           ship ? std::optional(ship->getPosition()) : std::nullopt);
+            } catch (const std::exception& error) {
+                logging::writeOnce<logging::Level::Error>("spawn_enemy failed " + id, "spawn_enemy '{}' failed: {}",
+                                                          id, error.what());
+                return ecs::NullEntity;
+            }
+        });
         ui.root = std::make_unique<ui::UINode>();
         inventoryPanel.build(*ui.root);
         shop.setCatalog(catalog.getShopItems());
@@ -210,6 +227,8 @@ namespace ms::scene_logic::scenes {
     void SceneMain::destroy() {
         connections.clear();
         world->clear();
+        // the run's entities are all gone, and so are their ecs:state tables
+        game.getScripts().forgetEntityState([](ecs::Entity) { return false; });
         playerEntity.reset();
         spawnRequests.clear();
         pendingAction = ui::RunMenuChoice::None;
@@ -318,6 +337,10 @@ namespace ms::scene_logic::scenes {
         // hits, deaths and removals from this step are handled before the next
         // step, so a destroyed projectile can't hit again in the same frame
         dispatchWorldEvents();
+        // ecs:state tables of whatever was removed this step, however it was removed
+        auto& entities = world->getECS();
+        game.getScripts().forgetEntityState(
+            [&entities](const ecs::Entity entity) { return entities.isEntityAlive(entity); });
         if (state != GameState::Playing) return;
 
         stats.timeSurvived += deltaTime;
@@ -326,8 +349,9 @@ namespace ms::scene_logic::scenes {
         if (!shopOpen) waves.update(deltaTime, world->getECS().count<components::Enemy>(), spawnRequests);
         if (waves.waveNumber() != announcedWave) {
             announcedWave = waves.waveNumber();
-            systems::playSound(*world, "wave", 0.7f);
+            // its sound and look are in actions.json
             systems::triggerAction(*world, "wave_start", ecs::NullEntity);
+            world->getEventDispatcher().push(Event::WaveStarted{.wave = announcedWave});
         }
         spawnWaveEnemies();
     }
@@ -356,18 +380,17 @@ namespace ms::scene_logic::scenes {
         if (!ecs.isEntityAlive(event.entity)) return;
         // copy what's needed first: spawning drops and effects adds components
         const auto position = systems::positionOf(ecs, event.entity);
-        std::string deathSound = "explosion";
-        float deathVolume = 1.f;
         if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(event.entity)) {
-            const auto* definition = catalog.findEnemy(enemy->definitionId);
-            if (definition) deathSound = definition->deathSound;
-            deathVolume = 0.6f;
-            onEnemyKilled(event.entity, definition, position);
+            // its Lua on_death first, while everything about it can still be read
+            components::runEnemyHook(*enemy, &components::EnemyHooks::onDeath,
+                                     {.world = *world, .entity = event.entity, .killer = event.killer});
         }
-        // the entity is still there, so its own "death" effects can find it
-        systems::triggerAction(*world, "death", event.entity, position);
-        if (position) systems::spawnEffect(*world, "Explosion", *position, 2.5f);
-        if (!deathSound.empty()) systems::playSound(*world, deathSound, deathVolume);
+        // looked up again: the hook may have changed the enemy's components
+        if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(event.entity)) {
+            onEnemyKilled(event.entity, catalog.findEnemy(enemy->definitionId), position);
+        }
+        // the entity is still there, so its own "death" effects (explosion, sound) can find it
+        systems::triggerAction(*world, "death", event.entity, position, {.source = event.killer});
     }
 
     void SceneMain::onEnemyKilled(const ecs::Entity enemy, const content::EnemyDefinition* definition,
@@ -387,8 +410,7 @@ namespace ms::scene_logic::scenes {
     bool SceneMain::collectPickup(const components::Pickup& pickup) {
         if (pickup.scrap > 0) {
             scrap += pickup.scrap;
-            systems::playSound(*world, "pickup", 0.35f);
-            if (playerEntity) systems::triggerAction(*world, "pickup", *playerEntity);
+            systems::triggerAction(*world, "pickup_scrap", playerEntity.value_or(ecs::NullEntity));
             return true;
         }
         const auto* spell = catalog.findSpell(pickup.spellId);
@@ -400,8 +422,7 @@ namespace ms::scene_logic::scenes {
             }
             return false;
         }
-        systems::playSound(*world, "pickup", 0.8f);
-        if (playerEntity) systems::triggerAction(*world, "pickup", *playerEntity);
+        systems::triggerAction(*world, "pickup", playerEntity.value_or(ecs::NullEntity));
         logging::info("Picked up {}", spell->getName());
         return true;
     }
@@ -430,7 +451,7 @@ namespace ms::scene_logic::scenes {
         shopWave = waves.waveNumber();
         shop.open(utility::random().engine());
         shopMessage.clear();
-        systems::playSound(*world, "pickup", 0.8f);
+        systems::triggerAction(*world, "shop_open", ecs::NullEntity);
         logging::info("Wave {} cleared; shop open with {} scrap", shopWave, scrap);
     }
 
@@ -458,7 +479,7 @@ namespace ms::scene_logic::scenes {
                 shopMessage = "Bought " + item.name;
                 logging::info("Bought {} for {} scrap", item.name, item.price);
                 shop.buy(action.offer, scrap);
-                systems::playSound(*world, "pickup", 0.8f);
+                systems::triggerAction(*world, "shop_buy", ecs::NullEntity);
                 break;
             }
             case Kind::Repair: {
@@ -467,7 +488,8 @@ namespace ms::scene_logic::scenes {
                 health->heal(health->max * Shop::RepairFraction);
                 scrap -= Shop::RepairPrice;
                 shopMessage = "Hull repaired";
-                systems::playSound(*world, "pickup", 0.8f);
+                // on the ship, so a repair can glow on it
+                systems::triggerAction(*world, "shop_repair", playerEntity.value_or(ecs::NullEntity));
                 break;
             }
             case Kind::Reroll:

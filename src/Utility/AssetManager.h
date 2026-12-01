@@ -16,10 +16,13 @@
 #include <string_view>
 #include <vector>
 
+#include <unordered_map>
+
 #include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
 #include "Graphics/AnimatedSprite.h"
+#include "Graphics/ShaderUniforms.h"
 #include "Utility/StringMap.h"
 
 namespace ms::utility::json {
@@ -36,6 +39,9 @@ namespace ms::utility {
                         const std::filesystem::path& geometry, const std::filesystem::path& fragment);
         void loadUiTextures(const std::filesystem::path& folder);
         bool reloadingShaders = false;
+        // each loaded shader's active uniforms (see Graphics/ShaderUniforms.h)
+        std::unordered_map<const sf::Shader*, graphics::UniformNames> shaderUniforms;
+        void rememberUniforms(const sf::Shader& shader);
         // the sheet's normal map, loaded or made once per sheet; nullptr when turned off
         const sf::Texture* normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
                                         const sf::Texture& sheet, const utility::json::Reader& sprite);
@@ -60,6 +66,9 @@ namespace ms::utility {
         [[nodiscard]] const sf::Texture* findTexture(std::string_view name) const;
         // nullptr when the shader is missing or failed to compile (it was logged at load)
         [[nodiscard]] sf::Shader* findShader(std::string_view name);
+
+        // the uniforms the shader uses; nullptr when unknown (then set every value)
+        [[nodiscard]] const graphics::UniformNames* uniformsOf(const sf::Shader* shader) const;
         // throws std::runtime_error naming the asset when it doesn't exist
         [[nodiscard]] const graphics::AnimatedSprite& sprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture& texture(std::string_view name) const;

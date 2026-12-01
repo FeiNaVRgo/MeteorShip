@@ -15,7 +15,8 @@
 //   effects.flash(x, y [, { color = Color(..) or {r, g, b}, radius = 150, intensity = 2,
 //                           duration = 0.3, flicker = 0 }])                  -> entity
 //   effects.screen_uniform(id, uniform, value)                              -> bool
-//   effects.on(action, function(entity, x, y, action) ... end)             -> id
+//   effects.on(action, function(entity, x, y, action, details) ... end)    -> id
+//     (details: systems::ActionDetails as a table, see SHADERS.md)
 //   effects.every_frame(function(dt) ... end)                               -> id
 //   effects.off(id)
 //   effects.reload()   shaders, actions.json and look.json again (like F5, without scripts)

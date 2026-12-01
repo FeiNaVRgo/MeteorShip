@@ -1,5 +1,6 @@
 #include "ActionTable.h"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <utility>
@@ -79,9 +80,10 @@ namespace ms::content {
 
     EffectSpec parseEffect(const json::Reader& effect, const EffectScripts& scripts) {
         using Kind = EffectSpec::Kind;
-        constexpr std::array<std::pair<std::string_view, Kind>, 7> kinds{{
+        constexpr std::array<std::pair<std::string_view, Kind>, 9> kinds{{
             {"shader", Kind::Shader}, {"material", Kind::Material}, {"screen", Kind::Screen},
             {"light", Kind::Light}, {"sprite", Kind::Sprite}, {"sound", Kind::Sound}, {"lua", Kind::Lua},
+            {"tint", Kind::Tint}, {"blink", Kind::Blink},
         }};
         EffectSpec spec;
         int found = 0;
@@ -90,15 +92,21 @@ namespace ms::content {
             ++found;
             spec.kind = kind;
             if (kind == Kind::Light) spec.light = parseLight(effect.child(key));
+            else if (kind == Kind::Tint) spec.color = parseColor(effect, key, spec.color);
+            else if (kind == Kind::Blink) spec.alpha = std::clamp(effect.required<float>(key), 0.f, 1.f);
             else spec.name = effect.required<std::string>(key);
         }
         if (found != 1) {
-            effect.fail("each effect needs exactly one of shader, material, screen, light, sprite, sound, lua");
+            effect.fail("each effect needs exactly one of shader, material, screen, light, sprite, sound, lua, "
+                        "tint, blink");
         }
         if (spec.kind == Kind::Lua) resolveLuaEffect(effect, scripts, spec);
         else if (effect.has("script")) effect.fail("'script' only goes with a 'lua' effect");
         spec.duration = effect.nonNegative("duration", spec.kind == Kind::Screen ? 0.5f : 0.25f);
+        spec.durationSet = effect.has("duration");
         spec.scale = effect.positive("scale", 1.f);
+        spec.glow = std::clamp(effect.nonNegative("glow", spec.glow), 0.f, 4.f);
+        spec.rate = effect.positive("rate", spec.rate);
         spec.volume = effect.nonNegative("volume", 1.f);
         spec.stack = effect.get("stack", false);
         if (const auto* uniforms = effect.find("uniforms")) {

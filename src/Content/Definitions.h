@@ -13,6 +13,7 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Enemy.h"
 #include "Components/Light.h"
 #include "Components/Player.h"
 #include "Content/ActionTable.h"
@@ -51,7 +52,6 @@ namespace ms::content {
         std::vector<std::string> turrets; // turret ids the enemy fires
         float fireRange = 320.f;       // "fire_range", px; how close auto fire waits for
         bool autoFire = true;          // "auto_fire": false leaves firing to the behavior tree / Lua
-        std::string deathSound = "explosion"; // "death_sound", a file in assets/sounds
         float dropChance = 0.f;        // "drop_chance", 0..1
         std::vector<std::string> loot; // spell ids, one is picked per drop
         int scrap = 5;                 // dropped on every kill, spent in the shop
@@ -61,6 +61,8 @@ namespace ms::content {
         std::optional<components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
+        // "behavior": on_spawn / on_death / on_contact, Lua functions from its "script"
+        std::shared_ptr<const components::EnemyHooks> hooks;
     };
 
     // assets/ships/player_ship.json

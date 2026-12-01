@@ -30,10 +30,12 @@
 #include "Events/EventBus.h"
 #include "Game.h"
 #include "Inventory/Spell.h"
+#include "Inventory/Turret.h"
 #include "SceneLogic/SceneManager.h"
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Systems/Health/Damage.h"
 #include "Systems/Player/PlayerSystem.h"
+#include "Systems/Targeting.h"
 #include "Utility/AssetManager.h"
 #include "Utility/DataPath.h"
 #include "Utility/Math.h"
@@ -312,6 +314,14 @@ namespace ms::scripting {
             "has_texture", [](const Drawable& value) { return value.texture.has_value(); },
             "has_sprite", [](const Drawable& value) { return value.sprite.has_value(); },
             "glow", &Drawable::glow,
+            // "tint" / "blink" effects in progress (seconds left, and how they look);
+            // set tint_for or blink_for to start one from Lua
+            "tint_for", &Drawable::tintFor,
+            "tint_color", &Drawable::tintColor,
+            "tint_glow", &Drawable::tintGlow,
+            "blink_for", &Drawable::blinkFor,
+            "blink_alpha", &Drawable::blinkAlpha,
+            "blink_rate", &Drawable::blinkRate,
             "vertices", [](Drawable& value) -> sf::VertexArray* {
                 return value.vertices ? &*value.vertices : nullptr;
             },
@@ -362,6 +372,23 @@ namespace ms::scripting {
                 value.rectangles.push_back(rectangle);
             },
             "clear", [](Hitbox& value) { value.rectangles.clear(); });
+        // what a turret's "target" function gets
+        lua.new_usertype<inventory::TargetContext>("TargetContext", sol::no_constructor,
+            "world", sol::property([](inventory::TargetContext& context) -> World& { return context.world; }),
+            "owner", sol::readonly_property([](const inventory::TargetContext& context) { return context.owner; }),
+            "origin", sol::readonly_property([](const inventory::TargetContext& context) { return context.origin; }));
+        // what an enemy's on_spawn / on_death / on_contact gets
+        lua.new_usertype<EnemyContext>("EnemyContext", sol::no_constructor,
+            "world", sol::property([](EnemyContext& context) -> World& { return context.world; }),
+            "entity", sol::readonly_property([](const EnemyContext& context) { return context.entity; }),
+            // on_death: who killed it (nil when unknown)
+            "killer", sol::readonly_property([](const EnemyContext& context) {
+                return context.killer == ecs::NullEntity ? std::nullopt : std::optional(context.killer);
+            }),
+            // on_contact: the ship it touched
+            "ship", sol::readonly_property([](const EnemyContext& context) {
+                return context.ship == ecs::NullEntity ? std::nullopt : std::optional(context.ship);
+            }));
         // what a ship "controller" function gets every step
         lua.new_usertype<ShipContext>("ShipContext", sol::no_constructor,
             "world", sol::property([](ShipContext& context) -> World& { return context.world; }),
@@ -464,6 +491,12 @@ namespace ms::scripting {
                 if (!ecs.hasComponent<Rigidbody>(entity)) throw std::runtime_error("steer: entity has no rigidbody");
                 ecs.getComponent<Rigidbody>(entity).steer(velocity);
             },
+            // ecs:state(entity) -> a table kept for this entity until it is removed, for a
+            // script's own per-entity values (a heading, a cooldown, a counter...)
+            "state", [&game](ecs::ECS& ecs, ecs::Entity entity) {
+                if (!ecs.isEntityAlive(entity)) throw std::runtime_error("state: the entity is gone");
+                return game.getScripts().entityState(entity);
+            },
             "stop_steering", [](ecs::ECS& ecs, ecs::Entity entity) {
                 if (ecs.hasComponent<Rigidbody>(entity)) ecs.getComponent<Rigidbody>(entity).stopSteering();
             },
@@ -562,6 +595,16 @@ namespace ms::scripting {
             "collision_detector", sol::property(&World::getCollisionDetector),
             // world:is_on_screen(position [, margin]): inside the camera's view, grown by
             // margin px on every side (negative shrinks it)
+            // world:nearest_enemy(position [, on_screen_only = true]) -> the closest enemy, or nil
+            "nearest_enemy", [](World& world, const sf::Vector2f& position, const sol::optional<bool> onScreenOnly) {
+                const auto enemy = systems::nearestEnemy(world, position, onScreenOnly.value_or(true));
+                return enemy == ecs::NullEntity ? std::nullopt : std::optional(enemy);
+            },
+            // world:spawn_enemy(id, position) -> the new enemy, or nil (unknown id, or it failed)
+            "spawn_enemy", [](World& world, const std::string& id, const sf::Vector2f& position) {
+                const auto enemy = world.spawnEnemy(id, position);
+                return enemy == ecs::NullEntity ? std::nullopt : std::optional(enemy);
+            },
             "is_on_screen", [](World& world, const sf::Vector2f& position, const sol::optional<float> margin) {
                 auto area = utility::visibleArea(world.getCamera());
                 const float grow = margin.value_or(0.f);

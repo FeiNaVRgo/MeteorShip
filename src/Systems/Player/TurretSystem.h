@@ -17,6 +17,7 @@ namespace ms::components {
 
 namespace ms::inventory {
     class Inventory;
+    class Turret;
 }
 
 namespace ms::ui {
@@ -25,8 +26,9 @@ namespace ms::ui {
 
 namespace ms::systems {
     // The player's turrets: an entity per mounted turret that follows its hardpoint,
-    // aims at the mouse (manual) or the nearest visible enemy (automatic), and fires
-    // while the left button is held, unless the click landed on the UI.
+    // aims at the mouse (manual), or in automatic mode at what its "target" function
+    // picks (else the nearest visible enemy), and fires while the left button is held,
+    // unless the click landed on the UI.
     class TurretSystem : public ecs::System {
         struct ShotRequest {
             std::size_t mountIndex;
@@ -42,16 +44,19 @@ namespace ms::systems {
         // the inventory version the turret sprites were last copied from (M9)
         std::optional<std::uint64_t> spritesForVersion;
         std::vector<ShotRequest> shots;
+        std::vector<ecs::Entity> ships;
 
         bool isFiring();
         // one entity per mounted turret, with the turret's icon as its sprite
         void synchronizeTurretEntities();
         void updateTurretSprite(ecs::Entity entity, const sf::Sprite* icon);
-        std::optional<ShotRequest> updateTurret(ecs::Entity player, const components::Transform& playerTransform,
-                                                sf::Vector2f spriteOrigin, sf::Vector2f mountOffset,
-                                                std::size_t mountIndex, sf::Vector2f mouseTarget, float elapsedTime,
-                                                bool firing);
-        [[nodiscard]] std::optional<sf::Vector2f> findNearestEnemy(ecs::Entity player, sf::Vector2f origin) const;
+        // Places, aims and maybe fires one mounted turret. Looks the ship's components up
+        // itself: a Lua target function may add entities, which moves components.
+        std::optional<ShotRequest> updateTurret(ecs::Entity player, std::size_t mountIndex, sf::Vector2f mouseTarget,
+                                                float elapsedTime, bool firing);
+        // what the turret aims at: the mouse, its target function's pick, or the nearest enemy
+        [[nodiscard]] std::optional<sf::Vector2f> aimPoint(const inventory::Turret& turret, ecs::Entity player,
+                                                           sf::Vector2f mountPosition, sf::Vector2f mouseTarget) const;
 
     public:
         TurretSystem(inventory::Inventory& inventory, ui::PointerCapture& ui) : inventory(inventory), pointerCapture(ui) {}

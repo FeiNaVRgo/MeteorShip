@@ -112,12 +112,28 @@ Screen shaders also get:
 | `resolution` | vec2 | the screen size in pixels                                       |
 | `center`     | vec2 | where it happened, in `gl_TexCoord` space (the screen's middle if nowhere) |
 
+Entity shaders (`shader` and `material` effects) also get their entity's state:
+
+| uniform        | type  | what                                                       |
+|----------------|-------|------------------------------------------------------------|
+| `health`       | float | 0-1, current / max health (1 for things without health)    |
+| `life`         | float | 0-1, a projectile's lifetime left (1 for anything else)     |
+| `speed`        | float | px/s                                                       |
+| `velocity`     | vec2  | px/s                                                       |
+| `invulnerable` | float | 1 while it can't be hurt (the ship after a hit), else 0    |
+
+They are set every frame before the effect's own uniforms, so a value given in JSON or
+Lua wins. `damage_wear` uses `health` to crack up a damaged sprite; `life` makes bullets
+fade out as they age, `speed` stretches or brightens fast things.
+
+Declare only what you need: the game asks the driver which uniforms a shader uses and
+sets only those. A uniform you give in JSON or Lua that the shader doesn't use (a typo,
+or one the compiler dropped because nothing reads it) is ignored with a warning in the
+log, once.
+
 Read the pixel with `texture2D(source, gl_TexCoord[0].xy)`. For entity shaders, multiply
 it by `gl_Color` so tints (the red hit tint, the player's blink) still work. Shapes
 without a texture (scrap diamonds) have no `source` to sample.
-
-SFML prints `Uniform "x" not found in shader` once for each built-in a shader doesn't
-use. That's harmless.
 
 ### Shaders that come with the game
 
@@ -126,6 +142,7 @@ use. That's harmless.
 | `hit_flash`    | entity | `color` (1,1,1), `amount` 0.85                                    |
 | `dissolve`     | entity | `edgeColor` (1,0.55,0.15), `edgeWidth` 0.08, `scale` 40           |
 | `pulse`        | entity (material) | `color` (0.4,0.8,1), `speed` 3, `amount` 0.35          |
+| `damage_wear`  | entity (material) | `crackColor` (1,0.45,0.1), `crackSize` 30; reads `health` |
 | `shockwave`    | screen | `strength` 0.03, `size` 0.3, `thickness` 0.06                     |
 | `chromatic`    | screen | `strength` 0.006                                                 |
 | `damage_pulse` | screen | `color` (0.85,0.08,0.08), `strength` 0.45                         |
@@ -145,8 +162,15 @@ The game triggers these actions. The subject is the entity the action happens to
 | `death`      | died (still there while its effects run)                        |
 | `fire`       | its turret fired (at the muzzle)                                |
 | `launch`     | a projectile that was just fired (the projectile's `spawn`)     |
-| `pickup`     | the ship picked up scrap or a spell                             |
+| `pickup`     | the ship picked up a spell                                      |
+| `pickup_scrap` | the ship picked up scrap                                      |
 | `wave_start` | a new wave began (no subject)                                   |
+| `shop_open`  | a cleared wave opened the shop (no subject)                     |
+| `shop_buy`   | something was bought in the shop (no subject)                   |
+| `shop_repair`| the hull was repaired in the shop (the ship)                    |
+
+Every sound the game makes, except a turret's `fire_sound`, is a `sound` effect on one of
+these actions in `actions.json`, so a mod can change, add or silence it there.
 
 Lua can trigger any name with `effects.trigger` (so mods can make their own) and listen
 to any with `effects.on`.
@@ -159,6 +183,25 @@ to any with `effects.on`.
    looked up first (`player_hit`, `player_death`, ...).
 3. Then every Lua listener from `effects.on(action, fn)`.
 
+### Action details
+
+Lua listeners (`effects.on`) and `lua` effects get a fifth argument, `details`: a table of
+what else is known about the action. Only the fields that apply are there:
+
+| field         | actions         | what                                                     |
+|---------------|-----------------|----------------------------------------------------------|
+| `amount`      | `hit`, `crit`   | the damage that landed                                   |
+| `critical`    | `hit`, `crit`   | whether it was a critical hit                            |
+| `damage_type` | `hit`, `crit`   | a `ComponentDamageType` (contact damage is `Melee`)      |
+| `source`      | `hit`, `crit`, `impact`, `explode` | who is credited (a shot's shooter)     |
+| `source`      | `death`         | the killer, when known                                   |
+| `projectile`  | `hit`, `crit`   | the shot that did it, when a shot did                    |
+| `target`      | `impact`        | what the projectile hit                                  |
+| `radius`      | `explode`       | the blast's reach in px                                  |
+| `scale`       | `explode`       | how much its sprite effects are scaled                   |
+
+Actions with nothing extra (and every `effects.trigger` from Lua) get an empty table.
+
 ### Effect kinds
 
 Each effect is an object with exactly one of these keys:
@@ -168,9 +211,11 @@ Each effect is an object with exactly one of these keys:
 { "material": "pulse", "uniforms": { "speed": 6 } }
 { "screen": "shockwave", "duration": 0.6, "stack": true, "uniforms": { "size": 0.4 } }
 { "light": { "color": [255, 170, 90], "radius": 260, "intensity": 2.5 }, "duration": 0.45 }
-{ "sprite": "Explosion", "scale": 1.5 }
+{ "sprite": "Explosion", "scale": 1.5, "glow": 1 }
 { "sound": "explosion", "volume": 0.6 }
 { "lua": "my_global_function" }
+{ "tint": [255, 90, 90], "duration": 0.12, "glow": 1 }
+{ "blink": 0.35, "rate": 10 }
 ```
 
 - `shader` runs on the subject for `duration` seconds. The newest timed shader wins
@@ -182,7 +227,18 @@ Each effect is an object with exactly one of these keys:
     runs both (8 at most).
   - Skipped when the player turns SCREEN FX off.
 - `light` is a flash at the subject's position that fades out over `duration`.
-- `lua` calls a Lua function `(entity, x, y, action)`. It is looked up in the effect's
+- `sprite` plays a one-shot animation at the subject's position, `scale` times its size,
+  blooming at `glow` (0-4, default 1). On `explode` the scale also grows with the blast
+  (radius / 16, at least 1).
+- `tint` draws the subject in that colour (`[r, g, b]` or `"#rrggbb"`) for `duration`
+  seconds, glowing at least `glow` meanwhile. It is the red hit flash in `hit` and
+  `player_hit`; a newer tint replaces a running one.
+- `blink` makes the subject switch `rate` times a second (default 10) between its normal
+  opacity and this much of it (0-1). Without a `duration` it blinks for as long as the
+  subject can't be hurt, which is how the ship shows its `invulnerability_time` in
+  `player_hit`.
+- `lua` calls a Lua function `(entity, x, y, action, details)` (see "Action details"
+  below). It is looked up in the effect's
   `"script"`, else in the `"script"` of the enemy, ship or spell the effects belong to, else
   in the shared globals (where `actions.json` entries without a script look, for example a
   function `main.lua` defines). A named script must define the function, or the file is
@@ -249,6 +305,13 @@ effects.flash(x, y, { color = Color(120, 255, 170), radius = 200, intensity = 2,
 -- reacting to actions (runs after the JSON effects)
 local hook = effects.on("death", function(entity, x, y, action)
     effects.flash(x, y, { color = Color(255, 60, 200), radius = 400, intensity = 3 })
+end)
+
+-- details say more about what happened: a bigger flash for a bigger hit
+effects.on("hit", function(entity, x, y, action, details)
+    if details.critical then
+        effects.flash(x, y, { radius = 60 + details.amount * 4, intensity = 2 })
+    end
 end)
 effects.off(hook)
 

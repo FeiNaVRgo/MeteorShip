@@ -10,7 +10,7 @@
 
 namespace ms::systems {
     void spawnEffect(World& world, const std::string_view spriteName, const sf::Vector2f position,
-                     const float scale) {
+                     const float scale, const float glow) {
         const auto* sprite = world.getGame().getAssetManager().findSprite(spriteName);
         if (!sprite) {
             logging::writeOnce<logging::Level::Warn>("effect " + std::string(spriteName),
@@ -26,7 +26,7 @@ namespace ms::systems {
         drawable.sprite = sprite->createInstance();
         // an effect must end, even if its JSON forgot "loop": false
         drawable.sprite->loop = false;
-        drawable.glow = 1.f; // explosions and impacts bloom
+        drawable.glow = glow;
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
     }
 
@@ -34,9 +34,21 @@ namespace ms::systems {
         world.getGame().getAudio().play(name, volume);
     }
 
-    void flashEntity(World& world, const ecs::Entity entity) {
+    void tintEntity(World& world, const ecs::Entity entity, const sf::Color color, const float duration,
+                    const float glow) {
         if (auto* drawable = world.getECS().tryGetComponent<components::Drawable>(entity)) {
-            drawable->flashFor = HitFlashTime;
+            drawable->tintFor = duration;
+            drawable->tintColor = color;
+            drawable->tintGlow = glow;
+        }
+    }
+
+    void blinkEntity(World& world, const ecs::Entity entity, const float alpha, const float duration,
+                     const float rate) {
+        if (auto* drawable = world.getECS().tryGetComponent<components::Drawable>(entity)) {
+            drawable->blinkFor = duration;
+            drawable->blinkAlpha = alpha;
+            drawable->blinkRate = rate;
         }
     }
 }

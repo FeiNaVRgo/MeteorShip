@@ -11,6 +11,7 @@
 
 #include <SFML/Graphics/Image.hpp>
 
+#include "Graphics/ShaderUniforms.h"
 #include "Utility/DataPath.h"
 #include "Utility/Json.h"
 #include "Utility/Log.h"
@@ -195,12 +196,26 @@ namespace ms::utility {
         if (const auto found = shaderMap.find(name); found != shaderMap.end()) {
             // a reload replaces the program inside the same object, so everyone
             // holding a pointer to it gets the new one
-            if (reloadingShaders) found->second = std::move(shader);
-            else logging::warn("two shaders are named '{}'; the second one is ignored", name);
+            if (reloadingShaders) {
+                found->second = std::move(shader);
+                rememberUniforms(found->second);
+            } else {
+                logging::warn("two shaders are named '{}'; the second one is ignored", name);
+            }
             return true;
         }
-        shaderMap.emplace(name, std::move(shader));
+        rememberUniforms(shaderMap.emplace(name, std::move(shader)).first->second);
         return true;
+    }
+
+    void AssetManager::rememberUniforms(const sf::Shader& shader) {
+        if (auto names = graphics::activeUniforms(shader)) shaderUniforms[&shader] = std::move(*names);
+        else shaderUniforms.erase(&shader);
+    }
+
+    const graphics::UniformNames* AssetManager::uniformsOf(const sf::Shader* shader) const {
+        const auto found = shaderUniforms.find(shader);
+        return found == shaderUniforms.end() ? nullptr : &found->second;
     }
 
     const sf::Texture* AssetManager::normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,

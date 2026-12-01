@@ -5,6 +5,7 @@
 #ifndef METEORSHIP_DRAWABLE_H
 #define METEORSHIP_DRAWABLE_H
 
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
@@ -15,8 +16,17 @@ namespace ms::components {
         std::optional<sf::VertexArray> vertices;
         std::optional<sf::Texture> texture;
         std::optional<graphics::AnimatedSprite> sprite;
-        // while above 0 the sprite is drawn with a red tint (seconds; set on hits)
-        float flashFor = 0.f;
+        // A "tint" effect (actions.json; the hit flash): while tintFor (seconds) is
+        // above 0 the sprite is drawn in tintColor and glows at least tintGlow.
+        float tintFor = 0.f;
+        sf::Color tintColor{255, 90, 90};
+        float tintGlow = 1.f;
+        // A "blink" effect (the ship while it can't be hurt): while blinkFor (seconds)
+        // is above 0 the sprite switches blinkRate times a second between its normal
+        // opacity and blinkAlpha of it.
+        float blinkFor = 0.f;
+        float blinkAlpha = 0.35f;
+        float blinkRate = 10.f;
         // 0: drawn normally. Above 0: also drawn into the glow (emissive) buffer at this
         // brightness, so it blooms. 1 is the sprite's own brightness; up to 4 makes
         // small things (bullets) glow harder. Bullets, effects and pickups glow.

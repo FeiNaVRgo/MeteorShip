@@ -18,7 +18,8 @@ namespace ms::systems {
             auto& world = getWorld();
             world.getECS().view<components::Drawable>().each(
                 [&world, deltaTime](const ecs::Entity entity, components::Drawable& drawable) {
-                    utility::countDown(drawable.flashFor, deltaTime);
+                    utility::countDown(drawable.tintFor, deltaTime);
+                    utility::countDown(drawable.blinkFor, deltaTime);
                     if (!drawable.sprite) return;
                     auto& sprite = *drawable.sprite;
                     const bool wasFinished = sprite.finished;

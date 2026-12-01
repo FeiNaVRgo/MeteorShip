@@ -74,20 +74,19 @@ so a projectile that comes back for another hit calls `projectile:clear_damaged_
 
 ```lua
 -- a bounce modifier: up to 3 bounces off whatever it hits, then it ends
-local bounces = {}
 function bounce_on_collision(context)
     local ecs = context.world.ecs
     local shot = context.projectile_entity
-    local left = bounces[shot] or 3
+    local state = ecs:state(shot) -- this projectile's own table
+    local left = state.bounces_left or 3
     if left == 0 or (context.hit_normal.x == 0 and context.hit_normal.y == 0) then return "destroy" end
-    bounces[shot] = left - 1
+    state.bounces_left = left - 1
     local body = ecs:get_rigidbody(shot)
     local v, n = body.velocity, context.hit_normal
     local along = v.x * n.x + v.y * n.y
     if along < 0 then body.velocity = v - n * (2 * along) end -- reflect off the target
     return "keep"
 end
-function bounce_on_death(context) bounces[context.projectile_entity] = nil end
 ```
 
 A multicast spell accepts `draw` and optional `formation` (`spread`, `bi_directional`,
@@ -130,6 +129,23 @@ each shot leaves at a random angle up to that far either side of the aim. The `o
 receives `(world, owner_entity, origin, aim_angle_radians)` before the turret fires its deck.
 Returning `false` skips the built-in deck shot; return `true` to allow it.
 
+An automatic turret aims at the nearest enemy on screen. To choose differently, name a
+`target` function from its `script`. It runs every step with a `TargetContext` (`world`,
+`owner`: the ship, `origin`: where the turret sits) and returns what to aim at: an enemy,
+a point (`sf.Vector2f`), or nil to hold fire. Manual turrets still aim at the mouse.
+`world:nearest_enemy(position [, on_screen_only])` is the built-in pick, for functions that
+start from it. `scripts/lua/turrets/targeting.lua` has `target_weakest` (the enemy on screen
+with the least health) and `target_leading` (the nearest enemy, aimed where it will be).
+A turret that already has a script of its own can borrow them:
+
+```lua
+target_weakest = require("turrets.targeting").target_weakest
+```
+
+If the function fails it is switched off until F5, and the turret aims at the nearest enemy
+meanwhile. Anything other than an enemy, a point or nil is logged once and treated the same
+way.
+
 ## Enemies and Lua behavior trees
 
 Enemies have `id`, `name`, a `sprite` asset name, a `behavior_tree` path to a
@@ -158,6 +174,29 @@ lowers `current` (no flash, no effects, nobody credited).
 Enemies also take `contact_damage` (default 10), dealt to the player when they touch, and
 `score` (default 10), the points the kill is worth. After a hit the player ignores damage for
 `invulnerability_time` seconds (0.75 in `player_ship.json`) and is pushed away from the enemy.
+
+An enemy can run Lua at three moments. Name the functions in a `behavior` object, from the
+enemy's `script`:
+
+```json
+"script": "scripts/lua/enemies/behaviors.lua",
+"behavior": { "on_spawn": "vary_health", "on_death": "split_on_death", "on_contact": "explode_on_contact" }
+```
+
+- `on_spawn` runs once it has been made, before its `spawn` effects: vary its stats, give it
+  a material, spawn escorts.
+- `on_death` runs when its health runs out, before its score, drops and `death` effects;
+  `context.killer` is who killed it (nil when unknown).
+- `on_contact` runs once when it starts touching the ship (`context.ship`). The usual
+  `contact_damage` still applies every step of the touch; set it to 0 to leave that to the
+  hook.
+
+Each gets an `EnemyContext` with `world` and `entity` too. `world:spawn_enemy(id, position)`
+makes another enemy (at full health, facing the ship) and returns it, or nil for an unknown
+id. Enemies spawned that way count for the wave like any other. `scripts/lua/enemies/behaviors.lua`
+has three to use or copy: `vary_health`, `explode_on_contact` (a kamikaze) and
+`split_on_death`. A hook that fails is switched off until F5; a `behavior` naming a function
+the script doesn't define skips the enemy file at load, with the reason in the log.
 
 An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]`) and set
 `fire_range` in pixels (default 320). It fires each turret, loaded with that turret's
@@ -194,15 +233,13 @@ Your own function can do bursts, spirals or holding fire until it is behind the 
 
 ```lua
 -- fire turret 1 in a slow spin; each enemy keeps its own angle
-local spin = {}
 function spin_fire(context, parameters)
-    local weapons = context.world.ecs:get_enemy_weapons(context.entity)
-    local angle = ((spin[context.entity] or 0) + context.delta_time * 3) % (2 * math.pi)
-    spin[context.entity] = angle
-    weapons:fire(1, angle)
+    local ecs = context.world.ecs
+    local state = ecs:state(context.entity)
+    state.spin = ((state.spin or 0) + context.delta_time * 3) % (2 * math.pi)
+    ecs:get_enemy_weapons(context.entity):fire(1, state.spin)
     return "SUCCESS"
 end
-game.event_handler:on_entity_died(function(event) spin[event.entity] = nil end)
 ```
 
 An enemy's outline for bumping into things is `collision_shape`, a list of `[x, y]` points in
@@ -273,9 +310,12 @@ your own shaders.
 
 Every `.wav`, `.ogg` or `.flac` file in `assets/sounds` is loaded at startup and named after
 its file, without the extension. Turrets play `fire_sound` (default `shoot`) at `fire_volume`
-(default 0.4) when they fire. Enemies play `death_sound` (default `explosion`) when they die.
-Add your own file and put its name in the JSON. The game also uses `hit`, `player_hit`,
-`wave` and `pickup`. The master volume is the slider in Settings.
+(default 0.4) when they fire. Every other sound is a `{ "sound": "name", "volume": 0.6 }`
+effect on an action in `assets/effects/actions.json`: hits, explosions, deaths, pickups,
+waves and the shop (see [SHADERS.md](SHADERS.md)). To give one enemy its own death sound,
+list it in that enemy's `"effects": { "death": [...] }` (the list replaces the default, so
+copy the explosion and light too if you want them). The old `death_sound` field is no
+longer read. The master volume is the slider in Settings.
 
 ## Waves
 
@@ -312,6 +352,42 @@ shows and fades. Writing `velocity` directly cancels knockback every tick.
 `ecs:stop_steering(entity)` hands it back to plain physics. The built-in C++ nodes
 `MoveForward`, `MoveTowards` and `RotateTowards` steer the same way.
 
+## Game events
+
+Scripts can listen for what happens in a run with `game.event_handler:on_<event>(function(event) ... end)`:
+
+| event                   | fields                                  | when                                                   |
+|-------------------------|-----------------------------------------|--------------------------------------------------------|
+| `on_entity_damaged`     | `entity`, `source`, `amount`, `critical` | damage landed (shots, blasts, ramming, `ecs:damage`)   |
+| `on_entity_died`        | `entity`, `killer`                      | anything's health ran out                              |
+| `on_player_died`        | `entity`                                | the ship was destroyed                                 |
+| `on_enemy_spawned`      | `entity`                                | an enemy was made (a wave or `world:spawn_enemy`)      |
+| `on_wave_started`       | `wave`                                  | a wave began (the first is 1)                          |
+| `on_hit_detected`       | `first`, `second`                       | two hitboxes overlap, every step they do               |
+| `on_collision_detected` | `first`, `second`, `normal`, `penetration` | two outlines push apart, every step they do         |
+| `on_remove_entity`      | `entity`                                | an entity is being removed                             |
+
+`source` and `killer` are a number that is no entity (4294967295) when nobody is
+credited; check with `ecs:is_entity_alive`. Window input works the same way
+(`on_key_pressed`, see `scripts/lua/main.lua`).
+
+Events are queued during a simulation step and delivered after it, so by then the
+entity may already be gone. For a reaction at the exact moment, with the entity still
+there, use `effects.on(action, fn)` instead (see [SHADERS.md](SHADERS.md)), or the hooks on
+spells and enemies. Handlers a script registers are dropped and registered again when F5
+reruns it.
+
+```lua
+-- a running damage counter
+local dealt = 0
+game.event_handler:on_entity_damaged(function(event)
+    dealt = dealt + event.amount
+end)
+game.event_handler:on_wave_started(function(event)
+    log.info("wave " .. event.wave .. ", damage dealt so far: " .. dealt)
+end)
+```
+
 ## Units and errors
 
 Velocity is in pixels per second and the engine applies delta time when it moves things, so
@@ -323,6 +399,20 @@ A Lua error never closes the game. It is written once to `logs/game.log` in the 
 spell hook, utility spell, turret hook or `lua` action effect is switched off after its first
 error (F5 switches it back on), and a definition file whose JSON, script or Lua function is
 broken is skipped at load time.
+
+## Per-entity state
+
+`ecs:state(entity)` is a table that belongs to one entity: put a script's own values for it
+there (a heading, a cooldown, how many bounces are left) instead of a table keyed by entity.
+It is made on first use, kept across F5, and dropped when the entity is removed, however
+that happens, so there is nothing to clean up. Every script sees the same table for an
+entity, so give keys a clear name (`dash_cooldown`, not `t`). `scripts/lua/enemies/scout.lua`
+keeps each scout's wander heading this way.
+
+```lua
+local state = ecs:state(context.entity)
+state.shots_fired = (state.shots_fired or 0) + 1
+```
 
 ## Component references
 
