@@ -274,6 +274,16 @@ reaches zero. The player ship's health is the `health` field in `assets/ships/pl
 (default 100). `"scale"` sizes an enemy (its sprite, outline and hitboxes together; 3 makes a
 boss) and `"color": [r, g, b]` tints its sprite, so the same ship art can be several enemies.
 
+How an enemy moves comes from its tree and three fields. `"parameters"` is an object handed
+to every Lua node in its behavior tree as the `parameters` table (a node's own `parameters`
+attribute in the XML is merged on top and wins), so one tree serves several enemies:
+`scout.json`, `dart.json` and `splitter.json` all run `normal_enemy.xml`, each with its own
+`speed` and `sight_range`. Only the Lua nodes read it. `"max_acceleration"` (px/s per second,
+default 0) is how quickly steering turns its velocity towards the one the tree asks for; at 0
+it jumps straight there, which also cancels knockback at once. `"drag"` (per second, default
+0) bleeds speed away (velocity × e^(−drag × seconds)) so knockback fades: at 1.5 a pushed
+enemy keeps about a fifth of its speed after a second.
+
 To hurt something from Lua, use `ecs:damage(target, amount [, source [, damage_type]])`. It
 works exactly like a projectile hit: the target flashes, plays its hit sound and triggers
 `hit`, and `source` is credited with the kill (`last_attacker`, then the `killer` of the
@@ -364,9 +374,10 @@ shooter's own side, even after the shooter dies. Spells and turrets marked
 `"enemy_only": true` are kept out of the player's inventory, mounts and shop.
 
 A run starts with only the spells and turrets marked `"starting": true` (the starter kit:
-`pulse_bolt`, `knockback_modifier`, `pulse_turret`). Everything else is found as enemy loot
-or bought in the shop, so a new spell or turret file only needs its `price` and a place in
-some enemy's `loot` to show up in play.
+`pulse_bolt`, `knockback_modifier`, `pulse_turret`). Everything else is bought in the shop,
+and spells can also be found as enemy loot. So a new spell shows up in play through its
+`price` or a place in some enemy's `loot`, and a new turret through its `price`: `loot` only
+drops spells, and a turret id there is logged as an unknown spell.
 
 An enemy's behavior tree or Lua can also decide when and where it shoots. Set
 `"auto_fire": false` to stop the automatic firing above and leave all of it to the
