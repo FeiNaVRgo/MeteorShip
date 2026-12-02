@@ -12,8 +12,9 @@
 //   death       subject died (still there while the effects run)
 //   fire        subject's turret fired (at the muzzle)
 //   launch      subject is a projectile that was just fired
-//   pickup      subject is the ship that picked up a spell
+//   pickup      subject is the ship that picked up a spell or turret
 //   pickup_scrap  subject is the ship that picked up scrap
+//   throw_item  subject is the item thrown out of the inventory (just spawned)
 //   shop_open, shop_buy  no subject; shop_repair  subject is the ship
 //   spawn       subject was just made from a definition (an enemy, the ship)
 //   wave_start  no subject

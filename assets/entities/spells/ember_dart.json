@@ -1,6 +1,7 @@
 {
   "id": "ember_dart",
   "name": "Ember Dart",
+  "description": "A quick, cheap spark of fire. Shortens the cast delay and tightens the spread.",
   "type": "projectile",
   "price": 20,
   "icon": "Flame-projectile",

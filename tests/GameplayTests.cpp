@@ -29,7 +29,7 @@ namespace {
 
     // a turret with these spells in its slots, in order, casting `perCast` at a time
     inventory::Turret turretWith(std::initializer_list<inventory::Spell> spells, const std::size_t perCast) {
-        inventory::Turret turret{"Test turret", std::nullopt, spells.size(),
+        inventory::Turret turret{"Test turret", std::nullopt,
                                  {.spellsPerCast = perCast, .capacity = spells.size()}};
         std::size_t slot = 0;
         for (const auto& spell : spells) turret.setSpell(slot++, spell);
@@ -268,4 +268,69 @@ TEST(turret_reports_the_step_its_recharge_finishes) {
     CHECK(turret.updateCooldown(10.f));       // this step finished it: "recharge"
     CHECK(!turret.updateCooldown(0.01f));     // and only once
     CHECK(turret.readyToShoot());
+}
+
+namespace {
+    // ages a projectile by whole simulation steps, as ProjectileSystem does
+    void fly(components::Projectile& projectile, const int steps) {
+        for (int step = 0; step < steps; ++step) projectile.age += utility::SimulationStep;
+    }
+}
+
+TEST(piercing_shot_hurts_everyone_from_its_fifth_step) {
+    components::Projectile shot;
+    shot.piercing = true;
+    fly(shot, components::PiercingFriendlyFireSteps - 1);
+    CHECK(!shot.piercingFriendlyFire());
+    fly(shot, 1);
+    CHECK(shot.piercingFriendlyFire());
+
+    components::Projectile plain; // without piercing, never
+    fly(plain, 600);
+    CHECK(!plain.piercingFriendlyFire());
+}
+
+TEST(a_target_takes_a_projectiles_damage_once) {
+    constexpr ecs::Entity target = 7;
+    components::Projectile shot;
+    CHECK(shot.claimDamage(target));
+    fly(shot, 1);
+    CHECK(!shot.claimDamage(target));
+    CHECK(shot.claimDamage(target + 1)); // another target is hurt once too
+    shot.damagedEntities.clear();        // what Lua's clear_damaged_entities does
+    CHECK(shot.claimDamage(target));
+}
+
+TEST(piercing_shot_hurts_a_target_every_step_it_is_inside) {
+    constexpr ecs::Entity target = 7;
+    components::Projectile shot;
+    shot.piercing = true;
+    CHECK(shot.claimDamage(target));
+    CHECK(!shot.claimDamage(target)); // never twice in one step (a hit and its own blast)
+    for (int step = 0; step < 5; ++step) {
+        fly(shot, 1);
+        CHECK(shot.claimDamage(target));
+    }
+}
+
+TEST(damage_every_spaces_out_a_piercing_shots_damage) {
+    constexpr ecs::Entity target = 7;
+    components::Projectile shot;
+    shot.piercing = true;
+    shot.damageEvery = 3.f * utility::SimulationStep;
+    CHECK(shot.claimDamage(target));
+    int hits = 0;
+    for (int step = 0; step < 9; ++step) {
+        fly(shot, 1);
+        if (shot.claimDamage(target)) ++hits;
+    }
+    CHECK(hits == 3); // steps 3, 6 and 9
+}
+
+TEST(a_modifier_sets_damage_every) {
+    inventory::ProjectileStats stats{.damageEvery = 0.5f};
+    stats.combine({.damage = 2.f});
+    CHECK(stats.damageEvery == 0.5f); // a modifier without it leaves it
+    stats.combine({.damageEvery = 0.1f});
+    CHECK(stats.damageEvery == 0.1f);
 }

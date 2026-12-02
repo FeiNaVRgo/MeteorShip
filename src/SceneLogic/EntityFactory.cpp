@@ -187,18 +187,50 @@ namespace ms::scene_logic {
             logging::writeOnce<logging::Level::Warn>("loot " + spellId, "Loot names unknown spell '{}'", spellId);
             return;
         }
+        // loot doesn't wait around forever
+        spawnItem(*spell, position, {}, components::Pickup{}.lifeLeft);
+    }
+
+    ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,
+                                         const sf::Vector2f velocity, const float life) {
+        components::Pickup pickup{.lifeLeft = life, .interact = true, .label = spell.getName(), .velocity = velocity};
+        const auto* icon = spell.getIcon();
+        const std::optional<sf::Sprite> look = icon ? std::optional(*icon) : std::nullopt;
+        pickup.spell = std::make_shared<const inventory::Spell>(std::move(spell));
+        return spawnItemPickup(std::move(pickup), position, look, sf::Color(140, 190, 255));
+    }
+
+    ecs::Entity EntityFactory::spawnItem(inventory::Turret turret, const sf::Vector2f position,
+                                         const sf::Vector2f velocity, const float life) {
+        components::Pickup pickup{.lifeLeft = life, .interact = true, .label = turret.getName(), .velocity = velocity};
+        const auto* icon = turret.getIcon();
+        const std::optional<sf::Sprite> look = icon ? std::optional(*icon) : std::nullopt;
+        pickup.turret = std::make_shared<const inventory::Turret>(std::move(turret));
+        return spawnItemPickup(std::move(pickup), position, look, sf::Color(255, 160, 90));
+    }
+
+    ecs::Entity EntityFactory::spawnItemPickup(components::Pickup pickup, const sf::Vector2f position,
+                                               const std::optional<sf::Sprite>& icon, const sf::Color fallback) {
         auto& ecs = world->getECS();
         const auto entity = ecs.createEntity();
         auto& transform = ecs.addComponent<components::Transform>(entity);
         transform.setPosition(position);
-        transform.setScale({2.f, 2.f});
-        if (const auto* icon = spell->getIcon()) {
-            components::Drawable drawable;
+        components::Drawable drawable;
+        drawable.glow = game.getLook().pickups.lootGlow; // loot stands out against the dark
+        if (icon) {
+            transform.setScale({2.f, 2.f});
             drawable.sprite = graphics::AnimatedSprite::fromSprite(*icon);
-            drawable.glow = game.getLook().pickups.lootGlow; // loot stands out against the dark
-            ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        } else {
+            // no icon: a small coloured diamond, so it can still be found
+            constexpr float radius = 8.f;
+            sf::VertexArray diamond(sf::PrimitiveType::TriangleFan, 4);
+            const sf::Vector2f corners[] = {{0.f, -radius}, {radius, 0.f}, {0.f, radius}, {-radius, 0.f}};
+            for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], fallback};
+            drawable.vertices = std::move(diamond);
         }
-        ecs.addComponent<components::Pickup>(entity, components::Pickup{.spellId = spellId});
+        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<components::Pickup>(entity, std::move(pickup));
+        return entity;
     }
 
     void EntityFactory::spawnScrap(const int value, const sf::Vector2f position) {

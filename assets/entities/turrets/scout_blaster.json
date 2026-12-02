@@ -1,10 +1,10 @@
 {
   "id": "scout_blaster",
   "name": "Scout Blaster",
+  "description": "A light blaster that fires single bolts.",
   "enemy_only": true,
   "fire_sound": "enemy_shoot",
   "fire_volume": 0.5,
-  "spell_slots": 1,
   "stats": {
     "spells_per_cast": 1,
     "cast_delay": 0,

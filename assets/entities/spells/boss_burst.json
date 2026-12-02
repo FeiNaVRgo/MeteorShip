@@ -1,6 +1,7 @@
 {
   "id": "boss_burst",
   "name": "Burst",
+  "description": "Fires six spells at once in a ring around the caster.",
   "type": "multicast",
   "enemy_only": true,
   "icon": "Explosion",

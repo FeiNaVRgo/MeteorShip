@@ -1,6 +1,7 @@
 {
   "id": "splitter_shell",
   "name": "Splitter Shell",
+  "description": "A shell that releases the spell after it where it hits.",
   "type": "projectile",
   "price": 35,
   "icon": "Fire-projectile",

@@ -1,8 +1,8 @@
 {
   "id": "scatter_cannon",
   "name": "Scatter Cannon",
+  "description": "Blasts a wide spray of ember darts.",
   "icon": "Explosion",
-  "spell_slots": 4,
   "price": 90,
   "fire_sound": "shoot",
   "fire_volume": 0.5,
@@ -29,7 +29,7 @@
     "mana_max": 120,
     "mana_charge_speed": 30,
     "speed_multiplier": 1,
-    "capacity": 6,
+    "capacity": 4,
     "spread": 14
   },
   "spells": [

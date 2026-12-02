@@ -1,6 +1,7 @@
 {
   "id": "phase_step",
   "name": "Phase Step",
+  "description": "Jumps the ship 150 px along the aim and makes it untouchable for a moment.",
   "type": "utility",
   "price": 45,
   "icon": "Impact",

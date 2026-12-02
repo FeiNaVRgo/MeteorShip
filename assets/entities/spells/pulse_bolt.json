@@ -1,6 +1,7 @@
 {
   "id": "pulse_bolt",
   "name": "Pulse Bolt",
+  "description": "A plain, reliable energy bolt.",
   "starting": true,
   "type": "projectile",
   "price": 25,

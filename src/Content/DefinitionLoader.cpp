@@ -288,6 +288,7 @@ namespace ms::content {
                 .critChanceBonus = critChance,
                 .damage = stats.optional<float>("damage"),
                 .damageType = stats.optional<components::DamageType>("damage_type"),
+                .damageEvery = stats.optional<float>("damage_every"),
                 .lifeTime = stats.get("life_time", makesProjectile ? 5.f : 0.f),
                 .timerLifeTime = stats.optional<float>("timer_life_time"),
                 .friendlyFire = stats.get("friendly_fire", false),
@@ -362,6 +363,7 @@ namespace ms::content {
             if (definition.has("projectile_sprite")) {
                 spell.setProjectileSprite(spriteAsset(assets, definition, "projectile_sprite"));
             }
+            spell.setDescription(definition.get<std::string>("description", {}));
             spell.setProjectileGlow(std::max(0.f, definition.get("glow", 3.5f)));
             if (const auto size = definition.optional<sf::Vector2f>("hitbox")) {
                 if (!(size->x > 0.f) || !(size->y > 0.f)) definition.fail("'hitbox' must be [width, height] above 0");
@@ -382,6 +384,7 @@ namespace ms::content {
     std::vector<TurretDefinition> DefinitionLoader::loadTurrets() const {
         return loadAll<TurretDefinition>("turrets", [this](const Reader& definition) {
             loadScript(scripts, definition);
+            if (definition.has("spell_slots")) definition.fail("'spell_slots' was removed; set 'stats.capacity' instead");
             const auto statsReader = definition.child("stats");
             const inventory::TurretStats defaults;
             const inventory::TurretStats stats{
@@ -395,8 +398,8 @@ namespace ms::content {
                 .spread = statsReader.get("spread", defaults.spread),
                 .speedMultiplier = statsReader.get("speed_multiplier", defaults.speedMultiplier),
             };
-            inventory::Turret turret{definition.required<std::string>("name"), optionalIcon(assets, definition),
-                                     definition.get<std::size_t>("spell_slots", 0), stats};
+            inventory::Turret turret{definition.required<std::string>("name"), optionalIcon(assets, definition), stats};
+            turret.setDescription(definition.get<std::string>("description", {}));
             turret.setTargetMode(definition.get("target_mode", inventory::TurretTargetMode::Automatic));
             turret.setEffects(optionalEffects(scripts, definition));
             turret.setFireSound(definition.get<std::string>("fire_sound", "shoot"),
@@ -552,6 +555,8 @@ namespace ms::content {
             tuning.magnetRadius = pickups.nonNegative("magnet_radius", tuning.magnetRadius);
             tuning.magnetSpeed = pickups.nonNegative("magnet_speed", tuning.magnetSpeed);
             tuning.blinkTime = pickups.nonNegative("blink_time", tuning.blinkTime);
+            tuning.interactRadius = pickups.nonNegative("interact_radius", tuning.interactRadius);
+            tuning.throwSpeed = pickups.nonNegative("throw_speed", tuning.throwSpeed);
         }
 
         // The Lua parts. A broken script, controller or "lua" effect is logged and left

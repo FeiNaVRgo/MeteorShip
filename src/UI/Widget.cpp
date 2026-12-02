@@ -28,33 +28,56 @@ void ms::ui::WidgetDrawer::operator()(widgets::ButtonWidget &w) const {
     handleClick(button(ctx, w.text.c_str(), w.style ? &*w.style : nullptr), w.onClick);
 }
 
+namespace {
+    using Highlight = ms::ui::widgets::InventorySlotWidget::Highlight;
+
+    nk_color borderColor(const Highlight highlight) {
+        switch (highlight) {
+            case Highlight::Hovered: return nk_rgb(200, 205, 215);
+            case Highlight::Dragged: return nk_rgb(255, 215, 0);
+            case Highlight::DropAllowed: return nk_rgb(90, 220, 110);
+            case Highlight::DropRefused: return nk_rgb(225, 70, 70);
+            case Highlight::None: break;
+        }
+        return nk_rgb(90, 90, 90);
+    }
+
+    struct nk_rect inset(const struct nk_rect rect, const float by) {
+        return nk_rect(rect.x + by, rect.y + by, rect.w - 2.f * by, rect.h - 2.f * by);
+    }
+}
+
 void ms::ui::WidgetDrawer::operator()(widgets::InventorySlotWidget &w) const {
     if (!w.visible) return;
-    const struct nk_rect bounds = nk_widget_bounds(ctx);
-    bool clicked = false;
-    {
-        // a gold border while selected
-        StyleScope style(ctx);
-        style.color(&ctx->style.button.border_color, w.selected ? nk_rgb(255, 215, 0) : nk_rgb(90, 90, 90))
-            .real(&ctx->style.button.border, 2.f);
-        clicked = w.icon ? nk_button_image(ctx, subImage(*w.icon))
-                         : nk_button_label(ctx, w.itemName.empty() ? "+" : w.itemName.c_str());
+    struct nk_rect bounds{};
+    nk_widget(&bounds, ctx);
+    auto* canvas = nk_window_get_canvas(ctx);
+
+    const bool target = w.highlight == Highlight::DropAllowed || w.highlight == Highlight::DropRefused;
+    nk_fill_rect(canvas, bounds, 3.f, target ? nk_rgba(40, 48, 60, 235) : nk_rgba(22, 26, 34, 215));
+    nk_stroke_rect(canvas, bounds, 3.f, 2.f, borderColor(w.highlight));
+
+    // the item; faded while it is being dragged (the copy under the mouse is the real one)
+    const nk_color tint = w.highlight == Highlight::Dragged ? nk_rgba(255, 255, 255, 70) : nk_rgb(255, 255, 255);
+    const auto* font = ctx->style.font;
+    if (w.icon) {
+        const auto image = subImage(*w.icon);
+        nk_draw_image(canvas, inset(bounds, 4.f), &image, tint);
+    } else if (!w.itemName.empty() && font) {
+        nk_draw_text(canvas, inset(bounds, 3.f), w.itemName.c_str(), static_cast<int>(w.itemName.size()), font,
+                     nk_rgba(0, 0, 0, 0), tint);
     }
 
     // uses left, in the top-right corner; red once the spell is used up (L6)
-    if (w.usesLeft >= 0 && ctx->style.font) {
+    if (w.usesLeft >= 0 && font) {
         const std::string count = std::to_string(w.usesLeft);
-        const auto* font = ctx->style.font;
         const float width = font->width(font->userdata, font->height, count.c_str(), static_cast<int>(count.size()));
         const auto box = nk_rect(bounds.x + bounds.w - width - 6.f, bounds.y + 3.f, width + 4.f, font->height + 2.f);
-        auto* canvas = nk_window_get_canvas(ctx);
         nk_fill_rect(canvas, box, 2.f, nk_rgba(0, 0, 0, 170));
         nk_draw_text(canvas, nk_rect(box.x + 2.f, box.y + 1.f, width, font->height), count.c_str(),
                      static_cast<int>(count.size()), font, nk_rgba(0, 0, 0, 0),
                      w.usesLeft == 0 ? nk_rgb(235, 80, 80) : nk_rgb(255, 255, 255));
     }
-
-    handleClick(clicked, w.onClick);
 }
 
 void ms::ui::WidgetDrawer::operator()(widgets::TurretStatusWidget &w) const {
@@ -84,17 +107,7 @@ void ms::ui::WidgetDrawer::operator()(widgets::TurretStatusWidget &w) const {
                          bounds.y + bounds.h - rechargeHeight,
                          bounds.w * 0.3f, rechargeHeight),
                  1.f, nk_rgb(235, 155, 45));
-
-    if (nk_input_is_mouse_hovering_rect(&ctx->input, bounds)) {
-        if (nk_tooltip_begin(ctx, 180.f)) {
-            nk_layout_row_dynamic(ctx, 18.f, 1);
-            nk_labelf(ctx, NK_TEXT_LEFT, "Mana: %.1f / %.1f",
-                      static_cast<double>(w.mana), static_cast<double>(w.manaMax));
-            nk_labelf(ctx, NK_TEXT_LEFT, "Recharge: %.1f s",
-                      static_cast<double>(w.rechargeRemaining));
-            nk_tooltip_end(ctx);
-        }
-    }
+    // the numbers are on the turret's card, shown while the mouse is over the bars
 }
 
 void ms::ui::WidgetDrawer::operator()(widgets::SliderWidget &w) const {

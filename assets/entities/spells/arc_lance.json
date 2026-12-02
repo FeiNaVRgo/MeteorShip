@@ -1,6 +1,7 @@
 {
   "id": "arc_lance",
   "name": "Arc Lance",
+  "description": "A fast bolt of lightning that pierces through every enemy in its path.",
   "type": "projectile",
   "price": 35,
   "icon": "Frost-projectile",
@@ -22,6 +23,7 @@
     "mana_drain": 12,
     "cast_delay": 0.1,
     "piercing": true,
+    "damage_every": 0.1,
     "damage_type": "electric"
   }
 }

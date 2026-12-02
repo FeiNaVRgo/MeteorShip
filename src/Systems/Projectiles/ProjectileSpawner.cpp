@@ -48,6 +48,7 @@ namespace ms::systems {
         projectile.friendlyFire = spellInfo.finalStats.friendlyFire;
         projectile.piercing = spellInfo.finalStats.Piercing;
         projectile.penetrating = spellInfo.finalStats.Penetrating;
+        projectile.damageEvery = spellInfo.finalStats.damageEvery.value_or(0.f);
         projectile.triggerType = spellInfo.finalStats.triggerType;
         projectile.payloadFormation = spellInfo.payloadFormation;
         projectile.timer = spellInfo.finalStats.timerLifeTime.value_or(0.f);

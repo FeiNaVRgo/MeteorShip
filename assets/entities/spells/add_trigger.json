@@ -1,6 +1,7 @@
 {
   "id": "add_trigger",
   "name": "Add Trigger",
+  "description": "The next projectile carries the spell after it and releases it where it hits.",
   "type": "other",
   "price": 50,
   "icon": "Impact",

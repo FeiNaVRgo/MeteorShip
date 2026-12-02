@@ -41,10 +41,12 @@ only; JSON definitions are read again when a new run starts.
 
 Each spell has an `id`, `name`, `type` (`projectile`, `static_projectile`, `modifier`,
 `material`, `multicast`, `utility`, or `other`), a `stats` object, and
-optional `icon` and `projectile_sprite` asset names. Supported stats are `damage`, `speed`,
+optional `icon` and `projectile_sprite` asset names. An optional `description` is the line
+shown on the spell's card when it is hovered in the inventory (without one, the card says what
+the spell's kind does). Supported stats are `damage`, `speed`,
 `life_time`, `mana_drain`, `cast_delay`, `recharge_time`, `spread_modification`, `radius`,
 `crit_chance_bonus`, `uses`, `friendly_fire`, `piercing`, `penetrating`, `trigger` (`none`,
-`collision`, `timer`, or `expiration`), `timer_life_time`, and `damage_type`.
+`collision`, `timer`, or `expiration`), `timer_life_time`, `damage_type`, and `damage_every`.
 
 - `adds_trigger` (next to `stats`, on an `other` spell: `collision`, `timer` or `expiration`)
   makes it work like Noita's [Add Trigger](https://noita.wiki.gg/wiki/Add_Trigger) family.
@@ -73,6 +75,22 @@ optional `icon` and `projectile_sprite` asset names. Supported stats are `damage
   `curse`, `holy` or `bite`. A modifier with a `damage_type` changes it for the spells
   after it (a "fire modifier"). Enemies and the ship can resist types, see Enemies.
 - `spread_modification` adds degrees to the turret's `spread` (it can be negative).
+
+Piercing and triggers work as in Noita ([Piercing Shot](https://noita.wiki.gg/wiki/Piercing_Shot),
+[Trigger](https://noita.wiki.gg/wiki/Trigger), [Timer](https://noita.wiki.gg/wiki/Timer),
+[Expiration Trigger](https://noita.wiki.gg/wiki/Expiration_Trigger)):
+
+- A `piercing` shot flies on through what it hits. Every step it is inside a target it hurts it
+  again and a `collision` or `timer` trigger releases its payload again. `damage_every` (seconds)
+  slows the damage down; without it, it lands every step. The blast (`radius`) and
+  `on_collision` happen once, on the first step of each contact.
+- From its 5th step on, a piercing shot hurts everyone, whatever its team, its shooter too.
+- A `penetrating` shot (not piercing) also flies on, but hits each target only once.
+- A `collision` trigger releases its payload when the shot hits something. A `timer` trigger
+  releases it when the timer runs out, or when it hits something before then.
+- An `expiration` trigger releases it when the shot ends: its life runs out, or a hit
+  destroys it. A piercing shot isn't destroyed by hits, so it releases only at the end. A shot
+  that leaves the play area is removed without releasing anything.
 
 Modifier spells can provide a `script` and a `behavior` object with any of these set to Lua
 function names from that script; projectile and static-projectile spells can use them too:
@@ -133,8 +151,13 @@ on, `"destroy"` and it ends there (running `on_death`), or nothing to leave it t
 `piercing` / `penetrating` stats. With several hooks on one projectile (a spell plus its
 modifiers), they run in deck order and the last one that answers decides; `context.survives`
 says what has been decided so far. `hit_normal` points from the target's centre towards the
-projectile, which is enough for a bounce. Each target takes a projectile's damage only once,
-so a projectile that comes back for another hit calls `projectile:clear_damaged_entities()`.
+projectile, which is enough for a bounce. Each target takes a projectile's damage only once
+(a piercing one: every step it is inside, see above), so a projectile that comes back for
+another hit calls `projectile:clear_damaged_entities()`.
+
+`can_hit` is asked on every step the projectile overlaps a target it may not hit yet, so a hit
+happens on the first step it says yes. A piercing shot asks it again on each step it stays
+inside a target.
 
 ```lua
 -- a bounce modifier: up to 3 bounces off whatever it hits, then it ends
@@ -197,11 +220,11 @@ end
 
 ## Turrets
 
-Turrets have `id`, `name`, optional `icon`, `spell_slots`, `target_mode` (`automatic` or
-`manual`), `stats`, optional `spells` (an
+Turrets have `id`, `name`, optional `icon`, optional `description` (for its card),
+`target_mode` (`automatic` or `manual`), `stats`, optional `spells` (an
 ordered array of spell IDs), and optional `script` / `on_fire`. Turret stats are
 `shuffle`, `spells_per_cast`, `cast_delay`, `recharge_time`, `mana_max`,
-`mana_charge_speed`, `capacity`, `spread`, and `speed_multiplier`. `spread` is in degrees:
+`mana_charge_speed`, `capacity` (how many spell slots it has), `spread`, and `speed_multiplier`. `spread` is in degrees:
 each shot leaves at a random angle up to that far either side of the aim. The `on_fire` Lua function
 receives `(world, owner_entity, origin, aim_angle_radians)` before the turret fires its deck.
 Returning `false` skips the built-in deck shot; return `true` to allow it.
@@ -391,18 +414,31 @@ cross itself. Leave either out and the sprite's rectangle is used. The player sh
 same two keys from `player_ship.json`, and F1 draws them.
 
 Enemies can drop spells: `drop_chance` (0 to 1) is rolled on each kill, and on a hit one spell
-id from `loot` is dropped where the enemy died. Flying over it adds the spell to the
-inventory (if there is room). Drops blink and vanish after 15 seconds.
+id from `loot` is dropped where the enemy died. Drops blink and vanish after 15 seconds.
+
+Spells and turrets lying in space are picked up with **E**: when the ship is within
+`interact_radius` of one, a "Press E to pick up ..." prompt and the item's card show next to
+it (the closest one wins). A full inventory leaves it where it is.
+
+In the inventory, hovering a slot shows the item's card with every stat it sets (and a
+turret's spells). Items are moved by dragging: drop one on another slot to move it there
+(swapping with what is there), or a spell on a turret to put it in the turret's first free
+spell slot. Dragging an item away from the inventory throws it out: it glides off towards the
+mouse and stays in space, exactly as it was (a spell keeps its uses left, a turret its spells),
+until it is picked up again with E. The `throw_item` action plays on the thrown item.
 
 Every kill also drops `scrap` (default 5), a gold diamond that drifts to the ship when it
 comes close. How the ship collects is in `player_ship.json`:
-`"pickups": { "radius": 30, "magnet_radius": 180, "magnet_speed": 420, "blink_time": 3 }`
-(pixels and seconds; these are the defaults), so an upgrade or a ship can reach further.
+`"pickups": { "radius": 30, "magnet_radius": 180, "magnet_speed": 420, "blink_time": 3,
+"interact_radius": 70, "throw_speed": 360 }` (pixels and seconds; these are the defaults), so
+an upgrade or a ship can reach further.
 
 Scripts can lay out pickups of their own:
-`world:spawn_pickup(sprite, position, on_collect [, { life = 15, magnetic = false, scale = 2, glow = 1.5 }])`.
+`world:spawn_pickup(sprite, position, on_collect [, { life = 15, magnetic = false, scale = 2, glow = 1.5, interact = false, label = "" }])`.
 `on_collect(context)` runs when the ship flies over it, with `world`, `pickup`, `ship` and
-`position`; return `false` to leave it lying there, anything else takes it.
+`position`; return `false` to leave it lying there, anything else takes it. With
+`interact = true` it waits for **E** instead, under a "Press E to pick up `label`" prompt
+(`life = math.huge` keeps it around for good).
 
 ```lua
 -- a health orb: heals 20 when the hull isn't full

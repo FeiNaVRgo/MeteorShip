@@ -1,6 +1,7 @@
 {
   "id": "rebound_charm",
   "name": "Rebound Charm",
+  "description": "The next spell bounces off what it hits, up to three times, and lives a second longer.",
   "type": "modifier",
   "price": 35,
   "icon": "Impact",

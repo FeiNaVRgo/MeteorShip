@@ -1,8 +1,8 @@
 {
   "id": "mine_rack",
   "name": "Mine Rack",
+  "description": "Lays drift mines where you aim. Manual aim by default.",
   "icon": "Explosion",
-  "spell_slots": 2,
   "price": 80,
   "target_mode": "manual",
   "fire_sound": "pickup",
@@ -14,7 +14,7 @@
     "mana_max": 100,
     "mana_charge_speed": 15,
     "speed_multiplier": 1,
-    "capacity": 3
+    "capacity": 2
   },
   "spells": [
     "drift_mine",

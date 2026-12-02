@@ -2,8 +2,8 @@
 #define METEORSHIP_INVENTORY_H
 
 // The player's spells and turret mounts, and moving items between their slots.
-// This is only the model: ui::InventoryPanel draws it and turns clicks into
-// clickSlot calls. getVersion() changes with every edit, so views can tell when
+// This is only the model: ui::InventoryPanel draws it and turns drag and drop into
+// moveItem calls. getVersion() changes with every edit, so views can tell when
 // to refresh without comparing contents.
 
 #include <cstddef>
@@ -38,24 +38,20 @@ namespace ms::inventory {
         [[nodiscard]] bool holdsSpell() const { return collection != SlotCollection::TurretMount; }
     };
 
-    enum class SlotClickAction {
-        Empty,
-        Selected,
-        SelectionCleared,
-        Moved,
-        Swapped,
+    enum class MoveAction {
+        Moved,   // into an empty slot (or a turret's first free spell slot)
+        Swapped, // the two items changed places
         Rejected
     };
 
-    struct SlotClickResult {
-        SlotClickAction action;
-        std::string message;
+    struct MoveResult {
+        MoveAction action;
+        std::string message; // for the status line: "Moved Spark.", "Turrets go on turret mounts."
     };
 
     class Inventory {
         std::vector<std::optional<Spell>> spells;
         std::vector<std::optional<Turret>> turrets;
-        std::optional<SlotAddress> selectedSlot;
         // bumped by every edit
         std::uint64_t editVersion = 0;
 
@@ -98,7 +94,11 @@ namespace ms::inventory {
             return slot && *slot ? f(**slot) : fallback;
         }
 
-        bool moveOrSwap(const SlotAddress& source, const SlotAddress& destination);
+        // where a spell dropped on `destination` goes: the slot itself, or for a turret
+        // mount, that turret's first free spell slot; nullopt when it can't go there
+        [[nodiscard]] std::optional<SlotAddress> spellDestination(const SlotAddress& destination) const;
+        // why moveItem would refuse, or empty when it wouldn't
+        [[nodiscard]] std::string moveRefusal(const SlotAddress& source, const SlotAddress& destination) const;
 
     public:
         // every spell slot and turret mount, to put back with restoreLoadout when a run starts
@@ -114,7 +114,7 @@ namespace ms::inventory {
 
         [[nodiscard]] std::size_t spellSlotCount() const { return spells.size(); }
         [[nodiscard]] std::size_t turretMountCount() const { return turrets.size(); }
-        [[nodiscard]] std::size_t turretSpellSlotCount(std::size_t turretIndex) const;
+        [[nodiscard]] std::size_t turretCapacity(std::size_t turretIndex) const;
 
         // the turret on that mount, or nullptr
         template<typename Self>
@@ -130,9 +130,6 @@ namespace ms::inventory {
         std::optional<SlotAddress> storeTurret(Turret turret);
         std::optional<Spell> takeSpell(const SlotAddress& address);
         std::optional<Turret> takeTurret(std::size_t turretIndex);
-        std::optional<std::size_t> addTurretSpellSlot(std::size_t turretIndex);
-        bool removeTurretSpellSlot(std::size_t turretIndex, std::size_t slotIndex);
-        bool resizeTurretSpellSlots(std::size_t turretIndex, std::size_t count);
         bool clear(const SlotAddress& address);
 
         [[nodiscard]] bool hasItem(const SlotAddress& address) const;
@@ -142,10 +139,19 @@ namespace ms::inventory {
         [[nodiscard]] const sf::Sprite* itemIcon(const SlotAddress& address) const;
         // uses left of the spell in the slot; nullopt for unlimited or no spell
         [[nodiscard]] std::optional<int> usesLeft(const SlotAddress& address) const;
-        [[nodiscard]] const std::optional<SlotAddress>& selectedAddress() const { return selectedSlot; }
+        // the spell in a spell slot, or nullptr
+        [[nodiscard]] const Spell* spellAt(const SlotAddress& address) const;
+        // the turret's first empty spell slot, or nullopt (no turret, or it is full)
+        [[nodiscard]] std::optional<std::size_t> firstFreeTurretSpellSlot(std::size_t turretIndex) const;
 
-        // the click-to-select, click-to-move interaction
-        SlotClickResult clickSlot(const SlotAddress& address);
+        // Drag and drop: moves the item in `source` to `destination`, swapping with what is
+        // there. Spells go to spell slots, or onto a turret mount (into its first free
+        // spell slot); turrets go to turret mounts.
+        MoveResult moveItem(const SlotAddress& source, const SlotAddress& destination);
+        // whether moveItem would do anything, for highlighting drop targets
+        [[nodiscard]] bool canMove(const SlotAddress& source, const SlotAddress& destination) const {
+            return moveRefusal(source, destination).empty();
+        }
 
         [[nodiscard]] Loadout saveLoadout() const { return {spells, turrets}; }
         void restoreLoadout(const Loadout& loadout);

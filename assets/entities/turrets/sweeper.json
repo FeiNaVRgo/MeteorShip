@@ -1,8 +1,8 @@
 {
   "id": "sweeper",
   "name": "Sweeper",
+  "description": "Sweeps arc lances from side to side across its spread.",
   "icon": "Frost-projectile",
-  "spell_slots": 3,
   "price": 100,
   "script": "scripts/lua/turrets/arsenal.lua",
   "spread_function": "sweep",
@@ -13,7 +13,7 @@
     "mana_max": 100,
     "mana_charge_speed": 32,
     "speed_multiplier": 1,
-    "capacity": 4,
+    "capacity": 3,
     "spread": 18
   },
   "spells": [

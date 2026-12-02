@@ -1,6 +1,7 @@
 {
   "id": "add_expiration_trigger",
   "name": "Add Expiration Trigger",
+  "description": "The next projectile carries the spell after it and releases it when the projectile ends, whether its life runs out or a hit destroys it.",
   "type": "other",
   "price": 75,
   "icon": "Impact",

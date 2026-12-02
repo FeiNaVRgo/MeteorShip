@@ -27,7 +27,7 @@ namespace ms::scene_logic {
                     logging::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
                     continue;
                 }
-                if (slot >= inventory.turretSpellSlotCount(mount) ||
+                if (slot >= inventory.turretCapacity(mount) ||
                     !inventory.setSpell({inventory::SlotCollection::TurretSpell, slot, mount}, *spell)) {
                     logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
                     return;

@@ -1,6 +1,7 @@
 {
   "id": "volatile",
   "name": "Volatile",
+  "description": "The next spell explodes on impact, hitting everything nearby.",
   "type": "modifier",
   "price": 35,
   "icon": "Explosion",

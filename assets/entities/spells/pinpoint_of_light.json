@@ -1,6 +1,7 @@
 {
   "id": "pinpoint_of_light",
   "name": "Pinpoint of Light",
+  "description": "A white-hot point that burns through everything it passes and bursts where it fades. It can hurt you too.",
   "type": "projectile",
   "price": 50,
   "icon": "Pinpoint-icon",
@@ -22,7 +23,6 @@
   "script": "scripts/lua/spells/pinpoint.lua",
   "behavior": {
     "on_init": "pinpoint_on_init",
-    "can_hit": "pinpoint_can_hit",
     "on_death": "pinpoint_on_death"
   },
   "effects": {

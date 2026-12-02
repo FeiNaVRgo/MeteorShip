@@ -1,8 +1,8 @@
 {
   "id": "repeater",
   "name": "Repeater",
+  "description": "Fires a rapid stream of ember darts.",
   "icon": "Flame-projectile",
-  "spell_slots": 4,
   "price": 70,
   "fire_sound": "shoot",
   "fire_volume": 0.25,
@@ -13,7 +13,7 @@
     "mana_max": 80,
     "mana_charge_speed": 25,
     "speed_multiplier": 1,
-    "capacity": 5,
+    "capacity": 4,
     "spread": 4
   },
   "spells": [

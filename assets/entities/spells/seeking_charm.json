@@ -1,6 +1,7 @@
 {
   "id": "seeking_charm",
   "name": "Seeking Charm",
+  "description": "The next spell turns towards the nearest enemy as it flies.",
   "type": "modifier",
   "price": 40,
   "icon": "Missile-projectile",

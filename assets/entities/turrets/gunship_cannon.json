@@ -1,9 +1,9 @@
 {
   "id": "gunship_cannon",
   "name": "Gunship Cannon",
+  "description": "Fires a fan of heavy fire bolts.",
   "enemy_only": true,
   "icon": "Flame-projectile",
-  "spell_slots": 4,
   "fire_sound": "enemy_shoot",
   "fire_volume": 0.55,
   "effects": {

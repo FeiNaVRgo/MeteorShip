@@ -19,8 +19,10 @@
 namespace ms::systems {
     namespace {
         bool canProjectileHit(ecs::ECS& ecs, const components::Projectile& projectile, const ecs::Entity target) {
-            if (ecs.isEntityAlive(projectile.owner) && target == projectile.owner) return false;
-            if (projectile.friendlyFire || projectile.team == components::Team::Neutral) return true;
+            // a piercing shot that has flown 5 steps hurts anyone, its shooter too (Noita)
+            const bool piercingFire = projectile.piercingFriendlyFire();
+            if (ecs.isEntityAlive(projectile.owner) && target == projectile.owner) return piercingFire;
+            if (projectile.friendlyFire || piercingFire || projectile.team == components::Team::Neutral) return true;
             // the projectile's team outlives its shooter, so a dead enemy's shots
             // still can't hit other enemies
             return projectile.team != teamOf(ecs, target);
@@ -54,9 +56,9 @@ namespace ms::systems {
             const auto* health = ecs.tryGetComponent<components::Health>(target);
             if (!damage || !health) return;
             auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
-            // hits are reported every step while overlapping; piercing projectiles
-            // would otherwise deal damage every frame they pass through a target
-            if (!projectile.damagedEntities.insert(target).second || health->dead) return;
+            // hits are reported every step while overlapping: a target takes the damage
+            // once, or from a piercing shot every step it is inside (claimDamage)
+            if (!projectile.claimDamage(target) || health->dead) return;
 
             // a critical hit, rolled per target, multiplies the damage (L6)
             const bool critical = damage->critChance > 0.f && utility::random().chance(damage->critChance);
@@ -111,6 +113,12 @@ namespace ms::systems {
                            .radius = radius});
         }
 
+        // A collision trigger releases its payload when it hits something, and so does a
+        // timer that hits something before it runs out (Noita: it acts like a trigger).
+        bool releasesOnHit(const inventory::TriggerType trigger) {
+            return trigger == inventory::TriggerType::Collision || trigger == inventory::TriggerType::Timer;
+        }
+
         // from the target's centre towards the projectile, length 1; zero when unknown
         sf::Vector2f hitNormalOf(ecs::ECS& ecs, const ecs::Entity projectile, const ecs::Entity target) {
             const auto from = positionOf(ecs, target);
@@ -135,15 +143,26 @@ namespace ms::systems {
                 .world = world, .projectileEntity = projectileEntity, .targetEntity = target, .hitNormal = hitNormal,
                 // the stats' answer; on_collision hooks may overrule it (B1)
                 .survives = projectile.piercing || projectile.penetrating};
-            if (triggerType == inventory::TriggerType::Collision || triggerType == inventory::TriggerType::Timer) {
-                releaseProjectilePayload(world, projectileEntity);
-            }
+            if (releasesOnHit(triggerType)) releaseProjectilePayload(world, projectileEntity);
 
             inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onCollision, context);
             if (context.survives || !ecs.hasComponent<components::Projectile>(projectileEntity)) return;
 
+            // it ends here, and an expiration trigger goes off whenever its projectile ends
+            // (Noita's Expiration Trigger), not only when its life runs out
+            if (triggerType == inventory::TriggerType::Expiration) releaseProjectilePayload(world, projectileEntity);
             inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onDeath, context);
-            ecs.destroyEntity(projectileEntity);
+            if (ecs.isEntityAlive(projectileEntity)) ecs.destroyEntity(projectileEntity);
+        }
+
+        // A piercing shot still inside a target it hit (Noita's Piercing Shot): every step
+        // it hurts it again (as often as damage_every allows), and a collision or timer
+        // trigger releases its payload again. The rest of a hit (the blast, on_collision)
+        // happens on the first step only.
+        void handlePiercingContact(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
+            applyProjectileDamage(world, projectileEntity, target);
+            const auto* projectile = world.getECS().tryGetComponent<components::Projectile>(projectileEntity);
+            if (projectile && releasesOnHit(projectile->triggerType)) releaseProjectilePayload(world, projectileEntity);
         }
     }
 
@@ -190,7 +209,6 @@ namespace ms::systems {
         // Overlaps are reported every step. Only the first step of a contact counts for
         // hooks and knockback, so they fire once per contact at any frame rate.
         const auto key = ecs::pairKey(event.first, event.second);
-        currentContacts.insert(key);
         const bool newContact = !previousContacts.contains(key);
 
         // Enemy touching the player: its on_contact once, then damage every step of the
@@ -199,6 +217,7 @@ namespace ms::systems {
         if (const auto pair = oneWith<components::Player>(ecs, event.first, event.second)) {
             const auto [player, other] = *pair;
             if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(other)) {
+                currentContacts.insert(key);
                 if (newContact && !isDead(ecs, other)) {
                     components::runEnemyHook(*enemy, &components::EnemyHooks::onContact,
                                              {.world = world, .entity = other, .ship = player});
@@ -210,12 +229,24 @@ namespace ms::systems {
                 return;
             }
         }
-        if (!newContact) return;
-
         const auto pair = oneWith<components::Projectile>(ecs, event.first, event.second);
         if (!pair) return;
         const auto [projectile, target] = *pair;
+        const auto& component = ecs.getComponent<components::Projectile>(projectile);
+        // one whose life ran out this step has already ended
+        if (component.pendingRemoval) return;
+        const bool piercing = component.piercing;
+
+        if (!newContact) {
+            // the same contact goes on; only a piercing shot does more than its first step
+            currentContacts.insert(key);
+            if (piercing && mayHit(world, projectile, target)) handlePiercingContact(world, projectile, target);
+            return;
+        }
+        // A contact starts on the first step the shot may hit the target, so one that
+        // becomes able to while inside it (a piercing shot leaving its shooter) still hits.
         if (!mayHit(world, projectile, target)) return;
+        currentContacts.insert(key);
         handleProjectileHit(world, projectile, target, hitNormalOf(ecs, projectile, target));
     }
 }

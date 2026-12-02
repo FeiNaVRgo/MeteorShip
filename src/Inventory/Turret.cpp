@@ -13,11 +13,10 @@
 #include "Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::inventory {
-    Turret::Turret(std::string name, std::optional<sf::Sprite> icon,
-                   const std::size_t spellSlotCount, const TurretStats& stats)
+    Turret::Turret(std::string name, std::optional<sf::Sprite> icon, const TurretStats& stats)
         : name(std::move(name)),
           icon(std::move(icon)),
-          spellOrder(std::min(spellSlotCount, stats.capacity)),
+          spellOrder(stats.capacity),
           stats(stats),
           mana(this->stats.manaMax) {
         resetDeck();
@@ -107,32 +106,6 @@ namespace ms::inventory {
     bool Turret::setSpell(const std::size_t slot, Spell spell) {
         if (slot >= spellOrder.size()) return false;
         spellOrder[slot] = std::move(spell);
-        resetDeck();
-        return true;
-    }
-
-    std::size_t Turret::addSpellSlot() {
-        if (spellOrder.size() >= stats.capacity) return spellOrder.size();
-        spellOrder.emplace_back(std::nullopt);
-        resetDeck();
-        return spellOrder.size() - 1;
-    }
-
-    bool Turret::removeSpellSlot(const std::size_t index) {
-        if (index >= spellOrder.size() || spellOrder[index]) return false;
-        spellOrder.erase(spellOrder.begin() + static_cast<std::ptrdiff_t>(index));
-        resetDeck();
-        return true;
-    }
-
-    bool Turret::resizeSpellSlots(const std::size_t count) {
-        if (count > stats.capacity) return false;
-        if (count < spellOrder.size() &&
-            std::any_of(spellOrder.begin() + static_cast<std::ptrdiff_t>(count), spellOrder.end(),
-                        [](const auto& spell) { return spell.has_value(); })) {
-            return false;
-        }
-        spellOrder.resize(count);
         resetDeck();
         return true;
     }

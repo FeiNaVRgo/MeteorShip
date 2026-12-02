@@ -52,7 +52,7 @@ namespace ms::scene_logic::scenes {
         // and pickups don't carry over into the next one
         inventory::Inventory::Loadout startingLoadout;
 
-        utility::FixedTimestep<1.f / 60.f> simulation;
+        utility::FixedTimestep<utility::SimulationStep> simulation;
         GameState state = GameState::Playing;
         std::optional<ecs::Entity> playerEntity;
         RunStats stats;
@@ -63,7 +63,6 @@ namespace ms::scene_logic::scenes {
         // the wave file's Lua spawn functions by name, found on first use (cleared each run)
         std::unordered_map<std::string, scripting::LuaFunctionRef> spawnFunctions;
         int announcedWave = 0;
-        bool warnedInventoryFull = false;
 
         // the shop between waves: it opens when a wave is cleared and holds the
         // next wave back until it is closed
@@ -121,8 +120,12 @@ namespace ms::scene_logic::scenes {
         // score, kill count and the loot roll
         void onEnemyKilled(ecs::Entity enemy, const content::EnemyDefinition* definition,
                            std::optional<sf::Vector2f> position);
-        // the pickup system hands over what the ship touched; true = taken
+        // the pickup system hands over what the ship touched (or E picked up); true = taken
         bool collectPickup(const components::Pickup& pickup);
+        // the inventory panel's throw: the item leaves the ship towards where the mouse let go
+        void throwItem(const inventory::SlotAddress& source, sf::Vector2f releasedAt);
+        // "Press E to pick up ..." and the item's card, next to the item the ship can reach
+        void drawPickupPrompt(nk_context* ctx, sf::Vector2u window) const;
         void openShop();
         void runShopAction();
         void enterGameOver();

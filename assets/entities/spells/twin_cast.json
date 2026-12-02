@@ -1,6 +1,7 @@
 {
   "id": "twin_cast",
   "name": "Twin Cast",
+  "description": "Casts the next two spells at once, slightly apart.",
   "type": "multicast",
   "price": 40,
   "icon": "Explosion",

@@ -1,6 +1,7 @@
 {
   "id": "add_timer",
   "name": "Add Timer",
+  "description": "The next projectile carries the spell after it and releases it a third of a second after firing.",
   "type": "other",
   "price": 75,
   "icon": "Impact",

@@ -1,6 +1,7 @@
 {
   "id": "fan_cast",
   "name": "Fan Cast",
+  "description": "Casts the next three spells at once, fanned out evenly over 40 degrees.",
   "type": "multicast",
   "price": 55,
   "icon": "Explosion",

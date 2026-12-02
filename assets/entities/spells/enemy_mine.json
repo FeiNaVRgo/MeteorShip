@@ -1,6 +1,7 @@
 {
   "id": "enemy_mine",
   "name": "Proximity Mine",
+  "description": "A mine that waits in place and explodes when something comes close.",
   "type": "static_projectile",
   "enemy_only": true,
   "icon": "Explosion",

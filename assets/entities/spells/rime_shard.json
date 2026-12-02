@@ -1,6 +1,7 @@
 {
   "id": "rime_shard",
   "name": "Rime Shard",
+  "description": "A shard of ice that stops what it hits almost dead in its tracks.",
   "type": "projectile",
   "price": 30,
   "icon": "Frost-projectile",

@@ -73,6 +73,8 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/Content/DefinitionLoader.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Content/Look.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Graphics/ShaderUniforms.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Inventory.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/ItemInfo.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Payload.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Spell.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Turret.cpp"

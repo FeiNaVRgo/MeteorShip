@@ -13,9 +13,9 @@ namespace ms::inventory {
         if (auto* turret = turretAt(address.turretIndex)) turret->resetDeck();
     }
 
-    std::size_t Inventory::turretSpellSlotCount(const std::size_t turretIndex) const {
+    std::size_t Inventory::turretCapacity(const std::size_t turretIndex) const {
         const auto* turret = turretAt(turretIndex);
-        return turret ? turret->spellSlotCount() : 0;
+        return turret ? turret->capacity() : 0;
     }
 
     bool Inventory::setSpell(const SlotAddress& address, Spell spell) {
@@ -73,7 +73,6 @@ namespace ms::inventory {
         auto removed = std::move(**slot);
         slot->reset();
         resetDeckFor(address);
-        if (selectedSlot == address) selectedSlot.reset();
         changed();
         return removed;
     }
@@ -83,65 +82,8 @@ namespace ms::inventory {
         if (!slot || !*slot) return std::nullopt;
         auto removed = std::move(**slot);
         slot->reset();
-        // the selection may point at the turret or at one of its spells
-        if (selectedSlot &&
-            ((selectedSlot->collection == SlotCollection::TurretMount && selectedSlot->index == turretIndex) ||
-             (selectedSlot->collection == SlotCollection::TurretSpell && selectedSlot->turretIndex == turretIndex))) {
-            selectedSlot.reset();
-        }
         changed();
         return removed;
-    }
-
-    std::optional<std::size_t> Inventory::addTurretSpellSlot(const std::size_t turretIndex) {
-        auto* turret = turretAt(turretIndex);
-        if (!turret) return std::nullopt;
-        const auto previousCount = turret->spellSlotCount();
-        const auto addedSlot = turret->addSpellSlot();
-        if (turret->spellSlotCount() == previousCount) return std::nullopt;
-        changed();
-        return addedSlot;
-    }
-
-    bool Inventory::removeTurretSpellSlot(const std::size_t turretIndex, const std::size_t slotIndex) {
-        auto* turret = turretAt(turretIndex);
-        if (!turret || !turret->removeSpellSlot(slotIndex)) return false;
-        if (selectedSlot && selectedSlot->collection == SlotCollection::TurretSpell &&
-            selectedSlot->turretIndex == turretIndex) {
-            if (selectedSlot->index == slotIndex) selectedSlot.reset();
-            else if (selectedSlot->index > slotIndex) --selectedSlot->index;
-        }
-        changed();
-        return true;
-    }
-
-    bool Inventory::resizeTurretSpellSlots(const std::size_t turretIndex, const std::size_t count) {
-        auto* turret = turretAt(turretIndex);
-        if (!turret) return false;
-        const auto oldCount = turret->spellSlotCount();
-        if (!turret->resizeSpellSlots(count)) return false;
-        if (selectedSlot && selectedSlot->collection == SlotCollection::TurretSpell &&
-            selectedSlot->turretIndex == turretIndex && selectedSlot->index >= count && count < oldCount) {
-            selectedSlot.reset();
-        }
-        changed();
-        return true;
-    }
-
-    bool Inventory::moveOrSwap(const SlotAddress& source, const SlotAddress& destination) {
-        if (source == destination || source.holdsSpell() != destination.holdsSpell()) return false;
-        const auto swapSlots = [](auto* from, auto* to) {
-            if (!from || !to || !*from) return false;
-            from->swap(*to);
-            return true;
-        };
-        if (source.holdsSpell()) {
-            if (!swapSlots(spellSlot(source), spellSlot(destination))) return false;
-            resetDeckFor(source);
-            resetDeckFor(destination);
-            return true;
-        }
-        return swapSlots(turretSlot(source), turretSlot(destination));
     }
 
     bool Inventory::clear(const SlotAddress& address) {
@@ -152,7 +94,6 @@ namespace ms::inventory {
         };
         if (!(address.holdsSpell() ? empty(spellSlot(address)) : empty(turretSlot(address)))) return false;
         resetDeckFor(address);
-        if (selectedSlot == address) selectedSlot.reset();
         changed();
         return true;
     }
@@ -179,33 +120,74 @@ namespace ms::inventory {
         return slot && *slot ? (*slot)->getStats().uses : std::nullopt;
     }
 
-    SlotClickResult Inventory::clickSlot(const SlotAddress& address) {
-        if (!slotExists(address)) return {SlotClickAction::Rejected, "That slot is not available."};
+    const Spell* Inventory::spellAt(const SlotAddress& address) const {
+        const auto* slot = spellSlot(address);
+        return slot && *slot ? &**slot : nullptr;
+    }
 
-        if (!selectedSlot) {
-            if (!hasItem(address)) return {SlotClickAction::Empty, "That slot is empty."};
-            selectedSlot = address;
-            changed();
-            return {SlotClickAction::Selected, "Selected " + itemName(address).value_or("item") + "."};
+    std::optional<std::size_t> Inventory::firstFreeTurretSpellSlot(const std::size_t turretIndex) const {
+        const auto* turret = turretAt(turretIndex);
+        if (!turret) return std::nullopt;
+        const auto& slots = turret->spellOrder;
+        const auto free = std::ranges::find_if(slots, [](const auto& slot) { return !slot.has_value(); });
+        if (free == slots.end()) return std::nullopt;
+        return static_cast<std::size_t>(free - slots.begin());
+    }
+
+    std::optional<SlotAddress> Inventory::spellDestination(const SlotAddress& destination) const {
+        if (destination.holdsSpell()) {
+            return slotExists(destination) ? std::optional(destination) : std::nullopt;
         }
+        const auto free = firstFreeTurretSpellSlot(destination.index);
+        if (!free) return std::nullopt;
+        return SlotAddress{SlotCollection::TurretSpell, *free, destination.index};
+    }
 
-        if (*selectedSlot == address) {
-            selectedSlot.reset();
-            changed();
-            return {SlotClickAction::SelectionCleared, "Selection cleared."};
+    std::string Inventory::moveRefusal(const SlotAddress& source, const SlotAddress& destination) const {
+        if (!hasItem(source)) return "There is nothing to move.";
+        if (!slotExists(destination)) return "That slot is not available.";
+        if (source == destination) return "It is already there.";
+        if (!source.holdsSpell()) {
+            return destination.collection == SlotCollection::TurretMount ? "" : "Turrets go on turret mounts.";
         }
+        if (destination.collection == SlotCollection::TurretMount) {
+            const auto* turret = turretAt(destination.index);
+            if (!turret) return "There is no turret on that mount.";
+            // onto its own turret: it is already in there
+            if (source.collection == SlotCollection::TurretSpell && source.turretIndex == destination.index) {
+                return "It is already in " + turret->getName() + ".";
+            }
+            if (!firstFreeTurretSpellSlot(destination.index)) return turret->getName() + " has no free spell slot.";
+        }
+        return "";
+    }
 
-        const auto source = *selectedSlot;
+    MoveResult Inventory::moveItem(const SlotAddress& source, const SlotAddress& destination) {
+        if (auto refusal = moveRefusal(source, destination); !refusal.empty()) {
+            return {MoveAction::Rejected, std::move(refusal)};
+        }
         const auto sourceName = itemName(source).value_or("item");
-        const auto destinationName = itemName(address);
-        if (!moveOrSwap(source, address)) return {SlotClickAction::Rejected, "Those slots cannot exchange these items."};
 
-        selectedSlot.reset();
-        changed();
-        if (destinationName) {
-            return {SlotClickAction::Swapped, "Swapped " + sourceName + " and " + *destinationName + "."};
+        if (!source.holdsSpell()) {
+            const auto destinationName = itemName(destination);
+            turretSlot(source)->swap(*turretSlot(destination));
+            changed();
+            if (destinationName) return {MoveAction::Swapped, "Swapped " + sourceName + " and " + *destinationName + "."};
+            return {MoveAction::Moved, "Moved " + sourceName + "."};
         }
-        return {SlotClickAction::Moved, "Moved " + sourceName + "."};
+
+        // dropped on a turret: into its first free spell slot
+        const auto target = *spellDestination(destination);
+        const auto destinationName = itemName(target);
+        spellSlot(source)->swap(*spellSlot(target));
+        resetDeckFor(source);
+        resetDeckFor(target);
+        changed();
+        if (destination.collection == SlotCollection::TurretMount) {
+            return {MoveAction::Moved, "Put " + sourceName + " into " + turretAt(destination.index)->getName() + "."};
+        }
+        if (destinationName) return {MoveAction::Swapped, "Swapped " + sourceName + " and " + *destinationName + "."};
+        return {MoveAction::Moved, "Moved " + sourceName + "."};
     }
 
     void Inventory::restoreLoadout(const Loadout& loadout) {
@@ -214,7 +196,6 @@ namespace ms::inventory {
         }
         spells = loadout.spells;
         turrets = loadout.turrets;
-        selectedSlot.reset();
         changed();
     }
 

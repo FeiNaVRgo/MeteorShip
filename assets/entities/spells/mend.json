@@ -1,6 +1,7 @@
 {
   "id": "mend",
   "name": "Mend",
+  "description": "Patches the hull up by 12. Only a few uses.",
   "type": "utility",
   "price": 50,
   "icon": "Impact",

@@ -1,6 +1,7 @@
 {
   "id": "seeker_missile",
   "name": "Seeker Missile",
+  "description": "A missile that turns towards the nearest enemy and explodes on impact.",
   "type": "projectile",
   "price": 45,
   "icon": "Missile-projectile",

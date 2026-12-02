@@ -1,6 +1,7 @@
 {
   "id": "keen_edge",
   "name": "Keen Edge",
+  "description": "The next spell gets a much better chance of a critical hit.",
   "type": "modifier",
   "price": 30,
   "icon": "Impact",

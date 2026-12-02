@@ -1,6 +1,7 @@
 {
   "id": "kindle",
   "name": "Kindle",
+  "description": "Sets the next spell on fire: a little more damage, all of it fire.",
   "type": "modifier",
   "price": 25,
   "icon": "Flame-projectile",

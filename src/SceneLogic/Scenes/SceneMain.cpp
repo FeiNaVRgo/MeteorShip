@@ -36,6 +36,8 @@
 #include "Systems/Queries.h"
 #include "Systems/Spatial/CullingSystem.h"
 #include "Systems/Spatial/SpatialIndexSystem.h"
+#include "UI/Console.h"
+#include "UI/ItemCard.h"
 #include "Utility/DataPath.h"
 #include "Utility/Log.h"
 #include "Utility/Random.h"
@@ -122,6 +124,10 @@ namespace ms::scene_logic::scenes {
         });
         ui.root = std::make_unique<ui::UINode>();
         inventoryPanel.build(*ui.root);
+        // an item dragged out of the inventory is thrown into space towards the mouse
+        inventoryPanel.setThrowHandler([this](const inventory::SlotAddress& source, const sf::Vector2f releasedAt) {
+            throwItem(source, releasedAt);
+        });
         shop.setCatalog(catalog.getShopItems());
         startingLoadout = inventory.saveLoadout();
     }
@@ -161,7 +167,21 @@ namespace ms::scene_logic::scenes {
             if (key.code == sf::Keyboard::Key::F3) captureRequested = true;
             // pause while playing, resume while paused; nothing during game over
             if (key.code == sf::Keyboard::Key::Escape) setPaused(state == GameState::Playing);
+            // picks up the item the prompt names (on the next step)
+            if (key.code == sf::Keyboard::Key::E && state == GameState::Playing) pickupSystem->requestInteract();
         });
+        // the inventory does its own mouse handling: hover cards, drag and drop, throwing out
+        listen<sf::Event::MouseButtonPressed>([this](const sf::Event::MouseButtonPressed& press) {
+            if (press.button == sf::Mouse::Button::Left) inventoryPanel.pointerPressed(sf::Vector2f(press.position));
+        });
+        listen<sf::Event::MouseButtonReleased>([this](const sf::Event::MouseButtonReleased& release) {
+            if (release.button == sf::Mouse::Button::Left) inventoryPanel.pointerReleased(sf::Vector2f(release.position));
+        });
+        listen<sf::Event::MouseMoved>([this](const sf::Event::MouseMoved& move) {
+            inventoryPanel.pointerMoved(sf::Vector2f(move.position));
+        });
+        listen<sf::Event::MouseLeft>([this](const sf::Event::MouseLeft&) { inventoryPanel.pointerLeft(); });
+        listen<sf::Event::FocusLost>([this](const sf::Event::FocusLost&) { inventoryPanel.pointerCancelled(); });
     }
 
     void SceneMain::init() {
@@ -176,7 +196,6 @@ namespace ms::scene_logic::scenes {
         stats = {};
         newBestScore = false;
         announcedWave = 0;
-        warnedInventoryFull = false;
         spawnRequests.clear();
         scrap = 0;
         shopOpen = false;
@@ -460,18 +479,93 @@ namespace ms::scene_logic::scenes {
             systems::triggerAction(*world, "pickup_scrap", playerEntity.value_or(ecs::NullEntity));
             return true;
         }
-        const auto* spell = catalog.findSpell(pickup.spellId);
-        if (!spell) return false;
-        if (!inventory.storeSpell(*spell)) {
-            // stays where it is until there's room (or it times out)
-            if (!std::exchange(warnedInventoryFull, true)) {
-                logging::info("Spell inventory is full; make room to pick up '{}'", spell->getName());
+        // an item: it goes back into the inventory just as it was thrown out
+        std::string name;
+        if (pickup.spell) {
+            name = pickup.spell->getName();
+            if (!inventory.storeSpell(*pickup.spell)) {
+                inventoryPanel.showMessage("No free spell slot for " + name + ". Throw something out to make room.");
+                return false;
             }
+        } else if (pickup.turret) {
+            name = pickup.turret->getName();
+            if (!inventory.storeTurret(*pickup.turret)) {
+                inventoryPanel.showMessage("No free turret mount for " + name + ". Throw one out to make room.");
+                return false;
+            }
+        } else {
             return false;
         }
+        inventoryPanel.showMessage("Picked up " + name + ".");
         systems::triggerAction(*world, "pickup", playerEntity.value_or(ecs::NullEntity));
-        logging::info("Picked up {}", spell->getName());
+        logging::info("Picked up {}", name);
         return true;
+    }
+
+    void SceneMain::throwItem(const inventory::SlotAddress& source, const sf::Vector2f releasedAt) {
+        if (state != GameState::Playing) return;
+        const auto* ship = playerTransform();
+        if (!ship || playerHull().dead) return;
+        // copied now: spawning the pickup may move the component pools
+        const auto shipPosition = ship->getPosition();
+        const auto aim = game.getMainWindow().mapPixelToCoords(sf::Vector2i(releasedAt), world->getCamera());
+        auto direction = aim - shipPosition;
+        direction = direction.lengthSquared() > 1.f ? direction.normalized() : sf::Vector2f{0.f, -1.f};
+        // it leaves from just outside the hull and glides towards the mouse
+        constexpr float throwOffset = 28.f;
+        const auto start = shipPosition + direction * throwOffset;
+        const auto velocity = direction * pickupSystem->getTuning().throwSpeed;
+
+        std::string name;
+        ecs::Entity thrown = ecs::NullEntity;
+        if (source.holdsSpell()) {
+            auto spell = inventory.takeSpell(source);
+            if (!spell) return;
+            name = spell->getName();
+            thrown = factory.spawnItem(std::move(*spell), start, velocity);
+        } else {
+            auto turret = inventory.takeTurret(source.index);
+            if (!turret) return;
+            name = turret->getName();
+            thrown = factory.spawnItem(std::move(*turret), start, velocity);
+        }
+        inventoryPanel.showMessage("Threw out " + name + ". Fly close and press E to pick it up again.");
+        systems::triggerAction(*world, "throw_item", thrown);
+    }
+
+    void SceneMain::drawPickupPrompt(nk_context* ctx, const sf::Vector2u window) const {
+        if (state != GameState::Playing || ui::Console::isOpen()) return;
+        const auto entity = pickupSystem->getInteractable();
+        auto& ecs = world->getECS();
+        if (!entity || !ecs.isEntityAlive(*entity)) return;
+        const auto* pickup = ecs.tryGetComponent<components::Pickup>(*entity);
+        const auto* transform = ecs.tryGetComponent<components::Transform>(*entity);
+        if (!pickup || pickup->taken || !transform) return;
+
+        const auto center = sf::Vector2f(game.getMainWindow().mapCoordsToPixel(transform->getPosition(),
+                                                                                 world->getCamera()));
+        const bool room = pickup->spell    ? inventory.hasFreeSpellSlot()
+                        : pickup->turret   ? inventory.hasFreeTurretMount()
+                                           : true;
+        const std::string label = pickup->label.empty() ? "it" : pickup->label;
+        // above the item; red when it wouldn't fit
+        constexpr float itemHalfSize = 18.f;
+        ui::drawPrompt(ctx, "PickupPrompt", window, center - sf::Vector2f{0.f, itemHalfSize + 4.f},
+                       room ? "Press E to pick up " + label : "No room for " + label + " - throw something out",
+                       room ? nk_rgb(255, 230, 140) : nk_rgb(240, 110, 100));
+
+        // and its card beside it, as when hovering it in the inventory
+        const sf::FloatRect anchor{center - sf::Vector2f{itemHalfSize, itemHalfSize}, {2.f * itemHalfSize, 2.f * itemHalfSize}};
+        const ui::ItemCardOptions options{.windowName = "PickupCard"};
+        if (pickup->spell) {
+            ui::drawItemCard(ctx, window, anchor,
+                             {.info = inventory::describe(*pickup->spell), .icon = pickup->spell->getIcon()}, options);
+        } else if (pickup->turret) {
+            ui::drawItemCard(ctx, window, anchor,
+                             {.info = inventory::describe(*pickup->turret), .icon = pickup->turret->getIcon(),
+                              .turret = pickup->turret.get()},
+                             options);
+        }
     }
 
     void SceneMain::enterGameOver() {
@@ -584,6 +678,8 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::drawUI(nk_context* ctx) {
+        // the inventory takes the mouse only while playing (and not while typing in the console)
+        inventoryPanel.setEnabled(state == GameState::Playing && !ui::Console::isOpen());
         inventoryPanel.update();
         SceneBase::drawUI(ctx); // the inventory
         const auto window = game.getMainWindow().getSize();
@@ -592,6 +688,8 @@ namespace ms::scene_logic::scenes {
         hud.drawStatus(ctx, window, {.hull = hull, .stats = stats, .waves = waves, .bestScore = bestScore.get(),
                                      .scrap = scrap, .shopOpen = shopOpen});
         if (world->debugDraw) hud.drawDebug(ctx, window, debugView());
+        // "Press E to pick up ..." over the item the ship is next to (under the shop)
+        drawPickupPrompt(ctx, window);
 
         if (shopOpen && state == GameState::Playing) {
             inventoryPanel.setBlocker(ui::GameHud::shopBounds(window));
@@ -604,6 +702,8 @@ namespace ms::scene_logic::scenes {
         } else {
             inventoryPanel.setBlocker(std::nullopt);
         }
+        // the hovered item's card, or the item being dragged, in front of the panels above
+        inventoryPanel.drawOverlay(ctx, window);
 
         if (state != GameState::Playing) {
             const auto choice = hud.drawRunMenu(ctx, window, {.gameOver = state == GameState::GameOver, .stats = stats,

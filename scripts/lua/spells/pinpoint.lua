@@ -1,7 +1,8 @@
 -- Pinpoint of Light (assets/entities/spells/pinpoint_of_light.json): a white-hot point that
 -- passes through everything, burning whatever it is inside every step, and goes off in a
 -- small blast where its life runs out. Its friendly fire hurts anyone, the shooter too once
--- the beam has flown clear of it.
+-- the beam has flown clear of it. The burn and who it may hit are the engine's piercing
+-- (as Noita's Piercing Shot); this script adds the blast and the line behind it.
 --
 -- How it looks: the point is the projectile's sprite with the pinpoint_speck material (it
 -- flickers, and swells just before it goes off; set on "launch" in the JSON). Behind it runs
@@ -13,7 +14,8 @@ local SPEED_VARIANCE = 50 / 850 -- either side of its speed: 800-900 px/s from t
 local LIFE_VARIANCE = 7 / 60    -- s either side of its life: 83-97 steps from the JSON's 1.5 s
 local BLAST_RADIUS = 20         -- px, plus whatever radius the modifiers before it add
 local BLAST_DAMAGE = 10
-local SHOOTER_GRACE = 6 / 60    -- s before it can hit whoever fired it
+local SHOOTER_GRACE = 4.5 / 60  -- s before the blast can hit whoever fired it: from the 5th
+                                -- step, as the engine's piercing friendly fire
 
 local LINE_TIME = 0.1           -- s: the line runs back to where the point was this long ago
 local LINE_WIDTH = 4            -- px at the head; the shader keeps the white-hot middle thinner
@@ -22,13 +24,11 @@ local LINE_GLOW = 4
 local LINE_SHADER = "pinpoint_trail"
 local WHITE = sf.Color(255, 255, 255, 255)
 
--- the beams in flight, so the hit handler below can skip everything else quickly
-local beams = {}
 -- the lines being drawn (line -> true), and each flying beam's line
 local lines = {}
 local line_of = {}
 
--- friendly fire: anyone with health, except the shooter while the beam is leaving it
+-- the blast's friendly fire: anyone with health, except the shooter while the beam is leaving it
 local function may_hit(ecs, shot, target)
     local projectile = ecs:get_projectile(shot)
     if target == projectile.owner then return projectile.age >= SHOOTER_GRACE end
@@ -155,12 +155,6 @@ end)
 function pinpoint_on_init(context)
     local ecs = context.world.ecs
     local shot = context.projectile_entity
-    -- beams removed without on_death (a restart) are forgotten here
-    for beam in pairs(beams) do
-        if not ecs:is_entity_alive(beam) then beams[beam] = nil end
-    end
-    beams[shot] = true
-
     local projectile = ecs:get_projectile(shot)
     projectile.life_time = projectile.life_time + (math.random() * 2 - 1) * LIFE_VARIANCE
     local body = ecs:get_rigidbody(shot)
@@ -171,55 +165,16 @@ function pinpoint_on_init(context)
     local damage = ecs:get_damage_amount(shot)
     local state = ecs:state(shot)
     state.pinpoint_blast = BLAST_RADIUS + damage.radius
-    state.pinpoint_touched = {}
     damage.radius = 0
 
     start_line(ecs, shot)
 end
-
--- the engine never lets a shot hit its shooter; this one can, after the grace
-function pinpoint_can_hit(context)
-    local ecs = context.world.ecs
-    if context.target_entity == ecs:get_projectile(context.projectile_entity).owner then
-        return may_hit(ecs, context.projectile_entity, context.target_entity)
-    end
-end
-
--- The engine only lands a shot's damage on the first step of each contact, once per
--- target. Hit events come every step two hitboxes overlap, so the rest of the burn (the
--- spell's damage again, every step it stays inside) is dealt from here.
-game.event_handler:on_hit_detected(function(event)
-    if next(beams) == nil then return end
-    local shot, target = event.first, event.second
-    if not beams[shot] then shot, target = target, shot end
-    if not beams[shot] then return end
-    local world = game.world
-    if world == nil then return end
-    local ecs = world.ecs
-    if not ecs:is_entity_alive(shot) or not ecs:has_projectile(shot) then
-        beams[shot] = nil
-        return
-    end
-    if not ecs:is_entity_alive(target) or not ecs:has_health(target) or not may_hit(ecs, shot, target) then
-        return
-    end
-    local touched = ecs:state(shot).pinpoint_touched
-    if touched == nil then return end
-    if not touched[target] then
-        -- the first step of the first contact is the engine's hit (crits, modifiers, sparks)
-        touched[target] = true
-        return
-    end
-    local damage = ecs:get_damage_amount(shot)
-    ecs:damage(target, damage.amount, shot, damage.type)
-end)
 
 -- the speck goes off where the beam ends
 function pinpoint_on_death(context)
     local world = context.world
     local ecs = world.ecs
     local shot = context.projectile_entity
-    beams[shot] = nil
     if not ecs:has_transform(shot) then return end
     local centre = ecs:get_transform(shot).position
     local line = line_of[shot]
@@ -238,8 +193,8 @@ function pinpoint_on_death(context)
 end
 
 -- F5 runs this file again with empty tables. The lines drawn before would stay on screen
--- with nothing to update or remove them, so they go, and the beams still flying are taken
--- up again (their burn and a new line).
+-- with nothing to update or remove them, so they go, and the beams still flying get a new
+-- line.
 do
     local world = game.world
     if world ~= nil then
@@ -251,8 +206,7 @@ do
             end
         end
         for _, shot in ipairs(ecs:entities_with_projectile()) do
-            if ecs:state(shot).pinpoint_touched ~= nil then
-                beams[shot] = true
+            if ecs:state(shot).pinpoint_blast ~= nil then
                 start_line(ecs, shot)
             end
         end

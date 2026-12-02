@@ -1,6 +1,7 @@
 {
   "id": "enemy_seeker",
   "name": "Hunter Missile",
+  "description": "A slow missile that turns to chase your ship.",
   "type": "projectile",
   "enemy_only": true,
   "icon": "Missile-projectile",

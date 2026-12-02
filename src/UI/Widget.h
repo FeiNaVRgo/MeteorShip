@@ -27,11 +27,20 @@ namespace ms::ui {
             std::optional<nk_style_button> style;
         };
 
+        // One inventory slot, drawn only: ui::InventoryPanel does the mouse handling
+        // (drag and drop), so the slot works the same whichever window has Nuklear's focus.
         struct InventorySlotWidget {
+            enum class Highlight {
+                None,
+                Hovered,     // the mouse is over it
+                Dragged,     // its item is being dragged (shown faded)
+                DropAllowed, // the dragged item can be dropped here
+                DropRefused  // the dragged item is over it but can't go here
+            };
+
             std::string itemName;
             std::optional<sf::Sprite> icon;
-            std::function<void()> onClick;
-            bool selected = false;
+            Highlight highlight = Highlight::None;
             bool visible = true;
             int usesLeft = -1; // shown in the corner for spells with limited uses; -1 = unlimited
         };

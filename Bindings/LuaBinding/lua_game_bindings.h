@@ -481,6 +481,7 @@ namespace ms::scripting {
             "friendly_fire", &Projectile::friendlyFire,
             "piercing", &Projectile::piercing,
             "penetrating", &Projectile::penetrating,
+            "damage_every", &Projectile::damageEvery,
             "pending_removal", &Projectile::pendingRemoval,
             "trigger_type", &Projectile::triggerType,
             "payload_formation", &Projectile::payloadFormation,
@@ -504,8 +505,9 @@ namespace ms::scripting {
             "has_hit_entity", [](const Projectile& value, ecs::Entity entity) { return value.hitEntities.contains(entity); },
             "mark_hit_entity", [](Projectile& value, ecs::Entity entity) { value.hitEntities.insert(entity); },
             "clear_hit_entities", [](Projectile& value) { value.hitEntities.clear(); },
-            // each target takes a projectile's damage once; clear it to let a kept
-            // (bouncing, returning) projectile hurt the same target again
+            // each target takes a projectile's damage once (a piercing one: every step it
+            // is inside); clear it to let a kept (bouncing, returning) projectile hurt the
+            // same target again
             "has_damaged_entity", [](const Projectile& value, ecs::Entity entity) {
                 return value.damagedEntities.contains(entity);
             },
@@ -675,9 +677,10 @@ namespace ms::scripting {
                 const auto enemy = systems::nearestEnemy(world, position, onScreenOnly.value_or(true));
                 return enemy == ecs::NullEntity ? std::nullopt : std::optional(enemy);
             },
-            // world:spawn_pickup(sprite, position, on_collect [, {life, magnetic, scale, glow}])
-            // -> the pickup. on_collect(context) runs when the ship flies over it; return
-            // false to leave it lying there (nothing, or true, takes it)
+            // world:spawn_pickup(sprite, position, on_collect [, {life, magnetic, scale, glow,
+            // interact, label}]) -> the pickup. on_collect(context) runs when the ship flies
+            // over it (with interact: when E is pressed next to it, under a "Press E to pick
+            // up <label>" prompt); return false to leave it lying there (nothing, or true, takes it)
             "spawn_pickup", [](World& world, const std::string& sprite, const sf::Vector2f& position,
                                sol::protected_function onCollect, sol::optional<sol::table> options) {
                 components::Pickup pickup;
@@ -687,6 +690,8 @@ namespace ms::scripting {
                     pickup.magnetic = options->get_or("magnetic", pickup.magnetic);
                     look.scale = options->get_or("scale", look.scale);
                     look.glow = options->get_or("glow", look.glow);
+                    pickup.interact = options->get_or("interact", pickup.interact);
+                    pickup.label = options->get_or("label", pickup.label);
                 }
                 pickup.onCollect = [onCollect = std::move(onCollect)](PickupContext& context) {
                     const auto result = onCollect(context);

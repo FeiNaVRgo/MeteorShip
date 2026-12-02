@@ -1,8 +1,8 @@
 {
   "id": "launcher",
   "name": "Launcher",
+  "description": "Fires seeker missiles at the weakest enemy on screen.",
   "icon": "Missile-projectile",
-  "spell_slots": 2,
   "price": 110,
   "script": "scripts/lua/turrets/arsenal.lua",
   "target": "target_weakest",
@@ -35,7 +35,7 @@
     "mana_max": 100,
     "mana_charge_speed": 22,
     "speed_multiplier": 1,
-    "capacity": 3
+    "capacity": 2
   },
   "spells": [
     "seeker_missile",

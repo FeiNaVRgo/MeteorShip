@@ -144,6 +144,9 @@ namespace ms::inventory {
         opt<float> critChanceBonus; // percent chance of a critical hit (CritMultiplier x damage)
         opt<float> damage;
         opt<components::DamageType> damageType; // what its hits deal (default projectile)
+        // s: how soon a piercing shot hurts a target it is still inside again (Noita's
+        // "Does Damage Every"); without it, every step
+        opt<float> damageEvery;
 
         float lifeTime{};
         opt<float> timerLifeTime;
@@ -154,14 +157,16 @@ namespace ms::inventory {
         TriggerType triggerType = TriggerType::None;
 
         // Adds a modifier on top: numbers add up, flags switch on, and uses, the timer,
-        // the damage type and the trigger are replaced when the modifier sets them.
+        // the damage type, damage_every and the trigger are replaced when the modifier
+        // sets them.
         void combine(const ProjectileStats& mod) {
             constexpr auto summed = std::tuple{
                 &ProjectileStats::damage, &ProjectileStats::speed, &ProjectileStats::castDelay,
                 &ProjectileStats::rechargeTime, &ProjectileStats::manaDrain, &ProjectileStats::spreadModification,
                 &ProjectileStats::radius, &ProjectileStats::critChanceBonus};
             constexpr auto replaced =
-                std::tuple{&ProjectileStats::uses, &ProjectileStats::timerLifeTime, &ProjectileStats::damageType};
+                std::tuple{&ProjectileStats::uses, &ProjectileStats::timerLifeTime, &ProjectileStats::damageType,
+                           &ProjectileStats::damageEvery};
             constexpr auto flags = std::tuple{
                 &ProjectileStats::friendlyFire, &ProjectileStats::Piercing, &ProjectileStats::Penetrating};
 
@@ -313,6 +318,7 @@ namespace ms::inventory {
 
     class Spell {
         std::string name = "Unnamed";
+        std::string description; // "description": a line for its card; empty = say what its kind does
         std::optional<sf::Sprite> icon;
         std::optional<graphics::AnimatedSprite> projectileSprite;
         float projectileGlow = 3.5f;
@@ -334,6 +340,8 @@ namespace ms::inventory {
         template<typename Self>
         [[nodiscard]] auto& getProjectileType(this Self& self) { return self.type; }
         [[nodiscard]] const std::string& getName() const { return name; }
+        [[nodiscard]] const std::string& getDescription() const { return description; }
+        void setDescription(std::string text) { description = std::move(text); }
         [[nodiscard]] const sf::Sprite* getIcon() const { return icon ? &*icon : nullptr; }
         void setIcon(sf::Sprite s) { icon = std::move(s); }
 

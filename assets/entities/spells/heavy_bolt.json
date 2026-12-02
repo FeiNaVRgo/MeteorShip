@@ -1,6 +1,7 @@
 {
   "id": "heavy_bolt",
   "name": "Heavy Bolt",
+  "description": "A slow, heavy bolt of fire.",
   "type": "projectile",
   "enemy_only": true,
   "icon": "Flame-projectile",

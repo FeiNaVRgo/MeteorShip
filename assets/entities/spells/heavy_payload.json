@@ -1,6 +1,7 @@
 {
   "id": "heavy_payload",
   "name": "Heavy Payload",
+  "description": "The next spell hits much harder but flies slower and takes longer to cast.",
   "type": "modifier",
   "price": 30,
   "icon": "Impact",

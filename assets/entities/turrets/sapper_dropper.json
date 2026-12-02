@@ -1,9 +1,9 @@
 {
   "id": "sapper_dropper",
   "name": "Sapper Dropper",
+  "description": "Leaves mines behind.",
   "enemy_only": true,
   "icon": "Explosion",
-  "spell_slots": 1,
   "fire_sound": "pickup",
   "fire_volume": 0.25,
   "stats": {

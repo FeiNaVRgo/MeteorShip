@@ -1,6 +1,7 @@
 {
   "id": "scout_bolt",
   "name": "Scout Bolt",
+  "description": "A small, slow bolt.",
   "type": "projectile",
   "enemy_only": true,
   "icon": "Frost-projectile",

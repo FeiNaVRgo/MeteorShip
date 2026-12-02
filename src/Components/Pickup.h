@@ -2,6 +2,8 @@
 #define METEORSHIP_PICKUP_H
 
 #include <functional>
+#include <limits>
+#include <memory>
 #include <string>
 
 #include <SFML/System/Vector2.hpp>
@@ -10,6 +12,11 @@
 
 namespace ms {
     class World;
+}
+
+namespace ms::inventory {
+    class Spell;
+    class Turret;
 }
 
 namespace ms::components {
@@ -21,18 +28,32 @@ namespace ms::components {
         sf::Vector2f position{};
     };
 
-    // Something lying in space: a spell an enemy dropped, scrap for the shop, or one a
-    // script made (world:spawn_pickup). Flying over it collects it; magnetic ones also
-    // drift towards a ship close by. It disappears on its own after a while.
+    // Something lying in space: a spell or turret (an enemy's loot, or one thrown out of
+    // the inventory), scrap for the shop, or one a script made (world:spawn_pickup).
+    // Scrap and script pickups are collected by flying over them; magnetic ones also
+    // drift towards a ship close by. Items (and script pickups with `interact`) wait for
+    // the interact key (E) while the ship is close. Loot and scrap disappear after a while.
     struct Pickup {
-        std::string spellId;
-        int scrap = 0;          // above 0: scrap worth this much instead of a spell
-        float lifeLeft = 15.f;  // seconds
+        // A spell or a turret, kept exactly as it was: a thrown spell keeps its uses
+        // left, a thrown turret its spells and mana. Shared, so copies stay cheap.
+        std::shared_ptr<const inventory::Spell> spell;
+        std::shared_ptr<const inventory::Turret> turret;
+        int scrap = 0;          // above 0: scrap worth this much
+        float lifeLeft = 15.f;  // seconds; Forever for things that stay (thrown items)
         bool taken = false;
         bool magnetic = false;  // drifts to a ship within PickupTuning::magnetRadius (scrap does)
-        // A script's pickup: runs when the ship flies over it instead of the spell /
-        // scrap handling; returns whether it was taken (false leaves it lying there).
+        // collected with the interact key (E) while the ship is within
+        // PickupTuning::interactRadius, instead of by flying over it; the prompt names `label`
+        bool interact = false;
+        std::string label;
+        sf::Vector2f velocity{}; // px/s; a thrown item glides out and slows down
+        // A script's pickup: runs when the ship collects it instead of the item / scrap
+        // handling; returns whether it was taken (false leaves it lying there).
         std::function<bool(PickupContext&)> onCollect;
+
+        static constexpr float Forever = std::numeric_limits<float>::infinity();
+
+        [[nodiscard]] bool holdsItem() const { return spell || turret; }
     };
 
     // How the ship collects things ("pickups" in player_ship.json).
@@ -42,6 +63,9 @@ namespace ms::components {
         float magnetRadius = 180.f;  // "magnet_radius": px; magnetic pickups drift in from this close
         float magnetSpeed = 420.f;   // "magnet_speed": px/s
         float spinSpeed = 90.f;      // degrees/s
+        float interactRadius = 70.f; // "interact_radius": px; E picks up an item this close
+        float throwSpeed = 360.f;    // "throw_speed": px/s an item leaves the ship at when thrown
+        float glideDrag = 2.5f;      // a thrown item loses this fraction of its speed per second (roughly)
     };
 }
 

@@ -1,6 +1,7 @@
 {
   "id": "fuse_orb",
   "name": "Fuse Orb",
+  "description": "A slow orb that releases the spell after it 0.4 seconds after firing.",
   "type": "projectile",
   "price": 35,
   "icon": "Flame-projectile",

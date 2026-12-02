@@ -1,6 +1,7 @@
 {
   "id": "knockback_modifier",
   "name": "Knockback Modifier",
+  "description": "The next spell shoves whatever it hits away from the shot.",
   "starting": true,
   "type": "modifier",
   "price": 30,

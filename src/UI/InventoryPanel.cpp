@@ -3,11 +3,24 @@
 #include <algorithm>
 #include <utility>
 
+#include "Inventory/ItemInfo.h"
+#include "UI/ItemCard.h"
 #include "UI/UINode.h"
 
 namespace ms::ui {
     using inventory::SlotAddress;
     using inventory::SlotCollection;
+    using Highlight = widgets::InventorySlotWidget::Highlight;
+
+    namespace {
+        sf::FloatRect rectOf(const UINode& node) { return {node.absPos, node.absSize}; }
+
+        // the rect grown by `by` on every side
+        bool nearRect(const sf::FloatRect rect, const sf::Vector2f point, const float by) {
+            return point.x >= rect.position.x - by && point.y >= rect.position.y - by &&
+                   point.x < rect.position.x + rect.size.x + by && point.y < rect.position.y + rect.size.y + by;
+        }
+    }
 
     UINode& InventoryPanel::addLabel(std::string text, const sf::Vector2f position, const sf::Vector2f size) {
         auto& node = root->add(widgets::LabelWidget{.text = std::move(text)}, size);
@@ -18,26 +31,16 @@ namespace ms::ui {
     UINode& InventoryPanel::addSlot(const SlotAddress& address, const sf::Vector2f position) {
         auto& node = root->add(widgets::InventorySlotWidget{}, {SlotSize, SlotSize});
         node.alignToParent(Alignment::TopLeft, position);
-        auto* widget = node.getWidget<widgets::InventorySlotWidget>();
-        widget->onClick = [this, address] {
-            interactionPending = true;
-            const auto result = inventory.clickSlot(address);
-            if (statusLabel) statusLabel->text = result.message;
-        };
-        slots.push_back({address, &node, widget});
+        slots.push_back({address, &node, node.getWidget<widgets::InventorySlotWidget>()});
         return node;
     }
 
     void InventoryPanel::addTurretMount(const std::size_t turretIndex, const float x) {
         addSlot({SlotCollection::TurretMount, turretIndex}, {x, SlotRowY});
 
-        // the A/M target mode toggle in the slot's bottom-right corner
-        auto& toggle = root->add(
-            widgets::ButtonWidget{.text = "A", .onClick = [this, turretIndex] {
-                interactionPending = true;
-                inventory.toggleTurretTargetMode(turretIndex);
-            }},
-            {ModeButtonSize, ModeButtonSize});
+        // the A/M target mode toggle in the slot's bottom-right corner; the panel takes
+        // its clicks (pointerPressed), the button only shows the mode
+        auto& toggle = root->add(widgets::ButtonWidget{.text = "A"}, {ModeButtonSize, ModeButtonSize});
         toggle.alignToParent(Alignment::TopLeft,
                              {x + SlotSize - ModeButtonSize, SlotRowY + SlotSize - ModeButtonSize});
         modeToggles.push_back({turretIndex, &toggle, toggle.getWidget<widgets::ButtonWidget>()});
@@ -45,7 +48,7 @@ namespace ms::ui {
         // mana and recharge bars to the right of the slot
         auto& bars = root->add(widgets::TurretStatusWidget{}, {ManaBarWidth, SlotSize});
         bars.alignToParent(Alignment::TopLeft, {x + SlotSize + ManaBarGap, SlotRowY});
-        statusBars.push_back({turretIndex, bars.getWidget<widgets::TurretStatusWidget>()});
+        statusBars.push_back({turretIndex, &bars, bars.getWidget<widgets::TurretStatusWidget>()});
     }
 
     void InventoryPanel::build(UINode& node) {
@@ -54,6 +57,7 @@ namespace ms::ui {
         modeToggles.clear();
         statusBars.clear();
         shownVersion.reset();
+        drag.reset();
 
         const auto turretCount = inventory.turretMountCount();
         const auto spellCount = inventory.spellSlotCount();
@@ -75,7 +79,7 @@ namespace ms::ui {
         }
         columnSlotCounts.assign(turretCount, 0);
 
-        auto& status = addLabel("Click an item, then a destination slot.", {Margin, 0.f}, {StatusWidth, HeaderHeight});
+        auto& status = addLabel(HelpText, {Margin, 0.f}, {StatusWidth, HeaderHeight});
         status.alignToParent(Alignment::BottomLeft, {Margin, -Margin});
         statusLabel = status.getWidget<widgets::LabelWidget>();
 
@@ -86,7 +90,7 @@ namespace ms::ui {
         for (std::size_t turret = 0; turret < columnSlotCounts.size(); ++turret) {
             auto& count = columnSlotCounts[turret];
             const float x = Margin + static_cast<float>(turret) * TurretColumnPitch;
-            for (; count < inventory.turretSpellSlotCount(turret); ++count) {
+            for (; count < inventory.turretCapacity(turret); ++count) {
                 const float y = SlotRowY + SlotSize + Gap + static_cast<float>(count) * (SlotSize + Gap);
                 addSlot({SlotCollection::TurretSpell, count, turret}, {x, y});
             }
@@ -100,16 +104,17 @@ namespace ms::ui {
             widget->itemName = inventory.itemName(address).value_or("");
             if (const auto* icon = inventory.itemIcon(address)) widget->icon = *icon;
             else widget->icon.reset();
-            widget->selected = inventory.selectedAddress() == address;
         }
         for (const auto& [turretIndex, node, widget] : modeToggles) {
             const auto* turret = inventory.turretAt(turretIndex);
             widget->text = !turret ? "-" : turret->getTargetMode() == inventory::TurretTargetMode::Automatic ? "A" : "M";
         }
+        // the dragged item may be gone (used up, or moved by a script)
+        if (drag && !inventory.hasItem(drag->source)) drag.reset();
     }
 
     void InventoryPanel::refreshGauges() {
-        for (const auto& [turretIndex, widget] : statusBars) {
+        for (const auto& [turretIndex, node, widget] : statusBars) {
             const auto* turret = inventory.turretAt(turretIndex);
             widget->visible = turret != nullptr;
             if (!turret) continue;
@@ -124,6 +129,24 @@ namespace ms::ui {
         }
     }
 
+    void InventoryPanel::refreshHighlights() {
+        const auto hovered = hoveredSlot();
+        const auto target = dragging() && pointer ? slotAt(*pointer) : std::nullopt;
+        // a spell dropped on a turret goes into the turret: its mount lights up
+        for (const auto& [address, node, widget] : slots) {
+            auto highlight = Highlight::None;
+            if (dragging()) {
+                if (address == drag->source) highlight = Highlight::Dragged;
+                else if (address == target) {
+                    highlight = inventory.canMove(drag->source, address) ? Highlight::DropAllowed : Highlight::DropRefused;
+                }
+            } else if (address == hovered && inventory.hasItem(address)) {
+                highlight = Highlight::Hovered;
+            }
+            widget->highlight = highlight;
+        }
+    }
+
     void InventoryPanel::update() {
         if (!root) return;
         if (shownVersion != inventory.getVersion()) {
@@ -131,13 +154,135 @@ namespace ms::ui {
             refreshItems();
         }
         refreshGauges();
+        refreshHighlights();
+    }
+
+    const UINode* InventoryPanel::nodeOf(const SlotAddress& address) const {
+        const auto entry = std::ranges::find(slots, address, &SlotEntry::address);
+        return entry != slots.end() ? entry->node : nullptr;
+    }
+
+    std::optional<SlotAddress> InventoryPanel::slotAt(const sf::Vector2f point) const {
+        if (blocker && blocker->contains(point)) return std::nullopt;
+        if (const auto turret = modeToggleAt(point)) return SlotAddress{SlotCollection::TurretMount, *turret};
+        for (const auto& [address, node, widget] : slots) {
+            if (widget->visible && node->contains(point)) return address;
+        }
+        for (const auto& [turretIndex, node, widget] : statusBars) {
+            if (widget->visible && node->contains(point)) return SlotAddress{SlotCollection::TurretMount, turretIndex};
+        }
+        return std::nullopt;
+    }
+
+    std::optional<std::size_t> InventoryPanel::modeToggleAt(const sf::Vector2f point) const {
+        for (const auto& [turretIndex, node, widget] : modeToggles) {
+            if (inventory.turretAt(turretIndex) && node->contains(point)) return turretIndex;
+        }
+        return std::nullopt;
+    }
+
+    bool InventoryPanel::nearPanel(const sf::Vector2f point) const {
+        return std::ranges::any_of(slots, [&](const SlotEntry& entry) {
+            return entry.widget->visible && nearRect(rectOf(*entry.node), point, DropMargin);
+        });
+    }
+
+    std::optional<SlotAddress> InventoryPanel::hoveredSlot() const {
+        if (!enabled || dragging() || !pointer) return std::nullopt;
+        return slotAt(*pointer);
+    }
+
+    void InventoryPanel::pointerPressed(const sf::Vector2f position) {
+        pointer = position;
+        drag.reset(); // one whose let-go never arrived
+        if (!enabled || (blocker && blocker->contains(position))) return;
+        if (const auto turret = modeToggleAt(position)) {
+            interactionPending = true;
+            inventory.toggleTurretTargetMode(*turret);
+            return;
+        }
+        const auto address = slotAt(position);
+        if (!address) return;
+        interactionPending = true;
+        if (inventory.hasItem(*address)) drag = Drag{.source = *address, .pressedAt = position};
+    }
+
+    void InventoryPanel::pointerMoved(const sf::Vector2f position) {
+        pointer = position;
+        if (drag && !drag->moving && (position - drag->pressedAt).length() >= DragThreshold) drag->moving = true;
+    }
+
+    void InventoryPanel::pointerReleased(const sf::Vector2f position) {
+        pointer = position;
+        if (!drag) return;
+        const auto finished = *std::exchange(drag, std::nullopt);
+        // a click without a drag does nothing; hovering already shows the card
+        if (!finished.moving || !enabled || !inventory.hasItem(finished.source)) return;
+        interactionPending = true;
+
+        if (const auto target = slotAt(position)) {
+            if (*target == finished.source) return; // put back where it was
+            showMessage(inventory.moveItem(finished.source, *target).message);
+            return;
+        }
+        // let go next to a slot, or over the shop: probably a missed drop, so it stays
+        if (nearPanel(position) || (blocker && blocker->contains(position))) {
+            showMessage("Drop it on a slot, or further away to throw it out.");
+            return;
+        }
+        if (throwHandler) throwHandler(finished.source, position);
+    }
+
+    void InventoryPanel::pointerLeft() {
+        pointer.reset();
+    }
+
+    void InventoryPanel::pointerCancelled() {
+        pointer.reset();
+        drag.reset();
+    }
+
+    void InventoryPanel::setEnabled(const bool on) {
+        if (on == enabled) return;
+        enabled = on;
+        if (!on) drag.reset();
+    }
+
+    void InventoryPanel::showMessage(std::string message) {
+        if (statusLabel) statusLabel->text = std::move(message);
+    }
+
+    void InventoryPanel::drawOverlay(nk_context* ctx, const sf::Vector2u window) const {
+        if (!enabled || !root) return;
+
+        if (dragging()) {
+            if (!pointer) return;
+            const auto& source = drag->source;
+            drawDraggedIcon(ctx, "InventoryDrag", *pointer, SlotSize, inventory.itemIcon(source),
+                            inventory.itemName(source).value_or(""));
+            return;
+        }
+
+        const auto hovered = hoveredSlot();
+        if (!hovered) return;
+        const auto* node = nodeOf(*hovered);
+        if (!node) return;
+        const ItemCardOptions options{.windowName = "InventoryCard", .inFront = true};
+        if (hovered->holdsSpell()) {
+            const auto* spell = inventory.spellAt(*hovered);
+            if (!spell) return;
+            drawItemCard(ctx, window, rectOf(*node), {.info = inventory::describe(*spell), .icon = spell->getIcon()},
+                         options);
+        } else if (const auto* turret = inventory.turretAt(hovered->index)) {
+            drawItemCard(ctx, window, rectOf(*node),
+                         {.info = inventory::describe(*turret), .icon = turret->getIcon(), .turret = turret}, options);
+        }
     }
 
     bool InventoryPanel::capturesPointer(const sf::Vector2f position) const {
+        if (drag) return true;
         if (blocker && blocker->contains(position)) return true;
-        const auto over = [position](const UINode* node) { return node && node->contains(position); };
-        return std::ranges::any_of(slots, [&](const SlotEntry& entry) { return entry.widget->visible && over(entry.node); }) ||
-               std::ranges::any_of(modeToggles, [&](const ModeToggleEntry& entry) { return over(entry.node); });
+        return slotAt(position).has_value();
     }
 
     bool InventoryPanel::consumeInteraction() {

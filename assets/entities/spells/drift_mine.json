@@ -1,6 +1,7 @@
 {
   "id": "drift_mine",
   "name": "Drift Mine",
+  "description": "Drops a mine that stays put for 9 seconds and blows up anything that comes close.",
   "type": "static_projectile",
   "price": 40,
   "icon": "Explosion",

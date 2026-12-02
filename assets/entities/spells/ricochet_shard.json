@@ -1,6 +1,7 @@
 {
   "id": "ricochet_shard",
   "name": "Ricochet Shard",
+  "description": "A cutting shard that bounces off what it hits, up to three times.",
   "type": "projectile",
   "price": 30,
   "icon": "Fire-projectile",

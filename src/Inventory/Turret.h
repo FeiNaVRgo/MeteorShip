@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <random>
@@ -29,7 +28,7 @@ namespace ms::inventory {
         float rechargeTime = 0.35f;
         float manaMax = 100.f;
         float manaChargeSpeed = 10.f;
-        std::size_t capacity = std::numeric_limits<std::size_t>::max();
+        std::size_t capacity = 0;    // how many spell slots the turret has
         float spread = 0.f;          // degrees either side of the aim, plus spells' spread_modification
         float speedMultiplier = 1.f;
     };
@@ -79,6 +78,7 @@ namespace ms::inventory {
         using DeckOrder   = std::vector<std::size_t>;
 
         std::string name;
+        std::string description; // "description": a line for its card
         std::optional<sf::Sprite> icon;
         SpellsOrder spellOrder;// for ui
         TurretStats stats;
@@ -136,15 +136,18 @@ namespace ms::inventory {
         };
 
         explicit Turret(std::string name, std::optional<sf::Sprite> icon = std::nullopt,
-                        std::size_t spellSlotCount = 0, const TurretStats& stats = {});
+                        const TurretStats& stats = {});
 
         TurretIterator begin() { return {&spellOrder, &deckOrder, 0}; }
         TurretIterator end() { return {&spellOrder, &deckOrder, deckOrder.size()}; }
         TurretIterator current() { return {&spellOrder, &deckOrder, deckCursor}; }
 
         const std::string& getName() const { return name; }
+        const std::string& getDescription() const { return description; }
+        void setDescription(std::string text) { description = std::move(text); }
         const sf::Sprite* getIcon() const { return icon ? &*icon : nullptr; }
-        std::size_t spellSlotCount() const { return spellOrder.size(); }
+        // its spell slots in deck order (empty ones too), for showing what it holds
+        const SpellsOrder& getSpells() const { return spellOrder; }
         std::size_t capacity() const { return stats.capacity; }
         const TurretStats& getStats() const { return stats; }
         float getMana() const { return mana; }
@@ -187,9 +190,6 @@ namespace ms::inventory {
         // puts a spell into a slot (for turrets that live outside the Inventory, such
         // as enemy weapons); false if the slot doesn't exist
         bool setSpell(std::size_t slot, Spell spell);
-        std::size_t addSpellSlot();
-        bool removeSpellSlot(std::size_t index);
-        bool resizeSpellSlots(std::size_t count);
 
     private:
         friend class Inventory;

@@ -1,9 +1,9 @@
 {
   "id": "dreadnought_launcher",
   "name": "Dreadnought Launcher",
+  "description": "Launches a missile that hunts your ship.",
   "enemy_only": true,
   "icon": "Missile-projectile",
-  "spell_slots": 1,
   "fire_sound": "enemy_shoot",
   "fire_volume": 0.5,
   "stats": {

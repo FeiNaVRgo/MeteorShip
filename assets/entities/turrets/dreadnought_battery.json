@@ -1,9 +1,9 @@
 {
   "id": "dreadnought_battery",
   "name": "Dreadnought Battery",
+  "description": "Fires ring after ring of bolts, each turned a little further than the last.",
   "enemy_only": true,
   "icon": "Frost-projectile",
-  "spell_slots": 7,
   "script": "scripts/lua/turrets/arsenal.lua",
   "spread_function": "spiral",
   "fire_sound": "enemy_shoot",
