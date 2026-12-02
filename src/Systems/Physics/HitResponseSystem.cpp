@@ -100,7 +100,7 @@ namespace ms::systems {
                                    context);
             // copy the candidates first: damage, effects and sounds may add entities
             if (context.explodes && ecs.isEntityAlive(projectileEntity)) {
-                for (const auto entity : world.getQuadtree().query(radius, *centre)) {
+                for (const auto entity : world.getSpatialIndex().query(radius, *centre)) {
                     if (entity == projectileEntity || !ecs.hasComponent<components::Health>(entity)) continue;
                     if (!mayHit(world, projectileEntity, entity)) continue;
                     applyProjectileDamage(world, projectileEntity, entity);

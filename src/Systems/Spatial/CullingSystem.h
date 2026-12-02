@@ -15,7 +15,7 @@
 #include "Utility/Math.h"
 
 namespace ms::systems {
-    // Deals with what is too far away to matter. Projectiles that left the indexed area
+    // Deals with what is too far away to matter. Projectiles that left the active chunks
     // around the camera are removed. An enemy left far behind (Enemy::farDistance
     // screens from the camera centre, per axis) is brought back to just outside the
     // view, on the side it was on, so outrunning a wave doesn't skip it; one with
@@ -31,14 +31,14 @@ namespace ms::systems {
         void update(float) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
-            const auto& indexed = world.getQuadtree().worldBounds;
+            const auto active = world.getSpatialIndex().activeBounds();
             const auto& camera = world.getCamera();
             returned.clear();
             despawned.clear();
 
             ecs.view<components::Projectile, components::BoundingBox>().each(
                 [&](const ecs::Entity entity, const components::Projectile&, const components::BoundingBox& box) {
-                    if (!indexed.findIntersection(box.bounds)) world.queueRemoval(entity);
+                    if (!active.findIntersection(box.bounds)) world.queueRemoval(entity);
                 });
             ecs.view<components::Enemy, components::Transform>().each(
                 [&](const ecs::Entity entity, const components::Enemy& enemy, components::Transform& transform) {

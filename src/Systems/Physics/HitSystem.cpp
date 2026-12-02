@@ -31,7 +31,7 @@ namespace ms::systems {
             [this](const ecs::Entity entity, const components::Hitbox&, const components::BoundingBox& box,
                    const components::Transform&) { boxes.push_back({entity, box.bounds}); });
 
-        overlappingPairs(world.getQuadtree(), boxes,
+        overlappingPairs(world.getSpatialIndex(), boxes,
                          [&ecs](const ecs::Entity other) { return ecs.hasComponent<components::Hitbox>(other); },
                          candidates, pairs);
 

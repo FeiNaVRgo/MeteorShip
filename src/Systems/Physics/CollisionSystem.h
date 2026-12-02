@@ -18,7 +18,7 @@
 namespace ms::systems {
     class CollisionResponseSystem;
 
-    // Pushes overlapping collision shapes apart: broad phase through the quadtree,
+    // Pushes overlapping collision shapes apart: broad phase through the chunks' quadtrees,
     // then SAT on triangle pairs (on the GPU for big batches), resolved by the
     // response system over a few solver passes.
     class CollisionSystem : public ecs::System {

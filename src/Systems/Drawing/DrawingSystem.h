@@ -204,11 +204,27 @@ namespace ms::systems {
             if (bars.getVertexCount() > 0) target.draw(bars);
         }
 
+        // The chunk grid: the active chunks framed in cyan, and one ring of the inactive
+        // chunks around them in grey (nothing there is indexed). Their coordinates and
+        // entity counts are labelled by the HUD.
+        static void drawChunks(sf::RenderTarget& target, const SpatialIndex& index) {
+            const auto& grid = index.grid();
+            index.activeRange().grown(1).forEach([&](const ChunkCoord chunk) {
+                if (!index.isActive(chunk)) graphics::drawRectOutline(target, grid.boundsOf(chunk), sf::Color(110, 110, 120));
+            });
+            sf::VertexArray frames(sf::PrimitiveType::Triangles);
+            index.forEachChunk([&](const ChunkCoord chunk, const Quadtree&) {
+                graphics::appendRectBorder(frames, grid.boundsOf(chunk), 2.f, sf::Color(70, 210, 255));
+            });
+            if (frames.getVertexCount() > 0) target.draw(frames);
+        }
+
         static void drawDebug(sf::RenderTarget& target, World& world) {
             auto& ecs = world.getECS();
-            world.getQuadtree().forEachNode([&target](const sf::FloatRect& bounds, auto) {
+            world.getSpatialIndex().forEachNode([&target](const sf::FloatRect& bounds, auto) {
                 graphics::drawRectOutline(target, bounds, sf::Color::Red);
             });
+            drawChunks(target, world.getSpatialIndex());
             ecs.view<components::BoundingBox>().each([&target](ecs::Entity, const components::BoundingBox& box) {
                 graphics::drawRectOutline(target, box.bounds, sf::Color::Green);
             });

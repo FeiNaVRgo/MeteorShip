@@ -13,7 +13,7 @@
 #include <SFML/Graphics/View.hpp>
 #include "ECS.h"
 #include "Events/EventDispatcher.h"
-#include "Systems/Spatial/Quadtree.h"
+#include "Systems/Spatial/SpatialIndex.h"
 
 namespace ms {
     class Game;
@@ -31,20 +31,21 @@ namespace ms {
     private:
         Game& game;
         ecs::ECS ecs;
-        systems::Quadtree m_quadtree;
+        systems::SpatialIndex spatialIndex;
         EventDispatcher eventDispatcher;
-        // what the player sees; the spatial index and projectile culling are centred on it
+        // what the player sees; the active chunks of the spatial index are the ones around it
         sf::View camera;
         EnemySpawner enemySpawner;
     public:
-        // draw collision outlines and the quadtree; toggled with F1 in the main scene
+        // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
         bool debugDraw = false;
 
         explicit World(Game& game);
 
         [[nodiscard]] Game& getGame() const;
         ecs::ECS& getECS();
-        systems::Quadtree& getQuadtree();
+        systems::SpatialIndex& getSpatialIndex();
+        [[nodiscard]] const systems::SpatialIndex& getSpatialIndex() const;
         EventDispatcher& getEventDispatcher();
         sf::View& getCamera();
         [[nodiscard]] const sf::View& getCamera() const;

@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -55,7 +56,15 @@ namespace ms::ui {
         std::size_t enemies = 0;
         std::size_t projectiles = 0;
         std::size_t quadtreeNodes = 0;
+        std::size_t activeChunks = 0;
+        float chunkSize = 0.f;
         std::size_t errors = 0;
+    };
+
+    // F1: a chunk's name tag, at the top-left corner of the part of it on screen
+    struct ChunkLabel {
+        sf::Vector2f position; // window pixels
+        std::string text;
     };
 
     enum class RunMenuChoice { None, Resume, Restart, MainMenu };
@@ -93,6 +102,8 @@ namespace ms::ui {
         void drawStatus(nk_context* ctx, sf::Vector2u window, const StatusView& view) const;
         // F1: numbers for chasing performance problems
         void drawDebug(nk_context* ctx, sf::Vector2u window, const DebugView& view) const;
+        // F1: the chunk tags, behind every other window
+        void drawChunkLabels(nk_context* ctx, sf::Vector2u window, std::span<const ChunkLabel> labels) const;
         // pause or game over; returns the button pressed this frame
         RunMenuChoice drawRunMenu(nk_context* ctx, sf::Vector2u window, const RunMenuView& view) const;
 

@@ -8,17 +8,17 @@
 namespace ms {
     World::World(Game& game)
         : game(game),
-          m_quadtree({{0.f, 0.f}, {
-              static_cast<float>(game.getMainWindow().getSize().x),
-              static_cast<float>(game.getMainWindow().getSize().y)}}),
-          camera(game.getMainWindow().getDefaultView()) {}
+          camera(game.getMainWindow().getDefaultView()) {
+        // the chunks under the window, until SpatialIndexSystem first picks them by the camera
+        spatialIndex.activate(sf::FloatRect({0.f, 0.f}, sf::Vector2f(game.getMainWindow().getSize())));
+    }
 
     Game& World::getGame() const { return game; }
 
     void World::clear() {
         ecs.clear();
         eventDispatcher.clear();
-        m_quadtree.clear();
+        spatialIndex.clear();
         camera = game.getMainWindow().getDefaultView();
     }
 
@@ -28,7 +28,9 @@ namespace ms {
 
     ecs::ECS& World::getECS() { return ecs; }
 
-    systems::Quadtree& World::getQuadtree() { return m_quadtree; }
+    systems::SpatialIndex& World::getSpatialIndex() { return spatialIndex; }
+
+    const systems::SpatialIndex& World::getSpatialIndex() const { return spatialIndex; }
 
     EventDispatcher& World::getEventDispatcher() { return eventDispatcher; }
 

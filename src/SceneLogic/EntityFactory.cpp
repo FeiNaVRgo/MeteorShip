@@ -45,7 +45,7 @@ namespace ms::scene_logic {
             components::Health health;
         };
 
-        // adds the body's components and puts it in the quadtree
+        // adds the body's components and puts it in the spatial index
         void attachBody(World& world, const ecs::Entity entity, BodySpec body) {
             auto& ecs = world.getECS();
             const sf::Vector2f spriteSize = body.drawable.sprite.value().sprite.getLocalBounds().size;
@@ -64,7 +64,8 @@ namespace ms::scene_logic {
                 entity, components::Hitbox{{body.hitboxes.begin(), body.hitboxes.end()}});
             ecs.addComponent<components::Rigidbody>(entity, body.rigidbody);
             ecs.addComponent<components::Health>(entity, body.health);
-            world.getQuadtree().insert(entity, bounds);
+            // indexed now so it can be hit before the next rebuild
+            world.getSpatialIndex().insertNew(entity, bounds);
         }
 
         components::Drawable drawableOf(const graphics::AnimatedSprite& sprite) {

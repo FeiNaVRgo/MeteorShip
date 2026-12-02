@@ -62,7 +62,7 @@ namespace ms::systems {
         auto& world = getWorld();
         auto& detector = world.getCollisionDetector();
         auto& entityManager = world.getECS();
-        auto& quadtree = world.getQuadtree();
+        const auto& index = world.getSpatialIndex();
 
         shapes.clear();
         shapeIndices.clear();
@@ -82,7 +82,7 @@ namespace ms::systems {
             const auto found = shapeIndices.find(entity);
             return found != shapeIndices.end() && !shapes[found->second].shape->getTriangles().empty();
         };
-        overlappingPairs(quadtree, shapes | std::views::filter([](const ShapeData& shape) {
+        overlappingPairs(index, shapes | std::views::filter([](const ShapeData& shape) {
                              return !shape.shape->getTriangles().empty();
                          }),
                          collides, candidates, entityPairs);

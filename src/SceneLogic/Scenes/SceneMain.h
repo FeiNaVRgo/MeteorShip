@@ -138,6 +138,8 @@ namespace ms::scene_logic::scenes {
         void dispatchWorldEvents();
 
         [[nodiscard]] ui::DebugView debugView() const;
+        // F1: a tag for each active chunk on screen, "(x, y) n" with n the entities indexed there
+        [[nodiscard]] std::vector<ui::ChunkLabel> chunkLabels() const;
 
     public:
         explicit SceneMain(Game& game, std::string name);

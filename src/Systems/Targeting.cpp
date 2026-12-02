@@ -15,8 +15,8 @@ namespace ms::systems {
         auto& ecs = world.getECS();
         const auto visible = utility::visibleArea(world.getCamera());
         // on screen, the search can stop at the view's edges; off screen it goes as far
-        // as the indexed area around the camera
-        const auto& area = onScreenOnly ? visible : world.getQuadtree().worldBounds;
+        // as the active chunks around the camera
+        const auto area = onScreenOnly ? visible : world.getSpatialIndex().activeBounds();
         const float maxRadius = std::max({std::abs(origin.x - area.position.x),
                                           std::abs(origin.x - (area.position.x + area.size.x)),
                                           std::abs(origin.y - area.position.y),
@@ -27,7 +27,7 @@ namespace ms::systems {
         std::unordered_set<ecs::Entity> checked;
 
         while (true) {
-            for (const auto entity : world.getQuadtree().query(utility::centeredRect(origin, {radius * 2.f, radius * 2.f}))) {
+            for (const auto entity : world.getSpatialIndex().query(utility::centeredRect(origin, {radius * 2.f, radius * 2.f}))) {
                 if (!checked.insert(entity).second || !ecs.hasComponent<components::Enemy>(entity)) continue;
                 const auto position = positionOf(ecs, entity);
                 if (!position || (onScreenOnly && !visible.contains(*position))) continue;

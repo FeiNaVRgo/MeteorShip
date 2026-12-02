@@ -79,7 +79,8 @@ namespace ms::ui {
             std::format("Entities    {}", view.entities),
             std::format("Enemies     {}", view.enemies),
             std::format("Projectiles {}", view.projectiles),
-            std::format("Quadtree    {} nodes", view.quadtreeNodes),
+            std::format("Chunks      {} active, {:.0f} px", view.activeChunks, view.chunkSize),
+            std::format("Quadtrees   {} nodes", view.quadtreeNodes),
             std::format("Errors      {}", view.errors),
         };
         constexpr float lineHeight = 16.f;
@@ -93,6 +94,33 @@ namespace ms::ui {
             nk_layout_row_dynamic(ctx, lineHeight, 1);
             for (const auto& line : lines) nk_label(ctx, line.c_str(), NK_TEXT_LEFT);
         });
+    }
+
+    void GameHud::drawChunkLabels(nk_context* ctx, const sf::Vector2u window,
+                                  const std::span<const ChunkLabel> labels) const {
+        if (labels.empty()) return;
+        // one see-through window over the whole screen that takes no input and stays at
+        // the back, so the tags never cover the inventory or take its clicks
+        constexpr const char* name = "ChunkLabels";
+        const struct nk_rect area = nk_rect(0.f, 0.f, static_cast<float>(window.x), static_cast<float>(window.y));
+        {
+            StyleScope style(ctx);
+            style.background(nk_rgba(0, 0, 0, 0));
+            nk_window_set_bounds(ctx, name, area);
+            if (nk_begin(ctx, name, area, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) {
+                auto* canvas = nk_window_get_canvas(ctx);
+                const auto* font = ctx->style.font;
+                for (const auto& [position, text] : labels) {
+                    const int length = static_cast<int>(text.size());
+                    const float width = font->width(font->userdata, font->height, text.c_str(), length);
+                    nk_fill_rect(canvas, nk_rect(position.x, position.y, width + 8.f, font->height + 4.f), 2.f,
+                                 nk_rgba(0, 0, 0, 150));
+                    nk_draw_text(canvas, nk_rect(position.x + 4.f, position.y + 2.f, width, font->height),
+                                 text.c_str(), length, font, nk_rgba(0, 0, 0, 0), nk_rgb(110, 220, 255));
+                }
+            }
+            nk_end(ctx);
+        }
     }
 
     RunMenuChoice GameHud::drawRunMenu(nk_context* ctx, const sf::Vector2u window, const RunMenuView& view) const {

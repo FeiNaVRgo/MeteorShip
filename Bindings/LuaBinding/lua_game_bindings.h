@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <vector>
 
@@ -646,27 +647,45 @@ namespace ms::scripting {
         auto eventBus = lua.new_usertype<EventBus>("EventHandling", sol::no_constructor);
         bind_event_subscribers(eventBus, AllEventTypes{});
 
-        lua.new_usertype<systems::Quadtree>("Quadtree", sol::no_constructor,
-            "world_bounds", &systems::Quadtree::worldBounds,
-            "insert", [](systems::Quadtree& tree, ecs::Entity entity, const sf::FloatRect& bounds) {
-                tree.insert(entity, bounds);
+        // world.spatial: the chunks around the camera and their quadtrees (see CUSTOM_ENTITIES.md)
+        lua.new_usertype<systems::SpatialIndex>("SpatialIndex", sol::no_constructor,
+            "chunk_size", sol::property([](const systems::SpatialIndex& index) { return index.grid().size(); }),
+            "active_bounds", sol::property(&systems::SpatialIndex::activeBounds),
+            // the old quadtree's name for the indexed area
+            "world_bounds", sol::property(&systems::SpatialIndex::activeBounds),
+            "active_chunk_count", sol::property(&systems::SpatialIndex::activeCount),
+            // index:chunk_of(position) -> x, y
+            "chunk_of", [](const systems::SpatialIndex& index, const sf::Vector2f& position) {
+                const auto chunk = index.grid().coordOf(position);
+                return std::make_tuple(chunk.x, chunk.y);
             },
-            "remove", [](systems::Quadtree& tree, ecs::Entity entity) { tree.remove(entity); },
-            "update", [](systems::Quadtree& tree, ecs::Entity entity, const sf::FloatRect& bounds) {
-                tree.update(entity, bounds);
+            "chunk_bounds", [](const systems::SpatialIndex& index, const int x, const int y) {
+                return index.grid().boundsOf(systems::ChunkCoord{x, y});
             },
-            "query", [](const systems::Quadtree& tree, const sf::FloatRect& bounds) {
-                return sol::as_table(tree.query(bounds));
+            "is_active", [](const systems::SpatialIndex& index, const sf::Vector2f& position) {
+                return index.isActive(index.grid().coordOf(position));
             },
-            "query_radius", [](const systems::Quadtree& tree, float radius, const sf::Vector2f& point) {
-                return sol::as_table(tree.query(radius, point));
+            "insert", [](systems::SpatialIndex& index, ecs::Entity entity, const sf::FloatRect& bounds) {
+                index.insert(entity, bounds);
             },
-            "query_all", [](const systems::Quadtree& tree) { return sol::as_table(tree.queryAll()); },
-            "clear", &systems::Quadtree::clear);
+            "remove", [](systems::SpatialIndex& index, ecs::Entity entity) { index.remove(entity); },
+            "update", [](systems::SpatialIndex& index, ecs::Entity entity, const sf::FloatRect& bounds) {
+                index.update(entity, bounds);
+            },
+            "query", [](const systems::SpatialIndex& index, const sf::FloatRect& bounds) {
+                return sol::as_table(index.query(bounds));
+            },
+            "query_radius", [](const systems::SpatialIndex& index, float radius, const sf::Vector2f& point) {
+                return sol::as_table(index.query(radius, point));
+            },
+            "query_all", [](const systems::SpatialIndex& index) { return sol::as_table(index.queryAll()); },
+            "clear", &systems::SpatialIndex::clear);
         lua.new_usertype<World>("World", sol::no_constructor,
             "game", sol::property(&World::getGame),
             "ecs", sol::property(&World::getECS),
-            "quadtree", sol::property(&World::getQuadtree),
+            "spatial", sol::property(sol::resolve<systems::SpatialIndex&()>(&World::getSpatialIndex)),
+            // the old name, so existing scripts keep working
+            "quadtree", sol::property(sol::resolve<systems::SpatialIndex&()>(&World::getSpatialIndex)),
             "event_dispatcher", sol::property(&World::getEventDispatcher),
             "main_window", sol::property(&World::getMainWindow),
             "collision_detector", sol::property(&World::getCollisionDetector),

@@ -672,9 +672,27 @@ namespace ms::scene_logic::scenes {
             .entities = ecs.getAliveCount(),
             .enemies = ecs.count<components::Enemy>(),
             .projectiles = ecs.count<components::Projectile>(),
-            .quadtreeNodes = world->getQuadtree().nodeCount(),
+            .quadtreeNodes = world->getSpatialIndex().nodeCount(),
+            .activeChunks = world->getSpatialIndex().activeCount(),
+            .chunkSize = world->getSpatialIndex().grid().size(),
             .errors = logging::errorCount(),
         };
+    }
+
+    std::vector<ui::ChunkLabel> SceneMain::chunkLabels() const {
+        std::vector<ui::ChunkLabel> labels;
+        const auto& index = world->getSpatialIndex();
+        const auto& camera = world->getCamera();
+        const auto visible = utility::visibleArea(camera);
+        const auto& window = game.getMainWindow();
+        index.forEachChunk([&](const systems::ChunkCoord chunk, const systems::Quadtree& tree) {
+            const auto shown = index.grid().boundsOf(chunk).findIntersection(visible);
+            if (!shown) return;
+            const auto corner = sf::Vector2f(window.mapCoordsToPixel(shown->position, camera));
+            labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f),
+                              .text = std::format("({}, {})  {}", chunk.x, chunk.y, tree.queryAll().size())});
+        });
+        return labels;
     }
 
     void SceneMain::drawUI(nk_context* ctx) {
@@ -687,7 +705,10 @@ namespace ms::scene_logic::scenes {
 
         hud.drawStatus(ctx, window, {.hull = hull, .stats = stats, .waves = waves, .bestScore = bestScore.get(),
                                      .scrap = scrap, .shopOpen = shopOpen});
-        if (world->debugDraw) hud.drawDebug(ctx, window, debugView());
+        if (world->debugDraw) {
+            hud.drawChunkLabels(ctx, window, chunkLabels());
+            hud.drawDebug(ctx, window, debugView());
+        }
         // "Press E to pick up ..." over the item the ship is next to (under the shop)
         drawPickupPrompt(ctx, window);
 

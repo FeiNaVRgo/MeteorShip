@@ -43,6 +43,17 @@ namespace ms::graphics {
             triangles.append(sf::Vertex{corner, color});
         }
     }
+
+    // a frame `thickness` wide just inside the rectangle, appended to a Triangles array
+    inline void appendRectBorder(sf::VertexArray& triangles, const sf::FloatRect& rect, const float thickness,
+                                 const sf::Color color) {
+        const auto& p = rect.position;
+        const auto& s = rect.size;
+        appendRect(triangles, {p, {s.x, thickness}}, color);
+        appendRect(triangles, {{p.x, p.y + s.y - thickness}, {s.x, thickness}}, color);
+        appendRect(triangles, {{p.x, p.y + thickness}, {thickness, s.y - 2.f * thickness}}, color);
+        appendRect(triangles, {{p.x + s.x - thickness, p.y + thickness}, {thickness, s.y - 2.f * thickness}}, color);
+    }
 }
 
 #endif //METEORSHIP_DEBUGDRAW_H

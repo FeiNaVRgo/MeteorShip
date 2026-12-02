@@ -135,7 +135,7 @@ end
 function falloff_on_explode(context)
     local ecs = context.world.ecs
     local centre = ecs:get_transform(context.projectile_entity).position
-    for _, e in ipairs(context.world.quadtree:query_radius(context.radius, centre)) do
+    for _, e in ipairs(context.world.spatial:query_radius(context.radius, centre)) do
         if ecs:has_enemy(e) and ecs:has_transform(e) then
             local distance = (ecs:get_transform(e).position - centre):length()
             local share = math.max(0, 1 - distance / context.radius)
@@ -610,6 +610,32 @@ game.event_handler:on_wave_started(function(event)
 end)
 ```
 
+## Chunks and spatial queries
+
+The world is split into square chunks of 1024 px, with chunk `(0, 0)` at the origin and y
+growing downwards. The chunks the view reaches into, plus one more on every side, are
+active. Collisions, hits, blasts, turret targeting and the queries below only see what is
+in an active chunk, and projectiles that leave the active chunks are removed. Each active
+chunk has its own quadtree; an entity that crosses a chunk border is in several of them,
+but every query returns it once. The index is rebuilt every step, so the active chunks follow
+the camera. F1 draws the chunks (see Debugging).
+
+`world.spatial` (also reachable under its old name `world.quadtree`):
+
+| Call | Returns |
+|---|---|
+| `query(rect)` | the entities whose bounds overlap the `sf.FloatRect` |
+| `query_radius(radius, position)` | the entities whose bounds overlap the circle |
+| `query_all()` | everything indexed |
+| `chunk_of(position)` | the chunk's `x, y` |
+| `chunk_bounds(x, y)` | the chunk's `sf.FloatRect` |
+| `is_active(position)` | whether that point is in an active chunk |
+| `active_bounds` | the `sf.FloatRect` the active chunks cover (`world_bounds` is the old name) |
+| `chunk_size`, `active_chunk_count` | numbers |
+
+`insert(entity, rect)`, `update(entity, rect)` and `remove(entity)` change the index by hand,
+but only until the next step rebuilds it.
+
 ## Units and errors
 
 Velocity is in pixels per second and the engine applies delta time when it moves things, so
@@ -648,8 +674,10 @@ happens after the current step, and `for_each_<component>` may add or destroy en
 
 ## Debugging
 
-F1 shows hitbox outlines and a panel with frame, step and AI (behavior tree) times, entity, enemy, projectile and
-quadtree node counts, and the number of logged errors. F2 cycles what the screen shows: the
+F1 shows hitbox outlines and a panel with frame, step and AI (behavior tree) times, entity, enemy, projectile,
+active chunk and quadtree node counts, and the number of logged errors. It also draws the chunks: active ones
+framed in cyan with their quadtree nodes in red and a `(x, y)  n` tag (n is how many entities are indexed
+there), and the ring of inactive chunks around them in grey. F2 cycles what the screen shows: the
 final image, the scene without post-processing, the glow buffer, and the bloom alone. F12 opens a console with the latest
 log lines. Lua typed into it runs in the shared globals (not inside a script's environment),
 so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier

@@ -12,24 +12,26 @@
 #include "Utility/Math.h"
 
 namespace ms::systems {
-    // Rebuilds the world's quadtree every step around the camera, so the indexed area
-    // follows the player, and refreshes every BoundingBox from the entity's collision
-    // outline and hitboxes (or its own size when it has neither).
+    // Every step: makes the chunks around the camera the active ones (see SpatialIndex),
+    // so the indexed area follows the player, refreshes every BoundingBox from the
+    // entity's collision outline and hitboxes (or its own size when it has neither), and
+    // puts each entity in the quadtrees of the active chunks it reaches.
     class SpatialIndexSystem : public ecs::System {
         // one entity's corner points at a time, reused instead of allocated per entity
         std::vector<sf::Vector2f> points;
 
     public:
-        // How far past the camera's edges, in screen sizes, entities stay indexed.
-        // Physics, hits and turret targeting only see entities inside this band.
-        static constexpr float ActiveMarginInScreens = 1.f;
+        // How many chunks past the ones the view reaches into stay active, on every
+        // side. Physics, hits and turret targeting only see entities in active chunks,
+        // and projectiles that leave them are removed (CullingSystem).
+        static constexpr int ActiveMarginInChunks = 1;
 
         void update(float) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
-            auto& quadtree = world.getQuadtree();
-            const auto& camera = world.getCamera();
-            quadtree.reset(utility::centeredRect(camera.getCenter(), camera.getSize() * (1.f + 2.f * ActiveMarginInScreens)));
+            auto& index = world.getSpatialIndex();
+            const auto view = utility::visibleArea(world.getCamera());
+            index.activate(index.grid().rangeOf(view).grown(ActiveMarginInChunks));
 
             ecs.view<components::BoundingBox, components::Transform>().each(
                 [&](const ecs::Entity entity, components::BoundingBox& boundingBox, const components::Transform& transform) {
@@ -53,7 +55,7 @@ namespace ms::systems {
                     }
 
                     boundingBox.bounds = utility::boundsOf(points);
-                    quadtree.insertNew(entity, boundingBox.bounds);
+                    index.insertNew(entity, boundingBox.bounds);
                 });
         }
     };
