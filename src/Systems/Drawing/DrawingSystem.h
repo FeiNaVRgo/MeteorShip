@@ -9,6 +9,7 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
+#include "Components/ChunkMember.h"
 #include "Components/BoundingBox.h"
 #include "Components/CollisionShape.h"
 #include "Components/Drawable.h"
@@ -124,7 +125,7 @@ namespace ms::systems {
             const bool normals = pipeline.usingNormals();
             sf::RenderStates glowStates;
             glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
-            ecs.view<components::Transform, components::Drawable>().each(
+            ecs.view<components::Transform, components::Drawable>(ecs::exclude<components::Dormant>).each(
                 [&](const ecs::Entity entity, const components::Transform& transform, components::Drawable& drawable) {
                     sf::RenderStates states;
                     states.transform *= transform.getTransform();
@@ -187,7 +188,7 @@ namespace ms::systems {
         static void drawHealthBars(sf::RenderTarget& target, ecs::ECS& ecs) {
             static const components::HealthBar defaultBar;
             sf::VertexArray bars(sf::PrimitiveType::Triangles);
-            ecs.view<components::Health, components::Transform>().each(
+            ecs.view<components::Health, components::Transform>(ecs::exclude<components::Dormant>).each(
                 [&](const ecs::Entity entity, const components::Health& health, const components::Transform& transform) {
                     const auto* own = ecs.tryGetComponent<components::HealthBar>(entity);
                     if (!own && !ecs.hasComponent<components::Enemy>(entity)) return;
@@ -204,14 +205,10 @@ namespace ms::systems {
             if (bars.getVertexCount() > 0) target.draw(bars);
         }
 
-        // The chunk grid: the active chunks framed in cyan, and one ring of the inactive
-        // chunks around them in grey (nothing there is indexed). Their coordinates and
-        // entity counts are labelled by the HUD.
+        // The active chunks framed in cyan (everything on screen is in one). The HUD tags
+        // them and shows the rest of the chunks on its chunk map.
         static void drawChunks(sf::RenderTarget& target, const SpatialIndex& index) {
             const auto& grid = index.grid();
-            index.activeRange().grown(1).forEach([&](const ChunkCoord chunk) {
-                if (!index.isActive(chunk)) graphics::drawRectOutline(target, grid.boundsOf(chunk), sf::Color(110, 110, 120));
-            });
             sf::VertexArray frames(sf::PrimitiveType::Triangles);
             index.forEachChunk([&](const ChunkCoord chunk, const Quadtree&) {
                 graphics::appendRectBorder(frames, grid.boundsOf(chunk), 2.f, sf::Color(70, 210, 255));

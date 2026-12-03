@@ -58,8 +58,8 @@ namespace ms::scene_logic {
                               float life = components::Pickup::Forever);
         ecs::Entity spawnItem(inventory::Turret turret, sf::Vector2f position, sf::Vector2f velocity = {},
                               float life = components::Pickup::Forever);
-        // a gold diamond worth `value` scrap, a bit off `position`
-        void spawnScrap(int value, sf::Vector2f position);
+        // a gold diamond worth `value` scrap, a bit off `position`; life: seconds until it vanishes
+        ecs::Entity spawnScrap(int value, sf::Vector2f position, float life = components::Pickup{}.lifeLeft);
     };
 }
 

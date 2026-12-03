@@ -2,8 +2,8 @@
 #define METEORSHIP_CATALOG_H
 
 // Everything the definition files describe, by id: the spells, the turrets (with
-// their spells loaded, ready to hand to enemies or sell) and the enemies, plus what
-// the shop can offer.
+// their spells loaded, ready to hand to enemies or sell), the enemies and the chunk
+// generators, plus what the shop can offer.
 
 #include <string>
 #include <string_view>
@@ -23,6 +23,7 @@ namespace ms::scene_logic {
         utility::StringMap<inventory::Spell> spells;
         utility::StringMap<inventory::Turret> turrets;
         std::vector<content::EnemyDefinition> enemies;
+        std::vector<content::ChunkGeneratorDefinition> chunkGenerators;
         std::vector<ShopItem> shopItems;
 
     public:
@@ -37,6 +38,9 @@ namespace ms::scene_logic {
         [[nodiscard]] const content::EnemyDefinition* findEnemy(std::string_view id) const;
 
         [[nodiscard]] const std::vector<content::EnemyDefinition>& getEnemies() const { return enemies; }
+        [[nodiscard]] const std::vector<content::ChunkGeneratorDefinition>& getChunkGenerators() const {
+            return chunkGenerators;
+        }
         [[nodiscard]] const std::vector<ShopItem>& getShopItems() const { return shopItems; }
     };
 }

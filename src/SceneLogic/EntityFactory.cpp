@@ -234,7 +234,7 @@ namespace ms::scene_logic {
         return entity;
     }
 
-    void EntityFactory::spawnScrap(const int value, const sf::Vector2f position) {
+    ecs::Entity EntityFactory::spawnScrap(const int value, const sf::Vector2f position, const float life) {
         auto& ecs = world->getECS();
         auto& random = utility::random();
         const auto entity = ecs.createEntity();
@@ -252,6 +252,8 @@ namespace ms::scene_logic {
         drawable.vertices = std::move(diamond);
         drawable.glow = look.scrapGlow;
         ecs.addComponent<components::Drawable>(entity, std::move(drawable));
-        ecs.addComponent<components::Pickup>(entity, components::Pickup{.scrap = value, .magnetic = true});
+        ecs.addComponent<components::Pickup>(entity,
+                                             components::Pickup{.scrap = value, .lifeLeft = life, .magnetic = true});
+        return entity;
     }
 }

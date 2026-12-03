@@ -41,6 +41,12 @@ namespace ms::utility {
         }
         bool chance(const float probability) { return uniform() < probability; }
 
+        // puts back a stream saved earlier (engine() and seed())
+        void restore(const Engine& engine, const std::uint64_t seed) {
+            engine_ = engine;
+            seed_ = seed;
+        }
+
     private:
         Engine engine_;
         std::uint64_t seed_;
@@ -50,6 +56,26 @@ namespace ms::utility {
         static Random instance;
         return instance;
     }
+
+    // While it lives, `random` draws from a stream of its own started from `seed`;
+    // afterwards it goes on exactly where it left off. Chunk generation runs inside one,
+    // so what a chunk holds depends only on the run seed and the chunk, and visiting
+    // chunks in a different order doesn't change the run's other rolls.
+    class ScopedRandomStream {
+        Random& target;
+        Random::Engine savedEngine;
+        std::uint64_t savedSeed;
+
+    public:
+        ScopedRandomStream(Random& target, const std::uint64_t seed)
+            : target(target), savedEngine(target.engine()), savedSeed(target.seed()) {
+            target.reseed(seed);
+        }
+        ~ScopedRandomStream() { target.restore(savedEngine, savedSeed); }
+
+        ScopedRandomStream(const ScopedRandomStream&) = delete;
+        ScopedRandomStream& operator=(const ScopedRandomStream&) = delete;
+    };
 }
 
 #endif //METEORSHIP_RANDOM_H

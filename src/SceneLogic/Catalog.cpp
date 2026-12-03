@@ -67,6 +67,7 @@ namespace ms::scene_logic {
             }
         }
         catalog.enemies = loader.loadEnemies();
+        catalog.chunkGenerators = loader.loadChunkGenerators();
         return catalog;
     }
 

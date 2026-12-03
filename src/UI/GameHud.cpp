@@ -4,6 +4,8 @@
 #include <cmath>
 #include <format>
 #include <iterator>
+#include <string>
+#include <utility>
 
 #include "Nk.h"
 
@@ -75,11 +77,14 @@ namespace ms::ui {
             std::format("Step   {:.2f} ms", view.step * 1000.f),
             std::format("  AI   {:.2f} ms", view.behavior * 1000.f),
             std::format("  Coll {:.2f} ms", view.collision * 1000.f),
+            std::format("  Gen  {:.2f} ms", view.chunks * 1000.f),
             std::format("Tri pairs   {} ({})", view.trianglePairs, view.gpu ? "GPU" : "CPU"),
             std::format("Entities    {}", view.entities),
             std::format("Enemies     {}", view.enemies),
             std::format("Projectiles {}", view.projectiles),
-            std::format("Chunks      {} active, {:.0f} px", view.activeChunks, view.chunkSize),
+            std::format("Chunks      {} active, {} loaded", view.activeChunks, view.loadedChunks),
+            std::format("            {} queued, {} taken", view.queuedChunks, view.chunkRecords),
+            std::format("Chunk size  {:.0f} px", view.chunkSize),
             std::format("Quadtrees   {} nodes", view.quadtreeNodes),
             std::format("Errors      {}", view.errors),
         };
@@ -121,6 +126,78 @@ namespace ms::ui {
             }
             nk_end(ctx);
         }
+    }
+
+    void GameHud::drawChunkMap(nk_context* ctx, const sf::Vector2u window, const ChunkMapView& view) const {
+        if (view.columns <= 0 || view.rows <= 0) return;
+        constexpr float Cell = 9.f;
+        constexpr float Pitch = 10.f; // a cell and the gap after it
+        constexpr float LineHeight = 16.f;
+        constexpr float LegendWidth = 230.f;
+        const auto colorOf = [](const ChunkCell cell) {
+            switch (cell) {
+                case ChunkCell::Active: return nk_rgb(70, 210, 255);
+                case ChunkCell::Loaded: return nk_rgb(240, 180, 60);
+                case ChunkCell::Queued: return nk_rgb(190, 110, 255);
+                case ChunkCell::Taken: return nk_rgb(150, 70, 70);
+                case ChunkCell::Unloaded: break;
+            }
+            return nk_rgb(45, 50, 62);
+        };
+
+        const auto& style = ctx->style.window;
+        const sf::Vector2f mapSize{static_cast<float>(view.columns) * Pitch, static_cast<float>(view.rows) * Pitch};
+        const sf::Vector2f size{std::max(mapSize.x, LegendWidth) + style.padding.x * 2.f + 4.f,
+                                mapSize.y + 2.f * (LineHeight + style.spacing.y) + style.spacing.y +
+                                    style.padding.y * 2.f + 4.f};
+        const Panel<place::At> panel{.name = "ChunkMap", .size = size,
+                                     .placement = {.position = {static_cast<float>(window.x) - size.x - 12.f, 12.f}},
+                                     .style = PanelStyle::overlay(150)};
+        panel.draw(ctx, window, [&] {
+            nk_layout_row_dynamic(ctx, LineHeight, 1);
+            nk_label(ctx, "Chunks (F1)", NK_TEXT_LEFT);
+
+            nk_layout_row_dynamic(ctx, mapSize.y, 1);
+            struct nk_rect area{};
+            nk_widget(&area, ctx);
+            auto* canvas = nk_window_get_canvas(ctx);
+            const float left = area.x + (area.w - mapSize.x) / 2.f;
+            const auto cellRect = [&](const int column, const int row, const float inset) {
+                return nk_rect(left + static_cast<float>(column) * Pitch + inset,
+                               area.y + static_cast<float>(row) * Pitch + inset, Cell - 2.f * inset, Cell - 2.f * inset);
+            };
+            for (int row = 0; row < view.rows; ++row) {
+                for (int column = 0; column < view.columns; ++column) {
+                    const auto cell = view.cells[static_cast<std::size_t>(row * view.columns + column)];
+                    nk_fill_rect(canvas, cellRect(column, row, 0.f), 0.f, colorOf(cell));
+                }
+            }
+            // the view, and where the run started
+            nk_stroke_rect(canvas,
+                           nk_rect(left + static_cast<float>(view.view.position.x) * Pitch - 1.5f,
+                                   area.y + static_cast<float>(view.view.position.y) * Pitch - 1.5f,
+                                   static_cast<float>(view.view.size.x) * Pitch + 2.f,
+                                   static_cast<float>(view.view.size.y) * Pitch + 2.f),
+                           0.f, 1.5f, nk_rgb(255, 255, 255));
+            if (view.origin) nk_fill_rect(canvas, cellRect(view.origin->x, view.origin->y, 3.f), 0.f, nk_rgb(255, 255, 255));
+
+            // what the colours mean
+            nk_layout_row_dynamic(ctx, LineHeight, 1);
+            struct nk_rect legend{};
+            nk_widget(&legend, ctx);
+            const auto* font = ctx->style.font;
+            float x = legend.x;
+            for (const auto& [cell, text] : {std::pair{ChunkCell::Active, "active"}, std::pair{ChunkCell::Loaded, "loaded"},
+                                             std::pair{ChunkCell::Queued, "queued"}, std::pair{ChunkCell::Taken, "taken"}}) {
+                nk_fill_rect(canvas, nk_rect(x, legend.y + (legend.h - Cell) / 2.f, Cell, Cell), 0.f, colorOf(cell));
+                x += Cell + 3.f;
+                const int length = static_cast<int>(std::char_traits<char>::length(text));
+                const float width = font->width(font->userdata, font->height, text, length);
+                nk_draw_text(canvas, nk_rect(x, legend.y + (legend.h - font->height) / 2.f, width, font->height), text,
+                             length, font, nk_rgba(0, 0, 0, 0), nk_rgb(220, 225, 235));
+                x += width + 10.f;
+            }
+        });
     }
 
     RunMenuChoice GameHud::drawRunMenu(nk_context* ctx, const sf::Vector2u window, const RunMenuView& view) const {

@@ -6,6 +6,7 @@
 
 #include <SFML/Graphics/Rect.hpp>
 
+#include "Components/ChunkMember.h"
 #include "Components/Light.h"
 #include "Components/Transform.h"
 #include "ECS/System.h"
@@ -27,7 +28,7 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& ecs = world.getECS();
             std::vector<ecs::Entity> ended;
-            ecs.view<components::Light>().each([&](const ecs::Entity entity, components::Light& light) {
+            ecs.view<components::Light>(ecs::exclude<components::Dormant>).each([&](const ecs::Entity entity, components::Light& light) {
                 if (light.duration <= 0.f) return; // permanent, or already ended
                 light.age += deltaTime;
                 if (light.age >= light.duration) ended.push_back(entity);

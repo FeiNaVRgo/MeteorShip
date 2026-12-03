@@ -34,6 +34,7 @@ namespace ms::components {
 namespace ms::systems {
     class AnimationSystem;
     class BehaviorSystem;
+    class ChunkSystem;
     class CollisionSystem;
     class LightingSystem;
     class PickupSystem;
@@ -82,7 +83,7 @@ namespace ms::scene_logic::scenes {
         graphics::Starfield starfield;
         ui::GameHud hud;
         // smoothed timings for the debug overlay, in seconds
-        utility::RunningAverage<float> frameTime, stepTime, behaviorTime, collisionTime;
+        utility::RunningAverage<float> frameTime, stepTime, behaviorTime, collisionTime, chunkTime;
         // owned by the world; stepped on its own during game over / read for the overlay
         systems::AnimationSystem* animationSystem = nullptr;
         systems::ShaderEffectSystem* shaderEffectSystem = nullptr;
@@ -90,6 +91,7 @@ namespace ms::scene_logic::scenes {
         systems::BehaviorSystem* behaviorSystem = nullptr;
         systems::PickupSystem* pickupSystem = nullptr;
         systems::CollisionSystem* collisionSystem = nullptr;
+        systems::ChunkSystem* chunkSystem = nullptr;
         // F3: save the next frame's render buffers as PNGs (see captureFrame)
         bool captureRequested = false;
         // reused every frame by drawEnemyIndicators
@@ -138,8 +140,10 @@ namespace ms::scene_logic::scenes {
         void dispatchWorldEvents();
 
         [[nodiscard]] ui::DebugView debugView() const;
-        // F1: a tag for each active chunk on screen, "(x, y) n" with n the entities indexed there
+        // F1: a tag for each chunk on screen: its coordinates, generator and counts
         [[nodiscard]] std::vector<ui::ChunkLabel> chunkLabels() const;
+        // F1: every chunk around the view and its state, for the chunk map panel
+        [[nodiscard]] ui::ChunkMapView chunkMapView() const;
 
     public:
         explicit SceneMain(Game& game, std::string name);

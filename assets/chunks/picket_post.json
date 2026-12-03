@@ -1,0 +1,7 @@
+{
+  "id": "picket_post",
+  "weight": 1.5,
+  "min_distance": 2,
+  "script": "scripts/lua/chunks/caches.lua",
+  "generate": "picket_post"
+}

@@ -81,11 +81,15 @@ namespace ms::content {
         // the largest score, scrap or price a file may give, so sums can't overflow
         constexpr int MaxAmount = 1'000'000;
 
-        std::vector<std::filesystem::path> definitionFiles(const std::string_view category) {
-            const std::filesystem::path directory = utility::dataPath("assets/entities") / category;
+        // assets/entities/<category>, where the entity definitions are
+        std::filesystem::path entityFolder(const std::string_view category) {
+            return utility::dataPath("assets/entities") / category;
+        }
+
+        std::vector<std::filesystem::path> definitionFiles(const std::filesystem::path& directory) {
             if (!std::filesystem::exists(directory)) return {};
             if (!std::filesystem::is_directory(directory)) {
-                throw std::runtime_error("Entity definition path is not a directory: " + directory.string());
+                throw std::runtime_error("Definition path is not a directory: " + directory.string());
             }
             std::vector<std::filesystem::path> files;
             for (const auto& entry : std::filesystem::directory_iterator(directory)) {
@@ -95,13 +99,13 @@ namespace ms::content {
             return files;
         }
 
-        // Loads every definition file of a category with read(reader, path). A file that
-        // fails (or repeats an id) is logged and skipped instead of aborting the load.
+        // Loads every definition file in the folder with read(reader). A file that fails
+        // (or repeats an id) is logged and skipped instead of aborting the load.
         template<typename Definition, typename Read>
-        std::vector<Definition> loadAll(const std::string_view category, Read&& read) {
+        std::vector<Definition> loadAll(const std::filesystem::path& directory, Read&& read) {
             std::vector<Definition> definitions;
             std::unordered_set<std::string> ids;
-            for (const auto& path : definitionFiles(category)) try {
+            for (const auto& path : definitionFiles(directory)) try {
                 const auto object = utility::json::readObjectFile(path, "entity definition");
                 const Reader reader(object, path.string());
                 Definition definition = read(reader);
@@ -348,7 +352,7 @@ namespace ms::content {
     }
 
     std::vector<SpellDefinition> DefinitionLoader::loadSpells() const {
-        return loadAll<SpellDefinition>("spells", [this](const Reader& definition) {
+        return loadAll<SpellDefinition>(entityFolder("spells"), [this](const Reader& definition) {
             loadScript(scripts, definition);
             const auto kind = definition.get("type", SpellKind::Projectile);
             // an "other" that adds a trigger fires the next spell's projectile, not its own
@@ -382,7 +386,7 @@ namespace ms::content {
     }
 
     std::vector<TurretDefinition> DefinitionLoader::loadTurrets() const {
-        return loadAll<TurretDefinition>("turrets", [this](const Reader& definition) {
+        return loadAll<TurretDefinition>(entityFolder("turrets"), [this](const Reader& definition) {
             loadScript(scripts, definition);
             if (definition.has("spell_slots")) definition.fail("'spell_slots' was removed; set 'stats.capacity' instead");
             const auto statsReader = definition.child("stats");
@@ -448,7 +452,7 @@ namespace ms::content {
     }
 
     std::vector<EnemyDefinition> DefinitionLoader::loadEnemies() const {
-        return loadAll<EnemyDefinition>("enemies", [this](const Reader& definition) {
+        return loadAll<EnemyDefinition>(entityFolder("enemies"), [this](const Reader& definition) {
             loadScript(scripts, definition);
             const EnemyDefinition defaults;
             EnemyDefinition enemy{
@@ -581,5 +585,27 @@ namespace ms::content {
             });
         }
         return result;
+    }
+
+    std::vector<ChunkGeneratorDefinition> DefinitionLoader::loadChunkGenerators() const {
+        return loadAll<ChunkGeneratorDefinition>(utility::dataPath("assets/chunks"), [this](const Reader& definition) {
+            loadScript(scripts, definition);
+            ChunkGeneratorDefinition generator{
+                .id = definition.required<std::string>("id"),
+                .weight = definition.nonNegative("weight", 1.f),
+                .minDistance = definition.nonNegative("min_distance", 0),
+                .maxDistance = definition.get("max_distance", -1),
+                .script = definition.get<std::string>("script", {}),
+            };
+            if (generator.maxDistance < -1) definition.fail("'max_distance' must be -1 (no limit) or more");
+            if (generator.maxDistance >= 0 && generator.maxDistance < generator.minDistance) {
+                definition.fail("'max_distance' is less than 'min_distance'");
+            }
+            if (const auto name = definition.optional<std::string>("generate")) {
+                (void)scriptFunction(scripts, definition, *name, "chunk generator");
+                generator.generate = *name;
+            }
+            return generator;
+        });
     }
 }

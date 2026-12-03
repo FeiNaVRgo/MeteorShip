@@ -26,3 +26,42 @@ function orbit_player(context, parameters)
     ecs:steer(self, velocity)
     return "SUCCESS"
 end
+
+-- Pickets (BTreeXML/picket_enemy.xml) guard what a chunk generator left lying in space.
+-- A picket's post is where it was made, kept in its state.
+local function picket_post(ecs, entity)
+    local state = ecs:state(entity)
+    if state.picket_post == nil then
+        state.picket_post = ecs:get_transform(entity).position
+    end
+    return state.picket_post
+end
+
+-- The ship is within `sight_range` px, and the picket is still within `leash` px of its
+-- post (further out it gives up and goes back).
+function picket_has_target(context, parameters)
+    local ecs = context.world.ecs
+    local ship = context.player_entity
+    if ship == nil or not ecs:is_entity_alive(ship) or not ecs:has_transform(ship)
+        or not ecs:has_transform(context.entity) then
+        return false
+    end
+    local position = ecs:get_transform(context.entity).position
+    if (position - picket_post(ecs, context.entity)):length() > parameters.leash then
+        return false
+    end
+    return (ecs:get_transform(ship).position - position):length() <= parameters.sight_range
+end
+
+-- Back to the post at `speed` px/s, slowing on the way in, and hold within `hold_radius` px.
+function picket_hold(context, parameters)
+    local ecs = context.world.ecs
+    local to_post = picket_post(ecs, context.entity) - ecs:get_transform(context.entity).position
+    local distance = to_post:length()
+    if distance <= parameters.hold_radius then
+        ecs:steer(context.entity, sf.Vector2f(0, 0))
+    else
+        ecs:steer(context.entity, to_post:normalized() * math.min(parameters.speed, distance))
+    end
+    return "SUCCESS"
+end

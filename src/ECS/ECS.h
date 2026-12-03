@@ -80,6 +80,12 @@ namespace ms::ecs {
         template<typename... Cs>
         [[nodiscard]] View<Components, Cs...> view() { return View<Components, Cs...>(componentManager); }
 
+        // the entities with all of Cs and none of Ex: view<Transform>(ecs::exclude<Dormant>)
+        template<typename... Cs, typename... Ex>
+        [[nodiscard]] BasicView<Components, Exclude<Ex...>, Cs...> view(Exclude<Ex...>) {
+            return BasicView<Components, Exclude<Ex...>, Cs...>(componentManager);
+        }
+
         template<typename... Cs>
         [[nodiscard]] std::size_t count() { return view<Cs...>().count(); }
 

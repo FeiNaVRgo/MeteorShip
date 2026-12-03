@@ -6,10 +6,12 @@
 // show and gets back what the player pressed; how it is laid out stays in here.
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
@@ -50,6 +52,7 @@ namespace ms::ui {
         float step = 0.f;
         float behavior = 0.f;
         float collision = 0.f;
+        float chunks = 0.f; // chunk generation
         std::size_t trianglePairs = 0;
         bool gpu = false;
         std::size_t entities = 0;
@@ -57,6 +60,9 @@ namespace ms::ui {
         std::size_t projectiles = 0;
         std::size_t quadtreeNodes = 0;
         std::size_t activeChunks = 0;
+        std::size_t loadedChunks = 0;
+        std::size_t queuedChunks = 0;
+        std::size_t chunkRecords = 0; // chunks where something was taken for good
         float chunkSize = 0.f;
         std::size_t errors = 0;
     };
@@ -65,6 +71,24 @@ namespace ms::ui {
     struct ChunkLabel {
         sf::Vector2f position; // window pixels
         std::string text;
+    };
+
+    // F1: what the chunk map panel shows for one chunk
+    enum class ChunkCell : std::uint8_t {
+        Unloaded, // nothing of it exists
+        Taken,    // unloaded, but the player took something there that won't come back
+        Queued,   // should be loaded, waiting to be generated
+        Loaded,   // generated and frozen
+        Active,   // simulated
+    };
+
+    // F1: the chunks around the view, as cells
+    struct ChunkMapView {
+        int columns = 0;
+        int rows = 0;
+        std::vector<ChunkCell> cells; // row by row, top row first
+        sf::IntRect view;             // the cells the view reaches into
+        std::optional<sf::Vector2i> origin; // the cell the run started in, when on the map
     };
 
     enum class RunMenuChoice { None, Resume, Restart, MainMenu };
@@ -104,6 +128,8 @@ namespace ms::ui {
         void drawDebug(nk_context* ctx, sf::Vector2u window, const DebugView& view) const;
         // F1: the chunk tags, behind every other window
         void drawChunkLabels(nk_context* ctx, sf::Vector2u window, std::span<const ChunkLabel> labels) const;
+        // F1: which chunks are active, loaded, queued and unloaded, top right
+        void drawChunkMap(nk_context* ctx, sf::Vector2u window, const ChunkMapView& view) const;
         // pause or game over; returns the button pressed this frame
         RunMenuChoice drawRunMenu(nk_context* ctx, sf::Vector2u window, const RunMenuView& view) const;
 

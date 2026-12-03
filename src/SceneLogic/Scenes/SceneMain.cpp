@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "Components/ChunkMember.h"
 #include "Components/Enemy.h"
 #include "Components/Health.h"
 #include "Components/Pickup.h"
@@ -34,6 +35,7 @@
 #include "Systems/Player/TurretSystem.h"
 #include "Systems/Projectiles/ProjectileSystem.h"
 #include "Systems/Queries.h"
+#include "Systems/Spatial/ChunkSystem.h"
 #include "Systems/Spatial/CullingSystem.h"
 #include "Systems/Spatial/SpatialIndexSystem.h"
 #include "UI/Console.h"
@@ -122,6 +124,10 @@ namespace ms::scene_logic::scenes {
                 return ecs::NullEntity;
             }
         });
+        // Lua's world:spawn_scrap (chunk generators' caches, scripted rewards)
+        world->setScrapSpawner([this](const int value, const sf::Vector2f position, const float life) {
+            return factory.spawnScrap(value, position, life);
+        });
         ui.root = std::make_unique<ui::UINode>();
         inventoryPanel.build(*ui.root);
         // an item dragged out of the inventory is thrown into space towards the mouse
@@ -133,6 +139,8 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::registerSystems() {
+        // first, so the chunks are generated, woken and frozen before anything moves
+        chunkSystem = &world->registerSystem<systems::ChunkSystem>(game.getScripts(), catalog.getChunkGenerators());
         world->registerSystem<systems::PlayerSystem>();
         world->registerSystem<systems::ProjectileSystem>();
         world->registerSystem<systems::MovementSystem>();
@@ -213,6 +221,9 @@ namespace ms::scene_logic::scenes {
         bestScore.load();
         subscribe();
         createPlayer();
+        // the chunks are seeded from the run seed and counted from where the ship starts
+        const auto* start = playerTransform();
+        world->getChunks().reset(seed, world->getChunks().getGrid().coordOf(start ? start->getPosition() : sf::Vector2f{}));
         // start centred on the ship so enemies spawn around it and the first frame
         // doesn't swoop in from the old view
         updateCamera(0.f, true);
@@ -345,7 +356,8 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::drawEnemyIndicators() {
         indicatorPositions.clear();
-        world->getECS().view<components::Enemy, components::Transform>().each(
+        // not the frozen ones out in loaded chunks
+        world->getECS().view<components::Enemy, components::Transform>(ecs::exclude<components::Dormant>).each(
             [this](const ecs::Entity, const components::Enemy&, const components::Transform& transform) {
                 indicatorPositions.push_back(transform.getPosition());
             });
@@ -355,6 +367,7 @@ namespace ms::scene_logic::scenes {
     void SceneMain::step(const float deltaTime) {
         stepTime.add(utility::measureSeconds([&] { world->getECS().update(deltaTime); }));
         behaviorTime.add(behaviorSystem->lastUpdateSeconds);
+        chunkTime.add(chunkSystem->lastUpdateSeconds);
         collisionTime.add(collisionSystem->lastUpdateSeconds);
         // hits, deaths and removals from this step are handled before the next
         // step, so a destroyed projectile can't hit again in the same frame
@@ -368,7 +381,10 @@ namespace ms::scene_logic::scenes {
         stats.timeSurvived += deltaTime;
         // a cleared wave opens the shop; the next wave waits until it is closed
         if (!shopOpen && !shop.empty() && waves.betweenWaves() && waves.waveNumber() > shopWave) openShop();
-        if (!shopOpen) waves.update(deltaTime, world->getECS().count<components::Enemy>(), spawnRequests);
+        // a chunk's own enemies (sentries waiting out in space) don't hold the next wave back
+        auto& ecs = world->getECS();
+        const auto waveEnemies = ecs.count<components::Enemy>() - ecs.count<components::Enemy, components::ChunkMember>();
+        if (!shopOpen) waves.update(deltaTime, waveEnemies, spawnRequests);
         if (waves.waveNumber() != announcedWave) {
             announcedWave = waves.waveNumber();
             // its sound and look are in actions.json
@@ -667,13 +683,17 @@ namespace ms::scene_logic::scenes {
             .step = stepTime.get(),
             .behavior = behaviorTime.get(),
             .collision = collisionTime.get(),
+            .chunks = chunkTime.get(),
             .trianglePairs = collisionSystem->lastTrianglePairs,
             .gpu = collisionSystem->lastUsedGpu,
             .entities = ecs.getAliveCount(),
             .enemies = ecs.count<components::Enemy>(),
             .projectiles = ecs.count<components::Projectile>(),
             .quadtreeNodes = world->getSpatialIndex().nodeCount(),
-            .activeChunks = world->getSpatialIndex().activeCount(),
+            .activeChunks = world->getChunks().count(systems::ChunkState::Active),
+            .loadedChunks = world->getChunks().count(systems::ChunkState::Loaded),
+            .queuedChunks = world->getChunks().count(systems::ChunkState::Queued),
+            .chunkRecords = world->getChunks().recordCount(),
             .chunkSize = world->getSpatialIndex().grid().size(),
             .errors = logging::errorCount(),
         };
@@ -682,17 +702,50 @@ namespace ms::scene_logic::scenes {
     std::vector<ui::ChunkLabel> SceneMain::chunkLabels() const {
         std::vector<ui::ChunkLabel> labels;
         const auto& index = world->getSpatialIndex();
+        const auto& chunks = world->getChunks();
         const auto& camera = world->getCamera();
         const auto visible = utility::visibleArea(camera);
         const auto& window = game.getMainWindow();
-        index.forEachChunk([&](const systems::ChunkCoord chunk, const systems::Quadtree& tree) {
-            const auto shown = index.grid().boundsOf(chunk).findIntersection(visible);
+        index.forEachChunk([&](const systems::ChunkCoord coord, const systems::Quadtree& tree) {
+            const auto shown = index.grid().boundsOf(coord).findIntersection(visible);
             if (!shown) return;
             const auto corner = sf::Vector2f(window.mapCoordsToPixel(shown->position, camera));
-            labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f),
-                              .text = std::format("({}, {})  {}", chunk.x, chunk.y, tree.queryAll().size())});
+            std::string text = std::format("({}, {})", coord.x, coord.y);
+            if (const auto* chunk = chunks.find(coord)) {
+                text += std::format(" {} {}", systems::nameOf(chunk->state),
+                                    chunk->generator.empty() ? std::string("(none)") : chunk->generator);
+                if (const auto owned = chunks.ownedCount(world->getECS(), *chunk)) text += std::format(", owns {}", owned);
+                if (const auto taken = chunks.takenCount(coord)) text += std::format(", {} taken", taken);
+            }
+            text += std::format(", {} indexed", tree.queryAll().size());
+            labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f), .text = std::move(text)});
         });
         return labels;
+    }
+
+    ui::ChunkMapView SceneMain::chunkMapView() const {
+        const auto& chunks = world->getChunks();
+        // the unload ring and one more, so the unloaded edge shows
+        const auto range = chunks.keepRange().grown(1);
+        if (range.empty()) return {};
+        ui::ChunkMapView view{.columns = range.width(), .rows = range.height()};
+        view.cells.reserve(range.count());
+        range.forEach([&](const systems::ChunkCoord coord) {
+            if (const auto state = chunks.stateOf(coord)) {
+                switch (*state) {
+                    case systems::ChunkState::Active: view.cells.push_back(ui::ChunkCell::Active); return;
+                    case systems::ChunkState::Loaded: view.cells.push_back(ui::ChunkCell::Loaded); return;
+                    case systems::ChunkState::Queued: view.cells.push_back(ui::ChunkCell::Queued); return;
+                }
+            }
+            view.cells.push_back(chunks.takenCount(coord) > 0 ? ui::ChunkCell::Taken : ui::ChunkCell::Unloaded);
+        });
+        const auto& shown = chunks.viewRange();
+        view.view = {{shown.min.x - range.min.x, shown.min.y - range.min.y}, {shown.width(), shown.height()}};
+        if (range.contains(chunks.getOrigin())) {
+            view.origin = sf::Vector2i{chunks.getOrigin().x - range.min.x, chunks.getOrigin().y - range.min.y};
+        }
+        return view;
     }
 
     void SceneMain::drawUI(nk_context* ctx) {
@@ -708,6 +761,7 @@ namespace ms::scene_logic::scenes {
         if (world->debugDraw) {
             hud.drawChunkLabels(ctx, window, chunkLabels());
             hud.drawDebug(ctx, window, debugView());
+            hud.drawChunkMap(ctx, window, chunkMapView());
         }
         // "Press E to pick up ..." over the item the ship is next to (under the shop)
         drawPickupPrompt(ctx, window);

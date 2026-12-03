@@ -102,6 +102,21 @@ namespace ms::content {
         // "pickups": { "radius", "magnet_radius", "magnet_speed", "blink_time" }
         components::PickupTuning pickups;
     };
+
+    // assets/chunks/*.json: one kind of chunk the world can generate (CUSTOM_ENTITIES.md,
+    // Chunk generators). Each chunk picks one of those that fit its distance, by weight.
+    struct ChunkGeneratorDefinition {
+        std::string id;
+        float weight = 1.f;   // "weight": how often it is picked, against the others that fit
+        int minDistance = 0;  // "min_distance": at least this many chunks from where the run starts
+        int maxDistance = -1; // "max_distance": at most this many; -1 for no limit
+        std::string script;   // "script"
+        std::string generate; // "generate": the Lua function that fills the chunk; none leaves it empty
+
+        [[nodiscard]] bool fits(const int distance) const {
+            return weight > 0.f && distance >= minDistance && (maxDistance < 0 || distance <= maxDistance);
+        }
+    };
 }
 
 #endif //METEORSHIP_DEFINITIONS_H

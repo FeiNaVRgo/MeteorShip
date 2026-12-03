@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "Components/ChunkMember.h"
 #include "Components/ShaderEffects.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
@@ -17,7 +18,7 @@ namespace ms::systems {
         void update(const float deltaTime) override {
             auto& ecs = getWorld().getECS();
             std::vector<ecs::Entity> empty;
-            ecs.view<components::ShaderEffects>().each(
+            ecs.view<components::ShaderEffects>(ecs::exclude<components::Dormant>).each(
                 [&](const ecs::Entity entity, components::ShaderEffects& effects) {
                     for (auto& effect : effects.timed) effect.elapsed += deltaTime;
                     std::erase_if(effects.timed, [](const graphics::ShaderEffect& effect) { return effect.finished(); });

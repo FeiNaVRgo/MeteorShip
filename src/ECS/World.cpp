@@ -11,6 +11,8 @@ namespace ms {
           camera(game.getMainWindow().getDefaultView()) {
         // the chunks under the window, until SpatialIndexSystem first picks them by the camera
         spatialIndex.activate(sf::FloatRect({0.f, 0.f}, sf::Vector2f(game.getMainWindow().getSize())));
+        // an unloaded chunk's entities leave like any other removal, so listeners hear of it
+        chunks.setRemover([this](const ecs::Entity entity) { queueRemoval(entity); });
     }
 
     Game& World::getGame() const { return game; }
@@ -19,6 +21,7 @@ namespace ms {
         ecs.clear();
         eventDispatcher.clear();
         spatialIndex.clear();
+        chunks.reset(0, {});
         camera = game.getMainWindow().getDefaultView();
     }
 

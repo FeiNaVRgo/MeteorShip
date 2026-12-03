@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Components/BoundingBox.h"
+#include "Components/ChunkMember.h"
 #include "Components/Enemy.h"
 #include "Components/Projectile.h"
 #include "Components/Rigidbody.h"
@@ -19,7 +20,8 @@ namespace ms::systems {
     // around the camera are removed. An enemy left far behind (Enemy::farDistance
     // screens from the camera centre, per axis) is brought back to just outside the
     // view, on the side it was on, so outrunning a wave doesn't skip it; one with
-    // "when_far": "remove" is removed instead. Runs after SpatialIndexSystem.
+    // "when_far": "remove" is removed instead. A chunk's own enemies are left to the
+    // chunk (ChunkMap) until they leave it. Runs after SpatialIndexSystem.
     class CullingSystem : public ecs::System {
         std::vector<ecs::Entity> returned;
         std::vector<ecs::Entity> despawned;
@@ -42,6 +44,10 @@ namespace ms::systems {
                 });
             ecs.view<components::Enemy, components::Transform>().each(
                 [&](const ecs::Entity entity, const components::Enemy& enemy, components::Transform& transform) {
+                    if (const auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
+                        member && !member->released) {
+                        return;
+                    }
                     const auto offset = transform.getPosition() - camera.getCenter();
                     const auto far = camera.getSize() * enemy.farDistance;
                     if (std::abs(offset.x) <= far.x && std::abs(offset.y) <= far.y) return;

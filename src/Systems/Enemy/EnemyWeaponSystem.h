@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "Components/ChunkMember.h"
 #include "Components/Enemy.h"
 #include "Components/EnemyWeapons.h"
 #include "Components/Health.h"
@@ -39,7 +40,7 @@ namespace ms::systems {
 
             shooters.clear();
             recharged.clear();
-            ecs.view<components::Enemy, components::EnemyWeapons, components::Transform>().each(
+            ecs.view<components::Enemy, components::EnemyWeapons, components::Transform>(ecs::exclude<components::Dormant>).each(
                 [&](const ecs::Entity entity, components::Enemy&, components::EnemyWeapons& weapons,
                     const components::Transform& transform) {
                     for (std::size_t i = 0; i < weapons.turrets.size(); ++i) {

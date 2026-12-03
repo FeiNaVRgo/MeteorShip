@@ -2,6 +2,7 @@
 #define METEORSHIP_BEHAVIORSYSTEM_H
 
 #include "BTNodes/BTContext.h"
+#include "Components/ChunkMember.h"
 #include "Components/BehaviorTree.h"
 #include "ECS/System.h"
 #include "ECS/World.h"
@@ -16,7 +17,7 @@ namespace ms::systems {
 
         void update(const float deltaTime) override {
             lastUpdateSeconds = utility::measureSeconds([this, deltaTime] {
-                getWorld().getECS().view<components::BehaviorTree>().each(
+                getWorld().getECS().view<components::BehaviorTree>(ecs::exclude<components::Dormant>).each(
                     [deltaTime](ecs::Entity, components::BehaviorTree& behaviorTree) {
                         auto context = behaviorTree.blackboard->get<bt_nodes::BTContext>("bt_context");
                         context.deltaTime = deltaTime;

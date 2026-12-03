@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+#include "Components/ChunkMember.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "ECS/ECS.h"
@@ -16,7 +17,7 @@ namespace ms::systems {
     class MovementSystem : public ecs::System {
     public:
         void update(float deltaTime) override {
-            getWorld().getECS().view<components::Rigidbody, components::Transform>()
+            getWorld().getECS().view<components::Rigidbody, components::Transform>(ecs::exclude<components::Dormant>)
                 .each(
                     [deltaTime](ecs::Entity const&,
                                 components::Rigidbody& rigidbody,

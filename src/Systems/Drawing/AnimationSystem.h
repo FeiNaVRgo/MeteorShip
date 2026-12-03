@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "Components/ChunkMember.h"
 #include "Components/Drawable.h"
 #include "ECS/ECS.h"
 #include "ECS/World.h"
@@ -16,7 +17,7 @@ namespace ms::systems {
     public:
         void update(const float deltaTime) override {
             auto& world = getWorld();
-            world.getECS().view<components::Drawable>().each(
+            world.getECS().view<components::Drawable>(ecs::exclude<components::Dormant>).each(
                 [&world, deltaTime](const ecs::Entity entity, components::Drawable& drawable) {
                     utility::countDown(drawable.tintFor, deltaTime);
                     utility::countDown(drawable.blinkFor, deltaTime);

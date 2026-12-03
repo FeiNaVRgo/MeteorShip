@@ -12,26 +12,24 @@
 #include "Utility/Math.h"
 
 namespace ms::systems {
-    // Every step: makes the chunks around the camera the active ones (see SpatialIndex),
-    // so the indexed area follows the player, refreshes every BoundingBox from the
-    // entity's collision outline and hitboxes (or its own size when it has neither), and
-    // puts each entity in the quadtrees of the active chunks it reaches.
+    // Every step: makes the chunks of the active ring around the camera the indexed ones
+    // (ChunkRings::active chunks past the ones the view reaches into, see ChunkMap), so
+    // the indexed area follows the player; refreshes every BoundingBox from the entity's
+    // collision outline and hitboxes (or its own size when it has neither); and puts each
+    // entity in the quadtrees of the active chunks it reaches. Physics, hits and turret
+    // targeting only see entities in active chunks, and projectiles that leave them are
+    // removed (CullingSystem).
     class SpatialIndexSystem : public ecs::System {
         // one entity's corner points at a time, reused instead of allocated per entity
         std::vector<sf::Vector2f> points;
 
     public:
-        // How many chunks past the ones the view reaches into stay active, on every
-        // side. Physics, hits and turret targeting only see entities in active chunks,
-        // and projectiles that leave them are removed (CullingSystem).
-        static constexpr int ActiveMarginInChunks = 1;
-
         void update(float) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
             auto& index = world.getSpatialIndex();
-            const auto view = utility::visibleArea(world.getCamera());
-            index.activate(index.grid().rangeOf(view).grown(ActiveMarginInChunks));
+            const auto view = index.grid().rangeOf(utility::visibleArea(world.getCamera()));
+            index.activate(world.getChunks().activeRangeFor(view));
 
             ecs.view<components::BoundingBox, components::Transform>().each(
                 [&](const ecs::Entity entity, components::BoundingBox& boundingBox, const components::Transform& transform) {

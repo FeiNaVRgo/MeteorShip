@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "Components/ChunkMember.h"
 #include "Components/Drawable.h"
 #include "Components/Pickup.h"
 #include "Components/Transform.h"
@@ -67,7 +68,7 @@ namespace ms::systems {
             float interactableDistance = tuning.interactRadius * tuning.interactRadius;
             // the glide loses this much of its speed this step
             const float glide = std::exp(-tuning.glideDrag * deltaTime);
-            ecs.view<components::Pickup, components::Transform>().each(
+            ecs.view<components::Pickup, components::Transform>(ecs::exclude<components::Dormant>).each(
                 [&](const ecs::Entity entity, components::Pickup& pickup, components::Transform& transform) {
                     if (pickup.taken) return;
                     // about to vanish: "pickup_expiring" (actions.json makes it blink)

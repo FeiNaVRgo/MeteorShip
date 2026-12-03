@@ -613,12 +613,25 @@ end)
 ## Chunks and spatial queries
 
 The world is split into square chunks of 1024 px, with chunk `(0, 0)` at the origin and y
-growing downwards. The chunks the view reaches into, plus one more on every side, are
-active. Collisions, hits, blasts, turret targeting and the queries below only see what is
-in an active chunk, and projectiles that leave the active chunks are removed. Each active
-chunk has its own quadtree; an entity that crosses a chunk border is in several of them,
-but every query returns it once. The index is rebuilt every step, so the active chunks follow
-the camera. F1 draws the chunks (see Debugging).
+growing downwards. Chunks live in rings around the view, counted from the chunks the view
+reaches into:
+
+| Ring | Reach | What happens there |
+|---|---|---|
+| active | 1 more chunk on every side | simulated: things move, think, shoot and collide |
+| loaded | 2 more | generated ahead of the player; what is in them is frozen (dormant) |
+| unload | 3 more | a loaded chunk is unloaded only once it is past this ring |
+
+A chunk that enters the load ring is queued and generated a couple per step, nearest first
+(the ones already in the active ring at once). When a chunk is unloaded, what it made leaves
+the world, and it is made again the next time the chunk is generated. The ring between
+"loaded" and "unload" keeps a chunk from being unloaded and generated again every time the
+ship crosses its edge.
+
+Collisions, hits, blasts, turret targeting and the queries below only see what is in an
+active chunk, and projectiles that leave the active chunks are removed. Each active chunk
+has its own quadtree; an entity that crosses a chunk border is in several of them, but every
+query returns it once. F1 draws the chunks (see Debugging).
 
 `world.spatial` (also reachable under its old name `world.quadtree`):
 
@@ -635,6 +648,88 @@ the camera. F1 draws the chunks (see Debugging).
 
 `insert(entity, rect)`, `update(entity, rect)` and `remove(entity)` change the index by hand,
 but only until the next step rebuilds it.
+
+`world.chunks`:
+
+| Call | Returns |
+|---|---|
+| `state_at(position)` | `"active"`, `"loaded"`, `"queued"`, or nil when that chunk is unloaded |
+| `generator_at(position)` | the id of the generator that filled that chunk, or nil |
+| `owner_of(entity)` | the `x, y` of the chunk that owns it, or nil |
+| `is_dormant(entity)` | whether it is frozen in a loaded chunk |
+| `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
+
+`ecs:for_each_<component>` also visits dormant entities. A script that does something to every
+enemy, say, should skip `world.chunks:is_dormant(e)` ones, which are out of sight and frozen.
+
+## Chunk generators
+
+What lies out in space comes from chunk generators, `assets/chunks/*.json`. Each chunk is
+generated with one of them, picked by weight from those that fit its distance from the chunk
+the run starts in (counted in chunks, a diagonal step counting as one). A generator without
+`generate` leaves its chunks empty; `open_space.json` is one, and its weight decides how
+empty space is.
+
+```json
+{
+  "id": "picket_post",
+  "weight": 1.5,
+  "min_distance": 2,
+  "script": "scripts/lua/chunks/caches.lua",
+  "generate": "picket_post"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | its name (use the file name) |
+| `weight` | how often it is picked against the others that fit (default 1; 0 never) |
+| `min_distance` | only this many chunks or more from the start (default 0) |
+| `max_distance` | only this many chunks or fewer from the start (default -1: no limit) |
+| `script`, `generate` | the Lua function that fills the chunk, given the chunk |
+
+```lua
+function picket_post(chunk)
+    local center = chunk:random_point(240)
+    for i = 1, 3 do
+        chunk:spawn_scrap(8, center + sf.Vector2f(i * 20, 0))
+    end
+    chunk:spawn_enemy("picket", center)
+end
+```
+
+The `chunk` it gets:
+
+| Field or call | Meaning |
+|---|---|
+| `x`, `y`, `bounds`, `center`, `size` | where the chunk is |
+| `distance` | chunks from where the run started |
+| `generator`, `world` | this generator's id, and the world |
+| `random_point([margin])` | a random point in the chunk, at least margin px from its edges |
+| `spawn_enemy(id, position)` | an enemy the chunk owns, or nil |
+| `spawn_scrap(value, position)` | scrap the chunk owns, lying there until collected, or nil |
+| `adopt(entity)` | makes something made another way (`world:spawn_pickup`...) the chunk's; returns it, or nil |
+
+What the chunk owns is frozen while the chunk is only loaded, so a picket waits by its cache
+until the ship comes near, and leaves the world when the chunk is unloaded. The chunk notes
+what the player took (killed or collected): when the chunk is generated again, `spawn_*` and
+`adopt` return nil for those, and they stay gone. Something that leaves its chunk (an enemy
+giving chase) is released: from then on it lives like any other enemy, and counts as taken.
+A chunk's enemies never count towards clearing a wave, released or not.
+
+A generator runs in the chunk's own random stream: `math.random`, `chunk:random_point` and
+whatever the spawned things roll are seeded from the run seed and the chunk. So a chunk is the
+same every time it is generated in a run, whatever order the ship visits chunks in, and
+generating doesn't change the run's other rolls. Keep it that way: make the same things in the
+same order every time, since what was taken is remembered by the order things were made in.
+Spawn through `chunk:` (or adopt what you made); a plain `world:spawn_enemy` here makes an
+ordinary enemy that the chunk knows nothing about. Generated enemies run their `on_spawn` and
+fire `on_enemy_spawned` like any other. The chunk is only usable during the call. New
+generators show up on the next run (Restart); edits to their Lua with F5, for chunks generated
+after that.
+
+`world:spawn_scrap(value, position [, life])` makes scrap anywhere, gone after `life` seconds
+(15 by default, `math.huge` to keep it until it is collected).
 
 ## Units and errors
 
@@ -674,10 +769,13 @@ happens after the current step, and `for_each_<component>` may add or destroy en
 
 ## Debugging
 
-F1 shows hitbox outlines and a panel with frame, step and AI (behavior tree) times, entity, enemy, projectile,
-active chunk and quadtree node counts, and the number of logged errors. It also draws the chunks: active ones
-framed in cyan with their quadtree nodes in red and a `(x, y)  n` tag (n is how many entities are indexed
-there), and the ring of inactive chunks around them in grey. F2 cycles what the screen shows: the
+F1 shows hitbox outlines and a panel with frame, step, AI (behavior tree) and chunk generation times,
+entity, enemy, projectile, chunk and quadtree node counts, and the number of logged errors. It frames the
+active chunks in cyan with their quadtree nodes in red, and tags each one on screen with its coordinates,
+state, generator, how many things it owns, how many were taken there and how many entities are indexed in
+it. The chunk map in the top right shows every chunk around the view by state: active, loaded, queued,
+unloaded, or unloaded with something taken; the white frame is the view and the white dot the chunk the run
+started in. F2 cycles what the screen shows: the
 final image, the scene without post-processing, the glow buffer, and the bloom alone. F12 opens a console with the latest
 log lines. Lua typed into it runs in the shared globals (not inside a script's environment),
 so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier

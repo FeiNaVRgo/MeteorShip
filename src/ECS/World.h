@@ -13,6 +13,7 @@
 #include <SFML/Graphics/View.hpp>
 #include "ECS.h"
 #include "Events/EventDispatcher.h"
+#include "Systems/Spatial/ChunkMap.h"
 #include "Systems/Spatial/SpatialIndex.h"
 
 namespace ms {
@@ -27,15 +28,20 @@ namespace ms {
     class World {
     public:
         using EnemySpawner = std::function<ecs::Entity(const std::string& id, sf::Vector2f position)>;
+        // scrap worth `value`, lying for `life` seconds (Pickup::Forever for good)
+        using ScrapSpawner = std::function<ecs::Entity(int value, sf::Vector2f position, float life)>;
 
     private:
         Game& game;
         ecs::ECS ecs;
         systems::SpatialIndex spatialIndex;
+        // which chunks are loaded and what lives in them; same grid as the spatial index
+        systems::ChunkMap chunks{spatialIndex.grid()};
         EventDispatcher eventDispatcher;
         // what the player sees; the active chunks of the spatial index are the ones around it
         sf::View camera;
         EnemySpawner enemySpawner;
+        ScrapSpawner scrapSpawner;
     public:
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
         bool debugDraw = false;
@@ -46,6 +52,8 @@ namespace ms {
         ecs::ECS& getECS();
         systems::SpatialIndex& getSpatialIndex();
         [[nodiscard]] const systems::SpatialIndex& getSpatialIndex() const;
+        systems::ChunkMap& getChunks() { return chunks; }
+        [[nodiscard]] const systems::ChunkMap& getChunks() const { return chunks; }
         EventDispatcher& getEventDispatcher();
         sf::View& getCamera();
         [[nodiscard]] const sf::View& getCamera() const;
@@ -54,8 +62,8 @@ namespace ms {
         // the off-screen targets the world is drawn into (see Graphics/RenderPipeline.h)
         [[nodiscard]] graphics::RenderPipeline& getRenderPipeline() const;
 
-        // Empties the world for a fresh run: every entity, the spatial index, queued
-        // events and system caches, and puts the camera back on the window's view.
+        // Empties the world for a fresh run: every entity, the spatial index, the chunks,
+        // queued events and system caches, and puts the camera back on the window's view.
         void clear();
 
         // the entity is destroyed when the world's queued events are next handed out,
@@ -68,6 +76,12 @@ namespace ms {
         void setEnemySpawner(EnemySpawner spawner) { enemySpawner = std::move(spawner); }
         ecs::Entity spawnEnemy(const std::string& id, const sf::Vector2f position) {
             return enemySpawner ? enemySpawner(id, position) : ecs::NullEntity;
+        }
+
+        // Scrap for the shop (Lua: world:spawn_scrap); NullEntity when no scene provided it.
+        void setScrapSpawner(ScrapSpawner spawner) { scrapSpawner = std::move(spawner); }
+        ecs::Entity spawnScrap(const int value, const sf::Vector2f position, const float life) {
+            return scrapSpawner ? scrapSpawner(value, position, life) : ecs::NullEntity;
         }
 
         void update(const float deltaTime) {

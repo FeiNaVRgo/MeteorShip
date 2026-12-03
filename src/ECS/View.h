@@ -10,13 +10,24 @@
 #include "ECS/Entity.h"
 
 namespace ms::ecs {
-    // Every entity that has all of Components. Iterates the smallest of the pools and
-    // skips entities missing one of the others.
+    // Components an entity must not have to be in a view:
+    //   ecs.view<Transform, Rigidbody>(ecs::exclude<Dormant>)
+    template<typename... Ts>
+    struct Exclude {};
+
+    template<typename... Ts>
+    inline constexpr Exclude<Ts...> exclude{};
+
+    template<typename Store, typename Excluded, typename... Components>
+    class BasicView;
+
+    // Every entity that has all of Components and none of Excluded. Iterates the smallest
+    // of the pools and skips entities missing one of the others.
     //   for (auto [transform, body] : ecs.view<Transform, Rigidbody>()) ...
     //   ecs.view<Transform, Rigidbody>().each([](Entity e, Transform& t, Rigidbody& b) { ... });
-    template<typename Store, typename... Components>
+    template<typename Store, typename... Excluded, typename... Components>
         requires(sizeof...(Components) > 0)
-    class View {
+    class BasicView<Store, Exclude<Excluded...>, Components...> {
         using Entities = std::vector<Entity>;
 
         Store* store;
@@ -32,14 +43,15 @@ namespace ms::ecs {
         }
 
         [[nodiscard]] bool matches(const Entity entity) const {
-            return (store->template has<Components>(entity) && ...);
+            return (store->template has<Components>(entity) && ...) &&
+                   !(store->template has<Excluded>(entity) || ...);
         }
 
     public:
-        explicit View(Store& store) : store(&store), entities(&smallestPool(store)) {}
+        explicit BasicView(Store& store) : store(&store), entities(&smallestPool(store)) {}
 
         class Iterator {
-            const View* view = nullptr;
+            const BasicView* view = nullptr;
             Entities::const_iterator current;
 
             void skipMissing() {
@@ -51,7 +63,7 @@ namespace ms::ecs {
             using difference_type = std::ptrdiff_t;
 
             Iterator() = default;
-            Iterator(const View& view, const Entities::const_iterator at) : view(&view), current(at) { skipMissing(); }
+            Iterator(const BasicView& view, const Entities::const_iterator at) : view(&view), current(at) { skipMissing(); }
 
             Iterator& operator++() {
                 ++current;
@@ -97,6 +109,9 @@ namespace ms::ecs {
             return NullEntity;
         }
     };
+
+    template<typename Store, typename... Components>
+    using View = BasicView<Store, Exclude<>, Components...>;
 }
 
 #endif //METEORSHIP_VIEW_H

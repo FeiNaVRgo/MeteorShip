@@ -1,0 +1,7 @@
+{
+  "id": "scrap_cache",
+  "weight": 2,
+  "min_distance": 1,
+  "script": "scripts/lua/chunks/caches.lua",
+  "generate": "scrap_cache"
+}

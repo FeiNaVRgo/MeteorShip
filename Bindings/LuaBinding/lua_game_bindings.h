@@ -14,6 +14,7 @@
 
 #include "Components/BehaviorTree.h"
 #include "Components/BoundingBox.h"
+#include "Components/ChunkMember.h"
 #include "Components/CollisionShape.h"
 #include "Components/Damage.h"
 #include "Components/Drawable.h"
@@ -39,11 +40,13 @@
 #include "SceneLogic/Scenes/SceneBase.h"
 #include "Systems/Health/Damage.h"
 #include "Systems/Pickup/Pickups.h"
+#include "Systems/Spatial/ChunkSystem.h"
 #include "Systems/Player/PlayerSystem.h"
 #include "Systems/Targeting.h"
 #include "Utility/AssetManager.h"
 #include "Utility/DataPath.h"
 #include "Utility/Math.h"
+#include "Utility/Random.h"
 #include "Scripting/HookAnswer.h"
 #include "Scripting/LuaCall.h"
 #include "Scripting/LuaScripts.h"
@@ -190,6 +193,11 @@ namespace ms::scripting {
             }
         };
     }
+
+    // what world.chunks hands Lua: the chunk map, with the world's ecs at hand
+    struct ChunksView {
+        World* world;
+    };
 
     inline void lua_game_bind(sol::state& lua, Game& game) {
         using namespace components;
@@ -680,12 +688,95 @@ namespace ms::scripting {
             },
             "query_all", [](const systems::SpatialIndex& index) { return sol::as_table(index.queryAll()); },
             "clear", &systems::SpatialIndex::clear);
+        // world.chunks: which chunks are loaded and what they own (see CUSTOM_ENTITIES.md, Chunks)
+        lua.new_usertype<ChunksView>("Chunks", sol::no_constructor,
+            "chunk_size", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().getGrid().size(); }),
+            "active_count", sol::readonly_property([](const ChunksView& view) {
+                return view.world->getChunks().count(systems::ChunkState::Active);
+            }),
+            "loaded_count", sol::readonly_property([](const ChunksView& view) {
+                return view.world->getChunks().count(systems::ChunkState::Loaded);
+            }),
+            "queued_count", sol::readonly_property([](const ChunksView& view) {
+                return view.world->getChunks().count(systems::ChunkState::Queued);
+            }),
+            // chunks:state_at(position) -> "active", "loaded", "queued", or nil when unloaded
+            "state_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {
+                const auto& chunks = view.world->getChunks();
+                const auto state = chunks.stateOf(chunks.getGrid().coordOf(position));
+                if (!state) return std::nullopt;
+                return std::string(systems::nameOf(*state));
+            },
+            // chunks:generator_at(position) -> the id of the generator that filled it, or nil
+            "generator_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {
+                const auto& chunks = view.world->getChunks();
+                const auto* chunk = chunks.find(chunks.getGrid().coordOf(position));
+                if (!chunk || chunk->generator.empty()) return std::nullopt;
+                return chunk->generator;
+            },
+            // chunks:owner_of(entity) -> x, y of the chunk that owns it, or nil
+            "owner_of", [](const ChunksView& view, const ecs::Entity entity, sol::this_state state) {
+                sol::variadic_results results;
+                const auto* member = view.world->getECS().tryGetComponent<components::ChunkMember>(entity);
+                if (!member || member->released) {
+                    results.push_back(sol::make_object(state, sol::lua_nil));
+                } else {
+                    results.push_back(sol::make_object(state, member->home.x));
+                    results.push_back(sol::make_object(state, member->home.y));
+                }
+                return results;
+            },
+            // chunks:is_dormant(entity): frozen in a loaded chunk that isn't active
+            "is_dormant", [](const ChunksView& view, const ecs::Entity entity) {
+                return view.world->getECS().hasComponent<components::Dormant>(entity);
+            });
+
+        // what a chunk generator's function gets (see CUSTOM_ENTITIES.md, Chunk generators)
+        using systems::ChunkContext;
+        const auto adopted = [](const ChunkContext& chunk, const ecs::Entity entity) -> std::optional<ecs::Entity> {
+            if (entity == ecs::NullEntity) return std::nullopt;
+            const auto kept = chunk.adopt(entity);
+            return kept == ecs::NullEntity ? std::nullopt : std::optional(kept);
+        };
+        lua.new_usertype<ChunkContext>("ChunkContext", sol::no_constructor,
+            "x", sol::readonly_property([](const ChunkContext& chunk) { return chunk.coord.x; }),
+            "y", sol::readonly_property([](const ChunkContext& chunk) { return chunk.coord.y; }),
+            "bounds", sol::readonly_property([](const ChunkContext& chunk) { return chunk.bounds; }),
+            "center", sol::readonly_property([](const ChunkContext& chunk) { return chunk.bounds.getCenter(); }),
+            "size", sol::readonly_property([](const ChunkContext& chunk) { return chunk.bounds.size.x; }),
+            "distance", sol::readonly_property([](const ChunkContext& chunk) { return chunk.distance; }),
+            "generator", sol::readonly_property([](const ChunkContext& chunk) { return chunk.generator; }),
+            "world", sol::readonly_property([](const ChunkContext& chunk) -> World& { return *chunk.world; }),
+            // chunk:random_point([margin]) -> a point in the chunk at least margin px from its edges
+            "random_point", [](const ChunkContext& chunk, const sol::optional<float> margin) {
+                chunk.checkOpen("random_point");
+                const auto& bounds = chunk.bounds;
+                const float inset = std::clamp(margin.value_or(0.f), 0.f, bounds.size.x / 2.f - 1.f);
+                auto& random = utility::random();
+                return sf::Vector2f{random.uniform(bounds.position.x + inset, bounds.position.x + bounds.size.x - inset),
+                                    random.uniform(bounds.position.y + inset, bounds.position.y + bounds.size.y - inset)};
+            },
+            // chunk:adopt(entity) -> the entity, now the chunk's; nil when the player already took this one
+            "adopt", [adopted](const ChunkContext& chunk, const ecs::Entity entity) { return adopted(chunk, entity); },
+            // chunk:spawn_enemy(id, position) -> the chunk's new enemy, or nil (taken already, unknown id)
+            "spawn_enemy", [adopted](const ChunkContext& chunk, const std::string& id, const sf::Vector2f& position) {
+                chunk.checkOpen("spawn_enemy");
+                return adopted(chunk, chunk.world->spawnEnemy(id, position));
+            },
+            // chunk:spawn_scrap(value, position) -> scrap that stays until collected, or nil (taken already)
+            "spawn_scrap", [adopted](const ChunkContext& chunk, const int value, const sf::Vector2f& position) {
+                chunk.checkOpen("spawn_scrap");
+                if (value <= 0) throw std::runtime_error("chunk:spawn_scrap: the value must be above 0");
+                return adopted(chunk, chunk.world->spawnScrap(value, position, components::Pickup::Forever));
+            });
+
         lua.new_usertype<World>("World", sol::no_constructor,
             "game", sol::property(&World::getGame),
             "ecs", sol::property(&World::getECS),
             "spatial", sol::property(sol::resolve<systems::SpatialIndex&()>(&World::getSpatialIndex)),
             // the old name, so existing scripts keep working
             "quadtree", sol::property(sol::resolve<systems::SpatialIndex&()>(&World::getSpatialIndex)),
+            "chunks", sol::readonly_property([](World& world) { return ChunksView{&world}; }),
             "event_dispatcher", sol::property(&World::getEventDispatcher),
             "main_window", sol::property(&World::getMainWindow),
             "collision_detector", sol::property(&World::getCollisionDetector),
@@ -723,6 +814,13 @@ namespace ms::scripting {
             "spawn_enemy", [](World& world, const std::string& id, const sf::Vector2f& position) {
                 const auto enemy = world.spawnEnemy(id, position);
                 return enemy == ecs::NullEntity ? std::nullopt : std::optional(enemy);
+            },
+            // world:spawn_scrap(value, position [, life]) -> scrap for the shop, gone after
+            // life seconds (math.huge keeps it until it is collected)
+            "spawn_scrap", [](World& world, const int value, const sf::Vector2f& position, const sol::optional<float> life) {
+                if (value <= 0) throw std::runtime_error("spawn_scrap: the value must be above 0");
+                const auto scrap = world.spawnScrap(value, position, life.value_or(components::Pickup{}.lifeLeft));
+                return scrap == ecs::NullEntity ? std::nullopt : std::optional(scrap);
             },
             "is_on_screen", [](World& world, const sf::Vector2f& position, const sol::optional<float> margin) {
                 auto area = utility::visibleArea(world.getCamera());
