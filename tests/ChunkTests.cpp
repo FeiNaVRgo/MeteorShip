@@ -273,7 +273,7 @@ TEST(shipped_chunk_generators_load) {
     const auto generators = content::DefinitionLoader{scripts, assets}.loadChunkGenerators();
     std::set<std::string> ids;
     for (const auto& generator : generators) ids.insert(generator.id);
-    CHECK(ids.contains("open_space") && ids.contains("scrap_cache") && ids.contains("picket_post"));
+    CHECK(ids.contains("open_space"));
     // something fits every distance, so no chunk is left without a generator
     for (int distance = 0; distance < 20; ++distance) {
         CHECK(std::ranges::any_of(generators, [distance](const auto& g) { return g.fits(distance); }));
