@@ -1,12 +1,9 @@
 #ifndef METEORSHIP_COMPONENTMANAGER_H
 #define METEORSHIP_COMPONENTMANAGER_H
 
-#include <algorithm>
-#include <array>
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -18,20 +15,9 @@ namespace ms::ecs {
     // can be swapped without touching the ECS:  BasicComponentManager<MyPool>.
     template<template<typename> class Pool = SparseSet>
     class BasicComponentManager {
-        std::array<std::unique_ptr<IComponentPool>, MaxComponents> componentPools{};
-        // one past the highest type id that has a pool. Ids are handed out across all
-        // worlds, so a world's pools can have gaps below this (L3)
-        ComponentType poolEnd = 0;
-
-        template<typename T>
-        static ComponentType checkedId() {
-            const ComponentType id = componentTypeId<T>();
-            if (id >= MaxComponents) {
-                throw std::runtime_error("Too many component types (the limit is " + std::to_string(MaxComponents) +
-                                         "); can't add " + typeid(T).name() + ". Raise MaxComponents in Entity.h");
-            }
-            return id;
-        }
+        // indexed by componentTypeId; grows as types are first used. Ids are handed out
+        // across all worlds, so a world's pools can have gaps (L3)
+        std::vector<std::unique_ptr<IComponentPool>> componentPools;
 
     public:
         template<typename T>
@@ -42,11 +28,9 @@ namespace ms::ecs {
         template<typename T>
         Pool<T>& pool() {
             static_assert(ComponentPool<Pool<T>, T>, "the pool template must satisfy ecs::ComponentPool");
-            const ComponentType id = checkedId<T>();
-            if (!componentPools[id]) {
-                componentPools[id] = std::make_unique<Pool<T>>();
-                poolEnd = std::max<ComponentType>(poolEnd, static_cast<ComponentType>(id + 1));
-            }
+            const ComponentType id = componentTypeId<T>();
+            if (id >= componentPools.size()) componentPools.resize(id + 1);
+            if (!componentPools[id]) componentPools[id] = std::make_unique<Pool<T>>();
             return *static_cast<Pool<T>*>(componentPools[id].get());
         }
 
@@ -54,16 +38,32 @@ namespace ms::ecs {
         template<typename T>
         const Pool<T>& pool() const {
             const ComponentType id = componentTypeId<T>();
-            if (id >= MaxComponents || !componentPools[id]) {
+            if (id >= componentPools.size() || !componentPools[id]) {
                 static const Pool<T> empty;
                 return empty;
             }
             return *static_cast<const Pool<T>*>(componentPools[id].get());
         }
 
-        void removeAll(const Entity entity) const {
-            for (ComponentType type = 0; type < poolEnd; ++type) {
-                if (componentPools[type] && componentPools[type]->has(entity)) componentPools[type]->remove(entity);
+        // T's pool, or nullptr when this world has none yet (views mark the pools they walk)
+        template<typename T>
+        [[nodiscard]] IComponentPool* existingPool() {
+            const ComponentType id = componentTypeId<T>();
+            return id < componentPools.size() ? componentPools[id].get() : nullptr;
+        }
+
+        // Throws, changing nothing, if a view is walking one of the entity's components:
+        // a half-destroyed entity would be worse than either outcome.
+        void removeAll(const Entity entity) {
+            for (const auto& pool : componentPools) {
+                if (pool && pool->walked() && pool->has(entity)) {
+                    throw std::logic_error("can't destroy entity " + std::to_string(entity) +
+                                           " while a view is walking its " + std::string(pool->componentName()) +
+                                           " components; queue the removal (World::queueRemoval) instead");
+                }
+            }
+            for (const auto& pool : componentPools) {
+                if (pool && pool->has(entity)) pool->remove(entity);
             }
         }
 

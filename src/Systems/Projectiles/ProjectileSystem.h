@@ -1,6 +1,7 @@
 #ifndef METEORSHIP_PROJECTILESYSTEM_H
 #define METEORSHIP_PROJECTILESYSTEM_H
 
+#include <algorithm>
 #include <vector>
 
 #include "Components/Projectile.h"
@@ -10,29 +11,55 @@
 #include "Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::systems {
-    // Ages projectiles, runs their on_update hooks, and ends them when their life or
+    // Runs projectiles' on_update hooks, ages them, and ends them when their life or
     // their trigger timer runs out (releasing the payload where the spell says so).
     class ProjectileSystem : public ecs::System {
+        using Hooks = inventory::SharedList<inventory::ProjectileModifierHook>;
+        struct Updating {
+            ecs::Entity entity;
+            Hooks hooks;
+        };
         struct Expired {
             ecs::Entity entity;
-            inventory::SharedList<inventory::ProjectileModifierHook> hooks;
+            Hooks hooks;
             bool releasePayload;
         };
+        std::vector<Updating> updating;
         std::vector<Expired> expired;
+
+        static bool hasUpdateHook(const Hooks& hooks) {
+            return std::ranges::any_of(hooks, [](const inventory::ProjectileModifierHook& hook) {
+                return static_cast<bool>(hook.onUpdate);
+            });
+        }
 
     public:
         void update(const float deltaTime) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
+
+            // on_update first, after a view that only collects: a hook may add or remove
+            // projectiles, which must not happen while a view walks them (ECS audit, ECS2)
+            updating.clear();
+            ecs.view<components::Projectile>().each([this](const ecs::Entity entity,
+                                                           const components::Projectile& projectile) {
+                if (!projectile.pendingRemoval && hasUpdateHook(projectile.modifierHooks)) {
+                    updating.push_back({entity, projectile.modifierHooks});
+                }
+            });
+            for (const auto& [entity, hooks] : updating) {
+                // an earlier projectile's hook may have ended this one
+                const auto* projectile = ecs.tryGetComponent<components::Projectile>(entity);
+                if (!projectile || projectile->pendingRemoval) continue;
+                inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};
+                inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onUpdate, context);
+            }
+            updating.clear();
+
             expired.clear();
             ecs.view<components::Projectile>().each([&](const ecs::Entity entity, components::Projectile& projectile) {
                 if (projectile.pendingRemoval) return;
-                // a copy of the shared list (one pointer), so a hook that adds
-                // entities can't pull the component out from under the loop
-                const auto hooks = projectile.modifierHooks;
-                inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};
-                inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onUpdate, context);
-
+                const auto& hooks = projectile.modifierHooks;
                 projectile.age += deltaTime;
                 projectile.lifeTime -= deltaTime;
                 bool timerElapsed = false;
@@ -60,7 +87,10 @@ namespace ms::systems {
             }
         }
 
-        void reset() override { expired.clear(); }
+        void reset() override {
+            updating.clear();
+            expired.clear();
+        }
     };
 }
 

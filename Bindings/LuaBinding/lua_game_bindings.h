@@ -1,6 +1,7 @@
 #ifndef METEORSHIP_LUA_GAME_BINDINGS_H
 #define METEORSHIP_LUA_GAME_BINDINGS_H
 
+#include "lua_component_refs.h"
 #include "lua_effects_bindings.h"
 #include "lua_reflection.h"
 
@@ -69,129 +70,6 @@ namespace ms::scripting {
     template<typename... Events>
     void bind_event_subscribers(sol::usertype<EventBus>& bus, utility::TypeList<Events...>) {
         ((bus["on_" + to_lua_snake_case(utility::typeIdentifier<Events>())] = make_event_subscriber<Events>()), ...);
-    }
-
-    // What Lua gets from ecs:get_<name>(entity). It holds the entity, not a pointer:
-    // every field access looks the component up again, so a script can never touch
-    // memory that moved or was freed. If the entity or component is gone, the access
-    // raises a Lua error (logged by the caller, see Scripting/LuaCall.h).
-    template<typename T>
-    struct ComponentRef {
-        ecs::ECS* ecs = nullptr;
-        ecs::Entity entity = ecs::NullEntity;
-
-        [[nodiscard]] bool valid() const {
-            return ecs != nullptr && ecs->isEntityAlive(entity) && ecs->hasComponent<T>(entity);
-        }
-
-        T& get() const {
-            if (!valid()) {
-                throw std::runtime_error("stale component reference: entity " + std::to_string(entity) +
-                                         " no longer has this component");
-            }
-            return ecs->getComponent<T>(entity);
-        }
-    };
-
-    namespace detail {
-        // Small value types are handed to Lua as copies, so a script can't keep a
-        // pointer into a component. Writing ref.velocity = v still works (it goes
-        // through __newindex), but ref.velocity.x = 5 changes only the copy.
-        inline sol::object copyIfValueType(sol::state_view lua, const sol::object& value) {
-            if (value.get_type() == sol::type::userdata) {
-                if (value.is<sf::Vector2f>()) return sol::make_object(lua, value.as<sf::Vector2f>());
-                if (value.is<sf::FloatRect>()) return sol::make_object(lua, value.as<sf::FloatRect>());
-                if (value.is<sf::Angle>()) return sol::make_object(lua, value.as<sf::Angle>());
-            }
-            return value;
-        }
-    }
-
-    template<typename T>
-    void bind_component_ref(sol::state& lua, const std::string& name) {
-        using Ref = ComponentRef<T>;
-        auto refType = lua.new_usertype<Ref>("ComponentRef_" + name, sol::no_constructor);
-        refType["is_valid"] = &Ref::valid;
-        refType["entity"] = sol::readonly_property([](const Ref& ref) { return ref.entity; });
-        refType[sol::meta_function::index] =
-            [](const Ref& ref, sol::object key, sol::this_state state) -> sol::object {
-                sol::state_view view(state);
-                sol::userdata target = sol::make_object(view, &ref.get()).template as<sol::userdata>();
-                sol::object value = target[key];
-                if (value.get_type() == sol::type::function) {
-                    // a method: call it on the live component instead of on the proxy
-                    auto method = value.as<sol::protected_function>();
-                    return sol::make_object(view,
-                        [ref, method](sol::variadic_args args, sol::this_state callState) mutable {
-                            std::vector<sol::object> rest;
-                            for (std::size_t index = 1; index < args.size(); ++index) {
-                                rest.push_back(args.get<sol::object>(static_cast<int>(index)));
-                            }
-                            auto result = method(&ref.get(), sol::as_args(rest));
-                            if (!result.valid()) {
-                                const sol::error error = result;
-                                throw std::runtime_error(error.what());
-                            }
-                            sol::variadic_results values;
-                            for (auto&& item : result) values.push_back(item.template get<sol::object>());
-                            (void)callState;
-                            return values;
-                        });
-                }
-                return detail::copyIfValueType(view, value);
-            };
-        refType[sol::meta_function::new_index] =
-            [](const Ref& ref, sol::object key, sol::object value, sol::this_state state) {
-                sol::state_view view(state);
-                sol::userdata target = sol::make_object(view, &ref.get()).template as<sol::userdata>();
-                target[key] = value;
-            };
-    }
-
-    template<typename T>
-    void bind_component_access(sol::state& lua, sol::usertype<ecs::ECS>& ecsType, const std::string& name) {
-        using Ref = ComponentRef<T>;
-        bind_component_ref<T>(lua, name);
-        ecsType["add_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) -> Ref {
-            if (!ecs.isEntityAlive(entity)) throw std::runtime_error("add on a dead entity");
-            (void)ecs.addComponent<T>(entity);
-            return Ref{&ecs, entity};
-        };
-        ecsType["has_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) {
-            return ecs.hasComponent<T>(entity);
-        };
-        ecsType["get_" + name] = [name](ecs::ECS& ecs, ecs::Entity entity) -> Ref {
-            if (!ecs.hasComponent<T>(entity)) {
-                throw std::runtime_error("entity has no " + name + " component");
-            }
-            return Ref{&ecs, entity};
-        };
-        ecsType["remove_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) {
-            ecs.removeComponent<T>(entity);
-        };
-        ecsType["entities_with_" + name] = [](ecs::ECS& ecs) {
-            std::vector<ecs::Entity> entities;
-            ecs.forEach<T>([&entities](ecs::Entity entity, T&) {
-                entities.push_back(entity);
-            });
-            return sol::as_table(entities);
-        };
-        // The entity list is copied first, so the callback may add or remove
-        // components and entities. Entities that died during the loop are skipped.
-        ecsType["for_each_" + name] = [name](ecs::ECS& ecs, sol::protected_function callback) {
-            std::vector<ecs::Entity> entities;
-            ecs.forEach<T>([&entities](ecs::Entity entity, T&) {
-                entities.push_back(entity);
-            });
-            for (const auto entity : entities) {
-                if (!ecs.hasComponent<T>(entity)) continue;
-                const auto result = callback(entity, Ref{&ecs, entity});
-                if (!result.valid()) {
-                    const sol::error error = result;
-                    throw std::runtime_error("for_each_" + name + " callback failed: " + error.what());
-                }
-            }
-        };
     }
 
     // what world.chunks hands Lua: the chunk map, with the world's ecs at hand
@@ -327,7 +205,8 @@ namespace ms::scripting {
                 blackboard.set(key, value);
             });
         lua.new_usertype<BehaviorTree>("BehaviorTree", sol::constructors<sol::types<>>(),
-            "tree", sol::property([](BehaviorTree& value) -> BT::Tree& { return value.BTTree; }),
+            // a share of the tree, so Lua can keep it even after the component goes
+            "tree", sol::property([](const BehaviorTree& value) { return value.BTTree; }),
             "blackboard", sol::property([](BehaviorTree& value) { return value.blackboard; }),
             "has_blackboard", [](const BehaviorTree& value) { return static_cast<bool>(value.blackboard); });
         new_reflected_usertype<BoundingBox>(lua, "BoundingBox", sol::constructors<sol::types<>>());
@@ -397,9 +276,14 @@ namespace ms::scripting {
             "update_axes", &OBB2D::updateAxes);
         lua.new_usertype<Hitbox>("Hitbox", sol::constructors<sol::types<>>(),
             "rectangle_count", [](const Hitbox& value) { return value.rectangles.size(); },
-            "get_rectangle", [](Hitbox& value, std::size_t index) -> OBB2D& {
+            // a copy (a reference would point into the component); set_rectangle writes one
+            "get_rectangle", [](const Hitbox& value, std::size_t index) -> OBB2D {
                 if (index >= value.rectangles.size()) throw std::out_of_range("hitbox rectangle index out of range");
                 return value.rectangles[index];
+            },
+            "set_rectangle", [](Hitbox& value, std::size_t index, const OBB2D& rectangle) {
+                if (index >= value.rectangles.size()) throw std::out_of_range("hitbox rectangle index out of range");
+                value.rectangles[index] = rectangle;
             },
             "add_rectangle", [](Hitbox& value, const OBB2D& rectangle) {
                 value.rectangles.push_back(rectangle);
@@ -531,9 +415,14 @@ namespace ms::scripting {
             sol::base_classes, sol::bases<sf::Transformable>());
         lua.new_usertype<TurretMountLayout>("TurretMountLayout", sol::constructors<sol::types<>>(),
             "mount_count", [](const TurretMountLayout& value) { return value.topLeftOffsets.size(); },
-            "get_mount", [](TurretMountLayout& value, std::size_t index) -> sf::Vector2f& {
+            // a copy (a reference would point into the component); set_mount writes one
+            "get_mount", [](const TurretMountLayout& value, std::size_t index) -> sf::Vector2f {
                 if (index >= value.topLeftOffsets.size()) throw std::out_of_range("turret mount index out of range");
                 return value.topLeftOffsets[index];
+            },
+            "set_mount", [](TurretMountLayout& value, std::size_t index, const sf::Vector2f& offset) {
+                if (index >= value.topLeftOffsets.size()) throw std::out_of_range("turret mount index out of range");
+                value.topLeftOffsets[index] = offset;
             },
             "add_mount", [](TurretMountLayout& value, const sf::Vector2f& offset) {
                 value.topLeftOffsets.push_back(offset);
@@ -599,15 +488,30 @@ namespace ms::scripting {
                 return systems::dealDamage(*world, target, {.amount = amount,
                                                             .source = source.value_or(ecs::NullEntity),
                                                             .type = type.value_or(DamageType::Projectile)});
-            },
-            "update", &ecs::ECS::update,
-            "render", &ecs::ECS::render);
+            });
+        // There is no ecs:update or ecs:render: a hook calling them would run every system
+        // again from inside one (ECS audit, ECS7).
         bind_component_access<Rigidbody>(lua, ecsType, "rigidbody");
         bind_component_access<BoundingBox>(lua, ecsType, "bounding_box");
         bind_component_access<CollisionShape>(lua, ecsType, "collision_shape");
         bind_component_access<Hitbox>(lua, ecsType, "hitbox");
         bind_component_access<Transform>(lua, ecsType, "transform");
-        bind_component_access<Drawable>(lua, ecsType, "drawable");
+        // drawable:sprite() / drawable:vertices(): the live sprite and vertex array (nil
+        // when it has none), found again on every use, so they are safe to keep (ECS6)
+        bind_part_ref<graphics::AnimatedSprite>(lua, "sprite");
+        bind_part_ref<sf::VertexArray>(lua, "vertices");
+        auto drawableRef = bind_component_access<Drawable>(lua, ecsType, "drawable");
+        drawableRef["sprite"] = [](const ComponentRef<Drawable>& ref)
+            -> std::optional<PartRef<graphics::AnimatedSprite>> {
+            if (!ref.get().sprite) return std::nullopt;
+            return partOf<graphics::AnimatedSprite>(
+                ref, [](Drawable& value) { return value.sprite ? &*value.sprite : nullptr; }, "drawable sprite");
+        };
+        drawableRef["vertices"] = [](const ComponentRef<Drawable>& ref) -> std::optional<PartRef<sf::VertexArray>> {
+            if (!ref.get().vertices) return std::nullopt;
+            return partOf<sf::VertexArray>(
+                ref, [](Drawable& value) { return value.vertices ? &*value.vertices : nullptr; }, "drawable vertices");
+        };
         bind_component_access<Player>(lua, ecsType, "player");
         bind_component_access<BehaviorTree>(lua, ecsType, "behavior_tree");
         bind_component_access<Enemy>(lua, ecsType, "enemy");

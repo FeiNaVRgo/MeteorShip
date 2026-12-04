@@ -143,9 +143,14 @@ namespace ms::scripting {
             "resize", &VertexArray::resize,
             "vertex_count", &VertexArray::getVertexCount,
             "primitive_type", sol::property(&VertexArray::getPrimitiveType, &VertexArray::setPrimitiveType),
-            "get_vertex", [](VertexArray& vertices, std::size_t index) -> Vertex& {
+            // a copy, since the array may belong to a component; set_vertex writes one
+            "get_vertex", [](const VertexArray& vertices, std::size_t index) -> Vertex {
                 if (index >= vertices.getVertexCount()) throw std::out_of_range("vertex index out of range");
                 return vertices[index];
+            },
+            "set_vertex", [](VertexArray& vertices, std::size_t index, const Vertex& vertex) {
+                if (index >= vertices.getVertexCount()) throw std::out_of_range("vertex index out of range");
+                vertices[index] = vertex;
             });
 
         lua.new_usertype<Window>("Window", sol::no_constructor,

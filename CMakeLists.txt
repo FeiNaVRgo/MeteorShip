@@ -89,6 +89,7 @@ if(METEORSHIP_BUILD_TESTS)
     target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_options(MeteorShipTests PRIVATE -freflection)
     target_link_libraries(MeteorShipTests PRIVATE
+            BT::behaviortree_cpp
             Boost::json Boost::signals2
             glad::glad
             SFML::Graphics SFML::Window SFML::System

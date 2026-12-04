@@ -134,8 +134,9 @@ namespace ms::scene_logic {
             });
             blackboard->set("bt_parameters", boost::json::serialize(boost::json::value(definition.parameters)));
             ecs.addComponent<components::BehaviorTree>(
-                enemy, components::BehaviorTree{.BTTree = trees.createTree(definition.behaviorTree, blackboard),
-                                                .blackboard = blackboard});
+                enemy, components::BehaviorTree{
+                           .BTTree = std::make_shared<BT::Tree>(trees.createTree(definition.behaviorTree, blackboard)),
+                           .blackboard = blackboard});
 
             const float health = definition.health * healthScale;
             BodySpec body{

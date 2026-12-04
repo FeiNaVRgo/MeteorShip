@@ -760,12 +760,26 @@ state.shots_fired = (state.shots_fired or 0) + 1
 ## Component references
 
 `ecs:get_<component>(entity)` and `ecs:add_<component>(entity)` return a reference that looks
-the component up again on every access, so it is always safe to use. If the entity has died or
-lost the component, using the reference raises a Lua error; `ref:is_valid()` checks first.
-Fields that are small values (`sf.Vector2f`, rectangles, angles) are returned as copies:
-`body.velocity = v` works, but `body.velocity.x = 5` only changes the copy. Entity IDs are
-opaque handles; never do arithmetic on them. `ecs:destroy_entity(e)` queues the removal, which
-happens after the current step, and `for_each_<component>` may add or destroy entities safely.
+the component up again on every access, so it is always safe to use, and safe to keep. If the
+entity has died or lost the component, using the reference raises a Lua error;
+`ref:is_valid()` checks first. `ecs:add_<component>(entity)` on an entity that already has
+that component returns the one it has, unchanged; it never resets it to the defaults.
+
+Values are returned as copies: vectors, rectangles, angles, colors, vertices and `sf.Sprite`s,
+whether read from a field or returned by a method. `body.velocity = v` works, but
+`body.velocity.x = 5` only changes the copy. The same goes for `hitbox:get_rectangle(i)`,
+`layout:get_mount(i)` and `vertices:get_vertex(i)`; write them back with `set_rectangle(i,
+rect)`, `set_mount(i, offset)` and `set_vertex(i, vertex)`.
+
+`drawable:sprite()` and `drawable:vertices()` give the live animated sprite and vertex array
+(nil when the drawable has none). Like component references they are found again on every
+use, so they are safe to keep, and `is_valid()` says whether they still exist.
+`behavior_tree.tree` is the tree itself, which stays usable after its enemy is gone.
+
+Entity IDs are opaque handles; never do arithmetic on them. `ecs:destroy_entity(e)` queues the
+removal, which happens after the current step. Any hook, behavior node or `for_each_<component>`
+callback may spawn, add, remove or destroy: the engine runs Lua outside the loops that walk
+the components.
 
 ## Debugging
 

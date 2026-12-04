@@ -130,19 +130,24 @@ namespace ms::systems {
         void handleProjectileHit(World& world, const ecs::Entity projectileEntity, const ecs::Entity target,
                                  const sf::Vector2f hitNormal) {
             auto& ecs = world.getECS();
-            auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
-            if (projectile.penetrating && !projectile.piercing && !projectile.hitEntities.insert(target).second) return;
+            if (auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
+                projectile.penetrating && !projectile.piercing && !projectile.hitEntities.insert(target).second) {
+                return;
+            }
 
             applyProjectileDamage(world, projectileEntity, target);
             explodeProjectile(world, projectileEntity);
 
-            // copies: the hooks may add entities and move the component
-            const auto hooks = projectile.modifierHooks;
-            const auto triggerType = projectile.triggerType;
+            // looked up again: the hooks above may have added entities, which moves the
+            // component (ECS audit, ECS3), or changed it. Then copied, for the hooks below.
+            const auto* projectile = ecs.tryGetComponent<components::Projectile>(projectileEntity);
+            if (!projectile) return;
+            const auto hooks = projectile->modifierHooks;
+            const auto triggerType = projectile->triggerType;
             inventory::ModifierContext context{
                 .world = world, .projectileEntity = projectileEntity, .targetEntity = target, .hitNormal = hitNormal,
                 // the stats' answer; on_collision hooks may overrule it (B1)
-                .survives = projectile.piercing || projectile.penetrating};
+                .survives = projectile->piercing || projectile->penetrating};
             if (releasesOnHit(triggerType)) releaseProjectilePayload(world, projectileEntity);
 
             inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onCollision, context);

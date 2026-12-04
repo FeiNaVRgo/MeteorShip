@@ -5,27 +5,77 @@
 // ComponentPool concept lists, so another storage (chunked, paged...) can replace
 // SparseSet by being passed to BasicComponentManager.
 
+#include <array>
 #include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
-#include <typeinfo>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "ECS/Entity.h"
 
 namespace ms::ecs {
-    // the type-erased part every pool has, so an entity can be removed from all of them
+    // The type-erased part every pool has, so an entity can be removed from all of them.
+    //
+    // A pool also counts the loops walking it (views, forEach). While one is, adding an
+    // entity to the pool or removing one would move the entities and components out from
+    // under it (a dangling iterator, a component reference to freed memory, an entity
+    // visited twice), so a pool throws std::logic_error instead. Replacing a component an
+    // entity already has is allowed: nothing moves. Inside a loop, collect the entities
+    // and make the change after it, or queue the removal (World::queueRemoval).
     class IComponentPool {
+        std::size_t walkers = 0;
+
+    protected:
+        // throws if a loop is walking this pool; `what` is "add" or "remove"
+        void requireNotWalked(const std::string_view what, const Entity entity) const {
+            if (walkers == 0) return;
+            throw std::logic_error("can't " + std::string(what) + " " + std::string(componentName()) + " (entity " +
+                                   std::to_string(entity) + ") while a view is walking those components; collect "
+                                   "the entities in the view and change them after it");
+        }
+
     public:
         virtual ~IComponentPool() = default;
         virtual void remove(Entity entity) = 0;
         [[nodiscard]] virtual bool has(Entity entity) const = 0;
         [[nodiscard]] virtual std::size_t size() const = 0;
+        // the component type, for error messages
+        [[nodiscard]] virtual std::string_view componentName() const = 0;
+
+        void beginWalk() { ++walkers; }
+        void endWalk() {
+            assert(walkers > 0);
+            --walkers;
+        }
+        [[nodiscard]] bool walked() const { return walkers > 0; }
     };
 
+    // Marks pools as walked for as long as it lives (null entries are skipped: a type
+    // the world has no pool for yet has nothing to walk).
+    template<std::size_t N>
+    class WalkGuard {
+        std::array<IComponentPool*, N> pools;
+
+    public:
+        explicit WalkGuard(const std::array<IComponentPool*, N>& walked) : pools(walked) {
+            for (auto* pool : pools) {
+                if (pool) pool->beginWalk();
+            }
+        }
+        ~WalkGuard() {
+            for (auto* pool : pools) {
+                if (pool) pool->endWalk();
+            }
+        }
+        WalkGuard(const WalkGuard&) = delete;
+        WalkGuard& operator=(const WalkGuard&) = delete;
+    };
+
+    // emplace and remove must call requireNotWalked (see IComponentPool)
     template<typename P, typename T>
     concept ComponentPool = std::derived_from<P, IComponentPool> && std::default_initializable<P> &&
         requires(P pool, const P constPool, Entity entity, T value) {
@@ -48,7 +98,8 @@ namespace ms::ecs {
         [[nodiscard]] std::size_t slotOf(const Entity entity) const { return sparse[indexOf(entity)]; }
 
         [[noreturn]] static void throwMissing(const Entity entity) {
-            throw std::out_of_range("entity " + std::to_string(entity) + " has no component " + typeid(T).name());
+            throw std::out_of_range("entity " + std::to_string(entity) + " has no component " +
+                                    std::string(componentTypeName<T>()));
         }
 
     public:
@@ -58,6 +109,8 @@ namespace ms::ecs {
             const std::size_t pos = sparse[index];
             return pos != Empty && pos < dense.size() && dense[pos] == entity;
         }
+
+        [[nodiscard]] std::string_view componentName() const override { return componentTypeName<T>(); }
 
         // Throws in every build when the component is missing; a Release build
         // would otherwise read some other entity's component (or past the end).
@@ -74,6 +127,7 @@ namespace ms::ecs {
             return self.has(entity) ? &self.components[self.slotOf(entity)] : nullptr;
         }
 
+        // Adds the component, or replaces the one the entity already has.
         template<typename... Args>
         T& emplace(const Entity entity, Args&&... args) {
             if (has(entity)) {
@@ -81,6 +135,7 @@ namespace ms::ecs {
                 component = T(std::forward<Args>(args)...);
                 return component;
             }
+            requireNotWalked("add", entity);
 
             const auto index = indexOf(entity);
             if (index >= sparse.size()) sparse.resize(index + 1, Empty);
@@ -94,6 +149,7 @@ namespace ms::ecs {
 
         void remove(const Entity entity) override {
             if (!has(entity)) return;
+            requireNotWalked("remove", entity);
             const std::size_t pos = slotOf(entity);
             const std::size_t lastPos = dense.size() - 1;
             if (pos != lastPos) {
@@ -110,6 +166,7 @@ namespace ms::ecs {
         // every (entity, component) pair, in storage order
         template<typename Func>
         void each(Func&& func) {
+            const WalkGuard<1> guard({this});
             for (std::size_t i = 0; i < dense.size(); ++i) func(dense[i], components[i]);
         }
 
@@ -119,6 +176,7 @@ namespace ms::ecs {
         [[nodiscard]] bool empty() const { return dense.empty(); }
 
         void clear() {
+            requireNotWalked("remove", NullEntity);
             sparse.clear();
             dense.clear();
             components.clear();

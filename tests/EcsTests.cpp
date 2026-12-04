@@ -1,3 +1,7 @@
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
 #include "TestFramework.h"
 
 #include "Components/Health.h"
@@ -136,4 +140,114 @@ TEST(unregistered_component_is_removed_with_its_entity) {
     int none = 0;
     world.view<NeverUsed>().each([&none](ecs::Entity, NeverUsed&) { ++none; });
     CHECK(none == 0);
+}
+
+// A view marks the pools it walks: adding to them, removing from them or destroying an
+// entity in them would move what the loop is reading (ECS audit, ECS4), so it throws.
+TEST(a_view_refuses_to_add_to_or_remove_from_the_pools_it_walks) {
+    ecs::ECS world;
+    std::vector<ecs::Entity> made;
+    for (int i = 0; i < 4; ++i) {
+        made.push_back(world.createEntity());
+        world.addComponent<Position>(made.back(), Position{i});
+        world.addComponent<Speed>(made.back());
+    }
+    int visited = 0;
+    world.view<Position, Speed>().each([&](const ecs::Entity entity, Position&, Speed&) {
+        ++visited;
+        if (entity != made[0]) return;
+        CHECK_THROWS(world.addComponent<Position>(world.createEntity()));
+        CHECK_THROWS(world.addComponent<Speed>(world.createEntity()));
+        CHECK_THROWS(world.removeComponent<Position>(made[2]));
+        CHECK_THROWS(world.removeComponent<Speed>(entity));
+        // destroying throws before removing anything: no half-destroyed entity
+        CHECK_THROWS(world.destroyEntity(made[3]));
+        CHECK(world.isEntityAlive(made[3]));
+        CHECK(world.hasComponent<Position>(made[3]) && world.hasComponent<Speed>(made[3]));
+    });
+    CHECK(visited == 4);
+    CHECK((world.count<Position, Speed>() == 4));
+}
+
+TEST(a_view_allows_value_changes_replacements_and_other_pools) {
+    struct Marker { int value = 0; };
+    ecs::ECS world;
+    const auto first = world.createEntity();
+    const auto second = world.createEntity();
+    world.addComponent<Position>(first, Position{1});
+    world.addComponent<Position>(second, Position{2});
+    world.view<Position>(ecs::exclude<Speed>).each([&](const ecs::Entity entity, Position& position) {
+        // the entity already has one: the new value lands where the reference points
+        world.addComponent<Position>(entity, Position{position.x + 100});
+        position.x *= 10;
+        // other pools, the excluded one included, may change freely
+        world.addComponent<Marker>(world.createEntity());
+        if (entity == first) world.addComponent<Speed>(second);
+    });
+    CHECK(world.getComponent<Position>(first).x == 1010);
+    // the second one was excluded by the time its turn came
+    CHECK(world.getComponent<Position>(second).x == 2);
+    CHECK(world.count<Marker>() == 1);
+}
+
+TEST(a_view_releases_its_pools_when_done_even_after_a_throw) {
+    ecs::ECS world;
+    world.addComponent<Position>(world.createEntity());
+    CHECK_THROWS(world.view<Position>().each([](ecs::Entity, Position&) { throw std::runtime_error("boom"); }));
+    world.addComponent<Position>(world.createEntity());
+    // nested views over the same pool: the outer one still guards after the inner one ends
+    bool outerStillGuarded = false;
+    world.view<Position>().each([&](ecs::Entity, Position&) {
+        world.view<Position>().each([](ecs::Entity, Position&) {});
+        try {
+            world.addComponent<Position>(world.createEntity());
+        } catch (const std::logic_error&) {
+            outerStillGuarded = true;
+        }
+    });
+    CHECK(outerStillGuarded);
+    world.addComponent<Position>(world.createEntity());
+    CHECK(world.count<Position>() == 3);
+}
+
+TEST(for_each_guards_its_pool_too) {
+    ecs::ECS world;
+    world.addComponent<Position>(world.createEntity());
+    bool threw = false;
+    world.forEach<Position>([&](ecs::Entity, Position&) {
+        try {
+            world.addComponent<Position>(world.createEntity());
+        } catch (const std::logic_error&) {
+            threw = true;
+        }
+    });
+    CHECK(threw);
+    CHECK(world.count<Position>() == 1);
+}
+
+namespace {
+    template<int N>
+    struct NumberedComponent { int value = N; };
+
+    template<int... Ns>
+    void addNumbered(ecs::ECS& world, const ecs::Entity entity, std::integer_sequence<int, Ns...>) {
+        (world.addComponent<NumberedComponent<Ns>>(entity), ...);
+    }
+
+    template<int... Ns>
+    bool hasAllNumbered(ecs::ECS& world, const ecs::Entity entity, std::integer_sequence<int, Ns...>) {
+        return (world.hasComponent<NumberedComponent<Ns>>(entity) && ...);
+    }
+}
+
+// there used to be a limit of 32 component types per program (ECS8)
+TEST(any_number_of_component_types_can_be_used) {
+    ecs::ECS world;
+    const auto entity = world.createEntity();
+    addNumbered(world, entity, std::make_integer_sequence<int, 48>{});
+    CHECK((hasAllNumbered(world, entity, std::make_integer_sequence<int, 48>{})));
+    CHECK(world.getComponent<NumberedComponent<47>>(entity).value == 47);
+    world.destroyEntity(entity);
+    const auto reused = world.createEntity();
+    CHECK(!world.hasComponent<NumberedComponent<47>>(reused));
 }

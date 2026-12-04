@@ -31,6 +31,8 @@ namespace ms::ecs {
         template<typename T>
         void registerComponent() { componentManager.template registerComponent<T>(); }
 
+        // Adds T, or replaces the T the entity already has. Throws std::logic_error when the
+        // entity lacks T and a view is walking T's pool (see View.h).
         template<typename T, typename... Args>
         T& addComponent(const Entity entity, Args&&... args) {
             assert(isEntityAlive(entity) && "addComponent on a dead or stale entity");
@@ -62,6 +64,8 @@ namespace ms::ecs {
 
         Entity createEntity() { return entityManager.create(); }
 
+        // Right away. Throws, destroying nothing, while a view walks one of the entity's
+        // components; inside a system, World::queueRemoval is usually what you want.
         void destroyEntity(const Entity entity) {
             if (!entityManager.isAlive(entity)) return;
             componentManager.removeAll(entity);
@@ -93,7 +97,7 @@ namespace ms::ecs {
         template<typename... Cs>
         [[nodiscard]] Entity first() { return view<Cs...>().front(); }
 
-        // func(entity, component&) for every entity with T
+        // func(entity, component&) for every entity with T; T's pool is walked meanwhile
         template<typename T, typename Func>
         void forEach(Func&& func) {
             componentManager.template pool<T>().each(std::forward<Func>(func));

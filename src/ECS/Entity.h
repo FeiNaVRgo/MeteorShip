@@ -4,20 +4,25 @@
 // Entity handles and component type ids, shared by every part of the ECS.
 
 #include <algorithm>
-#include <bitset>
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
+#include <typeinfo>
 #include <utility>
 
-namespace ms::ecs {
-    inline constexpr std::uint8_t MaxComponents = 32;
+// Clang (and so CLion's clangd) can't parse reflection yet; the game is built by GCC
+#if defined(__cpp_impl_reflection)
+#include <meta>
+#endif
 
+namespace ms::ecs {
     // An Entity is a handle: the low 20 bits are the slot index, the high 12 bits
     // the slot's version. Destroying an entity bumps its slot's version, so an old
     // handle never matches the entity that later reuses the slot.
     using Entity = std::uint32_t;
     using Version = std::uint32_t;
-    using ComponentType = std::uint8_t;
-    using Signature = std::bitset<MaxComponents>;
+    // a component type's index into a world's pools; there is no limit on how many
+    using ComponentType = std::size_t;
 
     inline constexpr std::uint32_t EntityIndexBits = 20;
     inline constexpr std::uint32_t EntityVersionBits = 32 - EntityIndexBits;
@@ -59,6 +64,17 @@ namespace ms::ecs {
     [[nodiscard]] ComponentType componentTypeId() {
         static const ComponentType id = detail::nextComponentTypeId();
         return id;
+    }
+
+    // the component type's name for error messages ("ms::components::Transform")
+    template<typename T>
+    [[nodiscard]] std::string_view componentTypeName() {
+#if defined(__cpp_impl_reflection)
+        static constexpr std::string_view name = std::meta::display_string_of(^^T);
+        return name;
+#else
+        return typeid(T).name();
+#endif
     }
 }
 
