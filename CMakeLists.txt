@@ -38,6 +38,21 @@ file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/sr
 file(GLOB_RECURSE ENGINE_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.h")
 file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.cpp")
 file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.h")
+# The Lua binding files are the heaviest to compile (up to ~2.8 GB of RAM each); a parallel
+# build that lands on several at once can run the machine out of memory. With Ninja, at most
+# METEORSHIP_LUA_BINDING_JOBS of them compile at a time, whatever -j says; everything else
+# keeps building in parallel around them.
+set(METEORSHIP_LUA_BINDING_JOBS 2 CACHE STRING "How many Lua binding files may compile at once (Ninja)")
+file(GLOB_RECURSE LUA_BINDING_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_LIST_DIR}/src/engine/LuaBindings/*.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/LuaBindings/*.cpp")
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.2)
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS lua_bindings=${METEORSHIP_LUA_BINDING_JOBS})
+    set_source_files_properties(${LUA_BINDING_SOURCES} PROPERTIES JOB_POOL_COMPILE lua_bindings)
+else()
+    message(STATUS "CMake ${CMAKE_VERSION} can't limit single files (needs 4.2): Lua bindings compile without a limit")
+endif()
+
 # DataPath.cpp is built into each executable instead: METEORSHIP_DATA_DIR differs between them
 set(DATA_PATH_SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Utility/DataPath.cpp")
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/Utility/DataPath\\.cpp$")
