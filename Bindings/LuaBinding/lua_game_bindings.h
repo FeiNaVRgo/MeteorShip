@@ -6,6 +6,8 @@
 #include "lua_reflection.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -24,6 +26,7 @@
 #include "Components/Health.h"
 #include "Components/HealthBar.h"
 #include "Components/Hitbox.h"
+#include "Components/Obstacle.h"
 #include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/Projectile.h"
@@ -76,6 +79,19 @@ namespace ms::scripting {
     struct ChunksView {
         World* world;
     };
+
+    // spawn_obstacle's options: { scale, rotation, velocity, spin, seed }, all optional
+    inline components::ObstaclePlacement obstaclePlacement(const sol::optional<sol::table>& options) {
+        components::ObstaclePlacement placement;
+        if (!options) return placement;
+        placement.scale = options->get_or("scale", placement.scale);
+        if (placement.scale <= 0.f) throw std::runtime_error("spawn_obstacle: 'scale' must be above 0");
+        placement.rotation = options->get_or("rotation", placement.rotation);
+        placement.velocity = options->get_or("velocity", placement.velocity);
+        placement.spin = options->get_or("spin", placement.spin);
+        placement.seed = options->get_or<std::uint64_t>("seed", placement.seed);
+        return placement;
+    }
 
     inline void lua_game_bind(sol::state& lua, Game& game) {
         using namespace components;
@@ -657,6 +673,21 @@ namespace ms::scripting {
                 return results;
             },
             "group_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().groupCount(); }),
+            // chunks:keep(entity) -> whether the chunk it is in took it into its keeping (to be
+            // saved with it); false when that chunk isn't loaded or a chunk keeps it already
+            "keep", [](const ChunksView& view, const ecs::Entity entity) {
+                return view.world->getChunks().takeIn(view.world->getECS(), entity);
+            },
+            // chunks:structure_at(position) -> the id of the structure covering that chunk, or nil
+            "structure_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {
+                const auto* structure =
+                    view.world->getSectors().structureAt(view.world->getChunks().getGrid().coordOf(position));
+                return structure ? std::optional(structure->id) : std::nullopt;
+            },
+            "sector_count", sol::readonly_property([](const ChunksView& view) { return view.world->getSectors().sectorCount(); }),
+            "structure_count", sol::readonly_property([](const ChunksView& view) {
+                return view.world->getSectors().structureCount();
+            }),
             // chunks:is_dormant(entity): frozen in a loaded chunk that isn't active
             "is_dormant", [](const ChunksView& view, const ecs::Entity entity) {
                 return view.world->getECS().hasComponent<components::Dormant>(entity);
@@ -699,6 +730,45 @@ namespace ms::scripting {
                 chunk.checkOpen("spawn_scrap");
                 if (value <= 0) throw std::runtime_error("chunk:spawn_scrap: the value must be above 0");
                 return adopted(chunk, chunk.world->spawnScrap(value, position, components::Pickup::Forever));
+            },
+            // chunk:spawn_obstacle(id, position [, options]) -> the chunk's new obstacle, or nil (unknown id)
+            "spawn_obstacle", [adopted](const ChunkContext& chunk, const std::string& id, const sf::Vector2f& position,
+                                        const sol::optional<sol::table> options) {
+                chunk.checkOpen("spawn_obstacle");
+                return adopted(chunk, chunk.world->spawnObstacle(id, position, obstaclePlacement(options)));
+            });
+
+        // what a structure's plan function gets (see CUSTOM_ENTITIES.md, Structures)
+        using systems::StructurePiece;
+        using systems::StructurePlan;
+        lua.new_usertype<StructurePlan>("StructurePlan", sol::no_constructor,
+            "id", sol::readonly_property([](const StructurePlan& plan) { return plan.structure->id; }),
+            "center", sol::readonly_property([](const StructurePlan& plan) { return plan.structure->center; }),
+            "distance", sol::readonly_property([](const StructurePlan& plan) { return plan.structure->distance; }),
+            "reach", sol::readonly_property([](const StructurePlan& plan) { return plan.reach; }),
+            "piece_count", sol::readonly_property([](const StructurePlan& plan) { return plan.structure->pieces.size(); }),
+            // plan:obstacle(id, position [, { scale, rotation, velocity, spin }])
+            "obstacle", [](const StructurePlan& plan, const std::string& id, const sf::Vector2f& position,
+                           const sol::optional<sol::table> options) {
+                plan.checkOpen("obstacle");
+                const auto placement = obstaclePlacement(options);
+                plan.add({.kind = StructurePiece::Kind::Obstacle, .id = id, .position = position,
+                          .rotation = placement.rotation, .velocity = placement.velocity, .spin = placement.spin,
+                          .scale = placement.scale,
+                          // its outline, from the sector's stream like everything else here
+                          .seed = utility::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max()),
+                          .radius = plan.obstacleRadius(id, placement.scale)});
+            },
+            // plan:enemy(id, position)
+            "enemy", [](const StructurePlan& plan, const std::string& id, const sf::Vector2f& position) {
+                plan.checkOpen("enemy");
+                plan.add({.kind = StructurePiece::Kind::Enemy, .id = id, .position = position, .radius = 64.f});
+            },
+            // plan:scrap(value, position)
+            "scrap", [](const StructurePlan& plan, const int value, const sf::Vector2f& position) {
+                plan.checkOpen("scrap");
+                if (value <= 0) throw std::runtime_error("plan:scrap: the value must be above 0");
+                plan.add({.kind = StructurePiece::Kind::Scrap, .value = value, .position = position, .radius = 16.f});
             });
 
         lua.new_usertype<World>("World", sol::no_constructor,
@@ -745,6 +815,13 @@ namespace ms::scripting {
             "spawn_enemy", [](World& world, const std::string& id, const sf::Vector2f& position) {
                 const auto enemy = world.spawnEnemy(id, position);
                 return enemy == ecs::NullEntity ? std::nullopt : std::optional(enemy);
+            },
+            // world:spawn_obstacle(id, position [, { scale, rotation, velocity, spin, seed }])
+            // -> the obstacle, or nil for an unknown id
+            "spawn_obstacle", [](World& world, const std::string& id, const sf::Vector2f& position,
+                                 const sol::optional<sol::table> options) {
+                const auto obstacle = world.spawnObstacle(id, position, obstaclePlacement(options));
+                return obstacle == ecs::NullEntity ? std::nullopt : std::optional(obstacle);
             },
             // world:spawn_scrap(value, position [, life]) -> scrap for the shop, gone after
             // life seconds (math.huge keeps it until it is collected)

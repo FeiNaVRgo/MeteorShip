@@ -12,8 +12,10 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/View.hpp>
 #include "ECS.h"
+#include "Components/Obstacle.h"
 #include "Events/EventDispatcher.h"
 #include "Systems/Spatial/ChunkMap.h"
+#include "Systems/Spatial/SectorMap.h"
 #include "Systems/Spatial/SpatialIndex.h"
 
 namespace ms {
@@ -30,6 +32,8 @@ namespace ms {
         using EnemySpawner = std::function<ecs::Entity(const std::string& id, sf::Vector2f position)>;
         // scrap worth `value`, lying for `life` seconds (Pickup::Forever for good)
         using ScrapSpawner = std::function<ecs::Entity(int value, sf::Vector2f position, float life)>;
+        using ObstacleSpawner = std::function<ecs::Entity(const std::string& id, sf::Vector2f position,
+                                                          const components::ObstaclePlacement& placement)>;
 
     private:
         Game& game;
@@ -37,11 +41,14 @@ namespace ms {
         systems::SpatialIndex spatialIndex;
         // which chunks are loaded and what lives in them; same grid as the spatial index
         systems::ChunkMap chunks{spatialIndex.grid()};
+        // the structures placed above the chunks (asteroid fields...); same grid
+        systems::SectorMap sectors{spatialIndex.grid()};
         EventDispatcher eventDispatcher;
         // what the player sees; the active chunks of the spatial index are the ones around it
         sf::View camera;
         EnemySpawner enemySpawner;
         ScrapSpawner scrapSpawner;
+        ObstacleSpawner obstacleSpawner;
     public:
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
         bool debugDraw = false;
@@ -54,6 +61,8 @@ namespace ms {
         [[nodiscard]] const systems::SpatialIndex& getSpatialIndex() const;
         systems::ChunkMap& getChunks() { return chunks; }
         [[nodiscard]] const systems::ChunkMap& getChunks() const { return chunks; }
+        systems::SectorMap& getSectors() { return sectors; }
+        [[nodiscard]] const systems::SectorMap& getSectors() const { return sectors; }
         EventDispatcher& getEventDispatcher();
         sf::View& getCamera();
         [[nodiscard]] const sf::View& getCamera() const;
@@ -82,6 +91,14 @@ namespace ms {
         void setScrapSpawner(ScrapSpawner spawner) { scrapSpawner = std::move(spawner); }
         ecs::Entity spawnScrap(const int value, const sf::Vector2f position, const float life) {
             return scrapSpawner ? scrapSpawner(value, position, life) : ecs::NullEntity;
+        }
+
+        // An obstacle from its definition id (Lua: world:spawn_obstacle); NullEntity when
+        // the id is unknown or no scene provided one.
+        void setObstacleSpawner(ObstacleSpawner spawner) { obstacleSpawner = std::move(spawner); }
+        ecs::Entity spawnObstacle(const std::string& id, const sf::Vector2f position,
+                                  const components::ObstaclePlacement& placement = {}) {
+            return obstacleSpawner ? obstacleSpawner(id, position, placement) : ecs::NullEntity;
         }
 
         void update(const float deltaTime) {

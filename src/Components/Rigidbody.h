@@ -12,6 +12,7 @@ namespace ms::components {
         sf::Vector2f acceleration;  // px per second squared
         // velocity lost per second: velocity *= exp(-drag * dt). 0 = no drag
         float drag = 0.f;
+        float spin = 0.f;           // degrees per second, turning the transform (a tumbling rock)
         // When steering, velocity turns toward desiredVelocity by at most
         // maxAcceleration px/s per second, so knockback shows and then fades.
         // AI sets this through steer() (Lua: ecs:steer(entity, velocity)) instead of

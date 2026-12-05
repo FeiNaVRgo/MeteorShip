@@ -2,8 +2,8 @@
 #define METEORSHIP_CATALOG_H
 
 // Everything the definition files describe, by id: the spells, the turrets (with
-// their spells loaded, ready to hand to enemies or sell), the enemies and the chunk
-// generators, plus what the shop can offer.
+// their spells loaded, ready to hand to enemies or sell), the enemies, the obstacles,
+// the chunk generators and the structures, plus what the shop can offer.
 
 #include <string>
 #include <string_view>
@@ -24,6 +24,8 @@ namespace ms::scene_logic {
         utility::StringMap<inventory::Turret> turrets;
         std::vector<content::EnemyDefinition> enemies;
         std::vector<content::ChunkGeneratorDefinition> chunkGenerators;
+        std::vector<content::ObstacleDefinition> obstacles;
+        std::vector<content::StructureDefinition> structures;
         std::vector<ShopItem> shopItems;
 
     public:
@@ -37,7 +39,12 @@ namespace ms::scene_logic {
         // only when there are no enemies at all
         [[nodiscard]] const content::EnemyDefinition* findEnemy(std::string_view id) const;
 
+        // the obstacle by id, or nullptr
+        [[nodiscard]] const content::ObstacleDefinition* findObstacle(std::string_view id) const;
+
         [[nodiscard]] const std::vector<content::EnemyDefinition>& getEnemies() const { return enemies; }
+        [[nodiscard]] const std::vector<content::StructureDefinition>& getStructures() const { return structures; }
+        [[nodiscard]] const std::vector<content::ObstacleDefinition>& getObstacles() const { return obstacles; }
         [[nodiscard]] const std::vector<content::ChunkGeneratorDefinition>& getChunkGenerators() const {
             return chunkGenerators;
         }

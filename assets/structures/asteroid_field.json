@@ -1,0 +1,7 @@
+{
+  "id": "asteroid_field",
+  "weight": 2,
+  "min_distance": 2,
+  "script": "scripts/lua/structures/asteroids.lua",
+  "plan": "asteroid_field"
+}

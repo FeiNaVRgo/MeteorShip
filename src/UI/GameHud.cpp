@@ -87,6 +87,7 @@ namespace ms::ui {
             std::format("Stored      {} whole, {} recipes", view.storedEntities, view.storedRecipes),
             std::format("            {} KB+", (view.storedBytes + 1023) / 1024),
             std::format("Chunk size  {:.0f} px, {} groups", view.chunkSize, view.chunkGroups),
+            std::format("Sectors     {}, {} structures", view.sectors, view.structures),
             std::format("Quadtrees   {} nodes", view.quadtreeNodes),
             std::format("Errors      {}", view.errors),
         };

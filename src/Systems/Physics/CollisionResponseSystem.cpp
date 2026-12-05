@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Components/Obstacle.h"
 #include "Components/Player.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
@@ -29,8 +30,19 @@ namespace ms::systems {
         const bool firstIsPlayer = ecs.hasComponent<components::Player>(first);
         const bool secondIsPlayer = ecs.hasComponent<components::Player>(second);
 
-        const float firstInverseMass = firstHasBody && !firstIsPlayer ? 1.f : 0.f;
-        const float secondInverseMass = secondHasBody && !secondIsPlayer ? 1.f : 0.f;
+        // The ship isn't pushed around by enemies, but an obstacle (a rock) moves for
+        // nobody: against one, the other side gives way, the ship too. Two obstacles
+        // push each other apart.
+        const bool firstIsObstacle = ecs.hasComponent<components::Obstacle>(first);
+        const bool secondIsObstacle = ecs.hasComponent<components::Obstacle>(second);
+        const bool againstObstacle = firstIsObstacle != secondIsObstacle;
+        const auto inverseMassOf = [againstObstacle](const bool hasBody, const bool isPlayer, const bool isObstacle) {
+            if (!hasBody) return 0.f;
+            if (againstObstacle) return isObstacle ? 0.f : 1.f;
+            return isPlayer ? 0.f : 1.f;
+        };
+        const float firstInverseMass = inverseMassOf(firstHasBody, firstIsPlayer, firstIsObstacle);
+        const float secondInverseMass = inverseMassOf(secondHasBody, secondIsPlayer, secondIsObstacle);
         const float inverseMassSum = firstInverseMass + secondInverseMass;
         if (inverseMassSum == 0.f) {
             return false;

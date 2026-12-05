@@ -27,14 +27,6 @@ namespace ms::systems {
 
     [[nodiscard]] std::string_view nameOf(ChunkState state);
 
-    struct ChunkCoordHash {
-        std::size_t operator()(const ChunkCoord chunk) const noexcept {
-            const auto x = static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk.x));
-            const auto y = static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk.y));
-            return std::hash<std::uint64_t>{}(x << 32 | y);
-        }
-    };
-
     struct Chunk {
         ChunkState state = ChunkState::Queued;
         // the generator that filled it; empty while queued, or when no generator fits
@@ -47,14 +39,17 @@ namespace ms::systems {
     // A common entity kept as what it takes to make it again, instead of whole: a few
     // dozen bytes instead of every component (see ChunkRecipes).
     struct EntityRecipe {
-        enum class Kind : std::uint8_t { Enemy, Scrap };
+        enum class Kind : std::uint8_t { Enemy, Scrap, Obstacle };
         Kind kind = Kind::Enemy;
-        std::string id;          // Enemy: its definition
+        std::string id;          // Enemy, Obstacle: its definition
         int value = 0;           // Scrap: what it is worth
         sf::Vector2f position;
         float rotation = 0.f;    // degrees
         sf::Vector2f velocity;   // px/s
-        float health = 0.f;      // Enemy: what it had left
+        float health = 0.f;      // Enemy, Obstacle: what it had left
+        float spin = 0.f;        // degrees per second
+        float scale = 1.f;       // Obstacle: its size
+        std::uint64_t seed = 0;  // Obstacle: its outline
     };
 
     // Which entities an unloading chunk keeps as recipes, and how to make them again.
@@ -201,6 +196,10 @@ namespace ms::systems {
         // when the chunk isn't active. Outside generation, or for an entity a chunk
         // already keeps, the entity is left as it is. Returns the entity.
         ecs::Entity adopt(ecs::ECS& ecs, ecs::Entity entity);
+        // Puts the entity in the keeping of the chunk it is in, at any time (a rock's
+        // pieces breaking off): frozen to match the chunk, and saved with it. False when
+        // that chunk isn't filled yet, or a chunk keeps the entity already.
+        bool takeIn(ecs::ECS& ecs, ecs::Entity entity);
         [[nodiscard]] std::optional<ChunkCoord> generatingChunk() const { return generating; }
 
         [[nodiscard]] const Chunk* find(ChunkCoord chunk) const;

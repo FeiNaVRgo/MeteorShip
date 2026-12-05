@@ -67,6 +67,8 @@ namespace ms::ui {
         std::size_t storedRecipes = 0;  // kept as recipes in those
         std::size_t storedBytes = 0;    // what they take at least
         std::size_t chunkGroups = 0;
+        std::size_t sectors = 0;    // planned
+        std::size_t structures = 0; // in those
         float chunkSize = 0.f;
         std::size_t errors = 0;
     };

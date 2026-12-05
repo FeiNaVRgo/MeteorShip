@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <cstdint>
@@ -11,8 +12,10 @@
 #include "Components/ChunkMember.h"
 #include "Components/Enemy.h"
 #include "Components/Health.h"
+#include "Components/Obstacle.h"
 #include "Components/Pickup.h"
 #include "Components/Projectile.h"
+#include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "Content/DefinitionLoader.h"
 #include "Game.h"
@@ -124,6 +127,16 @@ namespace ms::scene_logic::scenes {
                 return ecs::NullEntity;
             }
         });
+        // Lua's world:spawn_obstacle, chunk generators and structures; NullEntity for an unknown id
+        world->setObstacleSpawner([this](const std::string& id, const sf::Vector2f position,
+                                         const components::ObstaclePlacement& placement) -> ecs::Entity {
+            const auto* definition = catalog.findObstacle(id);
+            if (!definition) {
+                logging::writeOnce<logging::Level::Warn>("unknown obstacle " + id, "Unknown obstacle '{}'", id);
+                return ecs::NullEntity;
+            }
+            return factory.createObstacle(*definition, position, placement);
+        });
         // Lua's world:spawn_scrap (chunk generators' caches, scripted rewards)
         world->setScrapSpawner([this](const int value, const sf::Vector2f position, const float life) {
             return factory.spawnScrap(value, position, life);
@@ -140,7 +153,8 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::registerSystems() {
         // first, so the chunks are generated, woken and frozen before anything moves
-        chunkSystem = &world->registerSystem<systems::ChunkSystem>(game.getScripts(), catalog.getChunkGenerators());
+        chunkSystem = &world->registerSystem<systems::ChunkSystem>(game.getScripts(), catalog.getChunkGenerators(),
+                                                                   catalog.getStructures(), catalog.getObstacles());
         world->registerSystem<systems::PlayerSystem>();
         world->registerSystem<systems::ProjectileSystem>();
         world->registerSystem<systems::MovementSystem>();
@@ -471,6 +485,7 @@ namespace ms::scene_logic::scenes {
         if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(event.entity)) {
             onEnemyKilled(event.entity, catalog.findEnemy(enemy->definitionId), position);
         }
+        if (ecs.hasComponent<components::Obstacle>(event.entity)) onObstacleDestroyed(event.entity, position);
         // the entity is still there, so its own "death" effects (explosion, sound) can find it
         systems::triggerAction(*world, "death", event.entity, position, {.source = event.killer});
     }
@@ -487,6 +502,37 @@ namespace ms::scene_logic::scenes {
         if (definition->loot.empty() || definition->dropChance <= 0.f || !random.chance(definition->dropChance)) return;
         factory.spawnSpellPickup(definition->loot[random.integer<std::size_t>(0, definition->loot.size() - 1)],
                                  *position);
+    }
+
+    void SceneMain::onObstacleDestroyed(const ecs::Entity obstacle, const std::optional<sf::Vector2f> position) {
+        auto& ecs = world->getECS();
+        // copied: spawning adds components, which may move this one
+        const auto rock = ecs.getComponent<components::Obstacle>(obstacle);
+        const auto* definition = catalog.findObstacle(rock.definitionId);
+        if (!definition || !position) return;
+        const auto* body = ecs.tryGetComponent<components::Rigidbody>(obstacle);
+        const sf::Vector2f drift = body ? body->velocity : sf::Vector2f{};
+        // as much scrap as there was rock
+        const int value = static_cast<int>(std::lround(static_cast<float>(definition->scrap) * rock.scale * rock.scale));
+        if (value > 0) factory.spawnScrap(value, *position);
+
+        const float pieceScale = rock.scale * definition->splitScale;
+        const auto* piece = definition->splitInto.empty() ? nullptr : catalog.findObstacle(definition->splitInto);
+        if (!piece || definition->splitCount <= 0 || pieceScale < definition->splitMinScale) return;
+        auto& random = utility::random();
+        const float turn = random.uniform(0.f, 360.f);
+        for (int i = 0; i < definition->splitCount; ++i) {
+            // spread evenly around, flying apart from where the rock was
+            const auto direction = sf::Vector2f(1.f, sf::degrees(turn + 360.f * static_cast<float>(i) /
+                                                                     static_cast<float>(definition->splitCount)));
+            const float offset = piece->radius * pieceScale * 0.6f;
+            const auto made = factory.createObstacle(
+                *piece, *position + direction * offset,
+                {.scale = pieceScale, .rotation = random.uniform(0.f, 360.f),
+                 .velocity = drift + direction * random.uniform(40.f, 110.f), .spin = random.uniform(-60.f, 60.f)});
+            // kept by the chunk it is in, like the rock was, so it is saved with it
+            (void)world->getChunks().takeIn(ecs, made);
+        }
     }
 
     bool SceneMain::collectPickup(const components::Pickup& pickup) {
@@ -699,6 +745,8 @@ namespace ms::scene_logic::scenes {
             .storedRecipes = world->getChunks().recipeCount(),
             .storedBytes = world->getChunks().storedByteCount(),
             .chunkGroups = world->getChunks().groupCount(),
+            .sectors = world->getSectors().sectorCount(),
+            .structures = world->getSectors().structureCount(),
             .chunkSize = world->getSpatialIndex().grid().size(),
             .errors = logging::errorCount(),
         };
@@ -720,7 +768,11 @@ namespace ms::scene_logic::scenes {
                 text += std::format(" {} {}", systems::nameOf(chunk->state),
                                     chunk->generator.empty() ? std::string("(none)") : chunk->generator);
                 if (const auto kept = chunks.memberCount(world->getECS(), coord, *chunk)) text += std::format(", keeps {}", kept);
-                if (chunks.groupOf(coord)) text += ", grouped";
+                if (world->getSectors().structureAt(coord)) {
+                    text += ", structure";
+                } else if (chunks.groupOf(coord)) {
+                    text += ", grouped";
+                }
             }
             text += std::format(", {} indexed", tree.queryAll().size());
             labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f), .text = std::move(text)});

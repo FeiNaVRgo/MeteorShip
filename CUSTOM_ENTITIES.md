@@ -1,6 +1,6 @@
 # Custom entities
 
-Custom definitions are loaded at startup from `assets/entities/{spells,turrets,enemies}/*.json`.
+Custom definitions are loaded at startup from `assets/entities/{spells,turrets,enemies,obstacles}/*.json`.
 Paths in definitions (scripts, behavior trees) are relative to the game folder, the one that
 holds `assets/` and `scripts/`, and must stay inside it.
 
@@ -681,6 +681,9 @@ but only until the next step rebuilds it.
 | `owner_of(entity)` | the `x, y` of the chunk whose keeping it is in, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
+| `keep(entity)` | puts something made at any time in the keeping of the chunk it is in, to be saved with it; false when that chunk isn't loaded or it is kept already |
+| `structure_at(position)` | the id of the structure covering that chunk, or nil |
+| `sector_count`, `structure_count` | sectors planned so far, and the structures in them |
 | `add_group(x, y, width, height)` | makes those chunks a group; false when it is bigger than 6 by 6 or overlaps another group |
 | `group_at(position)` | `x, y, width, height` of the group that chunk is in, or nil |
 | `group_count` | how many groups there are |
@@ -735,6 +738,7 @@ The `chunk` it gets:
 | `random_point([margin])` | a random point in the chunk, at least margin px from its edges |
 | `spawn_enemy(id, position)` | an enemy in the chunk's keeping, or nil for an unknown id |
 | `spawn_scrap(value, position)` | scrap in the chunk's keeping, lying there until collected |
+| `spawn_obstacle(id, position [, options])` | an obstacle in the chunk's keeping, or nil for an unknown id (options as for `world:spawn_obstacle`) |
 | `adopt(entity)` | puts something made another way (`world:spawn_pickup`...) in the chunk's keeping; returns it |
 
 What the chunk keeps is frozen while the chunk is only loaded, so a picket waits by its cache
@@ -755,6 +759,101 @@ after that.
 
 `world:spawn_scrap(value, position [, life])` makes scrap anywhere, gone after `life` seconds
 (15 by default, `math.huge` to keep it until it is collected).
+
+## Structures
+
+Things too big for one chunk, an asteroid field or a station, are structures,
+`assets/structures/*.json`. Above the chunks the world is split into sectors of 8 by 8 chunks,
+and each sector is planned once per run, before any of its chunks loads. Its plan puts a
+centre somewhere in the middle of the sector and picks a structure by weight from those that
+fit that centre's distance from the start, like a chunk picks its generator. A structure
+without `plan` leaves the sector empty; `empty_sector.json` is one, and its weight decides how
+many sectors stay empty.
+
+```json
+{
+  "id": "asteroid_field",
+  "weight": 2,
+  "min_distance": 2,
+  "script": "scripts/lua/structures/asteroids.lua",
+  "plan": "asteroid_field"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | its name (use the file name) |
+| `weight` | how often it is picked against the others that fit (default 1; 0 never) |
+| `min_distance`, `max_distance` | chunks from the start to its centre, as for chunk generators |
+| `script`, `plan` | the Lua function that lays it out, given the plan |
+
+The plan function only says where the pieces go; nothing is made yet:
+
+```lua
+function wreck(plan)
+    plan:obstacle("asteroid", plan.center, { scale = 2 })
+    for i = 1, 6 do
+        plan:scrap(4, plan.center + sf.Vector2f(math.random(-300, 300), math.random(-300, 300)))
+    end
+    if plan.distance >= 5 then plan:enemy("warden", plan.center + sf.Vector2f(200, 0)) end
+end
+```
+
+| Field or call | Meaning |
+|---|---|
+| `id`, `center`, `distance` | the structure's id, its centre, and chunks from the start to it |
+| `reach` | px around the centre that pieces surely fit in (2048) |
+| `piece_count` | how many pieces it has so far |
+| `obstacle(id, position [, options])` | an obstacle there; options as for `world:spawn_obstacle`, but `seed` is picked for you |
+| `enemy(id, position)` | an enemy there |
+| `scrap(value, position)` | scrap lying there until collected |
+
+A structure reaches at most two chunks around the chunk its centre is in, and never out of
+its sector; pieces that would reach further are dropped. The chunks its pieces reach are its
+footprint: they don't run a chunk generator, and each makes the pieces that lie in it when it
+is first filled, in its keeping like anything a generator makes, so they are frozen, saved and
+brought back the same way. A footprint of more than one chunk is a chunk group, so the whole
+structure loads and wakes at once. A plan runs in its sector's own random stream: the same run
+seed lays out the same structures. New structures show up on the next run (Restart).
+
+## Obstacles
+
+Obstacles are solid things on nobody's side, `assets/entities/obstacles/*.json`: rocks with
+a lumpy outline in one colour. The ship and enemies bump off them without moving them, shots
+from both sides hit them, and turrets don't aim at them. One with `health` breaks up when it
+runs out: it drops its scrap and splits into smaller ones that fly apart. What it splits into
+is kept by the chunk it is in.
+
+```json
+{
+  "id": "asteroid",
+  "radius": 36,
+  "corners": 10,
+  "roughness": 0.4,
+  "color": [112, 104, 96],
+  "health": 30,
+  "scrap": 1,
+  "split": { "into": "asteroid", "count": 2, "scale": 0.6, "min_scale": 0.6 }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | its name (use the file name) |
+| `radius` | px at scale 1 (default 40) |
+| `corners`, `roughness` | how many corners its outline has (3-32, default 9), and how jagged it is (0 round to 1, default 0.35) |
+| `color`, `glow` | its colour, lit from the top left, and how much it glows (0-4) |
+| `health` | at scale 1; 0 (the default) can't be destroyed. It grows with the rock's area, so with its scale squared |
+| `scrap` | dropped when destroyed, at scale 1, also times the scale squared |
+| `split` | `into` (an obstacle id), `count` (default 2), `scale` (below 1, default 0.6) and `min_scale` (default 0.5): it breaks into `count` of `into` at `scale` times its own size, unless those would be smaller than `min_scale` |
+| `effects` | its own effects by action, as for enemies (`death`, `hit`...) |
+
+`world:spawn_obstacle(id, position [, options])` makes one anywhere and returns it (nil for an
+unknown id). The options are all optional: `scale` (default 1), `rotation` (degrees),
+`velocity` (an `sf.Vector2f`, px/s), `spin` (degrees per second) and `seed`, which picks its
+outline: the same seed and definition always make the same rock (0, the default, picks one).
+It isn't in any chunk's keeping unless a chunk makes it or `world.chunks:keep(entity)` puts it
+there. Rigidbodies have a `spin` too, so anything can tumble.
 
 ## Units and errors
 
@@ -811,8 +910,8 @@ the components.
 F1 shows hitbox outlines and a panel with frame, step, AI (behavior tree) and chunk generation times,
 entity, enemy, projectile, chunk and quadtree node counts, and the number of logged errors. It frames the
 active chunks in cyan with their quadtree nodes in red, and tags each one on screen with its coordinates,
-state, generator, how many things it keeps and how many entities are indexed in it. The panel also counts
-saved chunks, the entities put away whole and the ones kept as recipes, with the least memory those take (the components
+state, generator (or structure), how many things it keeps and how many entities are indexed in it. The panel
+also counts planned sectors and their structures, saved chunks, the entities put away whole and the ones kept as recipes, with the least memory those take (the components
 themselves, not what they point to). The chunk map in the top right outlines chunk groups in yellow and shows every chunk around the view by
 state: active, loaded, queued, saved (unloaded, kept as it was left) or never loaded; the white frame is the
 view and the white dot the chunk the run started in. F2 cycles what the screen shows: the

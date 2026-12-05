@@ -1,0 +1,112 @@
+#ifndef METEORSHIP_SECTORMAP_H
+#define METEORSHIP_SECTORMAP_H
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <SFML/Graphics/Rect.hpp>
+#include <SFML/System/Vector2.hpp>
+
+#include "Systems/Spatial/ChunkGrid.h"
+
+namespace ms::systems {
+    // One thing a structure is made of, where its plan put it (Lua: plan:obstacle...).
+    struct StructurePiece {
+        enum class Kind : std::uint8_t { Obstacle, Enemy, Scrap };
+        Kind kind = Kind::Obstacle;
+        std::string id;         // the obstacle or enemy definition
+        int value = 0;          // Scrap: what it is worth
+        sf::Vector2f position;
+        float rotation = 0.f;   // degrees
+        sf::Vector2f velocity;  // px/s
+        float spin = 0.f;       // degrees per second
+        float scale = 1.f;      // Obstacle
+        std::uint64_t seed = 0; // Obstacle: its outline
+        float radius = 0.f;     // how far it reaches from its position, for the footprint
+    };
+
+    // Something a sector holds: the pieces its plan laid out around a centre.
+    struct Structure {
+        std::string id; // its definition
+        sf::Vector2f center;
+        int distance = 0; // chunks from where the run started to the centre's chunk
+        // the chunks its pieces reach; empty when it has none
+        ChunkRange footprint;
+        std::vector<StructurePiece> pieces;
+    };
+
+    // a sector's place in the sector grid, like a chunk's in the chunk grid
+    using SectorCoord = ChunkCoord;
+
+    struct Sector {
+        std::vector<Structure> structures;
+    };
+
+    // The layer above the chunks. The world is split into square sectors of SectorSide
+    // chunks, and each is planned once per run, before any of its chunks loads: its plan
+    // places structures, things too big for one chunk (an asteroid field, a station). A
+    // structure reaches at most StructureReach chunks around its centre's chunk, and
+    // never out of its sector, so its footprint is a small rectangle of chunks that the
+    // chunk map can load as one group, and the chunks it covers fill themselves with its
+    // pieces instead of running a generator (ChunkSystem).
+    class SectorMap {
+    public:
+        static constexpr int SectorSide = 8;
+        static constexpr int StructureReach = 2;
+        // fills a sector that has just been planned
+        using Plan = std::function<void(SectorCoord, Sector&)>;
+
+    private:
+        ChunkGrid grid;
+        std::unordered_map<SectorCoord, Sector, ChunkCoordHash> sectors;
+        std::size_t structures = 0;
+        std::vector<SectorCoord> planned; // scratch: what the last planAround planned
+
+    public:
+        explicit SectorMap(const ChunkGrid grid) : grid(grid) {}
+
+        // a new run: forgets every sector
+        void clear() {
+            sectors.clear();
+            structures = 0;
+        }
+
+        [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
+        [[nodiscard]] SectorCoord sectorOf(ChunkCoord chunk) const;
+        [[nodiscard]] ChunkRange chunksOf(SectorCoord sector) const;
+        // the chunks a structure centred here may reach, inside its sector
+        [[nodiscard]] ChunkRange reachOf(sf::Vector2f center) const;
+        // where in a sector a structure's centre may go so that all of its reach is in it
+        [[nodiscard]] sf::FloatRect centerAreaOf(SectorCoord sector) const;
+
+        // Plans every sector the chunks reach into that isn't planned yet with plan(),
+        // then drops the pieces of each new structure that don't fit in its reach and
+        // works out its footprint. Returns the sectors it planned (until the next call).
+        const std::vector<SectorCoord>& planAround(const ChunkRange& chunks, const Plan& plan);
+
+        [[nodiscard]] const Sector* find(SectorCoord sector) const;
+        // the structure whose footprint holds the chunk; nullptr when none, or when its
+        // sector isn't planned yet
+        [[nodiscard]] const Structure* structureAt(ChunkCoord chunk) const;
+        [[nodiscard]] std::size_t sectorCount() const { return sectors.size(); }
+        [[nodiscard]] std::size_t structureCount() const { return structures; }
+
+        // f(SectorCoord, const Structure&) for every structure planned, in no particular order
+        template<typename F>
+        void forEachStructure(F&& f) const {
+            for (const auto& [coord, sector] : sectors) {
+                for (const auto& structure : sector.structures) f(coord, structure);
+            }
+        }
+
+        // Drops the pieces that reach out of `reach` and sets the footprint to the chunks
+        // the rest reach.
+        static void settle(Structure& structure, const ChunkGrid& grid, const ChunkRange& reach);
+    };
+}
+
+#endif //METEORSHIP_SECTORMAP_H

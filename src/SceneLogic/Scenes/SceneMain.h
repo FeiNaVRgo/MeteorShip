@@ -119,6 +119,8 @@ namespace ms::scene_logic::scenes {
         // where a Lua spawn function puts this enemy; nullopt (logged once) when it can't say
         std::optional<sf::Vector2f> luaSpawnPosition(const SpawnRequest& request);
         void onEntityDied(const Event::EntityDied& event);
+        // a destroyed rock: its scrap, and the smaller rocks it breaks into
+        void onObstacleDestroyed(ecs::Entity obstacle, std::optional<sf::Vector2f> position);
         // score, kill count and the loot roll
         void onEnemyKilled(ecs::Entity enemy, const content::EnemyDefinition* definition,
                            std::optional<sf::Vector2f> position);

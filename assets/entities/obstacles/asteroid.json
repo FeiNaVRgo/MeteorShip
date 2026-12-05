@@ -1,0 +1,16 @@
+{
+  "id": "asteroid",
+  "radius": 36,
+  "corners": 10,
+  "roughness": 0.4,
+  "color": [112, 104, 96],
+  "health": 30,
+  "scrap": 1,
+  "split": { "into": "asteroid", "count": 2, "scale": 0.6, "min_scale": 0.6 },
+  "effects": {
+    "death": [
+      { "sound": "explosion", "volume": 0.3 },
+      { "sprite": "Explosion", "scale": 1.2 }
+    ]
+  }
+}

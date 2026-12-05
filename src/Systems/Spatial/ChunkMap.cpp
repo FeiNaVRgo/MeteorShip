@@ -281,6 +281,19 @@ namespace ms::systems {
         return entity;
     }
 
+    bool ChunkMap::takeIn(ecs::ECS& ecs, const ecs::Entity entity) {
+        if (!ecs.isEntityAlive(entity) || ecs.hasComponent<components::ChunkMember>(entity)) return false;
+        const auto* transform = ecs.tryGetComponent<components::Transform>(entity);
+        if (!transform) return false;
+        const auto coord = grid.coordOf(transform->getPosition());
+        const auto found = chunks.find(coord);
+        if (found == chunks.end() || found->second.state == ChunkState::Queued) return false;
+        found->second.members.push_back(entity);
+        ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = coord});
+        matchState(ecs, entity, found->second.state);
+        return true;
+    }
+
     const Chunk* ChunkMap::find(const ChunkCoord chunk) const {
         const auto found = chunks.find(chunk);
         return found == chunks.end() ? nullptr : &found->second;

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <compare>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
@@ -17,6 +19,14 @@ namespace ms::systems {
         int y = 0;
 
         auto operator<=>(const ChunkCoord&) const = default;
+    };
+
+    struct ChunkCoordHash {
+        std::size_t operator()(const ChunkCoord chunk) const noexcept {
+            const auto x = static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk.x));
+            const auto y = static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk.y));
+            return std::hash<std::uint64_t>{}(x << 32 | y);
+        }
     };
 
     // The chunks from min to max, both included: a rectangle of chunks. Empty when max

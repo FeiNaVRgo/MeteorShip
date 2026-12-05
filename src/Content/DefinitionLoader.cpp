@@ -608,4 +608,54 @@ namespace ms::content {
             return generator;
         });
     }
+
+    std::vector<ObstacleDefinition> DefinitionLoader::loadObstacles() const {
+        return loadAll<ObstacleDefinition>(entityFolder("obstacles"), [this](const Reader& definition) {
+            loadScript(scripts, definition);
+            const ObstacleDefinition defaults;
+            ObstacleDefinition obstacle{
+                .id = definition.required<std::string>("id"),
+                .radius = definition.positive("radius", defaults.radius),
+                .corners = std::clamp(definition.get("corners", defaults.corners), 3, 32),
+                .roughness = std::clamp(definition.get("roughness", defaults.roughness), 0.f, 1.f),
+                .color = parseColor(definition, "color", defaults.color),
+                .health = definition.nonNegative("health", defaults.health),
+                .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
+                .glow = std::clamp(definition.get("glow", defaults.glow), 0.f, 4.f),
+            };
+            if (definition.has("split")) {
+                const auto split = definition.child("split");
+                obstacle.splitInto = split.required<std::string>("into");
+                obstacle.splitCount = std::clamp(split.get("count", 2), 0, 8);
+                obstacle.splitScale = split.positive("scale", defaults.splitScale);
+                obstacle.splitMinScale = split.positive("min_scale", defaults.splitMinScale);
+                // pieces at least as big as what they came from would split forever
+                if (obstacle.splitScale >= 1.f) definition.fail("'split.scale' must be below 1");
+            }
+            obstacle.effects = optionalEffects(scripts, definition);
+            return obstacle;
+        });
+    }
+
+    std::vector<StructureDefinition> DefinitionLoader::loadStructures() const {
+        return loadAll<StructureDefinition>(utility::dataPath("assets/structures"), [this](const Reader& definition) {
+            loadScript(scripts, definition);
+            StructureDefinition structure{
+                .id = definition.required<std::string>("id"),
+                .weight = definition.nonNegative("weight", 1.f),
+                .minDistance = definition.nonNegative("min_distance", 0),
+                .maxDistance = definition.get("max_distance", -1),
+                .script = definition.get<std::string>("script", {}),
+            };
+            if (structure.maxDistance < -1) definition.fail("'max_distance' must be -1 (no limit) or more");
+            if (structure.maxDistance >= 0 && structure.maxDistance < structure.minDistance) {
+                definition.fail("'max_distance' is less than 'min_distance'");
+            }
+            if (const auto name = definition.optional<std::string>("plan")) {
+                (void)scriptFunction(scripts, definition, *name, "structure plan");
+                structure.plan = *name;
+            }
+            return structure;
+        });
+    }
 }

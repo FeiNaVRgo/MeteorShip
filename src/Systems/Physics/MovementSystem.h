@@ -38,6 +38,7 @@ namespace ms::systems {
                             rigidbody.velocity *= std::exp(-rigidbody.drag * deltaTime);
                         }
                         transform.move(rigidbody.velocity * deltaTime);
+                        if (rigidbody.spin != 0.f) transform.rotate(sf::degrees(rigidbody.spin * deltaTime));
                     }
             );
         }

@@ -12,6 +12,7 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
+#include "Components/Obstacle.h"
 #include "Components/Pickup.h"
 #include "Content/Definitions.h"
 #include "ECS/Entity.h"
@@ -48,6 +49,12 @@ namespace ms::scene_logic {
         // again before the error goes on, so a broken one never stalls a wave.
         ecs::Entity createEnemy(const content::EnemyDefinition& definition, sf::Vector2f position,
                                 float healthScale = 1.f, std::optional<sf::Vector2f> facing = std::nullopt);
+
+        // A rock lying in space (assets/entities/obstacles): drawn and shaped from its
+        // definition and placement.seed (0 picks a seed from the run's random stream), so
+        // the same seed makes the same rock.
+        ecs::Entity createObstacle(const content::ObstacleDefinition& definition, sf::Vector2f position,
+                                   components::ObstaclePlacement placement = {});
 
         // an enemy's loot: the spell lying in space for a while; unknown ids are logged
         // once and nothing is spawned

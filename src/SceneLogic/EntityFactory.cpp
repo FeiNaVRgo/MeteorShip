@@ -1,6 +1,8 @@
 #include "EntityFactory.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -18,12 +20,14 @@
 #include "Components/Health.h"
 #include "Components/Hitbox.h"
 #include "Components/Light.h"
+#include "Components/Obstacle.h"
 #include "Components/Pickup.h"
 #include "Components/Player.h"
 #include "Components/Rigidbody.h"
 #include "Components/Transform.h"
 #include "Components/TurretMountLayout.h"
 #include "Systems/Drawing/Actions.h"
+#include "Content/RockOutline.h"
 #include "Content/ShapeJson.h"
 #include "ECS/World.h"
 #include "Game.h"
@@ -66,6 +70,14 @@ namespace ms::scene_logic {
             ecs.addComponent<components::Health>(entity, body.health);
             // indexed now so it can be hit before the next rebuild
             world.getSpatialIndex().insertNew(entity, bounds);
+        }
+
+        // the colour, `brightness` times as bright
+        sf::Color shaded(const sf::Color color, const float brightness) {
+            const auto channel = [brightness](const std::uint8_t value) {
+                return static_cast<std::uint8_t>(std::clamp(static_cast<float>(value) * brightness, 0.f, 255.f));
+            };
+            return {channel(color.r), channel(color.g), channel(color.b), color.a};
         }
 
         components::Drawable drawableOf(const graphics::AnimatedSprite& sprite) {
@@ -174,6 +186,58 @@ namespace ms::scene_logic {
             world->getEventDispatcher().push(Event::EnemySpawned{.entity = enemy});
         }
         return enemy;
+    }
+
+    ecs::Entity EntityFactory::createObstacle(const content::ObstacleDefinition& definition, const sf::Vector2f position,
+                                              components::ObstaclePlacement placement) {
+        auto& ecs = world->getECS();
+        if (placement.seed == 0) {
+            placement.seed = utility::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max());
+        }
+        const float scale = std::clamp(placement.scale, 0.1f, 8.f);
+        const float radius = definition.radius * scale;
+        auto outline = content::rockOutline(placement.seed, radius, definition.corners, definition.roughness);
+
+        const auto entity = ecs.createEntity();
+        auto& transform = ecs.addComponent<components::Transform>(entity);
+        transform.setPosition(position);
+        transform.setRotation(sf::degrees(placement.rotation));
+
+        // a fan from the middle, lit from the top left; the shading turns with the rock
+        const sf::Vector2f light = sf::Vector2f(-0.6f, -0.8f);
+        sf::VertexArray rock(sf::PrimitiveType::TriangleFan, outline.size() + 2);
+        rock[0] = sf::Vertex{{0.f, 0.f}, shaded(definition.color, 1.1f)};
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            const auto point = outline[i];
+            const float facing = point.lengthSquared() > 0.f ? point.normalized().dot(light) : 0.f;
+            rock[i + 1] = sf::Vertex{point, shaded(definition.color, 0.75f + 0.3f * facing)};
+        }
+        rock[outline.size() + 1] = rock[1];
+        components::Drawable drawable;
+        drawable.vertices = std::move(rock);
+        drawable.glow = definition.glow;
+        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+
+        const auto& bounds = ecs.addComponent<components::BoundingBox>(
+            entity, components::BoundingBox{utility::centeredRect(position, {radius * 2.f, radius * 2.f})}).bounds;
+        ecs.addComponent<components::CollisionShape>(entity, components::CollisionShape{std::move(outline)});
+        // shots hit a square about the size of the rock's body
+        const float side = radius * 1.25f;
+        ecs.addComponent<components::Hitbox>(
+            entity, components::Hitbox{{components::OBB2D(sf::FloatRect({-side / 2.f, -side / 2.f}, {side, side}))}});
+        ecs.addComponent<components::Rigidbody>(
+            entity, components::Rigidbody{.velocity = placement.velocity, .spin = placement.spin});
+        if (definition.health > 0.f) {
+            // a rock twice as big has four times the rock to get through
+            const float health = definition.health * scale * scale;
+            ecs.addComponent<components::Health>(entity, components::Health{.current = health, .max = health});
+        }
+        ecs.addComponent<components::Obstacle>(
+            entity, components::Obstacle{.definitionId = definition.id, .scale = scale, .seed = placement.seed});
+        attachLook(entity, std::nullopt, definition.effects);
+        // indexed now so it can be hit before the next rebuild
+        world->getSpatialIndex().insertNew(entity, bounds);
+        return entity;
     }
 
     void EntityFactory::attachLook(const ecs::Entity entity, const std::optional<components::Light>& light,

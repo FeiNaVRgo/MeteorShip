@@ -1,0 +1,5 @@
+{
+  "_comment": "No plan: the sector holds no structure. Its weight decides how many sectors stay empty.",
+  "id": "empty_sector",
+  "weight": 1
+}

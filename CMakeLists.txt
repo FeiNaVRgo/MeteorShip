@@ -83,6 +83,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/Scripting/ScriptManager.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Physics/OpenCLCollisionDetector.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Spatial/ChunkMap.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Spatial/SectorMap.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Utility/AssetManager.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/Utility/DataPath.cpp"
     )

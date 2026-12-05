@@ -20,6 +20,7 @@ namespace ms {
         eventDispatcher.clear();
         spatialIndex.clear();
         chunks.reset(0, {});
+        sectors.clear();
         camera = game.getMainWindow().getDefaultView();
     }
 

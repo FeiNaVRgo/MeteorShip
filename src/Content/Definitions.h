@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <boost/json.hpp>
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
@@ -112,6 +113,45 @@ namespace ms::content {
         int maxDistance = -1; // "max_distance": at most this many; -1 for no limit
         std::string script;   // "script"
         std::string generate; // "generate": the Lua function that fills the chunk; none leaves it empty
+
+        [[nodiscard]] bool fits(const int distance) const {
+            return weight > 0.f && distance >= minDistance && (maxDistance < 0 || distance <= maxDistance);
+        }
+    };
+
+    // assets/entities/obstacles/*.json: something solid lying in space, a lumpy rock
+    // outline in one colour (CUSTOM_ENTITIES.md, Obstacles). Health and scrap grow with
+    // the area of the rock, so with its scale squared.
+    struct ObstacleDefinition {
+        std::string id;
+        float radius = 40.f;                 // "radius": px at scale 1
+        int corners = 9;                     // "corners": of its outline
+        float roughness = 0.35f;             // "roughness": 0 round to 1 very jagged
+        sf::Color color{112, 104, 96};       // "color"
+        float health = 0.f;                  // "health" at scale 1; 0: it can't be destroyed
+        int scrap = 0;                       // "scrap" it drops when destroyed, at scale 1
+        // "split": { "into", "count", "scale", "min_scale" }: when destroyed it breaks into
+        // `count` of `into`, each `scale` times its own size, unless they'd be smaller than
+        // min_scale
+        std::string splitInto;
+        int splitCount = 0;
+        float splitScale = 0.6f;
+        float splitMinScale = 0.5f;
+        float glow = 0.f;                    // "glow" (0-4)
+        std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
+    };
+
+    // assets/structures/*.json: something the sector layer places, laid out by a Lua
+    // function (CUSTOM_ENTITIES.md, Structures). Each sector picks one of those that fit
+    // the distance of its structure's centre, by weight; one without "plan" leaves the
+    // sector empty.
+    struct StructureDefinition {
+        std::string id;
+        float weight = 1.f;   // "weight"
+        int minDistance = 0;  // "min_distance": chunks from where the run starts
+        int maxDistance = -1; // "max_distance": -1 for no limit
+        std::string script;   // "script"
+        std::string plan;     // "plan": the Lua function that lays it out
 
         [[nodiscard]] bool fits(const int distance) const {
             return weight > 0.f && distance >= minDistance && (maxDistance < 0 || distance <= maxDistance);

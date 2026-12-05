@@ -3,7 +3,7 @@
 
 #include <cstddef>
 #include <optional>
-#include <span>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -15,6 +15,7 @@
 #include "ECS/System.h"
 #include "Scripting/LuaScripts.h"
 #include "Systems/Spatial/ChunkMap.h"
+#include "Systems/Spatial/SectorMap.h"
 #include "Utility/Random.h"
 
 namespace ms {
@@ -44,52 +45,86 @@ namespace ms::systems {
         void checkOpen(const char* what) const;
     };
 
-    // Runs the chunks' lives every step (ChunkMap::update, around the camera) and fills
-    // each chunk the first time it loads: from the chunk's own seed it picks one of the
-    // generators that fit its distance from the start, by weight, and calls that
-    // generator's Lua function in the chunk's own random stream. The same run seed
-    // therefore makes the same chunks, whatever order the player visits them in. After
-    // that the chunk is saved and restored by ChunkMap, never generated again: enemies and
+    // What a structure's plan function gets (Lua: StructurePlan, see CUSTOM_ENTITIES.md):
+    // the structure being laid out, to add pieces to. Like ChunkContext, only during the call.
+    struct StructurePlan {
+        Structure* structure = nullptr;
+        const std::vector<content::ObstacleDefinition>* obstacles = nullptr;
+        float reach = 0.f; // px around the centre that pieces surely fit in
+        bool open = true;
+
+        // throws std::runtime_error when the plan call is over
+        void checkOpen(const char* what) const;
+        // how far an obstacle of that definition and scale reaches; throws for an unknown id
+        [[nodiscard]] float obstacleRadius(const std::string& id, float scale) const;
+        void add(StructurePiece piece) const;
+    };
+
+    // Runs the chunks' lives every step (ChunkMap::update, around the camera).
+    //
+    // First it plans every sector the unload ring reaches that isn't planned yet
+    // (SectorMap): from the sector's own seed it puts a structure's centre somewhere in
+    // the sector, picks one of the structures that fit that centre's distance from the
+    // start, by weight, and calls its Lua plan function in the sector's own random
+    // stream. A structure covering more than one chunk makes those chunks a group, so it
+    // loads and wakes as one.
+    //
+    // Then it fills each chunk the first time it loads. A chunk a structure covers gets
+    // that structure's pieces that lie in it. Any other picks one of the generators that
+    // fit its distance from the start, by weight, from its own seed, and that generator's
+    // Lua function runs in the chunk's own random stream. The same run seed therefore
+    // makes the same world, whatever order the player visits it in. After that the chunk
+    // is saved and restored by ChunkMap, never generated again: enemies, obstacles and
     // lying scrap as recipes (describe / make), everything else whole.
     class ChunkSystem : public ecs::System {
         scripting::ScriptManager& scripts;
         const std::vector<content::ChunkGeneratorDefinition>& generators;
+        const std::vector<content::StructureDefinition>& structures;
+        const std::vector<content::ObstacleDefinition>& obstacles;
         std::unordered_map<std::string, scripting::LuaFunctionRef> functions; // by generator id
+        std::unordered_map<std::string, scripting::LuaFunctionRef> plans;     // by structure id
         ChunkMap::Generate generateHook;
+        SectorMap::Plan planHook;
         bool recipesSet = false;
 
+        void planSector(SectorCoord coord, Sector& sector);
         void generate(ChunkCoord coord, Chunk& chunk);
+        // one of a structure's pieces, in the keeping of the chunk being generated
+        void spawnPiece(const StructurePiece& piece);
         // an enemy or lying scrap made again from its recipe, in a random stream of its own
         ecs::Entity make(const EntityRecipe& recipe, ChunkCoord coord, std::size_t index);
         scripting::LuaFunctionRef* functionOf(const content::ChunkGeneratorDefinition& generator);
+        scripting::LuaFunctionRef* planOf(const content::StructureDefinition& structure);
 
     public:
         // how long the last step's generation took, for the F1 overlay
         float lastUpdateSeconds = 0.f;
 
-        ChunkSystem(scripting::ScriptManager& scripts, const std::vector<content::ChunkGeneratorDefinition>& generators);
+        ChunkSystem(scripting::ScriptManager& scripts, const std::vector<content::ChunkGeneratorDefinition>& generators,
+                    const std::vector<content::StructureDefinition>& structures,
+                    const std::vector<content::ObstacleDefinition>& obstacles);
 
         void update(float) override;
 
-        // The recipe for an enemy (from its definition, with where it was, how it moved and
-        // the health it had left) or for scrap lying until collected; nullopt for anything
-        // else, which is kept whole. What a recipe leaves out (Lua state, a tree halfway
+        // The recipe for an enemy or an obstacle (from its definition, with where it was,
+        // how it moved and the health it had left; an obstacle also its size and outline)
+        // or for scrap lying until collected; nullopt for anything else, which is kept whole. What a recipe leaves out (Lua state, a tree halfway
         // through, status effects) starts over when the enemy is made again, as it would
         // for a new one, and its on_spawn runs again.
         [[nodiscard]] static std::optional<EntityRecipe> describe(ecs::ECS& ecs, ecs::Entity entity);
 
-        // The generator a chunk this far from the start gets, drawn from `random`
-        // (nullptr when none fits).
-        static const content::ChunkGeneratorDefinition* pick(
-            const std::span<const content::ChunkGeneratorDefinition> generators, const int distance,
-            utility::Random& random) {
+        // The generator (or structure) something this far from the start gets, drawn from
+        // `random` by weight among those that fit (nullptr when none fits).
+        template<std::ranges::forward_range Definitions>
+        static const std::ranges::range_value_t<Definitions>* pick(const Definitions& generators, const int distance,
+                                                                   utility::Random& random) {
             float total = 0.f;
             for (const auto& generator : generators) {
                 if (generator.fits(distance)) total += generator.weight;
             }
             if (total <= 0.f) return nullptr;
             float roll = random.uniform(0.f, total);
-            const content::ChunkGeneratorDefinition* last = nullptr;
+            const std::ranges::range_value_t<Definitions>* last = nullptr;
             for (const auto& generator : generators) {
                 if (!generator.fits(distance)) continue;
                 if (roll < generator.weight) return &generator;

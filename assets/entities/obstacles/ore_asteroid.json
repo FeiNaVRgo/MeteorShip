@@ -1,0 +1,17 @@
+{
+  "id": "ore_asteroid",
+  "radius": 36,
+  "corners": 9,
+  "roughness": 0.3,
+  "color": [168, 138, 70],
+  "glow": 0.3,
+  "health": 50,
+  "scrap": 5,
+  "split": { "into": "asteroid", "count": 2, "scale": 0.6, "min_scale": 0.6 },
+  "effects": {
+    "death": [
+      { "sound": "explosion", "volume": 0.35 },
+      { "sprite": "Explosion", "scale": 1.4 }
+    ]
+  }
+}

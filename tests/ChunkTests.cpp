@@ -509,3 +509,30 @@ TEST(a_group_is_generated_together_nearest_edge_first) {
     CHECK(chunks.stateOf({2, 0}) == ChunkState::Loaded);
     CHECK(chunks.stateOf({3, 0}) == ChunkState::Loaded);
 }
+
+TEST(a_loaded_chunk_takes_what_lands_in_it_into_its_keeping) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // (2, 0) stays queued
+    const auto piece = ecs.createEntity();
+    ecs.addComponent<components::Transform>(piece).setPosition(middleOf({1, 0}));
+    CHECK(chunks.takeIn(ecs, piece));
+    CHECK((ecs.getComponent<components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
+    CHECK(!chunks.takeIn(ecs, piece)); // kept already
+    CHECK(chunks.memberCount(ecs, {1, 0}, *chunks.find({1, 0})) == 2);
+
+    const auto early = ecs.createEntity();
+    ecs.addComponent<components::Transform>(early).setPosition(middleOf({2, 0}));
+    CHECK(!chunks.takeIn(ecs, early)); // not filled yet
+    const auto far = ecs.createEntity();
+    ecs.addComponent<components::Transform>(far).setPosition(middleOf({9, 0}));
+    CHECK(!chunks.takeIn(ecs, far));   // not loaded at all
+
+    // saved and brought back with the chunk
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK(ecs.hasComponent<components::Transform>(piece));
+    CHECK((ecs.getComponent<components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
+}
