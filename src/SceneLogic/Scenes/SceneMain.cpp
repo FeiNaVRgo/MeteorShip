@@ -698,6 +698,7 @@ namespace ms::scene_logic::scenes {
             .storedEntities = world->getChunks().storedEntityCount(),
             .storedRecipes = world->getChunks().recipeCount(),
             .storedBytes = world->getChunks().storedByteCount(),
+            .chunkGroups = world->getChunks().groupCount(),
             .chunkSize = world->getSpatialIndex().grid().size(),
             .errors = logging::errorCount(),
         };
@@ -719,6 +720,7 @@ namespace ms::scene_logic::scenes {
                 text += std::format(" {} {}", systems::nameOf(chunk->state),
                                     chunk->generator.empty() ? std::string("(none)") : chunk->generator);
                 if (const auto kept = chunks.memberCount(world->getECS(), coord, *chunk)) text += std::format(", keeps {}", kept);
+                if (chunks.groupOf(coord)) text += ", grouped";
             }
             text += std::format(", {} indexed", tree.queryAll().size());
             labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f), .text = std::move(text)});
@@ -745,6 +747,12 @@ namespace ms::scene_logic::scenes {
         });
         const auto& shown = chunks.viewRange();
         view.view = {{shown.min.x - range.min.x, shown.min.y - range.min.y}, {shown.width(), shown.height()}};
+        chunks.forEachGroup([&](const systems::ChunkRange& group) {
+            const auto shownPart = group.overlap(range);
+            if (shownPart.empty()) return;
+            view.groups.push_back({{shownPart.min.x - range.min.x, shownPart.min.y - range.min.y},
+                                   {shownPart.width(), shownPart.height()}});
+        });
         if (range.contains(chunks.getOrigin())) {
             view.origin = sf::Vector2i{chunks.getOrigin().x - range.min.x, chunks.getOrigin().y - range.min.y};
         }

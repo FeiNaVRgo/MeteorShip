@@ -637,6 +637,26 @@ namespace ms::scripting {
                 }
                 return results;
             },
+            // chunks:add_group(x, y, width, height) -> whether those chunks are now a group
+            // that loads, wakes, freezes and unloads as one (false: too big, or overlapping
+            // another group)
+            "add_group", [](const ChunksView& view, const int x, const int y, const int width, const int height) {
+                return view.world->getChunks().addGroup({{x, y}, {x + width - 1, y + height - 1}});
+            },
+            // chunks:group_at(position) -> x, y, width, height of the group that chunk is in, or nil
+            "group_at", [](const ChunksView& view, const sf::Vector2f& position, sol::this_state state) {
+                sol::variadic_results results;
+                const auto& chunks = view.world->getChunks();
+                if (const auto group = chunks.groupOf(chunks.getGrid().coordOf(position))) {
+                    for (const int value : {group->min.x, group->min.y, group->width(), group->height()}) {
+                        results.push_back(sol::make_object(state, value));
+                    }
+                } else {
+                    results.push_back(sol::make_object(state, sol::lua_nil));
+                }
+                return results;
+            },
+            "group_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().groupCount(); }),
             // chunks:is_dormant(entity): frozen in a loaded chunk that isn't active
             "is_dormant", [](const ChunksView& view, const ecs::Entity entity) {
                 return view.world->getECS().hasComponent<components::Dormant>(entity);

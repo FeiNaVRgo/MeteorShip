@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Components/BoundingBox.h"
+#include "Components/ChunkMember.h"
 #include "Components/CollisionShape.h"
 #include "Components/Hitbox.h"
 #include "Components/Transform.h"
@@ -13,10 +14,12 @@
 
 namespace ms::systems {
     // Every step: makes the chunks of the active ring around the camera the indexed ones
-    // (ChunkRings::active chunks past the ones the view reaches into, see ChunkMap), so
-    // the indexed area follows the player; refreshes every BoundingBox from the entity's
+    // (ChunkRings::active chunks past the ones the view reaches into, see ChunkMap), along
+    // with the chunk groups that ring wakes (ChunkMap::activeSpan), so the indexed area
+    // follows the player; refreshes the BoundingBox of everything awake from the entity's
     // collision outline and hitboxes (or its own size when it has neither); and puts each
-    // entity in the quadtrees of the active chunks it reaches. Physics, hits and turret
+    // such entity in the quadtrees of the active chunks it reaches. Dormant entities are
+    // left out: they don't move, and nothing should bump into them. Physics, hits and turret
     // targeting only see entities in active chunks, and projectiles that leave them are
     // removed (CullingSystem).
     class SpatialIndexSystem : public ecs::System {
@@ -29,9 +32,10 @@ namespace ms::systems {
             auto& ecs = world.getECS();
             auto& index = world.getSpatialIndex();
             const auto view = index.grid().rangeOf(utility::visibleArea(world.getCamera()));
-            index.activate(world.getChunks().activeRangeFor(view));
+            const auto& chunks = world.getChunks();
+            index.activate(chunks.activeRangeFor(view).merged(chunks.activeSpan()));
 
-            ecs.view<components::BoundingBox, components::Transform>().each(
+            ecs.view<components::BoundingBox, components::Transform>(ecs::exclude<components::Dormant>).each(
                 [&](const ecs::Entity entity, components::BoundingBox& boundingBox, const components::Transform& transform) {
                     const auto& matrix = transform.getTransform();
                     points.clear();

@@ -637,6 +637,15 @@ being saved and brought back every time the ship crosses its edge.
 What is in an active chunk and moves into another loaded chunk goes into that chunk's
 keeping: an enemy that gave chase belongs to wherever it got to, and is saved there.
 
+Chunks can be grouped, for something that covers several of them (a station, a big body).
+A group is in a ring as soon as any of its chunks is: touching its edge loads the whole
+group, and wakes it all once one chunk of it is in the active ring, and it is saved only once
+all of it is past the unload ring. So nothing in it is ever half awake, and pieces of it can
+reach across chunk borders. A group's chunks are filled one after another, as soon as its
+nearest chunk's turn comes. A group is a rectangle of at most 6 by 6 chunks, a chunk is in one
+group at most, and groups last for the run. Everything awake in a group collides and is found by
+queries as usual, even outside the active ring.
+
 An entity put away whole stays alive, with no components at all, so handles to it (in `ecs:state`
 tables, in hooks) still work when it comes back. Meanwhile `ecs:is_entity_alive(e)` is true
 for it but every `has_<component>` is false, so check for the component you need rather
@@ -656,7 +665,7 @@ query returns it once. F1 draws the chunks (see Debugging).
 | `query_all()` | everything indexed |
 | `chunk_of(position)` | the chunk's `x, y` |
 | `chunk_bounds(x, y)` | the chunk's `sf.FloatRect` |
-| `is_active(position)` | whether that point is in an active chunk |
+| `is_active(position)` | whether that point is in an indexed chunk (the active ring, and the awake groups' rectangle) |
 | `active_bounds` | the `sf.FloatRect` the active chunks cover (`world_bounds` is the old name) |
 | `chunk_size`, `active_chunk_count` | numbers |
 
@@ -672,6 +681,9 @@ but only until the next step rebuilds it.
 | `owner_of(entity)` | the `x, y` of the chunk whose keeping it is in, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
+| `add_group(x, y, width, height)` | makes those chunks a group; false when it is bigger than 6 by 6 or overlaps another group |
+| `group_at(position)` | `x, y, width, height` of the group that chunk is in, or nil |
+| `group_count` | how many groups there are |
 | `saved_count`, `stored_count`, `recipe_count` | unloaded chunks kept as they were left, the entities put away whole in them, and the enemies and scrap kept as recipes |
 
 `ecs:for_each_<component>` also visits dormant entities. A script that does something to every
@@ -801,7 +813,7 @@ entity, enemy, projectile, chunk and quadtree node counts, and the number of log
 active chunks in cyan with their quadtree nodes in red, and tags each one on screen with its coordinates,
 state, generator, how many things it keeps and how many entities are indexed in it. The panel also counts
 saved chunks, the entities put away whole and the ones kept as recipes, with the least memory those take (the components
-themselves, not what they point to). The chunk map in the top right shows every chunk around the view by
+themselves, not what they point to). The chunk map in the top right outlines chunk groups in yellow and shows every chunk around the view by
 state: active, loaded, queued, saved (unloaded, kept as it was left) or never loaded; the white frame is the
 view and the white dot the chunk the run started in. F2 cycles what the screen shows: the
 final image, the scene without post-processing, the glow buffer, and the bloom alone. F12 opens a console with the latest

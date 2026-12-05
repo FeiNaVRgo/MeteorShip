@@ -90,6 +90,9 @@ namespace ms::systems {
     //    brought back from their save after that;
     //  - chunks in the active ring are Active, the rest of the load ring Loaded, and
     //    their entities are woken or frozen (components::Dormant) to match;
+    //  - a group of chunks (addGroup: a structure or a big body that covers them all) is
+    //    in a ring as soon as one of its chunks is, so it loads, wakes, freezes and
+    //    unloads as one and nothing in it is ever half awake;
     //  - an entity in an active chunk that moves into another loaded chunk goes into that
     //    chunk's keeping, so whatever gives chase belongs to wherever it got to;
     //  - chunks further out than the unload ring are unloaded: their entities are put
@@ -104,6 +107,8 @@ namespace ms::systems {
         using Generate = std::function<void(ChunkCoord, Chunk&)>;
 
         static constexpr std::size_t DefaultGenerationsPerStep = 2;
+        // a group is at most this many chunks across, so touching one can't wake half the map
+        static constexpr int MaxGroupSide = 6;
 
     private:
         struct Move {
@@ -123,6 +128,11 @@ namespace ms::systems {
         std::uint64_t runSeed = 0;
         ChunkCoord origin;
         ChunkRange view, active, load, keep;
+        // the active ring and the groups it touches, as one rectangle (for the spatial index)
+        ChunkRange activeArea;
+        std::vector<ChunkRange> groups;
+        std::unordered_map<ChunkCoord, std::uint32_t, ChunkCoordHash> groupIndex; // into groups
+        std::vector<std::uint32_t> touched; // scratch: the groups reaching into the load ring
         std::optional<ChunkCoord> generating;
         std::vector<ChunkCoord> queued; // scratch, kept between steps
         std::vector<Move> moves;        // scratch, kept between steps
@@ -131,12 +141,14 @@ namespace ms::systems {
         void save(ecs::ECS& ecs, ChunkCoord coord, const Chunk& chunk);
         void restore(ecs::ECS& ecs, ChunkCoord coord, Chunk& chunk, ChunkSave& save);
         void moveMembers(ecs::ECS& ecs);
+        // the chunk is in `ring`, or in a group that reaches into it
+        [[nodiscard]] bool inRing(ChunkCoord chunk, const ChunkRange& ring) const;
 
     public:
         explicit ChunkMap(const ChunkGrid grid, const ChunkRings rings = {}) : grid(grid), rings(rings) {}
 
-        // A new run: forgets every chunk and save (the entities, stored ones included,
-        // are the world's to clear). Chunks are seeded from `seed`; generators measure
+        // A new run: forgets every chunk, save and group (the entities, stored ones
+        // included, are the world's to clear). Chunks are seeded from `seed`; generators measure
         // distance from `origin`, the chunk the run starts in.
         void reset(std::uint64_t seed, ChunkCoord origin);
         // which entities unloading chunks keep as recipes (see ChunkRecipes); kept by reset()
@@ -155,6 +167,23 @@ namespace ms::systems {
         [[nodiscard]] const ChunkRange& activeRange() const { return active; }
         [[nodiscard]] const ChunkRange& loadRange() const { return load; }
         [[nodiscard]] const ChunkRange& keepRange() const { return keep; }
+        // The rectangle around the active ring and every group it touches: what the
+        // spatial index must cover so everything awake can collide. Loaded chunks inside
+        // it hold only dormant entities, which aren't indexed.
+        [[nodiscard]] const ChunkRange& activeSpan() const { return activeArea; }
+
+        // Makes the chunks a group (see the class comment), for the rest of the run. False,
+        // changing nothing, when the range is empty, wider or taller than MaxGroupSide, or
+        // overlaps another group. Chunks of it that are loaded already are fine: the next
+        // update brings in the rest.
+        bool addGroup(const ChunkRange& chunks);
+        // the group the chunk is in, if any
+        [[nodiscard]] std::optional<ChunkRange> groupOf(ChunkCoord chunk) const;
+        [[nodiscard]] std::size_t groupCount() const { return groups.size(); }
+        template<typename F>
+        void forEachGroup(F&& f) const {
+            for (const auto& group : groups) f(group);
+        }
 
         // the seed a chunk is generated with: the same for the same run seed and chunk
         [[nodiscard]] std::uint64_t seedOf(ChunkCoord chunk) const;

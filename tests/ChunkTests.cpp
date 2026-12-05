@@ -425,3 +425,87 @@ TEST(a_recipe_that_cant_be_made_again_is_dropped) {
     CHECK(aliveIn(ecs, chunks, {1, 0}).empty());
     CHECK(chunks.recipeCount() == 0);
 }
+
+TEST(chunk_groups_must_be_small_and_apart) {
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    CHECK(chunks.addGroup({{4, 0}, {6, 1}}));
+    CHECK((chunks.groupOf({5, 1}) == ChunkRange{{4, 0}, {6, 1}}));
+    CHECK(!chunks.groupOf({7, 1}));
+    CHECK(!chunks.addGroup({{6, 1}, {7, 2}}));  // overlaps the first
+    CHECK(!chunks.addGroup({}));                 // empty
+    const int side = systems::ChunkMap::MaxGroupSide;
+    CHECK(!chunks.addGroup({{20, 0}, {20 + side, 0}})); // too wide
+    CHECK(chunks.addGroup({{20, 0}, {20 + side - 1, 0}}));
+    CHECK(chunks.groupCount() == 2);
+    chunks.reset(1, {0, 0});
+    CHECK(chunks.groupCount() == 0);
+}
+
+TEST(a_group_touching_the_load_ring_loads_whole) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    // the load ring of a view at (0, 0) reaches x = 2; the group goes on to x = 4
+    CHECK(chunks.addGroup({{2, 0}, {4, 1}}));
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK(chunks.stateOf({4, 1}) == ChunkState::Loaded);
+    CHECK(chunks.stateOf({3, 0}) == ChunkState::Loaded);
+    CHECK(!chunks.stateOf({3, 2})); // next to the group, but not in it
+    CHECK(chunks.size() == 25 + 4);
+}
+
+TEST(a_group_touching_the_active_ring_is_active_whole) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    CHECK(chunks.addGroup({{1, 0}, {3, 0}}));
+    Filler filler{ecs, chunks};
+    // budget 0: only what is active is filled, and the whole group is
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0);
+    CHECK(chunks.stateOf({3, 0}) == ChunkState::Active);
+    CHECK(chunks.stateOf({2, 0}) == ChunkState::Active);
+    CHECK(chunks.stateOf({2, 1}) == ChunkState::Queued);
+    const auto far = aliveIn(ecs, chunks, {3, 0});
+    CHECK(far.size() == 1 && !ecs.hasComponent<components::Dormant>(far.front()));
+    // the active area the spatial index covers takes the group in
+    CHECK((chunks.activeSpan() == ChunkRange{{-1, -1}, {3, 1}}));
+
+    // one chunk left: (1, 0) leaves the active ring, and the group goes to sleep together
+    chunks.update(ecs, viewAt(-1, 0), std::ref(filler), 100);
+    CHECK(chunks.stateOf({1, 0}) == ChunkState::Loaded);
+    CHECK(chunks.stateOf({3, 0}) == ChunkState::Loaded);
+    CHECK(ecs.hasComponent<components::Dormant>(far.front()));
+    CHECK((chunks.activeSpan() == ChunkRange{{-2, -1}, {0, 1}}));
+}
+
+TEST(a_group_unloads_only_when_all_of_it_is_past_the_unload_ring) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    CHECK(chunks.addGroup({{-1, 0}, {2, 0}}));
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    // the unload ring of a view at (-4, 0) reaches x = -1: (-1, 0) keeps the whole group
+    chunks.update(ecs, viewAt(-4, 0), std::ref(filler), 100);
+    CHECK(chunks.stateOf({2, 0}) == ChunkState::Loaded);
+    CHECK(!chunks.stateOf({2, 1})); // not in the group: gone
+    chunks.update(ecs, viewAt(-5, 0), std::ref(filler), 100);
+    CHECK(!chunks.stateOf({-1, 0}) && !chunks.stateOf({2, 0}));
+    CHECK(chunks.isSaved({-1, 0}) && chunks.isSaved({2, 0}));
+}
+
+TEST(a_group_is_generated_together_nearest_edge_first) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    CHECK(chunks.addGroup({{2, 0}, {3, 0}}));
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // the active ring only
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 2);
+    // (3, 0) is out past the load ring, but it is taken along with (2, 0), the group's
+    // nearest chunk, before chunks of the load ring that are further than that
+    CHECK(chunks.stateOf({2, 0}) == ChunkState::Loaded);
+    CHECK(chunks.stateOf({3, 0}) == ChunkState::Loaded);
+}

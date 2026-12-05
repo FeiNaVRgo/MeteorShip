@@ -66,6 +66,7 @@ namespace ms::ui {
         std::size_t storedEntities = 0; // put away whole in those (not in `entities`)
         std::size_t storedRecipes = 0;  // kept as recipes in those
         std::size_t storedBytes = 0;    // what they take at least
+        std::size_t chunkGroups = 0;
         float chunkSize = 0.f;
         std::size_t errors = 0;
     };
@@ -91,6 +92,7 @@ namespace ms::ui {
         int rows = 0;
         std::vector<ChunkCell> cells; // row by row, top row first
         sf::IntRect view;             // the cells the view reaches into
+        std::vector<sf::IntRect> groups; // chunk groups, as far as they are on the map
         std::optional<sf::Vector2i> origin; // the cell the run started in, when on the map
     };
 

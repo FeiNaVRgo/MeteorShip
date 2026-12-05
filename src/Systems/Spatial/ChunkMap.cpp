@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <tuple>
 
 #include "Components/ChunkMember.h"
 #include "Components/Transform.h"
@@ -60,7 +62,9 @@ namespace ms::systems {
         storedEntities = storedRecipes = storedBytes = 0;
         runSeed = seed;
         origin = start;
-        view = active = load = keep = {};
+        view = active = load = keep = activeArea = {};
+        groups.clear();
+        groupIndex.clear();
         generating.reset();
     }
 
@@ -85,7 +89,7 @@ namespace ms::systems {
         // no longer wanted (and nothing to save)
         for (auto it = chunks.begin(); it != chunks.end();) {
             const auto& [coord, chunk] = *it;
-            const bool wanted = chunk.state == ChunkState::Queued ? load.contains(coord) : keep.contains(coord);
+            const bool wanted = chunk.state == ChunkState::Queued ? inRing(coord, load) : inRing(coord, keep);
             if (wanted) {
                 ++it;
                 continue;
@@ -94,22 +98,51 @@ namespace ms::systems {
             it = chunks.erase(it);
         }
 
-        queued.clear();
+        // the groups reaching into the load ring come in whole; the active area takes in
+        // the ones reaching into the active ring
+        touched.clear();
+        activeArea = active;
         load.forEach([this](const ChunkCoord coord) {
-            if (chunks.try_emplace(coord).first->second.state == ChunkState::Queued) queued.push_back(coord);
+            const auto found = groupIndex.find(coord);
+            if (found == groupIndex.end() || std::ranges::contains(touched, found->second)) return;
+            touched.push_back(found->second);
+            if (groups[found->second].overlaps(active)) activeArea = activeArea.merged(groups[found->second]);
         });
+        queued.clear();
+        const auto queue = [this](const ChunkCoord coord) {
+            if (chunks.try_emplace(coord).first->second.state == ChunkState::Queued) queued.push_back(coord);
+        };
+        load.forEach(queue);
+        for (const auto group : touched) {
+            groups[group].forEach([&](const ChunkCoord coord) {
+                if (!load.contains(coord)) queue(coord);
+            });
+        }
 
-        // nearest to the middle of the view first
+        // Nearest to the middle of the view first. A group's chunks all count as near as
+        // its nearest one and come one after another (before plain chunks as near), so a
+        // group is filled together; ties are broken by position, so the order is the same
+        // every time.
         const float middleX = static_cast<float>(view.min.x + view.max.x) / 2.f;
         const float middleY = static_cast<float>(view.min.y + view.max.y) / 2.f;
-        std::ranges::sort(queued, {}, [&](const ChunkCoord coord) {
+        const auto distance = [&](const ChunkCoord coord) {
             const float dx = static_cast<float>(coord.x) - middleX;
             const float dy = static_cast<float>(coord.y) - middleY;
             return dx * dx + dy * dy;
+        };
+        std::ranges::sort(queued, {}, [&](const ChunkCoord coord) {
+            const auto found = groupIndex.find(coord);
+            if (found == groupIndex.end()) {
+                return std::tuple(distance(coord), std::uint32_t{1}, std::uint32_t{0}, distance(coord), coord.y, coord.x);
+            }
+            const auto& group = groups[found->second];
+            const ChunkCoord nearest{std::clamp(static_cast<int>(std::lround(middleX)), group.min.x, group.max.x),
+                                     std::clamp(static_cast<int>(std::lround(middleY)), group.min.y, group.max.y)};
+            return std::tuple(distance(nearest), std::uint32_t{0}, found->second, distance(coord), coord.y, coord.x);
         });
         std::size_t ahead = 0;
         for (const auto coord : queued) {
-            const bool inActive = active.contains(coord);
+            const bool inActive = inRing(coord, active);
             // a chunk the player is about to reach can't wait for its turn
             if (!inActive && ahead >= budget) continue;
             if (!inActive) ++ahead;
@@ -126,10 +159,32 @@ namespace ms::systems {
 
         for (auto& [coord, chunk] : chunks) {
             if (chunk.state == ChunkState::Queued) continue;
-            const auto wanted = active.contains(coord) ? ChunkState::Active : ChunkState::Loaded;
+            const auto wanted = inRing(coord, active) ? ChunkState::Active : ChunkState::Loaded;
             if (chunk.state != wanted) setState(ecs, coord, chunk, wanted);
         }
         moveMembers(ecs);
+    }
+
+    bool ChunkMap::inRing(const ChunkCoord chunk, const ChunkRange& ring) const {
+        if (ring.contains(chunk)) return true;
+        const auto found = groupIndex.find(chunk);
+        return found != groupIndex.end() && groups[found->second].overlaps(ring);
+    }
+
+    bool ChunkMap::addGroup(const ChunkRange& range) {
+        if (range.empty() || range.width() > MaxGroupSide || range.height() > MaxGroupSide) return false;
+        bool free = true;
+        range.forEach([&](const ChunkCoord chunk) { free = free && !groupIndex.contains(chunk); });
+        if (!free) return false;
+        const auto index = static_cast<std::uint32_t>(groups.size());
+        groups.push_back(range);
+        range.forEach([&](const ChunkCoord chunk) { groupIndex.emplace(chunk, index); });
+        return true;
+    }
+
+    std::optional<ChunkRange> ChunkMap::groupOf(const ChunkCoord chunk) const {
+        const auto found = groupIndex.find(chunk);
+        return found == groupIndex.end() ? std::nullopt : std::optional(groups[found->second]);
     }
 
     void ChunkMap::setState(ecs::ECS& ecs, const ChunkCoord coord, Chunk& chunk, const ChunkState state) const {

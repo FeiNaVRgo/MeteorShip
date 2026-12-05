@@ -44,6 +44,16 @@ namespace ms::systems {
             return {{min.x - n, min.y - n}, {max.x + n, max.y + n}};
         }
 
+        // the smallest range holding both (the other one when this is empty, and so on)
+        [[nodiscard]] ChunkRange merged(const ChunkRange& other) const {
+            if (empty()) return other;
+            if (other.empty()) return *this;
+            return {{std::min(min.x, other.min.x), std::min(min.y, other.min.y)},
+                    {std::max(max.x, other.max.x), std::max(max.y, other.max.y)}};
+        }
+
+        [[nodiscard]] bool overlaps(const ChunkRange& other) const { return !overlap(other).empty(); }
+
         // the chunks that are in both ranges
         [[nodiscard]] ChunkRange overlap(const ChunkRange& other) const {
             return {{std::max(min.x, other.min.x), std::max(min.y, other.min.y)},

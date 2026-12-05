@@ -86,7 +86,7 @@ namespace ms::ui {
             std::format("            {} queued, {} saved", view.queuedChunks, view.savedChunks),
             std::format("Stored      {} whole, {} recipes", view.storedEntities, view.storedRecipes),
             std::format("            {} KB+", (view.storedBytes + 1023) / 1024),
-            std::format("Chunk size  {:.0f} px", view.chunkSize),
+            std::format("Chunk size  {:.0f} px, {} groups", view.chunkSize, view.chunkGroups),
             std::format("Quadtrees   {} nodes", view.quadtreeNodes),
             std::format("Errors      {}", view.errors),
         };
@@ -135,7 +135,7 @@ namespace ms::ui {
         constexpr float Cell = 9.f;
         constexpr float Pitch = 10.f; // a cell and the gap after it
         constexpr float LineHeight = 16.f;
-        constexpr float LegendWidth = 230.f;
+        constexpr float LegendWidth = 290.f;
         const auto colorOf = [](const ChunkCell cell) {
             switch (cell) {
                 case ChunkCell::Active: return nk_rgb(70, 210, 255);
@@ -182,6 +182,15 @@ namespace ms::ui {
                                    static_cast<float>(view.view.size.y) * Pitch + 2.f),
                            0.f, 1.5f, nk_rgb(255, 255, 255));
             if (view.origin) nk_fill_rect(canvas, cellRect(view.origin->x, view.origin->y, 3.f), 0.f, nk_rgb(255, 255, 255));
+            // chunk groups, outlined
+            const auto groupColor = nk_rgb(255, 220, 90);
+            for (const auto& group : view.groups) {
+                nk_stroke_rect(canvas,
+                               nk_rect(left + static_cast<float>(group.position.x) * Pitch - 0.5f,
+                                       area.y + static_cast<float>(group.position.y) * Pitch - 0.5f,
+                                       static_cast<float>(group.size.x) * Pitch, static_cast<float>(group.size.y) * Pitch),
+                               0.f, 1.f, groupColor);
+            }
 
             // what the colours mean
             nk_layout_row_dynamic(ctx, LineHeight, 1);
@@ -199,6 +208,14 @@ namespace ms::ui {
                              length, font, nk_rgba(0, 0, 0, 0), nk_rgb(220, 225, 235));
                 x += width + 10.f;
             }
+            const auto* groupText = "group";
+            const int groupLength = static_cast<int>(std::char_traits<char>::length(groupText));
+            nk_stroke_rect(canvas, nk_rect(x, legend.y + (legend.h - Cell) / 2.f, Cell, Cell), 0.f, 1.f, groupColor);
+            x += Cell + 3.f;
+            nk_draw_text(canvas,
+                         nk_rect(x, legend.y + (legend.h - font->height) / 2.f,
+                                 font->width(font->userdata, font->height, groupText, groupLength), font->height),
+                         groupText, groupLength, font, nk_rgba(0, 0, 0, 0), nk_rgb(220, 225, 235));
         });
     }
 
