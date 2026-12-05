@@ -1,4 +1,4 @@
-#include "game/Systems/Physics/CollisionResponseSystem.h"
+#include "game/Systems/Physics/CollisionResponse.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,8 +10,8 @@
 #include "engine/ECS/World.h"
 
 namespace ms::systems {
-    bool CollisionResponseSystem::resolveCollision(const engine::Event::CollisionDetected& event) {
-        auto& ecs = getWorld().getECS();
+    bool resolveCollision(engine::World& world, const engine::Event::CollisionDetected& event) {
+        auto& ecs = world.getECS();
         const auto first = event.first;
         const auto second = event.second;
         if (!ecs.isEntityAlive(first) || !ecs.isEntityAlive(second) ||

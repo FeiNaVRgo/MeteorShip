@@ -24,6 +24,8 @@ namespace ms::engine::systems {
         }
 
     public:
+        [[nodiscard]] ecs::SystemRole role() const override { return ecs::SystemRole::Presentation; }
+
         void update(const float deltaTime) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();

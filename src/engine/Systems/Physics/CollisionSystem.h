@@ -20,7 +20,7 @@
 namespace ms::engine::systems {
     // Pushes overlapping collision shapes apart: broad phase through the chunks' quadtrees,
     // then SAT on triangle pairs (on the GPU for big batches), resolved by the game's
-    // resolver (MeteorShip: CollisionResponseSystem) over a few solver passes.
+    // resolver (MeteorShip: systems::resolveCollision) over a few solver passes.
     class CollisionSystem : public ecs::System {
     public:
         // moves the pair apart (or leaves it, for pairs that pass through each other);
@@ -62,17 +62,16 @@ namespace ms::engine::systems {
         std::vector<std::size_t> trianglePairOwner;
         std::vector<SatContact> triangleContacts;
 
+        // this step's, put up on the world's debug stats ("Tri pairs")
+        std::size_t stepTrianglePairs = 0; // in the first solver pass
+        bool stepUsedGpu = false;          // any pass ran on the GPU
+
         void transformShape(std::size_t shapeIndex);
         // fills triangleContacts for trianglePairs; returns true if the GPU did it
         bool detectTriangles(OpenCLCollisionDetector& detector);
         void detectAndResolve();
 
     public:
-        // for the F1 overlay
-        float lastUpdateSeconds = 0.f;
-        std::size_t lastTrianglePairs = 0; // in the first solver pass of the last step
-        bool lastUsedGpu = false;          // any pass of the last step ran on the GPU
-
         explicit CollisionSystem(Resolver resolve) : resolve(std::move(resolve)) {}
 
         void update(float deltaTime) override;

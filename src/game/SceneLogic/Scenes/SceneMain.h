@@ -4,53 +4,37 @@
 // A run: the ship, the waves, the shop between them, and game over.
 
 #include <optional>
-#include <unordered_map>
 #include <string>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
+#include <SFML/System/Vector2.hpp>
 
+#include "engine/ECS/Entity.h"
+#include "engine/Utility/Timing.h"
 #include "game/Graphics/Starfield.h"
 #include "game/Inventory/Inventory.h"
-#include "game/SceneLogic/Scenes/SceneBase.h"
 #include "game/SceneLogic/BestScore.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/EntityFactory.h"
 #include "game/SceneLogic/RunStats.h"
+#include "game/SceneLogic/Scenes/SceneBase.h"
 #include "game/SceneLogic/Shop.h"
-#include "game/SceneLogic/Waves.h"
-#include "engine/Scripting/LuaScripts.h"
+#include "game/SceneLogic/WaveSpawner.h"
+#include "game/UI/DebugOverlay.h"
 #include "game/UI/GameHud.h"
 #include "game/UI/InventoryPanel.h"
-#include "engine/Utility/Math.h"
-#include "engine/Utility/Timing.h"
-
-namespace ms::engine::components {
-    struct Transform;
-}
 
 namespace ms::components {
     struct Health;
     struct Pickup;
-}
-
-namespace ms::engine::systems {
-    class AnimationSystem;
-    class BehaviorSystem;
-    class CollisionSystem;
-    class LightingSystem;
-}
-
-namespace ms::systems {
-    class ChunkSystem;
-    class PickupSystem;
-    class ShaderEffectSystem;
+    struct PickupReach;
 }
 
 namespace ms::scene_logic::scenes {
-    enum class GameState { Playing, Paused, GameOver };
-
     class SceneMain : public SceneBase {
+        enum class State { Playing, Paused, GameOver };
+
         inventory::Inventory inventory;
         ui::InventoryPanel inventoryPanel{inventory};
         Catalog catalog;
@@ -59,24 +43,21 @@ namespace ms::scene_logic::scenes {
         // and pickups don't carry over into the next one
         inventory::Inventory::Loadout startingLoadout;
 
+        // the run; init() starts all of it over
         engine::utility::FixedTimestep<engine::utility::SimulationStep> simulation;
-        GameState state = GameState::Playing;
-        std::optional<engine::ecs::Entity> playerEntity;
+        State state = State::Playing;
+        engine::ecs::Entity player = engine::ecs::NullEntity; // the ship, while there is one
         RunStats stats;
         BestScore bestScore;
         bool newBestScore = false;
-        WaveDirector waves;
-        std::vector<SpawnRequest> spawnRequests;
-        // the wave file's Lua spawn functions by name, found on first use (cleared each run)
-        std::unordered_map<std::string, engine::scripting::LuaFunctionRef> spawnFunctions;
-        int announcedWave = 0;
+        WaveSpawner waves;
+        int scrap = 0; // dropped by enemies, spent in the shop
 
         // the shop between waves: it opens when a wave is cleared and holds the
         // next wave back until it is closed
         Shop shop;
         bool shopOpen = false;
         int shopWave = 0;        // the wave whose shop was last opened
-        int scrap = 0;           // dropped by enemies, spent in the shop
         std::string shopMessage; // the last thing the shop said ("Bought ...")
 
         // buttons pressed in drawUI are carried out at the start of the next update,
@@ -88,81 +69,62 @@ namespace ms::scene_logic::scenes {
         std::vector<boost::signals2::scoped_connection> connections;
         graphics::Starfield starfield;
         ui::GameHud hud;
-        // smoothed timings for the debug overlay, in seconds
-        engine::utility::RunningAverage<float> frameTime, stepTime, behaviorTime, collisionTime, chunkTime;
-        // owned by the world; stepped on its own during game over / read for the overlay
-        engine::systems::AnimationSystem* animationSystem = nullptr;
-        systems::ShaderEffectSystem* shaderEffectSystem = nullptr;
-        engine::systems::LightingSystem* lightingSystem = nullptr;
-        engine::systems::BehaviorSystem* behaviorSystem = nullptr;
-        systems::PickupSystem* pickupSystem = nullptr;
-        engine::systems::CollisionSystem* collisionSystem = nullptr;
-        systems::ChunkSystem* chunkSystem = nullptr;
-        // F3: save the next frame's render buffers as PNGs (see captureFrame)
+        ui::DebugOverlay debugOverlay;
+        // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
         // reused every frame by drawEnemyIndicators
         std::vector<sf::Vector2f> indicatorPositions;
 
+        // the world's systems, in the order they run; the world keeps them
         void registerSystems();
+        // Lua's world:spawn_enemy, world:spawn_obstacle and world:spawn_scrap
+        void installSpawners();
         void subscribe();
-
         // calls handler for every event of type E until destroy()
         template<typename E, typename Handler>
         void listen(Handler&& handler);
 
-        // the ship's parts, or nullptr while there is no ship
+        // the ship's health, position and pickup reach; nullptr / nullopt while there is no ship
         [[nodiscard]] components::Health* playerHealth() const;
-        [[nodiscard]] const engine::components::Transform* playerTransform() const;
+        [[nodiscard]] std::optional<sf::Vector2f> playerPosition() const;
+        [[nodiscard]] components::PickupReach* playerReach() const;
         [[nodiscard]] ui::HullReading playerHull() const;
 
         void createPlayer();
-        void startWaves();
-        // moves the world camera towards the player; snap jumps straight there
+        // moves the world camera towards the ship; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
-        // one fixed simulation step: systems, waves, then the events they raised
+        // one fixed simulation step: systems, the events they raised, then the waves
         void step(float deltaTime);
-        void spawnWaveEnemies();
-        // where a Lua spawn function puts this enemy; nullopt (logged once) when it can't say
-        std::optional<sf::Vector2f> luaSpawnPosition(const SpawnRequest& request);
+        // an enemy's score and loot, a rock's scrap and pieces, and the "death" action
         void onEntityDied(const engine::Event::EntityDied& event);
-        // a destroyed rock: its scrap, and the smaller rocks it breaks into
-        void onObstacleDestroyed(engine::ecs::Entity obstacle, std::optional<sf::Vector2f> position);
-        // score, kill count and the loot roll
-        void onEnemyKilled(engine::ecs::Entity enemy, const content::EnemyDefinition* definition,
-                           std::optional<sf::Vector2f> position);
         // the pickup system hands over what the ship touched (or E picked up); true = taken
         bool collectPickup(const components::Pickup& pickup);
         // the inventory panel's throw: the item leaves the ship towards where the mouse let go
         void throwItem(const inventory::SlotAddress& source, sf::Vector2f releasedAt);
-        // "Press E to pick up ..." and the item's card, next to the item the ship can reach
-        void drawPickupPrompt(nk_context* ctx, sf::Vector2u window) const;
-        void openShop();
-        void runShopAction();
         void enterGameOver();
         void setPaused(bool paused);
+
+        void openShop();
+        // puts a bought item into the inventory; false when there's no room for it
+        bool deliver(const ShopItem& item);
+        void runShopAction();
         void runPendingAction();
+
         void drawWorld(float elapsedTime);
         // arrows on the window edge pointing at enemies outside the view
         void drawEnemyIndicators();
+        // "Press E to pick up ..." and the item's card, next to the item the ship can reach
+        void drawPickupPrompt(nk_context* ctx, sf::Vector2u window) const;
         // hands every queued world event to its listeners (removals, hits, deaths)
         void dispatchWorldEvents();
 
-        [[nodiscard]] ui::DebugView debugView() const;
-        // F1: a tag for each chunk on screen: its coordinates, generator and counts
-        [[nodiscard]] std::vector<ui::ChunkLabel> chunkLabels() const;
-        // F1: every chunk around the view and its state, for the chunk map panel
-        [[nodiscard]] ui::ChunkMapView chunkMapView() const;
-
     public:
-        explicit SceneMain(Game& game, std::string name);
+        SceneMain(Game& game, std::string name);
 
         void init() override;
         void destroy() override;
         void update(float elapsedTime) override;
         void drawUI(nk_context* ctx) override;
-
-        [[nodiscard]] GameState getState() const { return state; }
-        [[nodiscard]] const RunStats& getStats() const { return stats; }
     };
 }
 

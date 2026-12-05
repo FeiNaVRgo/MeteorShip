@@ -95,9 +95,6 @@ namespace ms::systems {
         engine::scripting::LuaFunctionRef* planOf(const content::StructureDefinition& structure);
 
     public:
-        // how long the last step's generation took, for the F1 overlay
-        float lastUpdateSeconds = 0.f;
-
         ChunkSystem(engine::scripting::ScriptManager& scripts, const std::vector<content::ChunkGeneratorDefinition>& generators,
                     const std::vector<content::StructureDefinition>& structures,
                     const std::vector<content::ObstacleDefinition>& obstacles);

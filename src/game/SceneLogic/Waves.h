@@ -2,7 +2,7 @@
 #define METEORSHIP_WAVES_H
 
 // Enemy waves, read from assets/waves/default.json. The WaveDirector only keeps
-// time and says what to spawn, spawnPosition says where, and the scene creates the enemies.
+// time and says what to spawn, spawnPosition says where, and WaveSpawner creates the enemies.
 
 #include <cstddef>
 #include <filesystem>
@@ -28,7 +28,7 @@ namespace ms::scene_logic {
         float interval = 0.3f;        // seconds between spawns (ring and edge)
         SpawnPattern spawn = SpawnPattern::Ring;
         // "spawn" naming a Lua function of the wave file's "script" instead of a pattern:
-        // it places each enemy (the scene calls it; `spawn` is the fallback)
+        // it places each enemy (WaveSpawner calls it; `spawn` is the fallback)
         std::string spawnFunction;
     };
 

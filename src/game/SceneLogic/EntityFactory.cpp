@@ -1,6 +1,8 @@
 #include "game/SceneLogic/EntityFactory.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <utility>
@@ -92,6 +94,8 @@ namespace ms::scene_logic {
         const auto player = ecs.createEntity();
         ecs.addComponent<components::Player>(player, ship.handling);
         ecs.addComponent<components::TurretMountLayout>(player, components::TurretMountLayout{ship.turretMounts});
+        // how it collects things (its "pickups"), and the E key
+        ecs.addComponent<components::PickupReach>(player, components::PickupReach{.tuning = ship.pickups});
 
         BodySpec body{
             .drawable = drawableOf(game.getAssetManager().sprite(ship.sprite)),
@@ -249,7 +253,11 @@ namespace ms::scene_logic {
         if (effects) ecs.addComponent<components::ActionEffects>(entity, components::ActionEffects{effects});
     }
 
-    void EntityFactory::spawnSpellPickup(const std::string& spellId, const sf::Vector2f position) {
+    void EntityFactory::dropLoot(const content::EnemyDefinition& enemy, const sf::Vector2f position) {
+        if (enemy.scrap > 0) spawnScrap(enemy.scrap, position);
+        auto& random = engine::utility::random();
+        if (enemy.loot.empty() || enemy.dropChance <= 0.f || !random.chance(enemy.dropChance)) return;
+        const auto& spellId = enemy.loot[random.integer<std::size_t>(0, enemy.loot.size() - 1)];
         const auto* spell = catalog.findSpell(spellId);
         if (!spell) {
             engine::logging::writeOnce<engine::logging::Level::Warn>("loot " + spellId, "Loot names unknown spell '{}'", spellId);
@@ -257,6 +265,36 @@ namespace ms::scene_logic {
         }
         // loot doesn't wait around forever
         spawnItem(*spell, position, {}, components::Pickup{}.lifeLeft);
+    }
+
+    void EntityFactory::breakObstacle(const engine::ecs::Entity obstacle, const sf::Vector2f position) {
+        auto& ecs = world->getECS();
+        // copied: spawning adds components, which may move these
+        const auto rock = ecs.getComponent<engine::components::Obstacle>(obstacle);
+        const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(obstacle);
+        const sf::Vector2f drift = body ? body->velocity : sf::Vector2f{};
+        const auto* definition = catalog.findObstacle(rock.definitionId);
+        if (!definition) return;
+        const int value = static_cast<int>(std::lround(static_cast<float>(definition->scrap) * rock.scale * rock.scale));
+        if (value > 0) spawnScrap(value, position);
+
+        const float pieceScale = rock.scale * definition->splitScale;
+        const auto* piece = definition->splitInto.empty() ? nullptr : catalog.findObstacle(definition->splitInto);
+        if (!piece || definition->splitCount <= 0 || pieceScale < definition->splitMinScale) return;
+        auto& random = engine::utility::random();
+        const float turn = random.uniform(0.f, 360.f);
+        const float offset = piece->radius * pieceScale * 0.6f;
+        for (int i = 0; i < definition->splitCount; ++i) {
+            // spread evenly around, flying apart from where the rock was
+            const auto direction = sf::Vector2f(1.f, sf::degrees(turn + 360.f * static_cast<float>(i) /
+                                                                     static_cast<float>(definition->splitCount)));
+            const auto made = createObstacle(
+                *piece, position + direction * offset,
+                {.scale = pieceScale, .rotation = random.uniform(0.f, 360.f),
+                 .velocity = drift + direction * random.uniform(40.f, 110.f), .spin = random.uniform(-60.f, 60.f)});
+            // kept by the chunk it is in, like the rock was, so it is saved with it
+            (void)world->getChunks().takeIn(ecs, made);
+        }
     }
 
     engine::ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,

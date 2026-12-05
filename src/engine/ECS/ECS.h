@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "engine/ECS/EntityManager.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/View.h"
+#include "engine/Utility/Timing.h"
 
 namespace ms::engine::ecs {
     // An entity put away whole (BasicECS::storeEntity): its components, taken out of every
@@ -39,9 +41,19 @@ namespace ms::engine::ecs {
     class BasicECS {
         static_assert(EntityAllocator<Entities>, "BasicECS: Entities must satisfy ecs::EntityAllocator");
 
+        struct SystemEntry {
+            std::unique_ptr<System> system;
+            std::string_view name;
+            float lastUpdateSeconds = 0.f;
+        };
+
         Components componentManager;
         Entities entityManager;
-        std::vector<std::unique_ptr<System>> systems;
+        std::vector<SystemEntry> systems;
+
+        static void run(SystemEntry& entry, const float deltaTime) {
+            entry.lastUpdateSeconds = utility::measureSeconds([&] { entry.system->update(deltaTime); });
+        }
 
     public:
         template<typename T>
@@ -115,7 +127,7 @@ namespace ms::engine::ecs {
         // destroys every entity and resets every system's cached state
         void clear() {
             for (const auto entity : entityManager.aliveEntities()) destroyEntity(entity);
-            for (auto& system : systems) system->reset();
+            for (auto& entry : systems) entry.system->reset();
         }
 
         template<typename... Cs>
@@ -140,22 +152,38 @@ namespace ms::engine::ecs {
             componentManager.template pool<T>().each(std::forward<Func>(func));
         }
 
+        // Adds a system after the ones already there. Nothing is handed back: a system
+        // is only ever driven through update (see System).
         template<typename S, typename... Args>
             requires std::derived_from<S, System>
-        S& registerSystem(World& world, Args&&... args) {
+        void registerSystem(World& world, Args&&... args) {
             auto system = std::make_unique<S>(std::forward<Args>(args)...);
             system->world = &world;
-            S& ref = *system;
-            systems.push_back(std::move(system));
-            return ref;
+            systems.push_back({.system = std::move(system), .name = systemName<S>()});
         }
 
-        void update(const float deltaTime) const {
-            for (const auto& system : systems) system->update(deltaTime);
+        // every system once, in the order they were registered
+        void update(const float deltaTime) {
+            for (auto& entry : systems) run(entry, deltaTime);
+        }
+
+        // only the systems with this role, e.g. the presentation ones while the rest of
+        // the world is frozen
+        void update(const float deltaTime, const SystemRole role) {
+            for (auto& entry : systems) {
+                if (entry.system->role() == role) run(entry, deltaTime);
+            }
         }
 
         void render() const {
-            for (const auto& system : systems) system->render();
+            for (const auto& entry : systems) entry.system->render();
+        }
+
+        // f(name, seconds) with how long each system's last update took, in the order
+        // they were registered (for the F1 overlay)
+        template<typename F>
+        void forEachSystemTime(F&& f) const {
+            for (const auto& entry : systems) f(entry.name, entry.lastUpdateSeconds);
         }
     };
 

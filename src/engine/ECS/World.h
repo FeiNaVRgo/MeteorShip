@@ -17,6 +17,7 @@
 #include "engine/Systems/Spatial/ChunkMap.h"
 #include "engine/Systems/Spatial/SectorMap.h"
 #include "engine/Systems/Spatial/SpatialIndex.h"
+#include "engine/Utility/DebugStats.h"
 
 namespace ms {
     // the game's application class; the engine only hands it back (World::getGame)
@@ -57,6 +58,7 @@ namespace ms::engine {
         EnemySpawner enemySpawner;
         ScrapSpawner scrapSpawner;
         ObstacleSpawner obstacleSpawner;
+        utility::DebugStats debugStats;
     public:
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
         bool debugDraw = false;
@@ -79,6 +81,9 @@ namespace ms::engine {
         [[nodiscard]] systems::OpenCLCollisionDetector& getCollisionDetector() const;
         // the off-screen targets the world is drawn into (see Graphics/RenderPipeline.h)
         [[nodiscard]] graphics::RenderPipeline& getRenderPipeline() const;
+        // what systems report on themselves for the F1 overlay
+        utility::DebugStats& getDebugStats() { return debugStats; }
+        [[nodiscard]] const utility::DebugStats& getDebugStats() const { return debugStats; }
 
         // Empties the world for a fresh run: every entity, the spatial index, the chunks,
         // queued events and system caches, and puts the camera back on the window's view.
@@ -114,9 +119,10 @@ namespace ms::engine {
             ecs.update(deltaTime);
         }
 
+        // adds a system to the world's ECS; nothing is handed back (see ecs::System)
         template<typename T, typename... Args>
-        T& registerSystem(Args&&... args) {
-            return ecs.registerSystem<T>(*this, std::forward<Args>(args)...);
+        void registerSystem(Args&&... args) {
+            ecs.registerSystem<T>(*this, std::forward<Args>(args)...);
         }
     };
 

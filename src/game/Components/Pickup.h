@@ -4,6 +4,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <SFML/System/Vector2.hpp>
@@ -65,6 +66,16 @@ namespace ms::components {
         float interactRadius = 70.f; // "interact_radius": px; E picks up an item this close
         float throwSpeed = 360.f;    // "throw_speed": px/s an item leaves the ship at when thrown
         float glideDrag = 2.5f;      // a thrown item loses this fraction of its speed per second (roughly)
+    };
+
+    // On the ship: how it collects things, and the interact key. PickupSystem keeps
+    // `inReach` up to date every step and collects it on the step after something
+    // (E, in the main scene) sets `interactRequested`.
+    struct PickupReach {
+        PickupTuning tuning;
+        // the item (or other interact pickup) E would collect now; check it is still alive
+        std::optional<engine::ecs::Entity> inReach;
+        bool interactRequested = false;
     };
 }
 

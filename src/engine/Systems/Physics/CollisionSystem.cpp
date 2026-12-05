@@ -1,6 +1,7 @@
 #include "engine/Systems/Physics/CollisionSystem.h"
 
 #include <algorithm>
+#include <format>
 #include <ranges>
 #include <span>
 #include <optional>
@@ -16,7 +17,6 @@
 #include "engine/Systems/Physics/OpenCLCollisionDetector.h"
 #include "engine/Systems/Spatial/BroadPhase.h"
 #include "engine/Utility/Math.h"
-#include "engine/Utility/Timing.h"
 
 namespace ms::engine::systems {
     void CollisionSystem::transformShape(const std::size_t shapeIndex) {
@@ -52,9 +52,10 @@ namespace ms::engine::systems {
     }
 
     void CollisionSystem::update(float) {
-        lastUsedGpu = false;
-        lastTrianglePairs = 0;
-        lastUpdateSeconds = utility::measureSeconds([this] { detectAndResolve(); });
+        stepUsedGpu = false;
+        stepTrianglePairs = 0;
+        detectAndResolve();
+        getWorld().getDebugStats().set("Tri pairs", std::format("{} ({})", stepTrianglePairs, stepUsedGpu ? "GPU" : "CPU"));
     }
 
     void CollisionSystem::detectAndResolve() {
@@ -124,11 +125,11 @@ namespace ms::engine::systems {
                     }
                 }
             }
-            if (iteration == 0) lastTrianglePairs = trianglePairs.size();
+            if (iteration == 0) stepTrianglePairs = trianglePairs.size();
             if (trianglePairs.empty()) {
                 break;
             }
-            if (detectTriangles(detector)) lastUsedGpu = true;
+            if (detectTriangles(detector)) stepUsedGpu = true;
 
             // the deepest triangle contact stands for the whole shape pair
             contacts.assign(pairs.size(), std::nullopt);

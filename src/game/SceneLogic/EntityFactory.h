@@ -59,9 +59,13 @@ namespace ms::scene_logic {
         engine::ecs::Entity createObstacle(const content::ObstacleDefinition& definition, sf::Vector2f position,
                                    engine::components::ObstaclePlacement placement = {});
 
-        // an enemy's loot: the spell lying in space for a while; unknown ids are logged
-        // once and nothing is spawned
-        void spawnSpellPickup(const std::string& spellId, sf::Vector2f position);
+        // What a killed enemy leaves at `position`: its scrap, and with its drop chance
+        // one of its loot spells, lying in space for a while. A loot id that names no
+        // spell is logged once and nothing is dropped for it.
+        void dropLoot(const content::EnemyDefinition& enemy, sf::Vector2f position);
+        // What a destroyed rock leaves at `position`: as much scrap as there was rock, and
+        // the smaller rocks it splits into, flying apart. The rock is still in the world.
+        void breakObstacle(engine::ecs::Entity obstacle, sf::Vector2f position);
         // A spell or turret lying in space, as it is (uses left, a turret's spells), picked
         // up with E. velocity: thrown items glide out; life: seconds until it vanishes.
         engine::ecs::Entity spawnItem(inventory::Spell spell, sf::Vector2f position, sf::Vector2f velocity = {},

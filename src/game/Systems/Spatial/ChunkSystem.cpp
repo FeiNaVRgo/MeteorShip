@@ -16,7 +16,6 @@
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
-#include "engine/Utility/Timing.h"
 
 namespace ms::systems {
     void ChunkContext::checkOpen(const char* what) const {
@@ -79,23 +78,21 @@ namespace ms::systems {
             recipesSet = true;
         }
         const auto view = chunks.getGrid().rangeOf(engine::utility::visibleArea(world.getCamera()));
-        lastUpdateSeconds = engine::utility::measureSeconds([&] {
-            // every sector the unload ring reaches is planned before any chunk of it loads,
-            // so its structures' groups are there before their chunks are queued
-            auto& sectors = world.getSectors();
-            const auto& rings = chunks.getRings();
-            const int reach = std::max({rings.active, rings.load, rings.unload});
-            for (const auto coord : sectors.planAround(view.grown(reach), planHook)) {
-                for (const auto& structure : sectors.find(coord)->structures) {
-                    if (structure.footprint.count() > 1 && !chunks.addGroup(structure.footprint)) {
-                        engine::logging::writeOnce<engine::logging::Level::Warn>(
-                            "structure group " + structure.id,
-                            "Structure '{}' covers chunks another group has; it won't load as one", structure.id);
-                    }
+        // every sector the unload ring reaches is planned before any chunk of it loads,
+        // so its structures' groups are there before their chunks are queued
+        auto& sectors = world.getSectors();
+        const auto& rings = chunks.getRings();
+        const int reach = std::max({rings.active, rings.load, rings.unload});
+        for (const auto coord : sectors.planAround(view.grown(reach), planHook)) {
+            for (const auto& structure : sectors.find(coord)->structures) {
+                if (structure.footprint.count() > 1 && !chunks.addGroup(structure.footprint)) {
+                    engine::logging::writeOnce<engine::logging::Level::Warn>(
+                        "structure group " + structure.id,
+                        "Structure '{}' covers chunks another group has; it won't load as one", structure.id);
                 }
             }
-            chunks.update(world.getECS(), view, generateHook);
-        });
+        }
+        chunks.update(world.getECS(), view, generateHook);
     }
 
     void ChunkSystem::planSector(const engine::systems::SectorCoord coord, engine::systems::Sector& sector) {

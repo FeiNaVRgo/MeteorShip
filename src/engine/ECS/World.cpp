@@ -23,6 +23,7 @@ namespace ms::engine {
         spatialIndex.clear();
         chunks.reset(0, {});
         sectors.clear();
+        debugStats.clear();
         camera = mainWindow.getDefaultView();
     }
 

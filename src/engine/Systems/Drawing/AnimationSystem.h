@@ -15,6 +15,8 @@ namespace ms::engine::systems {
     // (loop = false) remove their entity when they finish.
     class AnimationSystem : public ecs::System {
     public:
+        [[nodiscard]] ecs::SystemRole role() const override { return ecs::SystemRole::Presentation; }
+
         void update(const float deltaTime) override {
             auto& world = getWorld();
             world.getECS().view<components::Drawable>(ecs::exclude<components::Dormant>).each(

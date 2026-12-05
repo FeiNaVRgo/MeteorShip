@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "game/Components/Pickup.h"
 #include "game/Inventory/Turret.h"
 #include "engine/UI/Nk.h"
 
@@ -209,6 +210,29 @@ namespace ms::ui {
             nk_layout_row_dynamic(ctx, font->height + 2.f, 1);
             nk_label_colored(ctx, text.c_str(), NK_TEXT_CENTERED, color);
         });
+    }
+
+    void drawPickupPrompt(nk_context* ctx, const sf::Vector2u window, const sf::Vector2f center,
+                          const components::Pickup& pickup, const bool room) {
+        const std::string label = pickup.label.empty() ? "it" : pickup.label;
+        // above the item
+        constexpr float itemHalfSize = 18.f;
+        drawPrompt(ctx, "PickupPrompt", window, center - sf::Vector2f{0.f, itemHalfSize + 4.f},
+                   room ? "Press E to pick up " + label : "No room for " + label + " - throw something out",
+                   room ? nk_rgb(255, 230, 140) : nk_rgb(240, 110, 100));
+
+        // and its card beside it, as when hovering it in the inventory
+        const sf::FloatRect anchor{center - sf::Vector2f{itemHalfSize, itemHalfSize}, {2.f * itemHalfSize, 2.f * itemHalfSize}};
+        const ItemCardOptions options{.windowName = "PickupCard"};
+        if (pickup.spell) {
+            drawItemCard(ctx, window, anchor, {.info = inventory::describe(*pickup.spell), .icon = pickup.spell->getIcon()},
+                         options);
+        } else if (pickup.turret) {
+            drawItemCard(ctx, window, anchor,
+                         {.info = inventory::describe(*pickup.turret), .icon = pickup.turret->getIcon(),
+                          .turret = pickup.turret.get()},
+                         options);
+        }
     }
 
     void drawDraggedIcon(nk_context* ctx, const char* windowName, const sf::Vector2f center, const float size,

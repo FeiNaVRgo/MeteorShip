@@ -72,13 +72,15 @@ namespace ms::ui {
     }
 
     void GameHud::drawDebug(nk_context* ctx, const sf::Vector2u window, const DebugView& view) const {
-        const std::string lines[] = {
+        std::vector<std::string> lines{
             std::format("Frame  {:.2f} ms ({:.0f} fps)", view.frame * 1000.f, view.frame > 0.f ? 1.f / view.frame : 0.f),
             std::format("Step   {:.2f} ms", view.step * 1000.f),
-            std::format("  AI   {:.2f} ms", view.behavior * 1000.f),
-            std::format("  Coll {:.2f} ms", view.collision * 1000.f),
-            std::format("  Gen  {:.2f} ms", view.chunks * 1000.f),
-            std::format("Tri pairs   {} ({})", view.trianglePairs, view.gpu ? "GPU" : "CPU"),
+        };
+        for (const auto& [name, seconds] : view.slowestSystems) {
+            lines.push_back(std::format("  {:<13}{:.2f} ms", name, seconds * 1000.f));
+        }
+        for (const auto& [label, value] : view.reports) lines.push_back(std::format("{:<12}{}", label, value));
+        lines.insert(lines.end(), {
             std::format("Entities    {}", view.entities),
             std::format("Enemies     {}", view.enemies),
             std::format("Projectiles {}", view.projectiles),
@@ -90,11 +92,11 @@ namespace ms::ui {
             std::format("Sectors     {}, {} structures", view.sectors, view.structures),
             std::format("Quadtrees   {} nodes", view.quadtreeNodes),
             std::format("Errors      {}", view.errors),
-        };
+        });
         constexpr float lineHeight = 16.f;
         // each row also takes the window's row spacing, plus padding above and below
         const auto& style = ctx->style.window;
-        const float height = static_cast<float>(std::size(lines)) * (lineHeight + style.spacing.y) +
+        const float height = static_cast<float>(lines.size()) * (lineHeight + style.spacing.y) +
                              style.padding.y * 2.f + 4.f;
         const engine::ui::Panel<engine::ui::place::At> panel{.name = "DebugOverlay", .size = {230.f, height},
                                      .placement = {.position = {12.f, 150.f}}, .style = engine::ui::PanelStyle::overlay(150)};

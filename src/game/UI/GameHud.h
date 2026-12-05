@@ -19,6 +19,7 @@
 #include "game/SceneLogic/RunStats.h"
 #include "game/SceneLogic/Shop.h"
 #include "game/SceneLogic/Waves.h"
+#include "engine/Utility/DebugStats.h"
 #include "engine/nuklear_config.h"
 
 namespace ms::ui {
@@ -46,15 +47,19 @@ namespace ms::ui {
         bool shopOpen = false;
     };
 
+    // one system's smoothed update time
+    struct SystemTime {
+        std::string_view name; // its class name without "System"
+        float seconds = 0.f;
+    };
+
     // smoothed timings in seconds, and counts
     struct DebugView {
         float frame = 0.f;
         float step = 0.f;
-        float behavior = 0.f;
-        float collision = 0.f;
-        float chunks = 0.f; // chunk generation
-        std::size_t trianglePairs = 0;
-        bool gpu = false;
+        std::vector<SystemTime> slowestSystems; // slowest first
+        // what systems report on themselves (World::getDebugStats)
+        std::span<const engine::utility::DebugStats::Line> reports;
         std::size_t entities = 0;
         std::size_t enemies = 0;
         std::size_t projectiles = 0;

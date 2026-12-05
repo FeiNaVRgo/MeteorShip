@@ -20,6 +20,10 @@ namespace ms::inventory {
     class Turret;
 }
 
+namespace ms::components {
+    struct Pickup;
+}
+
 namespace ms::ui {
     struct ItemCardContent {
         const inventory::ItemInfo& info;
@@ -42,6 +46,11 @@ namespace ms::ui {
     // one line of text in a small window centred above `point` (window pixels)
     void drawPrompt(nk_context* ctx, const char* windowName, sf::Vector2u window, sf::Vector2f point,
                     const std::string& text, nk_color color);
+
+    // "Press E to pick up ..." above an item lying in space at `center` (window pixels),
+    // or in red that there's no room for it, and the item's card beside it
+    void drawPickupPrompt(nk_context* ctx, sf::Vector2u window, sf::Vector2f center, const components::Pickup& pickup,
+                          bool room);
 
     // the icon in a slot-sized window at `center`, in front of everything: the item being dragged
     void drawDraggedIcon(nk_context* ctx, const char* windowName, sf::Vector2f center, float size,

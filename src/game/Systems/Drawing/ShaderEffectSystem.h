@@ -15,6 +15,8 @@ namespace ms::systems {
     // entity left with no material and no effects loses the component.
     class ShaderEffectSystem : public engine::ecs::System {
     public:
+        [[nodiscard]] engine::ecs::SystemRole role() const override { return engine::ecs::SystemRole::Presentation; }
+
         void update(const float deltaTime) override {
             auto& ecs = getWorld().getECS();
             std::vector<engine::ecs::Entity> empty;
