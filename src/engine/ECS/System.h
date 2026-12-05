@@ -3,11 +3,11 @@
 
 #include <cassert>
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     template<typename Components, typename Entities>
     class BasicECS; // ECS.h; the defaults are given there
 

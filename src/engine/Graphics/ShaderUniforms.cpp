@@ -1,11 +1,11 @@
-#include "ShaderUniforms.h"
+#include "engine/Graphics/ShaderUniforms.h"
 
 #include <algorithm>
 #include <vector>
 
 #include <glad/glad.h>
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     std::optional<UniformNames> activeUniforms(const sf::Shader& shader) {
         const auto program = static_cast<GLuint>(shader.getNativeHandle());
         // glad isn't loaded (the unit tests), or there is no program

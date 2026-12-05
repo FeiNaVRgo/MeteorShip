@@ -22,11 +22,11 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Inventory/Inventory.h"
-#include "UI/PointerCapture.h"
-#include "nuklear_config.h"
+#include "game/Inventory/Inventory.h"
+#include "engine/UI/PointerCapture.h"
+#include "engine/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     class UINode;
     namespace widgets {
         struct ButtonWidget;
@@ -34,8 +34,10 @@ namespace ms::ui {
         struct LabelWidget;
         struct TurretStatusWidget;
     }
+}
 
-    class InventoryPanel final : public PointerCapture {
+namespace ms::ui {
+    class InventoryPanel final : public engine::ui::PointerCapture {
     public:
         // an item was dragged out of the inventory and let go at `releasedAt` (window pixels)
         using ThrowHandler = std::function<void(const inventory::SlotAddress& source, sf::Vector2f releasedAt)>;
@@ -43,18 +45,18 @@ namespace ms::ui {
     private:
         struct SlotEntry {
             inventory::SlotAddress address;
-            UINode* node;
-            widgets::InventorySlotWidget* widget;
+            engine::ui::UINode* node;
+            engine::ui::widgets::InventorySlotWidget* widget;
         };
         struct ModeToggleEntry {
             std::size_t turretIndex;
-            UINode* node;
-            widgets::ButtonWidget* widget;
+            engine::ui::UINode* node;
+            engine::ui::widgets::ButtonWidget* widget;
         };
         struct StatusEntry {
             std::size_t turretIndex;
-            UINode* node;
-            widgets::TurretStatusWidget* widget;
+            engine::ui::UINode* node;
+            engine::ui::widgets::TurretStatusWidget* widget;
         };
         // the left button went down on an item; it is a drag once the mouse moves
         struct Drag {
@@ -81,8 +83,8 @@ namespace ms::ui {
             "Drag items between slots. Drag one away from the inventory to throw it out.";
 
         inventory::Inventory& inventory;
-        UINode* root = nullptr;
-        widgets::LabelWidget* statusLabel = nullptr;
+        engine::ui::UINode* root = nullptr;
+        engine::ui::widgets::LabelWidget* statusLabel = nullptr;
         std::vector<SlotEntry> slots;
         std::vector<ModeToggleEntry> modeToggles;
         std::vector<StatusEntry> statusBars;
@@ -98,8 +100,8 @@ namespace ms::ui {
         std::optional<Drag> drag;
         ThrowHandler throwHandler;
 
-        UINode& addLabel(std::string text, sf::Vector2f position, sf::Vector2f size);
-        UINode& addSlot(const inventory::SlotAddress& address, sf::Vector2f position);
+        engine::ui::UINode& addLabel(std::string text, sf::Vector2f position, sf::Vector2f size);
+        engine::ui::UINode& addSlot(const inventory::SlotAddress& address, sf::Vector2f position);
         void addTurretMount(std::size_t turretIndex, float x);
         // spell slot widgets for turrets that gained slots since the last refresh
         void growTurretColumns();
@@ -118,14 +120,14 @@ namespace ms::ui {
         [[nodiscard]] bool nearPanel(sf::Vector2f point) const;
         // the slot the mouse is over when nothing is being dragged
         [[nodiscard]] std::optional<inventory::SlotAddress> hoveredSlot() const;
-        [[nodiscard]] const UINode* nodeOf(const inventory::SlotAddress& address) const;
+        [[nodiscard]] const engine::ui::UINode* nodeOf(const inventory::SlotAddress& address) const;
         [[nodiscard]] bool dragging() const { return drag && drag->moving; }
 
     public:
         explicit InventoryPanel(inventory::Inventory& inventory) : inventory(inventory) {}
 
         // makes the widgets under root (call once; root must outlive the panel's use)
-        void build(UINode& root);
+        void build(engine::ui::UINode& root);
         // every frame, before the UI is drawn
         void update();
         // The item's card under the mouse, or the item being dragged, in front of every

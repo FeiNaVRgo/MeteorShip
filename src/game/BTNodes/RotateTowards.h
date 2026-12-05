@@ -3,11 +3,11 @@
 
 #include <behaviortree_cpp/action_node.h>
 
-#include "BTNodes/EntityNode.h"
+#include "game/BTNodes/EntityNode.h"
 
 namespace ms::bt_nodes {
     // turns the entity's nose towards the player by at most `speed` degrees per second
-    class RotateTowards : public EntityNode<RotateTowards, BT::SyncActionNode, components::Transform> {
+    class RotateTowards : public EntityNode<RotateTowards, BT::SyncActionNode, engine::components::Transform> {
     public:
         using EntityNode::EntityNode;
         static BT::PortsList providedPorts();

@@ -13,8 +13,8 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Inventory/ItemInfo.h"
-#include "nuklear_config.h"
+#include "game/Inventory/ItemInfo.h"
+#include "engine/nuklear_config.h"
 
 namespace ms::inventory {
     class Turret;

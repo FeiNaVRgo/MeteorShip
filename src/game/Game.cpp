@@ -1,9 +1,9 @@
-#include "Game.h"
+#include "game/Game.h"
 
-#include "nuklear_config.h"
+#include "engine/nuklear_config.h"
 
 #define NK_SFML_GL3_IMPLEMENTATION
-#include "nuklear_sfml_gl3.h"
+#include "engine/nuklear_sfml_gl3.h"
 
 #include <glad/glad.h>
 
@@ -11,15 +11,15 @@
 #include <filesystem>
 #include <stdexcept>
 
-#include "LuaBindings/lua_bindings.h"
-#include "SceneLogic/Scenes/SceneGraphicsSettings.h"
-#include "SceneLogic/Scenes/SceneMain.h"
-#include "SceneLogic/Scenes/SceneMainMenu.h"
-#include "SceneLogic/Scenes/SceneSettings.h"
-#include "Systems/Drawing/Actions.h"
-#include "Utility/DataPath.h"
-#include "Utility/Log.h"
-#include "Utility/Math.h"
+#include "game/LuaBindings/lua_bindings.h"
+#include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
+#include "game/SceneLogic/Scenes/SceneMain.h"
+#include "game/SceneLogic/Scenes/SceneMainMenu.h"
+#include "game/SceneLogic/Scenes/SceneSettings.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/Math.h"
 
 namespace ms {
     namespace {
@@ -29,7 +29,7 @@ namespace ms {
         const sf::ContextSettings contextSettings(24, 8, 4, 3, 3);
 
         // the window size from the settings, kept between 640x360 and the desktop size
-        sf::Vector2u windowSize(const utility::SettingsData::Window& window) {
+        sf::Vector2u windowSize(const engine::utility::SettingsData::Window& window) {
             const auto desktop = sf::VideoMode::getDesktopMode().size;
             const auto clampSide = [](const int wanted, const unsigned minimum, const unsigned maximum) {
                 return std::clamp(static_cast<unsigned>(std::max(wanted, 0)), minimum, std::max(minimum, maximum));
@@ -39,18 +39,18 @@ namespace ms {
 
         // "fullscreen": true in settings.json opens the window fullscreen at the desktop's
         // resolution; width and height are then ignored (L6)
-        sf::VideoMode windowMode(const utility::SettingsData::Window& window) {
+        sf::VideoMode windowMode(const engine::utility::SettingsData::Window& window) {
             return window.fullscreen ? sf::VideoMode::getDesktopMode() : sf::VideoMode(windowSize(window));
         }
 
-        sf::State windowState(const utility::SettingsData::Window& window) {
+        sf::State windowState(const engine::utility::SettingsData::Window& window) {
             return window.fullscreen ? sf::State::Fullscreen : sf::State::Windowed;
         }
 
         // while the console is open, keys and clicks only go to it, so typing
         // doesn't steer the ship or pause the game
         bool consoleTakes(const sf::Event& event) {
-            return ui::Console::isOpen() &&
+            return engine::ui::Console::isOpen() &&
                    (event.is<sf::Event::KeyPressed>() || event.is<sf::Event::KeyReleased>() ||
                     event.is<sf::Event::TextEntered>() || event.is<sf::Event::MouseButtonPressed>() ||
                     event.is<sf::Event::MouseButtonReleased>());
@@ -58,15 +58,15 @@ namespace ms {
     }
 
     Game::Game()
-        : saveDirs(utility::config_save_dir("MeteorShip").value_or({})),
+        : saveDirs(engine::utility::config_save_dir("MeteorShip").value_or({})),
           settings(saveDirs.settings / "settings.json"),
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
           sceneManager(worldBox.getWorlds()),
           behaviorTrees(*this) {
         // if no save folder could be made, log next to the working directory instead
-        logging::open(saveDirs.logs.empty() ? std::filesystem::path("game.log") : saveDirs.logs / "game.log");
-        logging::info("MeteorShip starting, data folder {}", utility::dataRoot().string());
+        engine::logging::open(saveDirs.logs.empty() ? std::filesystem::path("game.log") : saveDirs.logs / "game.log");
+        engine::logging::info("MeteorShip starting, data folder {}", engine::utility::dataRoot().string());
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
         collisionDetector.useBackend(settings->collision.backend);
 
@@ -82,10 +82,10 @@ namespace ms {
 
         assetManager.loadAssets();
         renderPipeline.init(assetManager);
-        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
-        look = content::loadLook(utility::dataPath("assets/effects/look.json"));
+        actions = content::loadActionTable(engine::utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
+        look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
         applyGraphicsSettings();
-        audio.loadSounds(utility::dataPath("assets/sounds"));
+        audio.loadSounds(engine::utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
@@ -100,7 +100,7 @@ namespace ms {
         // BT factory are all still alive, so nothing depends on member order alone.
         sceneManager.shutdown();
         worldBox.getWorlds().clear();
-        logging::info("MeteorShip shut down");
+        engine::logging::info("MeteorShip shut down");
     }
 
     void Game::initGraphics() {
@@ -118,7 +118,7 @@ namespace ms {
         windowConnections.emplace_back(events.subscribe<sf::Event::Resized>([this](const sf::Event::Resized& event) {
             // Menus draw with the window's view; give it the new size so they don't stretch.
             // The main scene sets its own camera every frame, and Nuklear reads the size itself.
-            mainWindow.setView(utility::pixelView(sf::Vector2f(event.size)));
+            mainWindow.setView(engine::utility::pixelView(sf::Vector2f(event.size)));
             // remembered in settings.json, which is written when the game closes
             settings->window.width = static_cast<int>(event.size.x);
             settings->window.height = static_cast<int>(event.size.y);
@@ -141,11 +141,11 @@ namespace ms {
     }
 
     void Game::reloadEffects() {
-        actions = content::loadActionTable(utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
-        look = content::loadLook(utility::dataPath("assets/effects/look.json"));
+        actions = content::loadActionTable(engine::utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
+        look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
         applyGraphicsSettings();
         startPostEffects();
-        logging::info("Reloaded actions.json and look.json");
+        engine::logging::info("Reloaded actions.json and look.json");
     }
 
     void Game::startPostEffects() {
@@ -171,7 +171,7 @@ namespace ms {
                     continue;
                 }
                 if (key->code == sf::Keyboard::Key::F12 ||
-                    (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
+                    (engine::ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
                     console.toggle();
                     continue;
                 }
@@ -185,7 +185,7 @@ namespace ms {
     }
 
     void Game::reloadScripts() {
-        logging::info("Reloading Lua scripts (F5)");
+        engine::logging::info("Reloading Lua scripts (F5)");
         behaviorTrees.forgetTrees();
         // listeners the scripts registered come back when the scripts run again
         (void)scripts.state().safe_script("if effects then effects._listeners = {}; effects._frame = {} end");
@@ -198,9 +198,9 @@ namespace ms {
         try {
             runLoop();
         } catch (const std::exception& error) {
-            logging::error("Unhandled exception, the game is closing: {}", error.what());
+            engine::logging::error("Unhandled exception, the game is closing: {}", error.what());
         } catch (...) {
-            logging::error("Unhandled non-standard exception, the game is closing");
+            engine::logging::error("Unhandled non-standard exception, the game is closing");
         }
     }
 
@@ -230,7 +230,7 @@ namespace ms {
         try {
             (void)scripts.load("scripts/lua/main.lua");
         } catch (const std::exception& error) {
-            logging::error("{}", error.what());
+            engine::logging::error("{}", error.what());
         }
 
         sf::Clock clock;

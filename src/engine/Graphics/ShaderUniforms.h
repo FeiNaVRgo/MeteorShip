@@ -12,7 +12,7 @@
 
 #include <SFML/Graphics/Shader.hpp>
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     // names as GLSL writes them ("color"; an array "weights" without its "[0]")
     using UniformNames = std::unordered_set<std::string>;
 

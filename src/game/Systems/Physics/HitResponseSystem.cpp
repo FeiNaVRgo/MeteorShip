@@ -1,42 +1,42 @@
-#include "HitResponseSystem.h"
+#include "game/Systems/Physics/HitResponseSystem.h"
 
 #include <algorithm>
 
-#include "Components/Damage.h"
-#include "Components/Enemy.h"
-#include "Components/Health.h"
-#include "Components/Player.h"
-#include "Components/Projectile.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Health/Damage.h"
-#include "Systems/Projectiles/ProjectileSpawner.h"
-#include "Systems/Queries.h"
-#include "Utility/Random.h"
+#include "game/Components/Damage.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/Health.h"
+#include "game/Components/Player.h"
+#include "game/Components/Projectile.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Health/Damage.h"
+#include "game/Systems/Projectiles/ProjectileSpawner.h"
+#include "game/Systems/Queries.h"
+#include "engine/Utility/Random.h"
 
 namespace ms::systems {
     namespace {
-        bool canProjectileHit(ecs::ECS& ecs, const components::Projectile& projectile, const ecs::Entity target) {
+        bool canProjectileHit(engine::ecs::ECS& ecs, const components::Projectile& projectile, const engine::ecs::Entity target) {
             // a piercing shot that has flown 5 steps hurts anyone, its shooter too (Noita)
             const bool piercingFire = projectile.piercingFriendlyFire();
             if (ecs.isEntityAlive(projectile.owner) && target == projectile.owner) return piercingFire;
-            if (projectile.friendlyFire || piercingFire || projectile.team == components::Team::Neutral) return true;
+            if (projectile.friendlyFire || piercingFire || projectile.team == engine::components::Team::Neutral) return true;
             // the projectile's team outlives its shooter, so a dead enemy's shots
             // still can't hit other enemies
             return projectile.team != teamOf(ecs, target);
         }
 
         // the projectile's hooks, copied: a hook may add entities and move the component
-        inventory::SharedList<inventory::ProjectileModifierHook> hooksOf(ecs::ECS& ecs, const ecs::Entity projectile) {
+        inventory::SharedList<inventory::ProjectileModifierHook> hooksOf(engine::ecs::ECS& ecs, const engine::ecs::Entity projectile) {
             const auto* component = ecs.tryGetComponent<components::Projectile>(projectile);
             return component ? component->modifierHooks : inventory::SharedList<inventory::ProjectileModifierHook>{};
         }
 
         // The team rules (canProjectileHit), then the spell's can_hit hooks, which may
         // say otherwise (B2): a shot that heals allies, one that passes through shields...
-        bool mayHit(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
+        bool mayHit(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target) {
             auto& ecs = world.getECS();
             const auto* projectile = ecs.tryGetComponent<components::Projectile>(projectileEntity);
             if (!projectile) return false;
@@ -50,7 +50,7 @@ namespace ms::systems {
 
         // damage (through dealDamage, which also does the flash, sound and "hit"), then
         // sparks and "impact" for one target of one projectile
-        void applyProjectileDamage(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
+        void applyProjectileDamage(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target) {
             auto& ecs = world.getECS();
             const auto* damage = ecs.tryGetComponent<components::DamageAmount>(projectileEntity);
             const auto* health = ecs.tryGetComponent<components::Health>(target);
@@ -61,7 +61,7 @@ namespace ms::systems {
             if (!projectile.claimDamage(target) || health->dead) return;
 
             // a critical hit, rolled per target, multiplies the damage (L6)
-            const bool critical = damage->critChance > 0.f && utility::random().chance(damage->critChance);
+            const bool critical = damage->critChance > 0.f && engine::utility::random().chance(damage->critChance);
             // the spell's on_damage hooks may change the amount (B3); copied first, since
             // hooks and dealDamage's effects add entities, which may move components
             inventory::ModifierContext context{
@@ -87,7 +87,7 @@ namespace ms::systems {
 
         // A spell with a radius explodes where it hits: everything with health within the
         // radius that the shot may hit takes its damage too, once per projectile (L6).
-        void explodeProjectile(World& world, const ecs::Entity projectileEntity) {
+        void explodeProjectile(engine::World& world, const engine::ecs::Entity projectileEntity) {
             auto& ecs = world.getECS();
             const auto* damage = ecs.tryGetComponent<components::DamageAmount>(projectileEntity);
             const auto centre = positionOf(ecs, projectileEntity);
@@ -120,14 +120,14 @@ namespace ms::systems {
         }
 
         // from the target's centre towards the projectile, length 1; zero when unknown
-        sf::Vector2f hitNormalOf(ecs::ECS& ecs, const ecs::Entity projectile, const ecs::Entity target) {
+        sf::Vector2f hitNormalOf(engine::ecs::ECS& ecs, const engine::ecs::Entity projectile, const engine::ecs::Entity target) {
             const auto from = positionOf(ecs, target);
             const auto to = positionOf(ecs, projectile);
             if (!from || !to || *from == *to) return {};
             return (*to - *from).normalized();
         }
 
-        void handleProjectileHit(World& world, const ecs::Entity projectileEntity, const ecs::Entity target,
+        void handleProjectileHit(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target,
                                  const sf::Vector2f hitNormal) {
             auto& ecs = world.getECS();
             if (auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
@@ -164,14 +164,14 @@ namespace ms::systems {
         // it hurts it again (as often as damage_every allows), and a collision or timer
         // trigger releases its payload again. The rest of a hit (the blast, on_collision)
         // happens on the first step only.
-        void handlePiercingContact(World& world, const ecs::Entity projectileEntity, const ecs::Entity target) {
+        void handlePiercingContact(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target) {
             applyProjectileDamage(world, projectileEntity, target);
             const auto* projectile = world.getECS().tryGetComponent<components::Projectile>(projectileEntity);
             if (projectile && releasesOnHit(projectile->triggerType)) releaseProjectilePayload(world, projectileEntity);
         }
     }
 
-    void HitResponseSystem::applyContactDamage(World& world, const ecs::Entity player, const ecs::Entity enemy,
+    void HitResponseSystem::applyContactDamage(engine::World& world, const engine::ecs::Entity player, const engine::ecs::Entity enemy,
                                                const float damage) {
         auto& ecs = world.getECS();
         const auto playerPosition = positionOf(ecs, player);
@@ -183,16 +183,16 @@ namespace ms::systems {
         }
         // shove the ship away from the enemy so it can escape (looked up after
         // dealDamage, whose effects may have moved the component)
-        auto* body = ecs.tryGetComponent<components::Rigidbody>(player);
+        auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(player);
         if (body && playerPosition && enemyPosition) {
             const auto away = *playerPosition - *enemyPosition;
             if (away.lengthSquared() > 0.f) body->velocity += away.normalized() * ContactKnockback;
         }
     }
 
-    HitResponseSystem::HitResponseSystem(EventBus& events)
-        : hitDetectedConnection(events.subscribe<Event::HitDetected>(
-              [this](const Event::HitDetected& event) { handleHitDetected(event); })) {}
+    HitResponseSystem::HitResponseSystem(engine::EventBus& events)
+        : hitDetectedConnection(events.subscribe<engine::Event::HitDetected>(
+              [this](const engine::Event::HitDetected& event) { handleHitDetected(event); })) {}
 
     void HitResponseSystem::update(float) {
         // runs once per step after HitSystem; this step's hits are handled when the
@@ -206,14 +206,14 @@ namespace ms::systems {
         currentContacts.clear();
     }
 
-    void HitResponseSystem::handleHitDetected(const Event::HitDetected& event) {
+    void HitResponseSystem::handleHitDetected(const engine::Event::HitDetected& event) {
         auto& world = getWorld();
         auto& ecs = world.getECS();
         if (!ecs.isEntityAlive(event.first) || !ecs.isEntityAlive(event.second)) return;
 
         // Overlaps are reported every step. Only the first step of a contact counts for
         // hooks and knockback, so they fire once per contact at any frame rate.
-        const auto key = ecs::pairKey(event.first, event.second);
+        const auto key = engine::ecs::pairKey(event.first, event.second);
         const bool newContact = !previousContacts.contains(key);
 
         // Enemy touching the player: its on_contact once, then damage every step of the

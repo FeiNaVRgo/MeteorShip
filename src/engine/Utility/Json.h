@@ -30,10 +30,10 @@
 #include <boost/json.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Utility/FileIO.h"
-#include "Utility/Reflection.h"
+#include "engine/Utility/FileIO.h"
+#include "engine/Utility/Reflection.h"
 
-namespace ms::utility::json {
+namespace ms::engine::utility::json {
     using Value = boost::json::value;
     using Object = boost::json::object;
     using Array = boost::json::array;

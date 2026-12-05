@@ -3,7 +3,7 @@
 
 #include <SFML/Graphics/Rect.hpp>
 
-namespace ms::components {
+namespace ms::engine::components {
     struct BoundingBox {
         sf::FloatRect bounds;
     };

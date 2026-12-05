@@ -10,51 +10,51 @@
 #include <boost/signals2/connection.hpp>
 #include <SFML/Graphics.hpp>
 
-#include "Audio/AudioManager.h"
-#include "BTNodes/BehaviorTreeRegistry.h"
-#include "Content/ActionTable.h"
-#include "Content/Look.h"
-#include "Events/EventBus.h"
-#include "Graphics/RenderPipeline.h"
-#include "SceneLogic/SceneManager.h"
-#include "Scripting/ScriptManager.h"
-#include "Systems/Physics/OpenCLCollisionDetector.h"
-#include "UI/Console.h"
-#include "UI/FpsOverlay.h"
-#include "Utility/AssetManager.h"
-#include "Utility/SaveState/SavePath.h"
-#include "Utility/SaveState/Settings/Settings.h"
+#include "engine/Audio/AudioManager.h"
+#include "game/BTNodes/BehaviorTreeRegistry.h"
+#include "game/Content/ActionTable.h"
+#include "game/Content/Look.h"
+#include "engine/Events/EventBus.h"
+#include "engine/Graphics/RenderPipeline.h"
+#include "game/SceneLogic/SceneManager.h"
+#include "engine/Scripting/ScriptManager.h"
+#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
+#include "engine/UI/Console.h"
+#include "engine/UI/FpsOverlay.h"
+#include "engine/Utility/AssetManager.h"
+#include "engine/Utility/SaveState/SavePath.h"
+#include "engine/Utility/SaveState/Settings/Settings.h"
 
 struct nk_context;
 struct nk_font_atlas;
 
 namespace ms {
     class Game {
-        utility::SaveDirs saveDirs;
-        utility::Settings settings;
+        engine::utility::SaveDirs saveDirs;
+        engine::utility::Settings settings;
         // The Lua state must stay declared above everything that stores Lua objects
         // (worlds and their projectiles, event handlers, assets, BT nodes). Members are
         // destroyed in reverse order, so those are gone before the state closes.
-        scripting::ScriptManager scripts;
-        WorldBox worldBox;
+        engine::scripting::ScriptManager scripts;
+        engine::WorldBox worldBox;
         sf::RenderWindow mainWindow;
-        EventBus events;
-        utility::AssetManager assetManager;
+        engine::EventBus events;
+        engine::utility::AssetManager assetManager;
         // owns render textures, so it must go before the window closes (declared after it)
-        graphics::RenderPipeline renderPipeline;
+        engine::graphics::RenderPipeline renderPipeline;
         // assets/effects/actions.json: what each game action shows (see SHADERS.md)
         std::shared_ptr<const content::ActionTable> actions;
         // assets/effects/look.json: colours, sun, permanent post effects
         content::Look look;
         std::vector<int> postEffectIds;
-        audio::AudioManager audio;
+        engine::audio::AudioManager audio;
         scene_logic::SceneManager sceneManager;
-        systems::OpenCLCollisionDetector collisionDetector;
+        engine::systems::OpenCLCollisionDetector collisionDetector;
         nk_context* ctx = nullptr;
         nk_font_atlas* atlas = nullptr;
         bt_nodes::BehaviorTreeRegistry behaviorTrees;
-        ui::Console console;
-        ui::FpsOverlay fps;
+        engine::ui::Console console;
+        engine::ui::FpsOverlay fps;
         std::vector<boost::signals2::scoped_connection> windowConnections;
         bool closeRequested = false;
 
@@ -75,15 +75,15 @@ namespace ms {
         Game& operator=(const Game&) = delete;
 
         sf::RenderWindow& getMainWindow() { return mainWindow; }
-        [[nodiscard]] std::shared_ptr<World> getCurrentWorld() const {
+        [[nodiscard]] std::shared_ptr<engine::World> getCurrentWorld() const {
             auto* currentScene = sceneManager.getCurrentScene();
             return currentScene ? currentScene->getWorld() : nullptr;
         }
         // the loop stops after the current frame
         void requestClose() { closeRequested = true; }
 
-        utility::AssetManager& getAssetManager() { return assetManager; }
-        graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
+        engine::utility::AssetManager& getAssetManager() { return assetManager; }
+        engine::graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
         [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getActions() const { return actions; }
         // assets/effects/look.json as loaded (the pickups' looks; the rest is in the render pipeline)
         [[nodiscard]] const content::Look& getLook() const { return look; }
@@ -94,15 +94,15 @@ namespace ms {
         void reloadEffects();
         // (re)starts the look's permanent screen effects; the main scene calls it per run
         void startPostEffects();
-        audio::AudioManager& getAudio() { return audio; }
-        utility::Settings& getSettings() { return settings; }
+        engine::audio::AudioManager& getAudio() { return audio; }
+        engine::utility::Settings& getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made
-        [[nodiscard]] const utility::SaveDirs& getSaveDirs() const { return saveDirs; }
-        EventBus& getEvents() { return events; }
+        [[nodiscard]] const engine::utility::SaveDirs& getSaveDirs() const { return saveDirs; }
+        engine::EventBus& getEvents() { return events; }
         scene_logic::SceneManager& getSceneManager() { return sceneManager; }
-        systems::OpenCLCollisionDetector& getCollisionDetector() { return collisionDetector; }
+        engine::systems::OpenCLCollisionDetector& getCollisionDetector() { return collisionDetector; }
         bt_nodes::BehaviorTreeRegistry& getBehaviorTrees() { return behaviorTrees; }
-        scripting::ScriptManager& getScripts() { return scripts; }
+        engine::scripting::ScriptManager& getScripts() { return scripts; }
 
         // F5: runs every loaded script again, re-reads behavior tree files on the next
         // spawn, recompiles the shaders and re-reads assets/effects/actions.json

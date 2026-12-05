@@ -3,7 +3,7 @@
 
 #include <sol/forward.hpp>
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     // sf.*: vectors, rects, colors, time, shapes, textures, windows, input and SFML's events
     void lua_sfml_bind(sol::state& lua);
 }

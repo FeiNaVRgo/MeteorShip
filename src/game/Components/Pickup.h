@@ -8,12 +8,11 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::inventory {
     class Spell;
     class Turret;
@@ -22,9 +21,9 @@ namespace ms::inventory {
 namespace ms::components {
     // What a custom pickup's on_collect gets (Lua: PickupContext).
     struct PickupContext {
-        World& world;
-        ecs::Entity pickup{}; // the pickup being collected
-        ecs::Entity ship{};   // the ship flying over it
+        engine::World& world;
+        engine::ecs::Entity pickup{}; // the pickup being collected
+        engine::ecs::Entity ship{};   // the ship flying over it
         sf::Vector2f position{};
     };
 

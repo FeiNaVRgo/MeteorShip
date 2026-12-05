@@ -16,7 +16,7 @@
 #include <SFML/Audio/Sound.hpp>
 #include <SFML/Audio/SoundBuffer.hpp>
 
-namespace ms::audio {
+namespace ms::engine::audio {
     class AudioManager {
         static constexpr std::size_t MaxVoices = 16;
 

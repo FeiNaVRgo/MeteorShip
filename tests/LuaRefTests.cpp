@@ -10,8 +10,8 @@
 #include <sol/sol.hpp>
 
 #include "TestFramework.h"
-#include "LuaBindings/lua_component_refs.h"
-#include "ECS/ECS.h"
+#include "engine/LuaBindings/lua_component_refs.h"
+#include "engine/ECS/ECS.h"
 
 using namespace ms;
 
@@ -29,7 +29,7 @@ namespace {
 
     struct LuaWorld {
         sol::state lua;
-        ecs::ECS ecs;
+        engine::ecs::ECS ecs;
 
         LuaWorld() {
             lua.open_libraries(sol::lib::base);
@@ -46,15 +46,15 @@ namespace {
                 "color_ref", [](Paint& paint) -> sf::Color& { return paint.color; });
             lua.new_usertype<Brush>("Brush", sol::constructors<sol::types<>>(), "uses", &Brush::uses);
 
-            auto ecsType = lua.new_usertype<ecs::ECS>("ECS", sol::no_constructor,
-                "create_entity", &ecs::ECS::createEntity);
-            scripting::bind_component_access<Paint>(lua, ecsType, "paint");
-            scripting::bind_part_ref<Paint>(lua, "paint");
-            auto brushRef = scripting::bind_component_access<Brush>(lua, ecsType, "brush");
-            brushRef["head"] = [](const scripting::ComponentRef<Brush>& ref)
-                -> std::optional<scripting::PartRef<Paint>> {
+            auto ecsType = lua.new_usertype<engine::ecs::ECS>("ECS", sol::no_constructor,
+                "create_entity", &engine::ecs::ECS::createEntity);
+            engine::scripting::bind_component_access<Paint>(lua, ecsType, "paint");
+            engine::scripting::bind_part_ref<Paint>(lua, "paint");
+            auto brushRef = engine::scripting::bind_component_access<Brush>(lua, ecsType, "brush");
+            brushRef["head"] = [](const engine::scripting::ComponentRef<Brush>& ref)
+                -> std::optional<engine::scripting::PartRef<Paint>> {
                 if (!ref.get().head) return std::nullopt;
-                return scripting::partOf<Paint>(
+                return engine::scripting::partOf<Paint>(
                     ref, [](Brush& brush) { return brush.head ? &*brush.head : nullptr; }, "brush head");
             };
             lua["ecs"] = &ecs;

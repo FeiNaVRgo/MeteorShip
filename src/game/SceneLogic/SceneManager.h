@@ -5,7 +5,7 @@
 #ifndef METEORSHIP_SCENEMANAGER_H
 #define METEORSHIP_SCENEMANAGER_H
 
-#include "Scenes/SceneBase.h"
+#include "game/SceneLogic/Scenes/SceneBase.h"
 #include <unordered_map>
 #include <string>
 
@@ -14,9 +14,9 @@ namespace ms::scene_logic {
         scenes::SceneBase* currentScene;
         //string or string_view?
         std::unordered_map<std::string, std::unique_ptr<scenes::SceneBase>> scenes;
-        std::vector<std::shared_ptr<World>>& worlds;
+        std::vector<std::shared_ptr<engine::World>>& worlds;
     public:
-        SceneManager(std::vector<std::shared_ptr<World>>& worlds);
+        SceneManager(std::vector<std::shared_ptr<engine::World>>& worlds);
         ~SceneManager();
 
         void updateCurrentScene(float elapsedTime) const;

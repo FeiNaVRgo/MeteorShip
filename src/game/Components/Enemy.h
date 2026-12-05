@@ -12,19 +12,18 @@
 #include <string_view>
 #include <utility>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::components {
     // What an enemy hook gets (Lua: EnemyContext).
     struct EnemyContext {
-        World& world;
-        ecs::Entity entity{};                 // the enemy
-        ecs::Entity killer = ecs::NullEntity; // on_death: who killed it, when known
-        ecs::Entity ship = ecs::NullEntity;   // on_contact: the ship it touched
+        engine::World& world;
+        engine::ecs::Entity entity{};                 // the enemy
+        engine::ecs::Entity killer = engine::ecs::NullEntity; // on_death: who killed it, when known
+        engine::ecs::Entity ship = engine::ecs::NullEntity;   // on_contact: the ship it touched
     };
 
     using EnemyHook = std::function<void(EnemyContext&)>;

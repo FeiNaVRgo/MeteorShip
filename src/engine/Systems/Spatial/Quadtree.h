@@ -11,9 +11,9 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     struct EntityBounds {
         ecs::Entity entity;
         sf::FloatRect bounds;

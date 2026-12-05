@@ -1,19 +1,19 @@
-#include "InventoryPanel.h"
+#include "game/UI/InventoryPanel.h"
 
 #include <algorithm>
 #include <utility>
 
-#include "Inventory/ItemInfo.h"
-#include "UI/ItemCard.h"
-#include "UI/UINode.h"
+#include "game/Inventory/ItemInfo.h"
+#include "game/UI/ItemCard.h"
+#include "engine/UI/UINode.h"
 
 namespace ms::ui {
     using inventory::SlotAddress;
     using inventory::SlotCollection;
-    using Highlight = widgets::InventorySlotWidget::Highlight;
+    using Highlight = engine::ui::widgets::InventorySlotWidget::Highlight;
 
     namespace {
-        sf::FloatRect rectOf(const UINode& node) { return {node.absPos, node.absSize}; }
+        sf::FloatRect rectOf(const engine::ui::UINode& node) { return {node.absPos, node.absSize}; }
 
         // the rect grown by `by` on every side
         bool nearRect(const sf::FloatRect rect, const sf::Vector2f point, const float by) {
@@ -22,16 +22,16 @@ namespace ms::ui {
         }
     }
 
-    UINode& InventoryPanel::addLabel(std::string text, const sf::Vector2f position, const sf::Vector2f size) {
-        auto& node = root->add(widgets::LabelWidget{.text = std::move(text)}, size);
-        node.alignToParent(Alignment::TopLeft, position);
+    engine::ui::UINode& InventoryPanel::addLabel(std::string text, const sf::Vector2f position, const sf::Vector2f size) {
+        auto& node = root->add(engine::ui::widgets::LabelWidget{.text = std::move(text)}, size);
+        node.alignToParent(engine::ui::Alignment::TopLeft, position);
         return node;
     }
 
-    UINode& InventoryPanel::addSlot(const SlotAddress& address, const sf::Vector2f position) {
-        auto& node = root->add(widgets::InventorySlotWidget{}, {SlotSize, SlotSize});
-        node.alignToParent(Alignment::TopLeft, position);
-        slots.push_back({address, &node, node.getWidget<widgets::InventorySlotWidget>()});
+    engine::ui::UINode& InventoryPanel::addSlot(const SlotAddress& address, const sf::Vector2f position) {
+        auto& node = root->add(engine::ui::widgets::InventorySlotWidget{}, {SlotSize, SlotSize});
+        node.alignToParent(engine::ui::Alignment::TopLeft, position);
+        slots.push_back({address, &node, node.getWidget<engine::ui::widgets::InventorySlotWidget>()});
         return node;
     }
 
@@ -40,18 +40,18 @@ namespace ms::ui {
 
         // the A/M target mode toggle in the slot's bottom-right corner; the panel takes
         // its clicks (pointerPressed), the button only shows the mode
-        auto& toggle = root->add(widgets::ButtonWidget{.text = "A"}, {ModeButtonSize, ModeButtonSize});
-        toggle.alignToParent(Alignment::TopLeft,
+        auto& toggle = root->add(engine::ui::widgets::ButtonWidget{.text = "A"}, {ModeButtonSize, ModeButtonSize});
+        toggle.alignToParent(engine::ui::Alignment::TopLeft,
                              {x + SlotSize - ModeButtonSize, SlotRowY + SlotSize - ModeButtonSize});
-        modeToggles.push_back({turretIndex, &toggle, toggle.getWidget<widgets::ButtonWidget>()});
+        modeToggles.push_back({turretIndex, &toggle, toggle.getWidget<engine::ui::widgets::ButtonWidget>()});
 
         // mana and recharge bars to the right of the slot
-        auto& bars = root->add(widgets::TurretStatusWidget{}, {ManaBarWidth, SlotSize});
-        bars.alignToParent(Alignment::TopLeft, {x + SlotSize + ManaBarGap, SlotRowY});
-        statusBars.push_back({turretIndex, &bars, bars.getWidget<widgets::TurretStatusWidget>()});
+        auto& bars = root->add(engine::ui::widgets::TurretStatusWidget{}, {ManaBarWidth, SlotSize});
+        bars.alignToParent(engine::ui::Alignment::TopLeft, {x + SlotSize + ManaBarGap, SlotRowY});
+        statusBars.push_back({turretIndex, &bars, bars.getWidget<engine::ui::widgets::TurretStatusWidget>()});
     }
 
-    void InventoryPanel::build(UINode& node) {
+    void InventoryPanel::build(engine::ui::UINode& node) {
         root = &node;
         slots.clear();
         modeToggles.clear();
@@ -67,21 +67,21 @@ namespace ms::ui {
 
         addLabel("TURRETS", {Margin, Margin}, {rowWidth(turretCount, TurretColumnPitch), HeaderHeight});
         addLabel("SPELLS", {0.f, Margin}, {rowWidth(spellCount, SlotSize + Gap), HeaderHeight})
-            .alignToParent(Alignment::TopRight, {-Margin, Margin});
+            .alignToParent(engine::ui::Alignment::TopRight, {-Margin, Margin});
 
         for (std::size_t i = 0; i < turretCount; ++i) {
             addTurretMount(i, Margin + static_cast<float>(i) * TurretColumnPitch);
         }
         for (std::size_t i = 0; i < spellCount; ++i) {
             addSlot({SlotCollection::SpellInventory, i}, {0.f, SlotRowY})
-                .alignToParent(Alignment::TopRight,
+                .alignToParent(engine::ui::Alignment::TopRight,
                                {-Margin - static_cast<float>(spellCount - i - 1) * (SlotSize + Gap), SlotRowY});
         }
         columnSlotCounts.assign(turretCount, 0);
 
         auto& status = addLabel(HelpText, {Margin, 0.f}, {StatusWidth, HeaderHeight});
-        status.alignToParent(Alignment::BottomLeft, {Margin, -Margin});
-        statusLabel = status.getWidget<widgets::LabelWidget>();
+        status.alignToParent(engine::ui::Alignment::BottomLeft, {Margin, -Margin});
+        statusLabel = status.getWidget<engine::ui::widgets::LabelWidget>();
 
         update();
     }
@@ -157,7 +157,7 @@ namespace ms::ui {
         refreshHighlights();
     }
 
-    const UINode* InventoryPanel::nodeOf(const SlotAddress& address) const {
+    const engine::ui::UINode* InventoryPanel::nodeOf(const SlotAddress& address) const {
         const auto entry = std::ranges::find(slots, address, &SlotEntry::address);
         return entry != slots.end() ? entry->node : nullptr;
     }

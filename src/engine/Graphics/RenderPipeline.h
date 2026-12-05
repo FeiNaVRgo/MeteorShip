@@ -41,13 +41,13 @@
 #include <SFML/Graphics/VertexArray.hpp>
 #include <SFML/Graphics/View.hpp>
 
-#include "Graphics/ShaderEffect.h"
+#include "engine/Graphics/ShaderEffect.h"
 
-namespace ms::utility {
+namespace ms::engine::utility {
     class AssetManager;
 }
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     class RenderPipeline {
     public:
         // what present() puts on screen; F2 in the main scene cycles through them

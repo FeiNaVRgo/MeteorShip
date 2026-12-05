@@ -9,9 +9,9 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
-#include "Graphics/AnimatedSprite.h"
+#include "engine/Graphics/AnimatedSprite.h"
 
-namespace ms::components {
+namespace ms::engine::components {
     struct Drawable {
         std::optional<sf::VertexArray> vertices;
         std::optional<sf::Texture> texture;

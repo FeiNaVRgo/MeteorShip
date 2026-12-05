@@ -1,4 +1,4 @@
-#include "BehaviorTreeRegistry.h"
+#include "game/BTNodes/BehaviorTreeRegistry.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -7,14 +7,14 @@
 
 #include <behaviortree_cpp/xml_parsing.h>
 
-#include "BTNodes/IsPlayerVisible.h"
-#include "BTNodes/LuaBehaviorNode.h"
-#include "BTNodes/MoveForward.h"
-#include "BTNodes/MoveTowards.h"
-#include "BTNodes/RotateTowards.h"
-#include "Utility/DataPath.h"
-#include "Utility/FileIO.h"
-#include "Utility/Log.h"
+#include "game/BTNodes/IsPlayerVisible.h"
+#include "game/BTNodes/LuaBehaviorNode.h"
+#include "game/BTNodes/MoveForward.h"
+#include "game/BTNodes/MoveTowards.h"
+#include "game/BTNodes/RotateTowards.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/FileIO.h"
+#include "engine/Utility/Log.h"
 
 namespace ms::bt_nodes {
     namespace {
@@ -44,9 +44,9 @@ namespace ms::bt_nodes {
     }
 
     const std::string& BehaviorTreeRegistry::treeId(const std::string& path) {
-        const auto key = utility::normalizedDataKey(path);
+        const auto key = engine::utility::normalizedDataKey(path);
         if (const auto found = treeIds.find(key); found != treeIds.end()) return found->second;
-        const std::string xml = utility::readTextFile(utility::modDataPath(key), "behavior tree " + key);
+        const std::string xml = engine::utility::readTextFile(engine::utility::modDataPath(key), "behavior tree " + key);
 
         std::string id = mainTreeId(xml);
         if (id.empty()) throw std::runtime_error(key + " has no <BehaviorTree ID=...>");
@@ -58,7 +58,7 @@ namespace ms::bt_nodes {
         if (!std::ranges::contains(factory.registeredBehaviorTrees(), id)) {
             throw std::runtime_error(key + ": tree '" + id + "' was not registered");
         }
-        logging::info("Behavior tree {} loaded (main tree '{}')", key, id);
+        engine::logging::info("Behavior tree {} loaded (main tree '{}')", key, id);
         return treeIds.emplace(key, std::move(id)).first->second;
     }
 
@@ -72,8 +72,8 @@ namespace ms::bt_nodes {
     }
 
     void BehaviorTreeRegistry::writeNodeModels(const std::filesystem::path& file) const {
-        if (!utility::writeTextFile(file, BT::writeTreeNodesModelXML(factory))) {
-            logging::warn("Could not write {}", file.string());
+        if (!engine::utility::writeTextFile(file, BT::writeTreeNodesModelXML(factory))) {
+            engine::logging::warn("Could not write {}", file.string());
         }
     }
 }

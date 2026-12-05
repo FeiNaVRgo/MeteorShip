@@ -12,7 +12,7 @@
 #include <SFML/Graphics/View.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Utility/Random.h"
+#include "engine/Utility/Random.h"
 
 namespace ms::scene_logic {
     enum class SpawnPattern {
@@ -69,7 +69,7 @@ namespace ms::scene_logic {
     // Where a requested enemy appears: just outside what the camera shows, on a ring,
     // along one side, or in a formation block (see SpawnPattern).
     [[nodiscard]] sf::Vector2f spawnPosition(const SpawnRequest& request, const sf::View& camera,
-                                             utility::Random& random, const SpawnLayout& layout = {});
+                                             engine::utility::Random& random, const SpawnLayout& layout = {});
 
     class WaveDirector {
         struct EntryState {

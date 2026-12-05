@@ -9,8 +9,8 @@
 #include <filesystem>
 #include <vector>
 
-#include "Content/ActionTable.h"
-#include "Graphics/RenderPipeline.h"
+#include "game/Content/ActionTable.h"
+#include "engine/Graphics/RenderPipeline.h"
 
 namespace ms::content {
     // how things lying in space look ("scrap" and "loot" in look.json)
@@ -21,7 +21,7 @@ namespace ms::content {
     };
 
     struct Look {
-        graphics::RenderPipeline::Settings settings;
+        engine::graphics::RenderPipeline::Settings settings;
         std::vector<EffectSpec> post; // "post": screen effects that run all the time
         PickupsLook pickups;
     };

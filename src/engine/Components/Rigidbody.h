@@ -6,7 +6,7 @@
 #define METEORSHIP_RIGIDBODY_H
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::components {
+namespace ms::engine::components {
     struct Rigidbody {
         sf::Vector2f velocity;      // px per second
         sf::Vector2f acceleration;  // px per second squared

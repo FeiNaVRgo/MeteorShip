@@ -8,9 +8,9 @@
 #include <optional>
 #include <string_view>
 
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Drawing/Effects.h"
-#include "Systems/Projectiles/ProjectileSpawner.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Drawing/Effects.h"
+#include "game/Systems/Projectiles/ProjectileSpawner.h"
 
 namespace {
     [[noreturn]] void unavailable(const char* function) {
@@ -20,13 +20,13 @@ namespace {
 }
 
 namespace ms::systems {
-    ecs::Entity castSpell(World&, ecs::Entity, sf::Vector2f, float, float, const inventory::ShootableSpell&) {
+    engine::ecs::Entity castSpell(engine::World&, engine::ecs::Entity, sf::Vector2f, float, float, const inventory::ShootableSpell&) {
         unavailable("systems::castSpell");
     }
 
-    void playSound(World&, std::string_view, float) { unavailable("systems::playSound"); }
+    void playSound(engine::World&, std::string_view, float) { unavailable("systems::playSound"); }
 
-    void triggerAction(World&, std::string_view, ecs::Entity, std::optional<sf::Vector2f>, const ActionDetails&) {
+    void triggerAction(engine::World&, std::string_view, engine::ecs::Entity, std::optional<sf::Vector2f>, const ActionDetails&) {
         unavailable("systems::triggerAction");
     }
 }

@@ -35,21 +35,23 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Damage.h"
-#include "Components/Light.h"
-#include "Content/ActionTable.h"
-#include "ECS/Entity.h"
-#include "Graphics/ShaderEffect.h"
+#include "game/Components/Damage.h"
+#include "engine/Components/Light.h"
+#include "game/Content/ActionTable.h"
+#include "engine/ECS/Entity.h"
+#include "engine/Graphics/ShaderEffect.h"
 
-namespace ms {
-    class Game;
+namespace ms::engine {
     class World;
 }
 
-namespace ms::utility {
-    class AssetManager;
+namespace ms {
+    class Game;
 }
 
+namespace ms::engine::utility {
+    class AssetManager;
+}
 namespace ms::systems {
     // What else is known when an action happens. Effects use `scale`; Lua gets the
     // rest as a table, the 5th argument of effects.on listeners and "lua" effects, with
@@ -59,9 +61,9 @@ namespace ms::systems {
         std::optional<float> amount;            // "amount": hit, crit: the damage that landed
         bool critical = false;                  // "critical": hit, crit (given with amount)
         std::optional<components::DamageType> damageType; // "damage_type": hit, crit (ComponentDamageType)
-        ecs::Entity source = ecs::NullEntity;   // "source": hit, crit, impact: who is credited; death: the killer
-        ecs::Entity projectile = ecs::NullEntity; // "projectile": hit, crit: the shot that did it
-        ecs::Entity target = ecs::NullEntity;   // "target": impact: what the projectile hit
+        engine::ecs::Entity source = engine::ecs::NullEntity;   // "source": hit, crit, impact: who is credited; death: the killer
+        engine::ecs::Entity projectile = engine::ecs::NullEntity; // "projectile": hit, crit: the shot that did it
+        engine::ecs::Entity target = engine::ecs::NullEntity;   // "target": impact: what the projectile hit
         std::optional<float> radius;            // "radius": explode: the blast's reach in px
         // not for Lua: effects to use before the subject's own and the defaults (a
         // turret's "effects" for its "fire" and "recharge", which happen on the ship)
@@ -70,14 +72,14 @@ namespace ms::systems {
 
     // Runs the effects for `action` on `subject` (NullEntity for none). `position`
     // defaults to the subject's.
-    void triggerAction(World& world, std::string_view action, ecs::Entity subject,
+    void triggerAction(engine::World& world, std::string_view action, engine::ecs::Entity subject,
                        std::optional<sf::Vector2f> position = std::nullopt, const ActionDetails& details = {});
 
     // A ShaderEffect for the named shader asset; shader is nullptr (and a warning is
     // logged once) when there is no such shader.
-    [[nodiscard]] graphics::ShaderEffect makeShaderEffect(World& world, std::string_view shaderName, float duration,
+    [[nodiscard]] engine::graphics::ShaderEffect makeShaderEffect(engine::World& world, std::string_view shaderName, float duration,
                                                           const std::vector<content::UniformSpec>& uniforms = {});
-    [[nodiscard]] graphics::ShaderEffect makeShaderEffect(utility::AssetManager& assets, std::string_view shaderName,
+    [[nodiscard]] engine::graphics::ShaderEffect makeShaderEffect(engine::utility::AssetManager& assets, std::string_view shaderName,
                                                           float duration,
                                                           const std::vector<content::UniformSpec>& uniforms = {});
 
@@ -85,18 +87,18 @@ namespace ms::systems {
     void runFrameHooks(Game& game, float deltaTime);
 
     // a timed shader on the entity; false if it has nothing to draw or the shader is missing
-    bool addEntityShader(World& world, ecs::Entity entity, graphics::ShaderEffect effect);
+    bool addEntityShader(engine::World& world, engine::ecs::Entity entity, engine::graphics::ShaderEffect effect);
     // a shader the entity keeps until clearEntityShaders
-    bool setEntityMaterial(World& world, ecs::Entity entity, graphics::ShaderEffect effect);
-    void clearEntityShaders(World& world, ecs::Entity entity);
+    bool setEntityMaterial(engine::World& world, engine::ecs::Entity entity, engine::graphics::ShaderEffect effect);
+    void clearEntityShaders(engine::World& world, engine::ecs::Entity entity);
 
     // A full-screen shader. Unless `stack`, a running effect with the same shader is
     // restarted instead of adding a second. Returns its id (0 if it didn't start, or
     // when the player turned screen effects off).
-    int addScreenShader(World& world, graphics::ShaderEffect effect, bool stack = false);
+    int addScreenShader(engine::World& world, engine::graphics::ShaderEffect effect, bool stack = false);
 
     // a light at `position` that fades out over `duration` seconds
-    ecs::Entity flashLight(World& world, sf::Vector2f position, components::Light light, float duration);
+    engine::ecs::Entity flashLight(engine::World& world, sf::Vector2f position, engine::components::Light light, float duration);
 }
 
 #endif //METEORSHIP_ACTIONS_H

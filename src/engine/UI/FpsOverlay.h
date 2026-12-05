@@ -8,9 +8,9 @@
 #include <SFML/System/Time.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "UI/Nk.h"
+#include "engine/UI/Nk.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     class FpsOverlay {
         static constexpr float SampleSeconds = 0.5f;
 

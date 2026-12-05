@@ -10,18 +10,18 @@
 #include <string>
 #include <vector>
 
-#include "Content/DefinitionLoader.h"
-#include "Content/RockOutline.h"
-#include "Scripting/ScriptManager.h"
-#include "Systems/Spatial/SectorMap.h"
-#include "Utility/AssetManager.h"
-#include "Utility/DataPath.h"
+#include "game/Content/DefinitionLoader.h"
+#include "game/Content/RockOutline.h"
+#include "engine/Scripting/ScriptManager.h"
+#include "engine/Systems/Spatial/SectorMap.h"
+#include "engine/Utility/AssetManager.h"
+#include "engine/Utility/DataPath.h"
 
 using namespace ms;
-using systems::ChunkCoord;
-using systems::ChunkRange;
-using systems::SectorMap;
-using systems::StructurePiece;
+using engine::systems::ChunkCoord;
+using engine::systems::ChunkRange;
+using engine::systems::SectorMap;
+using engine::systems::StructurePiece;
 
 namespace {
     constexpr float Size = 100.f;
@@ -33,7 +33,7 @@ namespace {
 }
 
 TEST(sectors_are_whole_squares_of_chunks) {
-    const SectorMap sectors{systems::ChunkGrid(Size)};
+    const SectorMap sectors{engine::systems::ChunkGrid(Size)};
     CHECK((sectors.sectorOf({0, 0}) == ChunkCoord{0, 0}));
     CHECK((sectors.sectorOf({Side - 1, Side}) == ChunkCoord{0, 1}));
     CHECK((sectors.sectorOf({-1, -Side}) == ChunkCoord{-1, -1}));
@@ -51,9 +51,9 @@ TEST(sectors_are_whole_squares_of_chunks) {
 }
 
 TEST(each_sector_is_planned_once) {
-    SectorMap sectors{systems::ChunkGrid(Size)};
+    SectorMap sectors{engine::systems::ChunkGrid(Size)};
     int plans = 0;
-    const SectorMap::Plan plan = [&](const ChunkCoord, systems::Sector&) { ++plans; };
+    const SectorMap::Plan plan = [&](const ChunkCoord, engine::systems::Sector&) { ++plans; };
     // chunks reaching into four sectors
     const auto& first = sectors.planAround({{-1, -1}, {1, 1}}, plan);
     CHECK(first.size() == 4);
@@ -66,11 +66,11 @@ TEST(each_sector_is_planned_once) {
 }
 
 TEST(a_structure_keeps_to_its_reach_and_covers_its_footprint) {
-    SectorMap sectors{systems::ChunkGrid(Size)};
+    SectorMap sectors{engine::systems::ChunkGrid(Size)};
     // centre in chunk (3, 3) of sector (0, 0): it may reach chunks 1 to 5
     const sf::Vector2f center{3.5f * Size, 3.5f * Size};
-    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, systems::Sector& sector) {
-        systems::Structure structure{.id = "field", .center = center};
+    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, engine::systems::Sector& sector) {
+        engine::systems::Structure structure{.id = "field", .center = center};
         structure.pieces.push_back(rock(center));
         structure.pieces.push_back(rock({1.5f * Size, 3.5f * Size}));      // chunk 1: in
         structure.pieces.push_back(rock({0.5f * Size, 3.5f * Size}));      // chunk 0: out of reach
@@ -91,10 +91,10 @@ TEST(a_structure_keeps_to_its_reach_and_covers_its_footprint) {
 }
 
 TEST(a_plan_cant_put_pieces_in_another_sector) {
-    SectorMap sectors{systems::ChunkGrid(Size)};
-    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, systems::Sector& sector) {
+    SectorMap sectors{engine::systems::ChunkGrid(Size)};
+    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, engine::systems::Sector& sector) {
         // a centre the plan put on the sector's edge, pieces over it
-        systems::Structure structure{.id = "edge", .center = {7.5f * Size, 3.5f * Size}};
+        engine::systems::Structure structure{.id = "edge", .center = {7.5f * Size, 3.5f * Size}};
         structure.pieces.push_back(rock({7.5f * Size, 3.5f * Size}));
         structure.pieces.push_back(rock({8.5f * Size, 3.5f * Size}));
         sector.structures.push_back(std::move(structure));
@@ -121,9 +121,9 @@ TEST(the_same_seed_makes_the_same_rock) {
 }
 
 TEST(shipped_obstacles_and_structures_load) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
-    const utility::AssetManager assets;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
+    const engine::utility::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     const auto obstacles = loader.loadObstacles();
     std::set<std::string> obstacleIds;

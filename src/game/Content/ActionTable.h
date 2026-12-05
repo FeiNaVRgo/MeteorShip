@@ -19,18 +19,16 @@
 #include <SFML/Graphics/Glsl.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Light.h"
-#include "Utility/StringMap.h"
+#include "engine/Components/Light.h"
+#include "engine/Utility/StringMap.h"
 
-namespace ms::utility::json {
+namespace ms::engine::utility::json {
     class Reader;
 }
-
-namespace ms::scripting {
+namespace ms::engine::scripting {
     class ScriptManager;
     class LuaFunctionRef;
 }
-
 namespace ms::content {
     // A uniform as written in JSON: a number, [x, y], [x, y, z], [x, y, z, w], or the
     // name of a texture (resolved when the effect runs).
@@ -58,7 +56,7 @@ namespace ms::content {
         // "script"); empty = the shared globals
         std::string script;
         // lua: the function, found when the table was loaded (never null for Lua)
-        std::shared_ptr<const scripting::LuaFunctionRef> function;
+        std::shared_ptr<const engine::scripting::LuaFunctionRef> function;
         float duration = 0.25f;  // seconds (shader, screen, light, tint, blink)
         // false when the JSON left "duration" out: a blink then lasts while the entity
         // is invulnerable
@@ -72,10 +70,10 @@ namespace ms::content {
         bool stack = false;      // screen: run alongside a running copy instead of restarting it
         bool follow = false;     // screen: its centre follows the subject as it moves
         std::vector<UniformSpec> uniforms;
-        components::Light light; // light
+        engine::components::Light light; // light
     };
 
-    using ActionTable = utility::StringMap<std::vector<EffectSpec>>;
+    using ActionTable = engine::utility::StringMap<std::vector<EffectSpec>>;
 
     // Where "lua" effects find their function: the effect's own "script", else
     // defaultScript (the "script" of the enemy, ship or spell the table belongs to),
@@ -83,20 +81,20 @@ namespace ms::content {
     // the function; a global may be defined later (by main.lua or the console).
     // Without a manager, "lua" effects are refused.
     struct EffectScripts {
-        scripting::ScriptManager* manager = nullptr;
+        engine::scripting::ScriptManager* manager = nullptr;
         std::string defaultScript;
     };
 
     // {"hit": [effect, ...], "death": [...]} -> a table; throws (naming the file) on
     // a malformed entry or a "lua" effect whose script or function is missing
-    [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const utility::json::Reader& actions,
+    [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const engine::utility::json::Reader& actions,
                                                                       const EffectScripts& scripts);
 
     // One effect object ({"shader": ...}, {"screen": ...}, ...); throws when malformed.
-    [[nodiscard]] EffectSpec parseEffect(const utility::json::Reader& effect, const EffectScripts& scripts);
+    [[nodiscard]] EffectSpec parseEffect(const engine::utility::json::Reader& effect, const EffectScripts& scripts);
 
     // `key` as a colour ([r, g, b], [r, g, b, a] in 0-255, or "#rrggbb"), or fallback
-    [[nodiscard]] sf::Color parseColor(const utility::json::Reader& object, std::string_view key, sf::Color fallback);
+    [[nodiscard]] sf::Color parseColor(const engine::utility::json::Reader& object, std::string_view key, sf::Color fallback);
 
     // The file's table, or an empty one when it is missing or broken (logged).
     [[nodiscard]] std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
@@ -104,11 +102,11 @@ namespace ms::content {
 
     // A "light" object: color ([r, g, b] 0-255, or "#rrggbb"), intensity, radius,
     // offset [x, y], flicker, fade ("quadratic", "linear", "none"). Missing keys keep `defaults`.
-    [[nodiscard]] components::Light parseLight(const utility::json::Reader& light, components::Light defaults = {});
+    [[nodiscard]] engine::components::Light parseLight(const engine::utility::json::Reader& light, engine::components::Light defaults = {});
 
     // The optional "light" key of an entity definition: an object, or false for none.
     // Returns nullopt when the key is missing, and a light with radius 0 for false.
-    [[nodiscard]] std::optional<components::Light> optionalLight(const utility::json::Reader& definition);
+    [[nodiscard]] std::optional<engine::components::Light> optionalLight(const engine::utility::json::Reader& definition);
 }
 
 #endif //METEORSHIP_ACTIONTABLE_H

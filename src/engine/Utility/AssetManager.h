@@ -21,15 +21,15 @@
 #include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
-#include "Graphics/AnimatedSprite.h"
-#include "Graphics/ShaderUniforms.h"
-#include "Utility/StringMap.h"
+#include "engine/Graphics/AnimatedSprite.h"
+#include "engine/Graphics/ShaderUniforms.h"
+#include "engine/Utility/StringMap.h"
 
-namespace ms::utility::json {
+namespace ms::engine::utility::json {
     class Reader;
 }
 
-namespace ms::utility {
+namespace ms::engine::utility {
     class AssetManager {
         void loadFile(const std::filesystem::path& path);
         void loadSpriteSheet(const std::filesystem::path& path);

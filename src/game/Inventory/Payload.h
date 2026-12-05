@@ -10,7 +10,7 @@
 #include <optional>
 #include <vector>
 
-#include "Inventory/Spell.h"
+#include "game/Inventory/Spell.h"
 
 namespace ms::inventory {
     class Turret;

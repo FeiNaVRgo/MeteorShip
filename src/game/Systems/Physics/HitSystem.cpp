@@ -1,22 +1,22 @@
-#include "HitSystem.h"
+#include "game/Systems/Physics/HitSystem.h"
 
 #include <algorithm>
 
-#include "Components/BoundingBox.h"
-#include "Components/Hitbox.h"
-#include "Components/Transform.h"
-#include "ECS/World.h"
-#include "Systems/Physics/CollisionGeometry.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/Hitbox.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/World.h"
+#include "engine/Systems/Physics/CollisionGeometry.h"
 
 namespace ms::systems {
     namespace {
-        bool hitboxesOverlap(const components::Hitbox& first, const components::Transform& firstTransform,
-                             const components::Hitbox& second, const components::Transform& secondTransform) {
-            return std::ranges::any_of(first.rectangles, [&](const components::OBB2D& a) {
-                const auto worldA = collision_geometry::transformOBB(a, firstTransform);
-                return std::ranges::any_of(second.rectangles, [&](const components::OBB2D& b) {
-                    return collision_geometry::checkOBBIntersection2D(worldA,
-                                                                      collision_geometry::transformOBB(b, secondTransform));
+        bool hitboxesOverlap(const engine::components::Hitbox& first, const engine::components::Transform& firstTransform,
+                             const engine::components::Hitbox& second, const engine::components::Transform& secondTransform) {
+            return std::ranges::any_of(first.rectangles, [&](const engine::components::OBB2D& a) {
+                const auto worldA = engine::systems::collision_geometry::transformOBB(a, firstTransform);
+                return std::ranges::any_of(second.rectangles, [&](const engine::components::OBB2D& b) {
+                    return engine::systems::collision_geometry::checkOBBIntersection2D(worldA,
+                                                                      engine::systems::collision_geometry::transformOBB(b, secondTransform));
                 });
             });
         }
@@ -27,19 +27,19 @@ namespace ms::systems {
         auto& ecs = world.getECS();
 
         boxes.clear();
-        ecs.view<components::Hitbox, components::BoundingBox, components::Transform>().each(
-            [this](const ecs::Entity entity, const components::Hitbox&, const components::BoundingBox& box,
-                   const components::Transform&) { boxes.push_back({entity, box.bounds}); });
+        ecs.view<engine::components::Hitbox, engine::components::BoundingBox, engine::components::Transform>().each(
+            [this](const engine::ecs::Entity entity, const engine::components::Hitbox&, const engine::components::BoundingBox& box,
+                   const engine::components::Transform&) { boxes.push_back({entity, box.bounds}); });
 
-        overlappingPairs(world.getSpatialIndex(), boxes,
-                         [&ecs](const ecs::Entity other) { return ecs.hasComponent<components::Hitbox>(other); },
+        engine::systems::overlappingPairs(world.getSpatialIndex(), boxes,
+                         [&ecs](const engine::ecs::Entity other) { return ecs.hasComponent<engine::components::Hitbox>(other); },
                          candidates, pairs);
 
         for (const auto& [first, second] : pairs) {
-            if (hitboxesOverlap(ecs.getComponent<components::Hitbox>(first), ecs.getComponent<components::Transform>(first),
-                                ecs.getComponent<components::Hitbox>(second),
-                                ecs.getComponent<components::Transform>(second))) {
-                world.getEventDispatcher().push(Event::HitDetected{.first = first, .second = second});
+            if (hitboxesOverlap(ecs.getComponent<engine::components::Hitbox>(first), ecs.getComponent<engine::components::Transform>(first),
+                                ecs.getComponent<engine::components::Hitbox>(second),
+                                ecs.getComponent<engine::components::Transform>(second))) {
+                world.getEventDispatcher().push(engine::Event::HitDetected{.first = first, .second = second});
             }
         }
     }

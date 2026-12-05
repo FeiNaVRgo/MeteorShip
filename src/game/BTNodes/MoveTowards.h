@@ -3,14 +3,14 @@
 
 #include <behaviortree_cpp/action_node.h>
 
-#include "BTNodes/EntityNode.h"
-#include "Components/Rigidbody.h"
+#include "game/BTNodes/EntityNode.h"
+#include "engine/Components/Rigidbody.h"
 
 namespace ms::bt_nodes {
     // steers the entity to `speed` straight at the player (to a stop without one);
     // Rigidbody::steer, so knockback shows
     class MoveTowards
-        : public EntityNode<MoveTowards, BT::SyncActionNode, components::Transform, components::Rigidbody> {
+        : public EntityNode<MoveTowards, BT::SyncActionNode, engine::components::Transform, engine::components::Rigidbody> {
     public:
         using EntityNode::EntityNode;
         static BT::PortsList providedPorts();

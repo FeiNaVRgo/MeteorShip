@@ -3,7 +3,7 @@
 #include <string>
 
 #include "TestFramework.h"
-#include "SceneLogic/Shop.h"
+#include "game/SceneLogic/Shop.h"
 
 using ms::scene_logic::Shop;
 using ms::scene_logic::ShopItem;

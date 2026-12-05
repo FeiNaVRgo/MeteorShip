@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <string_view>
 
-namespace ms::utility {
+namespace ms::engine::utility {
     // Finds the data folder. Call once at startup, before anything loads a file.
     // Order: the source folder for dev builds (METEORSHIP_DATA_DIR, see CMakeLists),
     // then the folder the executable is in, then the working directory.

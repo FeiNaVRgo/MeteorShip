@@ -5,7 +5,7 @@
 #include <SFML/System/Vector2.hpp>
 #include <vector>
 
-namespace ms::components {
+namespace ms::engine::components {
     struct CollisionShape {
         using Triangle = std::array<sf::Vector2f, 3>;
 

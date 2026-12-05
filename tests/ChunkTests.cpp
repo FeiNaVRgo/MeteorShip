@@ -15,21 +15,21 @@
 #include <string>
 #include <vector>
 
-#include "Components/ChunkMember.h"
-#include "Components/Transform.h"
-#include "Content/DefinitionLoader.h"
-#include "ECS/ECS.h"
-#include "Scripting/ScriptManager.h"
-#include "Systems/Spatial/ChunkMap.h"
-#include "Systems/Spatial/ChunkSystem.h"
-#include "Utility/AssetManager.h"
-#include "Utility/DataPath.h"
-#include "Utility/Random.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/Transform.h"
+#include "game/Content/DefinitionLoader.h"
+#include "engine/ECS/ECS.h"
+#include "engine/Scripting/ScriptManager.h"
+#include "engine/Systems/Spatial/ChunkMap.h"
+#include "game/Systems/Spatial/ChunkSystem.h"
+#include "engine/Utility/AssetManager.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Random.h"
 
 using namespace ms;
-using systems::ChunkCoord;
-using systems::ChunkRange;
-using systems::ChunkState;
+using engine::systems::ChunkCoord;
+using engine::systems::ChunkRange;
+using engine::systems::ChunkState;
 
 namespace {
     constexpr float Size = 100.f;
@@ -40,16 +40,16 @@ namespace {
     // a generator that makes `perChunk` entities in the middle of every chunk and notes
     // which chunks it filled
     struct Filler {
-        ecs::ECS& ecs;
-        systems::ChunkMap& chunks;
+        engine::ecs::ECS& ecs;
+        engine::systems::ChunkMap& chunks;
         int perChunk = 1;
         std::vector<ChunkCoord> filled;
 
-        void operator()(const ChunkCoord coord, systems::Chunk&) {
+        void operator()(const ChunkCoord coord, engine::systems::Chunk&) {
             filled.push_back(coord);
             for (int i = 0; i < perChunk; ++i) {
                 const auto entity = ecs.createEntity();
-                ecs.addComponent<components::Transform>(entity).setPosition(
+                ecs.addComponent<engine::components::Transform>(entity).setPosition(
                     {(static_cast<float>(coord.x) + 0.5f) * Size, (static_cast<float>(coord.y) + 0.5f) * Size});
                 chunks.adopt(ecs, entity);
             }
@@ -57,11 +57,11 @@ namespace {
     };
 
     // the live entities in a chunk's keeping
-    std::vector<ecs::Entity> aliveIn(ecs::ECS& ecs, const systems::ChunkMap& chunks, const ChunkCoord coord) {
-        std::vector<ecs::Entity> alive;
+    std::vector<engine::ecs::Entity> aliveIn(engine::ecs::ECS& ecs, const engine::systems::ChunkMap& chunks, const ChunkCoord coord) {
+        std::vector<engine::ecs::Entity> alive;
         if (const auto* chunk = chunks.find(coord)) {
             for (const auto entity : chunk->members) {
-                const auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
+                const auto* member = ecs.tryGetComponent<engine::components::ChunkMember>(entity);
                 if (member && member->home == coord) alive.push_back(entity);
             }
         }
@@ -74,39 +74,39 @@ namespace {
 }
 
 TEST(view_can_leave_out_a_component) {
-    ecs::ECS ecs;
+    engine::ecs::ECS ecs;
     const auto awake = ecs.createEntity();
     const auto asleep = ecs.createEntity();
-    ecs.addComponent<components::Transform>(awake);
-    ecs.addComponent<components::Transform>(asleep);
-    ecs.addComponent<components::Dormant>(asleep);
-    std::vector<ecs::Entity> seen;
-    ecs.view<components::Transform>(ecs::exclude<components::Dormant>)
-        .each([&](const ecs::Entity entity, components::Transform&) { seen.push_back(entity); });
+    ecs.addComponent<engine::components::Transform>(awake);
+    ecs.addComponent<engine::components::Transform>(asleep);
+    ecs.addComponent<engine::components::Dormant>(asleep);
+    std::vector<engine::ecs::Entity> seen;
+    ecs.view<engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>)
+        .each([&](const engine::ecs::Entity entity, engine::components::Transform&) { seen.push_back(entity); });
     CHECK(seen.size() == 1 && !seen.empty() && seen.front() == awake);
-    CHECK(ecs.view<components::Transform>(ecs::exclude<components::Dormant>).count() == 1);
-    CHECK(ecs.count<components::Transform>() == 2);
+    CHECK(ecs.view<engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).count() == 1);
+    CHECK(ecs.count<engine::components::Transform>() == 2);
 }
 
 TEST(scoped_random_stream_leaves_the_run_stream_where_it_was) {
-    utility::Random expected(42), random(42);
+    engine::utility::Random expected(42), random(42);
     (void)expected.uniform();
     (void)random.uniform();
     float inside = 0.f;
     {
-        const utility::ScopedRandomStream stream(random, 7);
+        const engine::utility::ScopedRandomStream stream(random, 7);
         inside = random.uniform();
         (void)random.uniform();
     }
     CHECK(random.uniform() == expected.uniform()); // as if nothing had drawn in between
     CHECK(random.seed() == 42);
-    utility::Random seven(7);
+    engine::utility::Random seven(7);
     CHECK(inside == seven.uniform()); // and the stream inside only depends on its seed
 }
 
 TEST(chunk_rings_follow_the_view) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
@@ -133,8 +133,8 @@ TEST(chunk_rings_follow_the_view) {
 }
 
 TEST(chunk_generation_waits_its_turn_except_in_the_active_ring) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0);
@@ -154,28 +154,28 @@ TEST(chunk_generation_waits_its_turn_except_in_the_active_ring) {
 }
 
 TEST(loaded_chunks_freeze_what_they_hold) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     const auto inActive = aliveIn(ecs, chunks, {1, 0});
     const auto inLoaded = aliveIn(ecs, chunks, {2, 0});
     CHECK(inActive.size() == 1 && inLoaded.size() == 1);
-    CHECK(!ecs.hasComponent<components::Dormant>(inActive.front()));
-    CHECK(ecs.hasComponent<components::Dormant>(inLoaded.front()));
-    const auto& member = ecs.getComponent<components::ChunkMember>(inLoaded.front());
+    CHECK(!ecs.hasComponent<engine::components::Dormant>(inActive.front()));
+    CHECK(ecs.hasComponent<engine::components::Dormant>(inLoaded.front()));
+    const auto& member = ecs.getComponent<engine::components::ChunkMember>(inLoaded.front());
     CHECK((member.home == ChunkCoord{2, 0}));
 
     // the view moves right: (2, 0) wakes, (-1, 0) falls asleep
     chunks.update(ecs, viewAt(1, 0), std::ref(filler), 100);
-    CHECK(!ecs.hasComponent<components::Dormant>(inLoaded.front()));
-    CHECK(ecs.hasComponent<components::Dormant>(aliveIn(ecs, chunks, {-1, 0}).front()));
+    CHECK(!ecs.hasComponent<engine::components::Dormant>(inLoaded.front()));
+    CHECK(ecs.hasComponent<engine::components::Dormant>(aliveIn(ecs, chunks, {-1, 0}).front()));
 }
 
 TEST(unloaded_chunks_come_back_as_they_were_left) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks, 3};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
@@ -183,7 +183,7 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     const auto first = aliveIn(ecs, chunks, coord);
     CHECK(first.size() == 3);
     ecs.destroyEntity(first[1]); // killed or collected
-    ecs.getComponent<components::Transform>(first[2]).setPosition(middleOf(coord) + sf::Vector2f(10.f, 0.f));
+    ecs.getComponent<engine::components::Transform>(first[2]).setPosition(middleOf(coord) + sf::Vector2f(10.f, 0.f));
     const auto generated = filler.filled.size();
 
     // far enough away that the chunk unloads: what is left is put away, alive but bare
@@ -191,8 +191,8 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     CHECK(!chunks.stateOf(coord));
     CHECK(chunks.isSaved(coord));
     CHECK(ecs.isEntityAlive(first[0]) && ecs.isEntityAlive(first[2]));
-    CHECK(!ecs.hasComponent<components::Transform>(first[0]));
-    CHECK(!ecs.hasComponent<components::ChunkMember>(first[2]));
+    CHECK(!ecs.hasComponent<engine::components::Transform>(first[0]));
+    CHECK(!ecs.hasComponent<engine::components::ChunkMember>(first[2]));
     CHECK(chunks.storedEntityCount() == 25 * 3 - 1);
     CHECK(chunks.storedByteCount() > 0);
     // a chunk with nothing left in it is saved too, so it isn't generated again
@@ -204,14 +204,14 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     CHECK(!chunks.isSaved(coord));
     const auto back = aliveIn(ecs, chunks, coord);
     CHECK((back == std::vector{first[0], first[2]}));
-    CHECK(ecs.getComponent<components::Transform>(first[2]).getPosition() == middleOf(coord) + sf::Vector2f(10.f, 0.f));
-    CHECK(!ecs.hasComponent<components::Dormant>(first[0])); // (1, 0) is active again
+    CHECK(ecs.getComponent<engine::components::Transform>(first[2]).getPosition() == middleOf(coord) + sf::Vector2f(10.f, 0.f));
+    CHECK(!ecs.hasComponent<engine::components::Dormant>(first[0])); // (1, 0) is active again
     CHECK(chunks.storedEntityCount() == 25 * 3); // now the chunks around (20, 0) are put away
 }
 
 TEST(an_entity_destroyed_while_its_chunk_is_saved_stays_gone) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks, 2};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
@@ -223,8 +223,8 @@ TEST(an_entity_destroyed_while_its_chunk_is_saved_stays_gone) {
 }
 
 TEST(a_chunk_restored_straight_into_the_active_ring_is_awake) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
@@ -233,28 +233,28 @@ TEST(a_chunk_restored_straight_into_the_active_ring_is_awake) {
     // a jump straight back, with the chunk in the active ring
     chunks.update(ecs, viewAt(2, 0), std::ref(filler), 0);
     CHECK(chunks.stateOf({2, 0}) == ChunkState::Active);
-    CHECK(ecs.hasComponent<components::Transform>(entity));
-    CHECK(!ecs.hasComponent<components::Dormant>(entity));
+    CHECK(ecs.hasComponent<engine::components::Transform>(entity));
+    CHECK(!ecs.hasComponent<engine::components::Dormant>(entity));
 }
 
 TEST(what_moves_goes_into_the_keeping_of_the_chunk_it_is_in) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     const auto wanderer = aliveIn(ecs, chunks, {1, 0}).front();
-    ecs.getComponent<components::Transform>(wanderer).setPosition(middleOf({-1, 0}));
+    ecs.getComponent<engine::components::Transform>(wanderer).setPosition(middleOf({-1, 0}));
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
-    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{-1, 0}));
+    CHECK((ecs.getComponent<engine::components::ChunkMember>(wanderer).home == ChunkCoord{-1, 0}));
     CHECK(chunks.memberCount(ecs, {1, 0}, *chunks.find({1, 0})) == 0);
     CHECK(chunks.memberCount(ecs, {-1, 0}, *chunks.find({-1, 0})) == 2);
 
     // into a loaded chunk: frozen there
-    ecs.getComponent<components::Transform>(wanderer).setPosition(middleOf({-2, 0}));
+    ecs.getComponent<engine::components::Transform>(wanderer).setPosition(middleOf({-2, 0}));
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
-    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{-2, 0}));
-    CHECK(ecs.hasComponent<components::Dormant>(wanderer));
+    CHECK((ecs.getComponent<engine::components::ChunkMember>(wanderer).home == ChunkCoord{-2, 0}));
+    CHECK(ecs.hasComponent<engine::components::Dormant>(wanderer));
 
     // and saved with that chunk, not the one that made it
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
@@ -264,32 +264,32 @@ TEST(what_moves_goes_into_the_keeping_of_the_chunk_it_is_in) {
 }
 
 TEST(what_moves_into_a_chunk_not_filled_yet_stays_where_it_was) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // only the active ring is filled
     CHECK(chunks.stateOf({2, 0}) == ChunkState::Queued);
     const auto wanderer = aliveIn(ecs, chunks, {1, 0}).front();
-    ecs.getComponent<components::Transform>(wanderer).setPosition(middleOf({2, 0}));
+    ecs.getComponent<engine::components::Transform>(wanderer).setPosition(middleOf({2, 0}));
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0);
-    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{1, 0}));
+    CHECK((ecs.getComponent<engine::components::ChunkMember>(wanderer).home == ChunkCoord{1, 0}));
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100); // now (2, 0) is generated
-    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{2, 0}));
+    CHECK((ecs.getComponent<engine::components::ChunkMember>(wanderer).home == ChunkCoord{2, 0}));
 }
 
 TEST(adopting_only_works_while_a_chunk_is_generated) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     const auto entity = ecs.createEntity();
     CHECK(chunks.adopt(ecs, entity) == entity);
-    CHECK(!ecs.hasComponent<components::ChunkMember>(entity));
+    CHECK(!ecs.hasComponent<engine::components::ChunkMember>(entity));
     CHECK(!chunks.generatingChunk());
 }
 
 TEST(chunk_seeds_depend_on_the_run_and_the_chunk) {
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1234, {0, 0});
     const auto seed = chunks.seedOf({3, -2});
     CHECK(seed == chunks.seedOf({3, -2}));
@@ -311,7 +311,7 @@ TEST(chunk_generators_are_picked_by_weight_where_they_fit) {
         {.id = "far", .weight = 3.f, .minDistance = 3},
         {.id = "never", .weight = 0.f},
     };
-    utility::Random random(9);
+    engine::utility::Random random(9);
     int far = 0;
     for (int i = 0; i < 400; ++i) {
         const auto* close = systems::ChunkSystem::pick(generators, 1, random);
@@ -329,9 +329,9 @@ TEST(chunk_generators_are_picked_by_weight_where_they_fit) {
 }
 
 TEST(shipped_chunk_generators_load) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
-    const utility::AssetManager assets;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
+    const engine::utility::AssetManager assets;
     const auto generators = content::DefinitionLoader{scripts, assets}.loadChunkGenerators();
     std::set<std::string> ids;
     for (const auto& generator : generators) ids.insert(generator.id);
@@ -348,19 +348,19 @@ namespace {
         int value = 0;
     };
 
-    systems::ChunkRecipes kindRecipes(ecs::ECS& ecs, int& made) {
+    engine::systems::ChunkRecipes kindRecipes(engine::ecs::ECS& ecs, int& made) {
         return {
-            .describe = [](ecs::ECS& entities, const ecs::Entity entity) -> std::optional<systems::EntityRecipe> {
+            .describe = [](engine::ecs::ECS& entities, const engine::ecs::Entity entity) -> std::optional<engine::systems::EntityRecipe> {
                 const auto* kind = entities.tryGetComponent<Kind>(entity);
-                const auto* transform = entities.tryGetComponent<components::Transform>(entity);
+                const auto* transform = entities.tryGetComponent<engine::components::Transform>(entity);
                 if (!kind || !transform) return std::nullopt;
-                return systems::EntityRecipe{.kind = systems::EntityRecipe::Kind::Scrap, .value = kind->value,
+                return engine::systems::EntityRecipe{.kind = engine::systems::EntityRecipe::Kind::Scrap, .value = kind->value,
                                              .position = transform->getPosition()};
             },
-            .make = [&ecs, &made](const systems::EntityRecipe& recipe, ChunkCoord, std::size_t) {
+            .make = [&ecs, &made](const engine::systems::EntityRecipe& recipe, ChunkCoord, std::size_t) {
                 ++made;
                 const auto entity = ecs.createEntity();
-                ecs.addComponent<components::Transform>(entity).setPosition(recipe.position);
+                ecs.addComponent<engine::components::Transform>(entity).setPosition(recipe.position);
                 ecs.addComponent<Kind>(entity, Kind{recipe.value});
                 return entity;
             },
@@ -369,8 +369,8 @@ namespace {
 }
 
 TEST(common_entities_are_kept_as_recipes_and_made_again) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     int made = 0;
     chunks.setRecipes(kindRecipes(ecs, made));
@@ -380,7 +380,7 @@ TEST(common_entities_are_kept_as_recipes_and_made_again) {
     const auto first = aliveIn(ecs, chunks, coord);
     ecs.addComponent<Kind>(first[0], Kind{7}); // a common one
     const auto moved = middleOf(coord) + sf::Vector2f(-20.f, 5.f);
-    ecs.getComponent<components::Transform>(first[0]).setPosition(moved);
+    ecs.getComponent<engine::components::Transform>(first[0]).setPosition(moved);
 
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
     CHECK(!ecs.isEntityAlive(first[0])); // gone, kept as a recipe
@@ -393,27 +393,27 @@ TEST(common_entities_are_kept_as_recipes_and_made_again) {
     CHECK(chunks.recipeCount() == 0);
     const auto back = aliveIn(ecs, chunks, coord);
     CHECK(back.size() == 2);
-    const auto remade = std::ranges::find_if(back, [&](const ecs::Entity e) { return ecs.hasComponent<Kind>(e); });
+    const auto remade = std::ranges::find_if(back, [&](const engine::ecs::Entity e) { return ecs.hasComponent<Kind>(e); });
     CHECK(remade != back.end());
     if (remade != back.end()) {
         CHECK(*remade != first[0]);
         CHECK(ecs.getComponent<Kind>(*remade).value == 7);
-        CHECK(ecs.getComponent<components::Transform>(*remade).getPosition() == moved);
-        CHECK((ecs.getComponent<components::ChunkMember>(*remade).home == coord));
-        CHECK(!ecs.hasComponent<components::Dormant>(*remade));
+        CHECK(ecs.getComponent<engine::components::Transform>(*remade).getPosition() == moved);
+        CHECK((ecs.getComponent<engine::components::ChunkMember>(*remade).home == coord));
+        CHECK(!ecs.hasComponent<engine::components::Dormant>(*remade));
     }
     CHECK(std::ranges::find(back, first[1]) != back.end());
 }
 
 TEST(a_recipe_that_cant_be_made_again_is_dropped) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     int made = 0;
     auto recipes = kindRecipes(ecs, made);
-    recipes.make = [&made](const systems::EntityRecipe&, ChunkCoord, std::size_t) {
+    recipes.make = [&made](const engine::systems::EntityRecipe&, ChunkCoord, std::size_t) {
         ++made;
-        return ecs::NullEntity; // say, an enemy definition that is gone
+        return engine::ecs::NullEntity; // say, an enemy definition that is gone
     };
     chunks.setRecipes(std::move(recipes));
     Filler filler{ecs, chunks};
@@ -427,14 +427,14 @@ TEST(a_recipe_that_cant_be_made_again_is_dropped) {
 }
 
 TEST(chunk_groups_must_be_small_and_apart) {
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     CHECK(chunks.addGroup({{4, 0}, {6, 1}}));
     CHECK((chunks.groupOf({5, 1}) == ChunkRange{{4, 0}, {6, 1}}));
     CHECK(!chunks.groupOf({7, 1}));
     CHECK(!chunks.addGroup({{6, 1}, {7, 2}}));  // overlaps the first
     CHECK(!chunks.addGroup({}));                 // empty
-    const int side = systems::ChunkMap::MaxGroupSide;
+    const int side = engine::systems::ChunkMap::MaxGroupSide;
     CHECK(!chunks.addGroup({{20, 0}, {20 + side, 0}})); // too wide
     CHECK(chunks.addGroup({{20, 0}, {20 + side - 1, 0}}));
     CHECK(chunks.groupCount() == 2);
@@ -443,8 +443,8 @@ TEST(chunk_groups_must_be_small_and_apart) {
 }
 
 TEST(a_group_touching_the_load_ring_loads_whole) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     // the load ring of a view at (0, 0) reaches x = 2; the group goes on to x = 4
     CHECK(chunks.addGroup({{2, 0}, {4, 1}}));
@@ -457,8 +457,8 @@ TEST(a_group_touching_the_load_ring_loads_whole) {
 }
 
 TEST(a_group_touching_the_active_ring_is_active_whole) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     CHECK(chunks.addGroup({{1, 0}, {3, 0}}));
     Filler filler{ecs, chunks};
@@ -468,7 +468,7 @@ TEST(a_group_touching_the_active_ring_is_active_whole) {
     CHECK(chunks.stateOf({2, 0}) == ChunkState::Active);
     CHECK(chunks.stateOf({2, 1}) == ChunkState::Queued);
     const auto far = aliveIn(ecs, chunks, {3, 0});
-    CHECK(far.size() == 1 && !ecs.hasComponent<components::Dormant>(far.front()));
+    CHECK(far.size() == 1 && !ecs.hasComponent<engine::components::Dormant>(far.front()));
     // the active area the spatial index covers takes the group in
     CHECK((chunks.activeSpan() == ChunkRange{{-1, -1}, {3, 1}}));
 
@@ -476,13 +476,13 @@ TEST(a_group_touching_the_active_ring_is_active_whole) {
     chunks.update(ecs, viewAt(-1, 0), std::ref(filler), 100);
     CHECK(chunks.stateOf({1, 0}) == ChunkState::Loaded);
     CHECK(chunks.stateOf({3, 0}) == ChunkState::Loaded);
-    CHECK(ecs.hasComponent<components::Dormant>(far.front()));
+    CHECK(ecs.hasComponent<engine::components::Dormant>(far.front()));
     CHECK((chunks.activeSpan() == ChunkRange{{-2, -1}, {0, 1}}));
 }
 
 TEST(a_group_unloads_only_when_all_of_it_is_past_the_unload_ring) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     CHECK(chunks.addGroup({{-1, 0}, {2, 0}}));
     Filler filler{ecs, chunks};
@@ -497,8 +497,8 @@ TEST(a_group_unloads_only_when_all_of_it_is_past_the_unload_ring) {
 }
 
 TEST(a_group_is_generated_together_nearest_edge_first) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     CHECK(chunks.addGroup({{2, 0}, {3, 0}}));
     Filler filler{ecs, chunks};
@@ -511,28 +511,28 @@ TEST(a_group_is_generated_together_nearest_edge_first) {
 }
 
 TEST(a_loaded_chunk_takes_what_lands_in_it_into_its_keeping) {
-    ecs::ECS ecs;
-    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // (2, 0) stays queued
     const auto piece = ecs.createEntity();
-    ecs.addComponent<components::Transform>(piece).setPosition(middleOf({1, 0}));
+    ecs.addComponent<engine::components::Transform>(piece).setPosition(middleOf({1, 0}));
     CHECK(chunks.takeIn(ecs, piece));
-    CHECK((ecs.getComponent<components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
+    CHECK((ecs.getComponent<engine::components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
     CHECK(!chunks.takeIn(ecs, piece)); // kept already
     CHECK(chunks.memberCount(ecs, {1, 0}, *chunks.find({1, 0})) == 2);
 
     const auto early = ecs.createEntity();
-    ecs.addComponent<components::Transform>(early).setPosition(middleOf({2, 0}));
+    ecs.addComponent<engine::components::Transform>(early).setPosition(middleOf({2, 0}));
     CHECK(!chunks.takeIn(ecs, early)); // not filled yet
     const auto far = ecs.createEntity();
-    ecs.addComponent<components::Transform>(far).setPosition(middleOf({9, 0}));
+    ecs.addComponent<engine::components::Transform>(far).setPosition(middleOf({9, 0}));
     CHECK(!chunks.takeIn(ecs, far));   // not loaded at all
 
     // saved and brought back with the chunk
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
-    CHECK(ecs.hasComponent<components::Transform>(piece));
-    CHECK((ecs.getComponent<components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
+    CHECK(ecs.hasComponent<engine::components::Transform>(piece));
+    CHECK((ecs.getComponent<engine::components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
 }

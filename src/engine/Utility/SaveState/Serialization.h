@@ -34,7 +34,7 @@
 #include <vector>
 
 
-namespace ms::utility::savestate {
+namespace ms::engine::utility::savestate {
 
     using Error = std::string;
 

@@ -18,10 +18,10 @@
 #include <boost/signals2/signal.hpp>
 #include <SFML/Window/Event.hpp>
 
-#include "Events/Event.h"
-#include "Utility/TypeList.h"
+#include "engine/Events/Event.h"
+#include "engine/Utility/TypeList.h"
 
-namespace ms {
+namespace ms::engine {
     // the SFML window events games can subscribe to
     using SfmlEventTypes = utility::TypeList<
         sf::Event::Closed, sf::Event::Resized, sf::Event::FocusLost, sf::Event::FocusGained,

@@ -1,13 +1,13 @@
-#include "AudioManager.h"
+#include "engine/Audio/AudioManager.h"
 
 #include <algorithm>
 #include <cctype>
 #include <system_error>
 
-#include "Utility/Log.h"
-#include "Scripting/LuaCall.h"
+#include "engine/Utility/Log.h"
+#include "engine/Scripting/LuaCall.h"
 
-namespace ms::audio {
+namespace ms::engine::audio {
     void AudioManager::loadSounds(const std::filesystem::path& folder) {
         std::error_code error;
         if (!std::filesystem::is_directory(folder, error)) {

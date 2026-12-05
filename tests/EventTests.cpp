@@ -4,24 +4,24 @@
 #include <optional>
 
 #include "TestFramework.h"
-#include "Events/EventBus.h"
-#include "Events/EventDispatcher.h"
+#include "engine/Events/EventBus.h"
+#include "engine/Events/EventDispatcher.h"
 
 using namespace ms;
 
 TEST(new_game_events_reach_their_subscribers_after_the_step) {
-    EventBus bus;
-    EventDispatcher dispatcher;
-    std::optional<Event::EntityDamaged> damaged;
-    std::optional<Event::EnemySpawned> spawned;
-    std::optional<Event::WaveStarted> wave;
-    const auto a = bus.subscribe<Event::EntityDamaged>([&](const Event::EntityDamaged& e) { damaged = e; });
-    const auto b = bus.subscribe<Event::EnemySpawned>([&](const Event::EnemySpawned& e) { spawned = e; });
-    const auto c = bus.subscribe<Event::WaveStarted>([&](const Event::WaveStarted& e) { wave = e; });
+    engine::EventBus bus;
+    engine::EventDispatcher dispatcher;
+    std::optional<engine::Event::EntityDamaged> damaged;
+    std::optional<engine::Event::EnemySpawned> spawned;
+    std::optional<engine::Event::WaveStarted> wave;
+    const auto a = bus.subscribe<engine::Event::EntityDamaged>([&](const engine::Event::EntityDamaged& e) { damaged = e; });
+    const auto b = bus.subscribe<engine::Event::EnemySpawned>([&](const engine::Event::EnemySpawned& e) { spawned = e; });
+    const auto c = bus.subscribe<engine::Event::WaveStarted>([&](const engine::Event::WaveStarted& e) { wave = e; });
 
-    dispatcher.push(Event::EntityDamaged{.entity = 4, .source = 1, .amount = 12.f, .critical = true});
-    dispatcher.push(Event::EnemySpawned{.entity = 7});
-    dispatcher.push(Event::WaveStarted{.wave = 3});
+    dispatcher.push(engine::Event::EntityDamaged{.entity = 4, .source = 1, .amount = 12.f, .critical = true});
+    dispatcher.push(engine::Event::EnemySpawned{.entity = 7});
+    dispatcher.push(engine::Event::WaveStarted{.wave = 3});
     // nothing is delivered while the step runs
     CHECK(!damaged && !spawned && !wave);
 

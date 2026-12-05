@@ -16,9 +16,9 @@
 #include <utility>
 #include <vector>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     class IComponentPool;
 
     // One component taken out of its pool whole (IComponentPool::take), to be put back on

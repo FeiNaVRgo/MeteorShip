@@ -1,9 +1,9 @@
-#include "RotateTowards.h"
+#include "game/BTNodes/RotateTowards.h"
 
 #include <algorithm>
 #include <cmath>
 
-#include "Utility/Math.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::bt_nodes {
     BT::PortsList RotateTowards::providedPorts() {
@@ -14,16 +14,16 @@ namespace ms::bt_nodes {
         const auto speed = nonNegativeInput("speed");
         const auto player = scope.playerPosition();
         if (!speed || !player) return BT::NodeStatus::FAILURE;
-        auto& transform = scope.get<components::Transform>();
+        auto& transform = scope.get<engine::components::Transform>();
         const auto direction = *player - transform.getPosition();
-        if (!utility::isFinite(direction)) return BT::NodeStatus::FAILURE;
+        if (!engine::utility::isFinite(direction)) return BT::NodeStatus::FAILURE;
         if (direction == sf::Vector2f{}) return BT::NodeStatus::SUCCESS;
 
         const float currentDegrees = transform.getRotation().asDegrees();
         const float maxTurn = *speed * scope.deltaTime;
         if (!std::isfinite(currentDegrees) || !std::isfinite(maxTurn)) return BT::NodeStatus::FAILURE;
         const float difference =
-            std::remainder(utility::rotationFromDirection(direction).asDegrees() - currentDegrees, 360.f);
+            std::remainder(engine::utility::rotationFromDirection(direction).asDegrees() - currentDegrees, 360.f);
         transform.rotate(sf::degrees(std::clamp(difference, -maxTurn, maxTurn)));
         return BT::NodeStatus::SUCCESS;
     }

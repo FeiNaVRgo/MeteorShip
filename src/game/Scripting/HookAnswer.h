@@ -17,8 +17,8 @@
 
 #include <sol/sol.hpp>
 
-#include "Inventory/Spell.h"
-#include "Utility/Log.h"
+#include "game/Inventory/Spell.h"
+#include "engine/Utility/Log.h"
 
 namespace ms::scripting {
     // true for "keep", false for "destroy", nullopt for no answer (nil, or a call that
@@ -33,7 +33,7 @@ namespace ms::scripting {
             if (answer == "keep") return true;
             if (answer == "destroy") return false;
         }
-        logging::writeOnce<logging::Level::Warn>(std::string(what) + " answer",
+        engine::logging::writeOnce<engine::logging::Level::Warn>(std::string(what) + " answer",
                                                  "{} returned something other than \"keep\", \"destroy\" or nothing; "
                                                  "the spell's stats decide",
                                                  what);
@@ -48,7 +48,7 @@ namespace ms::scripting {
         }
 
         inline void warnAnswer(const std::string_view what, const std::string_view expected) {
-            logging::writeOnce<logging::Level::Warn>(std::string(what) + " answer", "{} must return {} or nothing",
+            engine::logging::writeOnce<engine::logging::Level::Warn>(std::string(what) + " answer", "{} must return {} or nothing",
                                                      what, expected);
         }
     }

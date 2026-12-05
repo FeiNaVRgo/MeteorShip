@@ -2,12 +2,12 @@
 // Created by iformat on 10/15/26.
 //
 
-#include "SceneManager.h"
+#include "game/SceneLogic/SceneManager.h"
 
 #include <stdexcept>
 
 namespace ms::scene_logic {
-    SceneManager::SceneManager(std::vector<std::shared_ptr<World>>& worlds)
+    SceneManager::SceneManager(std::vector<std::shared_ptr<engine::World>>& worlds)
     : currentScene(nullptr),
       worlds(worlds) {}
 

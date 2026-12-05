@@ -8,9 +8,9 @@
 
 #include <boost/json.hpp>
 
-#include "Utility/FileIO.h"
-#include "Utility/Json.h"
-#include "Utility/Log.h"
+#include "engine/Utility/FileIO.h"
+#include "engine/Utility/Json.h"
+#include "engine/Utility/Log.h"
 
 namespace ms::scene_logic {
     class BestScore {
@@ -26,10 +26,10 @@ namespace ms::scene_logic {
             best = 0;
             if (file.empty() || !std::filesystem::exists(file)) return; // no best score yet
             try {
-                const auto object = utility::json::readObjectFile(file, "best score");
-                best = utility::json::Reader(object, file.string()).required<int>("best_score");
+                const auto object = engine::utility::json::readObjectFile(file, "best score");
+                best = engine::utility::json::Reader(object, file.string()).required<int>("best_score");
             } catch (const std::exception& error) {
-                logging::warn("Could not read {}: {}", file.string(), error.what());
+                engine::logging::warn("Could not read {}: {}", file.string(), error.what());
             }
         }
 
@@ -38,8 +38,8 @@ namespace ms::scene_logic {
             if (score <= best) return false;
             best = score;
             if (!file.empty() &&
-                !utility::writeTextFile(file, boost::json::serialize(boost::json::object{{"best_score", best}}) + '\n')) {
-                logging::warn("Could not write {}", file.string());
+                !engine::utility::writeTextFile(file, boost::json::serialize(boost::json::object{{"best_score", best}}) + '\n')) {
+                engine::logging::warn("Could not write {}", file.string());
             }
             return true;
         }

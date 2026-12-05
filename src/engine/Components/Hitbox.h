@@ -9,7 +9,7 @@
 #include <SFML/System/Angle.hpp>
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::components {
+namespace ms::engine::components {
     // an oriented box: a centre, half sizes along two unit axes
     struct OBB2D {
         sf::Vector2f center;

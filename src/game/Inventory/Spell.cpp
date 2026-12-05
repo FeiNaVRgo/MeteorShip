@@ -1,4 +1,4 @@
-#include "Spell.h"
+#include "game/Inventory/Spell.h"
 
 #include <numbers>
 #include <vector>

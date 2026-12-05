@@ -8,24 +8,24 @@
 
 #include <SFML/Window/Keyboard.hpp>
 
-#include "Components/Health.h"
-#include "Components/Player.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "ECS/ECS.h"
-#include "ECS/World.h"
-#include "UI/Console.h"
-#include "Systems/Queries.h"
-#include "Utility/Math.h"
+#include "game/Components/Health.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/ECS.h"
+#include "engine/ECS/World.h"
+#include "engine/UI/Console.h"
+#include "game/Systems/Queries.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::systems {
     // The built-in ship handling: W/S push the ship's Rigidbody forward/back, A/D turn
     // it, and its speed is capped at Player::maxSpeed; the Rigidbody's drag lets it
     // glide to a stop. Lua controllers call it as context:fly_default().
-    inline void flyWithKeyboard(ecs::ECS& ecs, const ecs::Entity ship, const float deltaTime) {
+    inline void flyWithKeyboard(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const float deltaTime) {
         auto* player = ecs.tryGetComponent<components::Player>(ship);
-        auto* transform = ecs.tryGetComponent<components::Transform>(ship);
-        auto* body = ecs.tryGetComponent<components::Rigidbody>(ship);
+        auto* transform = ecs.tryGetComponent<engine::components::Transform>(ship);
+        auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(ship);
         if (!player || !transform || !body) return;
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
             transform->rotate(sf::degrees(-player->turnRate * deltaTime));
@@ -33,7 +33,7 @@ namespace ms::systems {
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) {
             transform->rotate(sf::degrees(player->turnRate * deltaTime));
         }
-        const auto forward = utility::angleToVector(transform->getRotation()).normalized();
+        const auto forward = engine::utility::angleToVector(transform->getRotation()).normalized();
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
             body->velocity += forward * player->thrust * deltaTime;
         }
@@ -49,21 +49,21 @@ namespace ms::systems {
     // "controller", a Lua function) when it has one, else the built-in W/A/S/D
     // handling. A controller that is missing or failed hands back to the built-in
     // handling. MovementSystem then moves the ship.
-    class PlayerSystem : public ecs::System {
-        std::vector<ecs::Entity> ships;
+    class PlayerSystem : public engine::ecs::System {
+        std::vector<engine::ecs::Entity> ships;
 
     public:
         void update(const float deltaTime) override {
             // keys typed into the console don't fly the ship
-            if (ui::Console::isOpen()) return;
+            if (engine::ui::Console::isOpen()) return;
             auto& world = getWorld();
             auto& ecs = world.getECS();
             // collected first: a controller may add entities (effects, shots), which
             // must not happen while the view walks the components
             ships.clear();
-            ecs.view<components::Player, components::Transform, components::Rigidbody>().each(
-                [&](const ecs::Entity entity, const components::Player&, const components::Transform&,
-                    const components::Rigidbody&) {
+            ecs.view<components::Player, engine::components::Transform, engine::components::Rigidbody>().each(
+                [&](const engine::ecs::Entity entity, const components::Player&, const engine::components::Transform&,
+                    const engine::components::Rigidbody&) {
                     // a destroyed ship takes no more input
                     if (!isDead(ecs, entity)) ships.push_back(entity);
                 });

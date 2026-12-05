@@ -1,4 +1,4 @@
-#include "Inventory.h"
+#include "game/Inventory/Inventory.h"
 
 #include <algorithm>
 #include <stdexcept>

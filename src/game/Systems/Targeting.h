@@ -5,18 +5,17 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::systems {
     // The enemy closest to `origin`, or NullEntity. With onScreenOnly (what automatic
     // turrets use) only enemies inside the camera's view count. Searches outwards in
     // growing squares of the quadtree, so a close enemy is found without walking
     // every entity.
-    [[nodiscard]] ecs::Entity nearestEnemy(World& world, sf::Vector2f origin, bool onScreenOnly = true);
+    [[nodiscard]] engine::ecs::Entity nearestEnemy(engine::World& world, sf::Vector2f origin, bool onScreenOnly = true);
 }
 
 #endif //METEORSHIP_TARGETING_H

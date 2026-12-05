@@ -11,10 +11,10 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
-#include "Utility/TypeList.h"
+#include "engine/ECS/Entity.h"
+#include "engine/Utility/TypeList.h"
 
-namespace ms {
+namespace ms::engine {
     class Event {
     public:
         struct RemoveEntity {

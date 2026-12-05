@@ -16,7 +16,7 @@
 #include <SFML/System/Angle.hpp>
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::utility {
+namespace ms::engine::utility {
     // the unit vector a sprite with this rotation points along (its nose)
     inline sf::Vector2f angleToVector(const sf::Angle rotation) {
         return {std::sin(rotation.asRadians()), -std::cos(rotation.asRadians())};

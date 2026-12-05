@@ -1,4 +1,4 @@
-#include "LuaBehaviorNode.h"
+#include "game/BTNodes/LuaBehaviorNode.h"
 
 #include <boost/json.hpp>
 #include <sol/sol.hpp>
@@ -8,14 +8,14 @@
 #include <stdexcept>
 #include <string>
 
-#include "BTNodes/BTContext.h"
-#include "ECS/World.h"
-#include "Game.h"
-#include "Utility/Log.h"
-#include "Scripting/LuaCall.h"
-#include "Scripting/LuaJson.h"
-#include "Scripting/LuaScripts.h"
-#include "Scripting/ScriptManager.h"
+#include "engine/BTNodes/BTContext.h"
+#include "engine/ECS/World.h"
+#include "game/Game.h"
+#include "engine/Utility/Log.h"
+#include "engine/Scripting/LuaCall.h"
+#include "engine/Scripting/LuaJson.h"
+#include "engine/Scripting/LuaScripts.h"
+#include "engine/Scripting/ScriptManager.h"
 
 namespace ms::bt_nodes {
     namespace {
@@ -24,7 +24,7 @@ namespace ms::bt_nodes {
             if (!parameters.is_object()) {
                 throw std::runtime_error("Lua behavior parameters must be a JSON object.");
             }
-            return scripting::toLua(lua, parameters).as<sol::table>();
+            return engine::scripting::toLua(lua, parameters).as<sol::table>();
         }
 
         sol::table getParameters(sol::state& lua, const std::string& blackboardParams,
@@ -39,7 +39,7 @@ namespace ms::bt_nodes {
                     : std::string_view(portParams);
                 const auto overrides = boost::json::parse(jsonText);
                 if (overrides.is_object()) {
-                    sol::table overrideTable = scripting::toLua(lua, overrides).as<sol::table>();
+                    sol::table overrideTable = engine::scripting::toLua(lua, overrides).as<sol::table>();
                     for (auto& [key, value] : overrideTable) {
                         result[key] = value;
                     }
@@ -52,7 +52,7 @@ namespace ms::bt_nodes {
         // status strings is reported and treated as FAILURE.
         BT::NodeStatus luaStatus(const sol::protected_function_result& result,
                                  const std::string& functionName) {
-            if (!scripting::checkLuaResult(result, "behavior function '" + functionName + "'")) {
+            if (!engine::scripting::checkLuaResult(result, "behavior function '" + functionName + "'")) {
                 return BT::NodeStatus::FAILURE;
             }
             if (result.get_type() == sol::type::string) {
@@ -61,7 +61,7 @@ namespace ms::bt_nodes {
                 if (status == "FAILURE") return BT::NodeStatus::FAILURE;
                 if (status == "RUNNING") return BT::NodeStatus::RUNNING;
             }
-            logging::writeOnce<logging::Level::Error>("status:" + functionName,
+            engine::logging::writeOnce<engine::logging::Level::Error>("status:" + functionName,
                                                       "Lua behavior function '{}' must return \"SUCCESS\", \"FAILURE\" or \"RUNNING\"",
                                                       functionName);
             return BT::NodeStatus::FAILURE;
@@ -70,7 +70,7 @@ namespace ms::bt_nodes {
         // Logs a failure of a behavior node once per node kind + function, then stays quiet.
         BT::NodeStatus reportNodeFailure(const std::string_view node, const std::string& functionName,
                                          const std::string_view message) {
-            logging::writeOnce<logging::Level::Error>(std::string(node) + ":" + functionName + ":" + std::string(message),
+            engine::logging::writeOnce<engine::logging::Level::Error>(std::string(node) + ":" + functionName + ":" + std::string(message),
                                                       "{} '{}': {}", node, functionName, message);
             return BT::NodeStatus::FAILURE;
         }
@@ -82,7 +82,7 @@ namespace ms::bt_nodes {
         // the ports both Lua node kinds read
         BT::PortsList luaNodePorts() {
             return {
-                BT::InputPort<BTContext>("bt_context"),
+                BT::InputPort<engine::bt_nodes::BTContext>("bt_context"),
                 BT::InputPort<std::string>("bt_parameters"),
                 BT::InputPort<std::string>("script"),
                 BT::InputPort<std::string>("function"),
@@ -96,14 +96,14 @@ namespace ms::bt_nodes {
             bool portsRead = false;
             std::string scriptPath;
             std::string functionName = "<no function>";
-            scripting::LuaFunctionRef function;
+            engine::scripting::LuaFunctionRef function;
             std::string parametersFrom; // the bt_parameters text the table was built from
             std::string portParameters;
             std::optional<sol::table> parameters;
             std::optional<sol::table> context;
-            World* contextWorld = nullptr;
-            std::optional<ecs::Entity> contextEntity;
-            std::optional<ecs::Entity> contextPlayer;
+            engine::World* contextWorld = nullptr;
+            std::optional<engine::ecs::Entity> contextEntity;
+            std::optional<engine::ecs::Entity> contextPlayer;
             bool playerWritten = false;
 
         public:
@@ -132,7 +132,7 @@ namespace ms::bt_nodes {
                     portParameters = ports.value();
                     portsRead = true;
                 }
-                const auto btContext = node.getInput<BTContext>("bt_context");
+                const auto btContext = node.getInput<engine::bt_nodes::BTContext>("bt_context");
                 const auto btParameters = node.getInput<std::string>("bt_parameters");
                 if (!btContext || !btParameters) {
                     fail("missing a required input port");
@@ -217,7 +217,7 @@ namespace ms::bt_nodes {
                 try {
                     const auto result = state.call(*this);
                     if (!result) return BT::NodeStatus::FAILURE;
-                    if (!scripting::checkLuaResult(*result, "condition '" + state.name() + "'")) {
+                    if (!engine::scripting::checkLuaResult(*result, "condition '" + state.name() + "'")) {
                         return BT::NodeStatus::FAILURE;
                     }
                     if (result->get_type() != sol::type::boolean) {

@@ -1,4 +1,4 @@
-#include "EntityFactory.h"
+#include "game/SceneLogic/EntityFactory.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -9,48 +9,48 @@
 #include <boost/json.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
-#include "BTNodes/BTContext.h"
-#include "Components/ActionEffects.h"
-#include "Components/BehaviorTree.h"
-#include "Components/BoundingBox.h"
-#include "Components/CollisionShape.h"
-#include "Components/Drawable.h"
-#include "Components/Enemy.h"
-#include "Components/EnemyWeapons.h"
-#include "Components/Health.h"
-#include "Components/Hitbox.h"
-#include "Components/Light.h"
-#include "Components/Obstacle.h"
-#include "Components/Pickup.h"
-#include "Components/Player.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "Components/TurretMountLayout.h"
-#include "Systems/Drawing/Actions.h"
-#include "Content/RockOutline.h"
-#include "Content/ShapeJson.h"
-#include "ECS/World.h"
-#include "Game.h"
-#include "SceneLogic/Catalog.h"
-#include "Utility/Log.h"
-#include "Utility/Math.h"
-#include "Utility/Random.h"
+#include "engine/BTNodes/BTContext.h"
+#include "game/Components/ActionEffects.h"
+#include "engine/Components/BehaviorTree.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/CollisionShape.h"
+#include "engine/Components/Drawable.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/EnemyWeapons.h"
+#include "game/Components/Health.h"
+#include "engine/Components/Hitbox.h"
+#include "engine/Components/Light.h"
+#include "engine/Components/Obstacle.h"
+#include "game/Components/Pickup.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "game/Components/TurretMountLayout.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Content/RockOutline.h"
+#include "game/Content/ShapeJson.h"
+#include "engine/ECS/World.h"
+#include "game/Game.h"
+#include "game/SceneLogic/Catalog.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/Math.h"
+#include "engine/Utility/Random.h"
 
 namespace ms::scene_logic {
     namespace {
         // What the player ship and every enemy share: a sprite that is also the fallback
         // collision outline and hitbox, a rigidbody and health.
         struct BodySpec {
-            components::Transform transform;
-            components::Drawable drawable;       // must have a sprite
-            components::Rigidbody rigidbody;
+            engine::components::Transform transform;
+            engine::components::Drawable drawable;       // must have a sprite
+            engine::components::Rigidbody rigidbody;
             std::vector<sf::Vector2f> outline;   // empty: the sprite's rectangle
             std::vector<sf::FloatRect> hitboxes; // empty: the sprite's rectangle
             components::Health health;
         };
 
         // adds the body's components and puts it in the spatial index
-        void attachBody(World& world, const ecs::Entity entity, BodySpec body) {
+        void attachBody(engine::World& world, const engine::ecs::Entity entity, BodySpec body) {
             auto& ecs = world.getECS();
             const sf::Vector2f spriteSize = body.drawable.sprite.value().sprite.getLocalBounds().size;
             const sf::Vector2f position = body.transform.getPosition();
@@ -59,14 +59,14 @@ namespace ms::scene_logic {
             if (body.outline.empty()) body.outline = content::shape_json::rectangleOutline(spriteSize);
             if (body.hitboxes.empty()) body.hitboxes = content::shape_json::rectangleHitboxes(spriteSize);
 
-            ecs.addComponent<components::Transform>(entity, body.transform);
-            ecs.addComponent<components::Drawable>(entity, std::move(body.drawable));
-            const auto& bounds = ecs.addComponent<components::BoundingBox>(
-                entity, components::BoundingBox{utility::centeredRect(position, spriteSize)}).bounds;
-            ecs.addComponent<components::CollisionShape>(entity, components::CollisionShape{std::move(body.outline)});
-            ecs.addComponent<components::Hitbox>(
-                entity, components::Hitbox{{body.hitboxes.begin(), body.hitboxes.end()}});
-            ecs.addComponent<components::Rigidbody>(entity, body.rigidbody);
+            ecs.addComponent<engine::components::Transform>(entity, body.transform);
+            ecs.addComponent<engine::components::Drawable>(entity, std::move(body.drawable));
+            const auto& bounds = ecs.addComponent<engine::components::BoundingBox>(
+                entity, engine::components::BoundingBox{engine::utility::centeredRect(position, spriteSize)}).bounds;
+            ecs.addComponent<engine::components::CollisionShape>(entity, engine::components::CollisionShape{std::move(body.outline)});
+            ecs.addComponent<engine::components::Hitbox>(
+                entity, engine::components::Hitbox{{body.hitboxes.begin(), body.hitboxes.end()}});
+            ecs.addComponent<engine::components::Rigidbody>(entity, body.rigidbody);
             ecs.addComponent<components::Health>(entity, body.health);
             // indexed now so it can be hit before the next rebuild
             world.getSpatialIndex().insertNew(entity, bounds);
@@ -80,14 +80,14 @@ namespace ms::scene_logic {
             return {channel(color.r), channel(color.g), channel(color.b), color.a};
         }
 
-        components::Drawable drawableOf(const graphics::AnimatedSprite& sprite) {
-            components::Drawable drawable;
+        engine::components::Drawable drawableOf(const engine::graphics::AnimatedSprite& sprite) {
+            engine::components::Drawable drawable;
             drawable.sprite = sprite.createInstance();
             return drawable;
         }
     }
 
-    ecs::Entity EntityFactory::createPlayer(const content::ShipDefinition& ship, const sf::Vector2f position) {
+    engine::ecs::Entity EntityFactory::createPlayer(const content::ShipDefinition& ship, const sf::Vector2f position) {
         auto& ecs = world->getECS();
         const auto player = ecs.createEntity();
         ecs.addComponent<components::Player>(player, ship.handling);
@@ -105,12 +105,12 @@ namespace ms::scene_logic {
         attachLook(player, ship.light, ship.effects);
         if (ship.resistances) ecs.addComponent<components::Resistances>(player, *ship.resistances);
         if (ship.onDamage) ecs.addComponent<components::OnDamage>(player, components::OnDamage{ship.onDamage});
-        if (auto* drawable = ecs.tryGetComponent<components::Drawable>(player)) drawable->glow = ship.glow;
+        if (auto* drawable = ecs.tryGetComponent<engine::components::Drawable>(player)) drawable->glow = ship.glow;
         systems::triggerAction(*world, "spawn", player, position);
         return player;
     }
 
-    ecs::Entity EntityFactory::createEnemy(const content::EnemyDefinition& definition, const sf::Vector2f position,
+    engine::ecs::Entity EntityFactory::createEnemy(const content::EnemyDefinition& definition, const sf::Vector2f position,
                                            const float healthScale, const std::optional<sf::Vector2f> facing) {
         auto& ecs = world->getECS();
         const auto enemy = ecs.createEntity();
@@ -128,7 +128,7 @@ namespace ms::scene_logic {
                     if (const auto* turret = catalog.findTurret(id)) {
                         weapons.turrets.push_back(*turret);
                     } else {
-                        logging::writeOnce<logging::Level::Warn>("enemy turret " + id, "Enemy '{}' uses unknown turret '{}'",
+                        engine::logging::writeOnce<engine::logging::Level::Warn>("enemy turret " + id, "Enemy '{}' uses unknown turret '{}'",
                                                                  definition.id, id);
                     }
                 }
@@ -139,14 +139,14 @@ namespace ms::scene_logic {
             auto& trees = game.getBehaviorTrees();
             auto blackboard = BT::Blackboard::create(trees.getGlobalBlackboard());
             const auto player = ecs.first<components::Player>();
-            blackboard->set("bt_context", bt_nodes::BTContext{
+            blackboard->set("bt_context", engine::bt_nodes::BTContext{
                 .world = world,
                 .entity = enemy,
-                .playerEntity = player == ecs::NullEntity ? std::nullopt : std::optional(player),
+                .playerEntity = player == engine::ecs::NullEntity ? std::nullopt : std::optional(player),
             });
             blackboard->set("bt_parameters", boost::json::serialize(boost::json::value(definition.parameters)));
-            ecs.addComponent<components::BehaviorTree>(
-                enemy, components::BehaviorTree{
+            ecs.addComponent<engine::components::BehaviorTree>(
+                enemy, engine::components::BehaviorTree{
                            .BTTree = std::make_shared<BT::Tree>(trees.createTree(definition.behaviorTree, blackboard)),
                            .blackboard = blackboard});
 
@@ -163,7 +163,7 @@ namespace ms::scene_logic {
             if (definition.color) body.drawable.sprite->sprite.setColor(*definition.color);
             // arrive nose first
             if (facing && (*facing - position).lengthSquared() > 0.f) {
-                body.transform.setRotation(utility::rotationFromDirection(*facing - position));
+                body.transform.setRotation(engine::utility::rotationFromDirection(*facing - position));
             }
             attachBody(*world, enemy, std::move(body));
             attachLook(enemy, definition.light, definition.effects);
@@ -172,7 +172,7 @@ namespace ms::scene_logic {
             if (definition.onDamage) {
                 ecs.addComponent<components::OnDamage>(enemy, components::OnDamage{definition.onDamage});
             }
-            if (auto* drawable = ecs.tryGetComponent<components::Drawable>(enemy)) drawable->glow = definition.glow;
+            if (auto* drawable = ecs.tryGetComponent<engine::components::Drawable>(enemy)) drawable->glow = definition.glow;
         } catch (...) {
             ecs.destroyEntity(enemy);
             throw;
@@ -183,25 +183,25 @@ namespace ms::scene_logic {
         }
         if (ecs.isEntityAlive(enemy)) {
             systems::triggerAction(*world, "spawn", enemy, position);
-            world->getEventDispatcher().push(Event::EnemySpawned{.entity = enemy});
+            world->getEventDispatcher().push(engine::Event::EnemySpawned{.entity = enemy});
         }
         return enemy;
     }
 
     //TODO:
     //this is hard coded and wrong, rock outline should have been sandboxes as a lua body constructor for entity that is rock-like
-    ecs::Entity EntityFactory::createObstacle(const content::ObstacleDefinition& definition, const sf::Vector2f position,
-                                              components::ObstaclePlacement placement) {
+    engine::ecs::Entity EntityFactory::createObstacle(const content::ObstacleDefinition& definition, const sf::Vector2f position,
+                                              engine::components::ObstaclePlacement placement) {
         auto& ecs = world->getECS();
         if (placement.seed == 0) {
-            placement.seed = utility::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max());
+            placement.seed = engine::utility::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max());
         }
         const float scale = std::clamp(placement.scale, 0.1f, 8.f);
         const float radius = definition.radius * scale;
         auto outline = content::rockOutline(placement.seed, radius, definition.corners, definition.roughness);
 
         const auto entity = ecs.createEntity();
-        auto& transform = ecs.addComponent<components::Transform>(entity);
+        auto& transform = ecs.addComponent<engine::components::Transform>(entity);
         transform.setPosition(position);
         transform.setRotation(sf::degrees(placement.rotation));
 
@@ -215,51 +215,51 @@ namespace ms::scene_logic {
             rock[i + 1] = sf::Vertex{point, shaded(definition.color, 0.75f + 0.3f * facing)};
         }
         rock[outline.size() + 1] = rock[1];
-        components::Drawable drawable;
+        engine::components::Drawable drawable;
         drawable.vertices = std::move(rock);
         drawable.glow = definition.glow;
-        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
 
-        const auto& bounds = ecs.addComponent<components::BoundingBox>(
-            entity, components::BoundingBox{utility::centeredRect(position, {radius * 2.f, radius * 2.f})}).bounds;
-        ecs.addComponent<components::CollisionShape>(entity, components::CollisionShape{std::move(outline)});
+        const auto& bounds = ecs.addComponent<engine::components::BoundingBox>(
+            entity, engine::components::BoundingBox{engine::utility::centeredRect(position, {radius * 2.f, radius * 2.f})}).bounds;
+        ecs.addComponent<engine::components::CollisionShape>(entity, engine::components::CollisionShape{std::move(outline)});
         // shots hit a square about the size of the rock's body
         const float side = radius * 1.25f;
-        ecs.addComponent<components::Hitbox>(
-            entity, components::Hitbox{{components::OBB2D(sf::FloatRect({-side / 2.f, -side / 2.f}, {side, side}))}});
-        ecs.addComponent<components::Rigidbody>(
-            entity, components::Rigidbody{.velocity = placement.velocity, .spin = placement.spin});
+        ecs.addComponent<engine::components::Hitbox>(
+            entity, engine::components::Hitbox{{engine::components::OBB2D(sf::FloatRect({-side / 2.f, -side / 2.f}, {side, side}))}});
+        ecs.addComponent<engine::components::Rigidbody>(
+            entity, engine::components::Rigidbody{.velocity = placement.velocity, .spin = placement.spin});
         if (definition.health > 0.f) {
             // a rock twice as big has four times the rock to get through
             const float health = definition.health * scale * scale;
             ecs.addComponent<components::Health>(entity, components::Health{.current = health, .max = health});
         }
-        ecs.addComponent<components::Obstacle>(
-            entity, components::Obstacle{.definitionId = definition.id, .scale = scale, .seed = placement.seed});
+        ecs.addComponent<engine::components::Obstacle>(
+            entity, engine::components::Obstacle{.definitionId = definition.id, .scale = scale, .seed = placement.seed});
         attachLook(entity, std::nullopt, definition.effects);
         // indexed now so it can be hit before the next rebuild
         world->getSpatialIndex().insertNew(entity, bounds);
         return entity;
     }
 
-    void EntityFactory::attachLook(const ecs::Entity entity, const std::optional<components::Light>& light,
+    void EntityFactory::attachLook(const engine::ecs::Entity entity, const std::optional<engine::components::Light>& light,
                                    const std::shared_ptr<const content::ActionTable>& effects) {
         auto& ecs = world->getECS();
-        if (light) ecs.addComponent<components::Light>(entity, *light);
+        if (light) ecs.addComponent<engine::components::Light>(entity, *light);
         if (effects) ecs.addComponent<components::ActionEffects>(entity, components::ActionEffects{effects});
     }
 
     void EntityFactory::spawnSpellPickup(const std::string& spellId, const sf::Vector2f position) {
         const auto* spell = catalog.findSpell(spellId);
         if (!spell) {
-            logging::writeOnce<logging::Level::Warn>("loot " + spellId, "Loot names unknown spell '{}'", spellId);
+            engine::logging::writeOnce<engine::logging::Level::Warn>("loot " + spellId, "Loot names unknown spell '{}'", spellId);
             return;
         }
         // loot doesn't wait around forever
         spawnItem(*spell, position, {}, components::Pickup{}.lifeLeft);
     }
 
-    ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,
+    engine::ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,
                                          const sf::Vector2f velocity, const float life) {
         components::Pickup pickup{.lifeLeft = life, .interact = true, .label = spell.getName(), .velocity = velocity};
         const auto* icon = spell.getIcon();
@@ -268,7 +268,7 @@ namespace ms::scene_logic {
         return spawnItemPickup(std::move(pickup), position, look, sf::Color(140, 190, 255));
     }
 
-    ecs::Entity EntityFactory::spawnItem(inventory::Turret turret, const sf::Vector2f position,
+    engine::ecs::Entity EntityFactory::spawnItem(inventory::Turret turret, const sf::Vector2f position,
                                          const sf::Vector2f velocity, const float life) {
         components::Pickup pickup{.lifeLeft = life, .interact = true, .label = turret.getName(), .velocity = velocity};
         const auto* icon = turret.getIcon();
@@ -277,17 +277,17 @@ namespace ms::scene_logic {
         return spawnItemPickup(std::move(pickup), position, look, sf::Color(255, 160, 90));
     }
 
-    ecs::Entity EntityFactory::spawnItemPickup(components::Pickup pickup, const sf::Vector2f position,
+    engine::ecs::Entity EntityFactory::spawnItemPickup(components::Pickup pickup, const sf::Vector2f position,
                                                const std::optional<sf::Sprite>& icon, const sf::Color fallback) {
         auto& ecs = world->getECS();
         const auto entity = ecs.createEntity();
-        auto& transform = ecs.addComponent<components::Transform>(entity);
+        auto& transform = ecs.addComponent<engine::components::Transform>(entity);
         transform.setPosition(position);
-        components::Drawable drawable;
+        engine::components::Drawable drawable;
         drawable.glow = game.getLook().pickups.lootGlow; // loot stands out against the dark
         if (icon) {
             transform.setScale({2.f, 2.f});
-            drawable.sprite = graphics::AnimatedSprite::fromSprite(*icon);
+            drawable.sprite = engine::graphics::AnimatedSprite::fromSprite(*icon);
         } else {
             // no icon: a small coloured diamond, so it can still be found
             constexpr float radius = 8.f;
@@ -296,17 +296,17 @@ namespace ms::scene_logic {
             for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], fallback};
             drawable.vertices = std::move(diamond);
         }
-        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
         ecs.addComponent<components::Pickup>(entity, std::move(pickup));
         return entity;
     }
 
-    ecs::Entity EntityFactory::spawnScrap(const int value, const sf::Vector2f position, const float life) {
+    engine::ecs::Entity EntityFactory::spawnScrap(const int value, const sf::Vector2f position, const float life) {
         auto& ecs = world->getECS();
-        auto& random = utility::random();
+        auto& random = engine::utility::random();
         const auto entity = ecs.createEntity();
         // a little off the wreck, so it doesn't sit under a dropped spell
-        ecs.addComponent<components::Transform>(entity).setPosition(
+        ecs.addComponent<engine::components::Transform>(entity).setPosition(
             position + sf::Vector2f(random.uniform(-12.f, 12.f), random.uniform(-12.f, 12.f)));
 
         // a gold diamond, a bit bigger for more scrap
@@ -315,10 +315,10 @@ namespace ms::scene_logic {
         const sf::Vector2f corners[] = {{0.f, -radius}, {radius * 0.7f, 0.f}, {0.f, radius}, {-radius * 0.7f, 0.f}};
         const auto& look = game.getLook().pickups;
         for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], look.scrapColor};
-        components::Drawable drawable;
+        engine::components::Drawable drawable;
         drawable.vertices = std::move(diamond);
         drawable.glow = look.scrapGlow;
-        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
         ecs.addComponent<components::Pickup>(entity,
                                              components::Pickup{.scrap = value, .lifeLeft = life, .magnetic = true});
         return entity;

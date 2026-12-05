@@ -11,7 +11,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Two world-space triangles to test with SAT. Laid out as 12 floats in a row,
     // which is what the kernel reads, so a list of these is uploaded as is.
     struct SatTrianglePair {

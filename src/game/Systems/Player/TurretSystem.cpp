@@ -1,22 +1,22 @@
-#include "TurretSystem.h"
+#include "game/Systems/Player/TurretSystem.h"
 
 #include <algorithm>
 
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Window/Mouse.hpp>
 
-#include "Components/Drawable.h"
-#include "Components/Player.h"
-#include "Components/Transform.h"
-#include "Components/TurretMountLayout.h"
-#include "ECS/World.h"
-#include "Inventory/Inventory.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Queries.h"
-#include "Systems/Targeting.h"
-#include "UI/Console.h"
-#include "UI/PointerCapture.h"
-#include "Utility/Math.h"
+#include "engine/Components/Drawable.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Transform.h"
+#include "game/Components/TurretMountLayout.h"
+#include "engine/ECS/World.h"
+#include "game/Inventory/Inventory.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Queries.h"
+#include "game/Systems/Targeting.h"
+#include "engine/UI/Console.h"
+#include "engine/UI/PointerCapture.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::systems {
     void TurretSystem::update(const float elapsedTime) {
@@ -30,9 +30,9 @@ namespace ms::systems {
 
         // the ships first: aiming may run Lua, which must not run inside the view
         ships.clear();
-        ecs.view<components::Player, components::Transform, components::Drawable, components::TurretMountLayout>().each(
-            [&](const ecs::Entity player, const components::Player&, const components::Transform&,
-                const components::Drawable& drawable, const components::TurretMountLayout&) {
+        ecs.view<components::Player, engine::components::Transform, engine::components::Drawable, components::TurretMountLayout>().each(
+            [&](const engine::ecs::Entity player, const components::Player&, const engine::components::Transform&,
+                const engine::components::Drawable& drawable, const components::TurretMountLayout&) {
                 // a destroyed ship's turrets stop aiming and firing
                 if (drawable.sprite && !isDead(ecs, player)) ships.push_back(player);
             });
@@ -58,7 +58,7 @@ namespace ms::systems {
     }
 
     bool TurretSystem::isFiring() {
-        const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !ui::Console::isOpen();
+        const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !engine::ui::Console::isOpen();
         const auto mouse = sf::Vector2f(sf::Mouse::getPosition(getWorld().getMainWindow()));
         // a click that started on the UI doesn't fire until the button is let go
         if (mouseDown && pointerCapture.capturesPointer(mouse)) suppressFiringUntilRelease = true;
@@ -69,12 +69,12 @@ namespace ms::systems {
 
     void TurretSystem::synchronizeTurretEntities() {
         auto& ecs = getWorld().getECS();
-        const auto destroy = [&ecs](std::optional<ecs::Entity>& entity) {
+        const auto destroy = [&ecs](std::optional<engine::ecs::Entity>& entity) {
             if (entity) ecs.destroyEntity(*entity);
             entity.reset();
         };
         // once the player ship is destroyed its turrets go with it
-        const bool playerExists = ecs.first<components::Player>() != ecs::NullEntity;
+        const bool playerExists = ecs.first<components::Player>() != engine::ecs::NullEntity;
         const auto mountCount = playerExists ? inventory.turretMountCount() : 0;
         while (turretEntities.size() > mountCount) {
             destroy(turretEntities.back());
@@ -95,29 +95,29 @@ namespace ms::systems {
             const bool created = !entity || !ecs.isEntityAlive(*entity);
             if (created) {
                 entity = ecs.createEntity();
-                ecs.addComponent<components::Transform>(*entity);
+                ecs.addComponent<engine::components::Transform>(*entity);
             }
             if (created || inventoryChanged) updateTurretSprite(*entity, turret->getIcon());
         }
     }
 
-    void TurretSystem::updateTurretSprite(const ecs::Entity entity, const sf::Sprite* icon) {
+    void TurretSystem::updateTurretSprite(const engine::ecs::Entity entity, const sf::Sprite* icon) {
         auto& ecs = getWorld().getECS();
         if (!icon) {
-            ecs.removeComponent<components::Drawable>(entity);
+            ecs.removeComponent<engine::components::Drawable>(entity);
             return;
         }
-        if (auto* drawable = ecs.tryGetComponent<components::Drawable>(entity); drawable && drawable->sprite) {
+        if (auto* drawable = ecs.tryGetComponent<engine::components::Drawable>(entity); drawable && drawable->sprite) {
             drawable->sprite->sprite = *icon;
             return;
         }
-        components::Drawable drawable;
-        drawable.sprite = graphics::AnimatedSprite::fromSprite(*icon);
-        ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+        engine::components::Drawable drawable;
+        drawable.sprite = engine::graphics::AnimatedSprite::fromSprite(*icon);
+        ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
     }
 
     std::optional<TurretSystem::ShotRequest> TurretSystem::updateTurret(
-        const ecs::Entity player, const std::size_t mountIndex, const sf::Vector2f mouseTarget,
+        const engine::ecs::Entity player, const std::size_t mountIndex, const sf::Vector2f mouseTarget,
         const float elapsedTime, const bool firing) {
         auto& ecs = getWorld().getECS();
         auto* turret = inventory.turretAt(mountIndex);
@@ -131,8 +131,8 @@ namespace ms::systems {
         }
 
         // where the hardpoint is now, from the ship's sprite and its layout
-        const auto* transform = ecs.tryGetComponent<components::Transform>(player);
-        const auto* drawable = ecs.tryGetComponent<components::Drawable>(player);
+        const auto* transform = ecs.tryGetComponent<engine::components::Transform>(player);
+        const auto* drawable = ecs.tryGetComponent<engine::components::Drawable>(player);
         const auto* layout = ecs.tryGetComponent<components::TurretMountLayout>(player);
         if (!transform || !drawable || !drawable->sprite || !layout || mountIndex >= layout->topLeftOffsets.size()) {
             return std::nullopt;
@@ -143,31 +143,31 @@ namespace ms::systems {
         // may run Lua: the pointers above are not used past this line
         const auto target = aimPoint(*turret, player, mountPosition, mouseTarget);
 
-        auto* turretTransform = ecs.tryGetComponent<components::Transform>(*turretEntities[mountIndex]);
+        auto* turretTransform = ecs.tryGetComponent<engine::components::Transform>(*turretEntities[mountIndex]);
         if (!turretTransform) return std::nullopt;
         turretTransform->setPosition(mountPosition);
         if (!target) return std::nullopt;
         const auto displacement = *target - mountPosition;
         if (displacement == sf::Vector2f{}) return std::nullopt;
 
-        turretTransform->setRotation(utility::rotationFromDirection(displacement));
+        turretTransform->setRotation(engine::utility::rotationFromDirection(displacement));
         // looked up again: the target function may have changed the inventory
         turret = inventory.turretAt(mountIndex);
         if (!firing || !turret || !turret->readyToShoot()) return std::nullopt;
         return ShotRequest{.mountIndex = mountIndex,
                            .owner = player,
                            .origin = mountPosition,
-                           .aimAngleRadians = utility::angleFromDirection(displacement).asRadians()};
+                           .aimAngleRadians = engine::utility::angleFromDirection(displacement).asRadians()};
     }
 
-    std::optional<sf::Vector2f> TurretSystem::aimPoint(const inventory::Turret& turret, const ecs::Entity player,
+    std::optional<sf::Vector2f> TurretSystem::aimPoint(const inventory::Turret& turret, const engine::ecs::Entity player,
                                                        const sf::Vector2f mountPosition,
                                                        const sf::Vector2f mouseTarget) const {
         if (turret.getTargetMode() == inventory::TurretTargetMode::Manual) return mouseTarget;
         auto& world = getWorld();
         if (const auto picked = turret.pickTarget(world, player, mountPosition)) {
             // an entity that is gone (or has no position) is no target
-            if (picked->entity != ecs::NullEntity) return positionOf(world.getECS(), picked->entity);
+            if (picked->entity != engine::ecs::NullEntity) return positionOf(world.getECS(), picked->entity);
             return picked->point;
         }
         // no target function (or it failed): auto turrets aim at the nearest enemy on screen

@@ -15,7 +15,7 @@
 #include <meta>
 #endif
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     // An Entity is a handle: the low 20 bits are the slot index, the high 12 bits
     // the slot's version. Destroying an entity bumps its slot's version, so an old
     // handle never matches the entity that later reuses the slot.

@@ -1,4 +1,4 @@
-#include "Console.h"
+#include "engine/UI/Console.h"
 
 #include <algorithm>
 #include <cstring>
@@ -6,11 +6,11 @@
 
 #include <sol/sol.hpp>
 
-#include "Nk.h"
-#include "Utility/Log.h"
-#include "nuklear_config.h"
+#include "engine/UI/Nk.h"
+#include "engine/Utility/Log.h"
+#include "engine/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     void Console::toggle() {
         openFlag = !openFlag;
         focusInput = openFlag;

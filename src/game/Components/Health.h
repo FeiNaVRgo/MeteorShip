@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
 namespace ms::components {
     struct Health {
@@ -13,7 +13,7 @@ namespace ms::components {
         // is only queued for removal once even across several simulation steps
         bool dead = false;
         // who dealt the most recent damage (the projectile's owner); NullEntity if unknown
-        ecs::Entity lastAttacker = ecs::NullEntity;
+        engine::ecs::Entity lastAttacker = engine::ecs::NullEntity;
 
         // After taking damage the entity ignores further damage for this many
         // seconds (0 = never invulnerable). HealthSystem counts invulnerableFor down.

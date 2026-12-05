@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace ms::utility {
+namespace ms::engine::utility {
     // The game simulates in fixed steps of this many seconds (60 a second). Rules that
     // count steps, such as Noita's "every frame", count these.
     inline constexpr float SimulationStep = 1.f / 60.f;

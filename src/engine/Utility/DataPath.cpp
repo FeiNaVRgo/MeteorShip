@@ -1,4 +1,4 @@
-#include "DataPath.h"
+#include "engine/Utility/DataPath.h"
 
 #include <stdexcept>
 #include <string>
@@ -14,7 +14,7 @@
     #include <windows.h>
 #endif
 
-namespace ms::utility {
+namespace ms::engine::utility {
     namespace {
         std::filesystem::path root;
 

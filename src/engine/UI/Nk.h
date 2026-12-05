@@ -24,9 +24,9 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "nuklear_config.h"
+#include "engine/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     // Pushes onto Nuklear's style stacks and pops all of it again when it goes out of scope.
     class StyleScope {
         nk_context* ctx;

@@ -1,8 +1,8 @@
-#include "SectorMap.h"
+#include "engine/Systems/Spatial/SectorMap.h"
 
 #include <algorithm>
 
-namespace ms::systems {
+namespace ms::engine::systems {
     namespace {
         // rounds towards minus infinity, so chunk -1 is in sector -1
         int floorDiv(const int value, const int divisor) {

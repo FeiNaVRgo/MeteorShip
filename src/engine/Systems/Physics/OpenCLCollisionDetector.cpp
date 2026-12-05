@@ -1,12 +1,12 @@
-#include "OpenCLCollisionDetector.h"
+#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "Utility/Log.h"
+#include "engine/Utility/Log.h"
 
-static_assert(sizeof(ms::systems::SatTrianglePair) == 12 * sizeof(float),
+static_assert(sizeof(ms::engine::systems::SatTrianglePair) == 12 * sizeof(float),
               "the OpenCL kernel reads each triangle pair as 12 floats");
 
 #if defined(METEORSHIP_HAS_OPENCL)
@@ -22,9 +22,9 @@ static_assert(sizeof(ms::systems::SatTrianglePair) == 12 * sizeof(float),
 #include <stdexcept>
 #include <utility>
 
-#include "Utility/DataPath.h"
+#include "engine/Utility/DataPath.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     namespace {
         void checkOpenCLError(const cl_int error, const char* operation) {
             if (error != CL_SUCCESS) {
@@ -258,7 +258,7 @@ namespace ms::systems {
 
 #else // built without OpenCL: the CPU path only
 
-namespace ms::systems {
+namespace ms::engine::systems {
     class OpenCLCollisionDetector::Impl {
         std::vector<std::string> deviceNames;
 
@@ -282,7 +282,7 @@ namespace ms::systems {
 
 #endif
 
-namespace ms::systems {
+namespace ms::engine::systems {
     OpenCLCollisionDetector::OpenCLCollisionDetector(const bool gpuOnly)
         : impl(std::make_unique<Impl>(gpuOnly)) {}
 

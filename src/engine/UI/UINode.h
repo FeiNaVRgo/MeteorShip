@@ -8,11 +8,11 @@
 #include <vector>
 #include <SFML/System/Vector2.hpp>
 
-#include "Widget.h"
+#include "engine/UI/Widget.h"
 
 struct nk_context;
 
-namespace ms::ui {
+namespace ms::engine::ui {
     enum class Alignment {
         TopLeft,
         TopCenter,

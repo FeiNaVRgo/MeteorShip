@@ -4,12 +4,12 @@
 #include <memory>
 #include <vector>
 
-#include "BTNodes/BTContext.h"
-#include "Components/BehaviorTree.h"
-#include "Components/ChunkMember.h"
-#include "ECS/ECS.h"
+#include "engine/BTNodes/BTContext.h"
+#include "engine/Components/BehaviorTree.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/ECS/ECS.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // a tree due to tick this step, with a share of it so it outlives its component
     struct DueTree {
         ecs::Entity entity;

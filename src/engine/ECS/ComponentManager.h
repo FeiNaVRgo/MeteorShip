@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include "ECS/Entity.h"
-#include "ECS/SparseSet.h"
+#include "engine/ECS/Entity.h"
+#include "engine/ECS/SparseSet.h"
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     // Owns one pool per component type. The pool type is a template, so the storage
     // can be swapped without touching the ECS:  BasicComponentManager<MyPool>.
     template<template<typename> class Pool = SparseSet>

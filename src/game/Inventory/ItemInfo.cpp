@@ -1,4 +1,4 @@
-#include "ItemInfo.h"
+#include "game/Inventory/ItemInfo.h"
 
 #include <cmath>
 #include <format>
@@ -6,9 +6,9 @@
 #include <utility>
 #include <variant>
 
-#include "Spell.h"
-#include "Turret.h"
-#include "Utility/Reflection.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
+#include "engine/Utility/Reflection.h"
 
 namespace ms::inventory {
     namespace {
@@ -17,7 +17,7 @@ namespace ms::inventory {
         // "bi_directional" -> "Bi directional"
         template<typename E>
         std::string displayName(const E value) {
-            std::string name = utility::enumName(value);
+            std::string name = engine::utility::enumName(value);
             for (auto& c : name) {
                 if (c == '_') c = ' ';
             }

@@ -8,12 +8,12 @@
 #include <boost/json.hpp>
 
 #include "TestFramework.h"
-#include "Inventory/Inventory.h"
-#include "Inventory/ItemInfo.h"
-#include "Inventory/Spell.h"
-#include "Inventory/Turret.h"
-#include "Utility/DataPath.h"
-#include "Utility/FileIO.h"
+#include "game/Inventory/Inventory.h"
+#include "game/Inventory/ItemInfo.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/FileIO.h"
 
 using namespace ms;
 using inventory::MoveAction;
@@ -214,14 +214,14 @@ TEST(a_turret_card_shows_every_stat_and_its_mana) {
 }
 
 TEST(shipped_spells_and_turrets_have_card_descriptions) {
-    utility::initDataRoot();
+    engine::utility::initDataRoot();
     for (const auto* category : {"spells", "turrets"}) {
-        const auto folder = utility::dataPath("assets/entities") / category;
+        const auto folder = engine::utility::dataPath("assets/entities") / category;
         int files = 0;
         for (const auto& entry : std::filesystem::directory_iterator(folder)) {
             if (entry.path().extension() != ".json") continue;
             ++files;
-            const auto value = boost::json::parse(utility::readTextFile(entry.path(), "definition"));
+            const auto value = boost::json::parse(engine::utility::readTextFile(entry.path(), "definition"));
             const auto* description = value.as_object().if_contains("description");
             const bool written = description && description->is_string() && !description->as_string().empty();
             if (!written) std::printf("  no description: %s\n", entry.path().string().c_str());

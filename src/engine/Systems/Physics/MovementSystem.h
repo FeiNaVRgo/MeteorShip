@@ -7,13 +7,13 @@
 
 #include <cmath>
 
-#include "Components/ChunkMember.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "ECS/ECS.h"
-#include "ECS/World.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/ECS.h"
+#include "engine/ECS/World.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     class MovementSystem : public ecs::System {
     public:
         void update(float deltaTime) override {

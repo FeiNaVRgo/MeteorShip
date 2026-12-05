@@ -15,10 +15,10 @@
 #include <boost/signals2/connection.hpp>
 #include <sol/sol.hpp>
 
-#include "Scripting/LuaCall.h"
-#include "Utility/Log.h"
+#include "engine/Scripting/LuaCall.h"
+#include "engine/Utility/Log.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     struct LoadedScript {
         // the path as the definitions name it, relative to the data folder
         std::string path;

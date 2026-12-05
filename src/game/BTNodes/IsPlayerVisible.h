@@ -3,11 +3,11 @@
 
 #include <behaviortree_cpp/condition_node.h>
 
-#include "BTNodes/EntityNode.h"
+#include "game/BTNodes/EntityNode.h"
 
 namespace ms::bt_nodes {
     // SUCCESS while the player is within sight_range of the entity; also written to player_visible
-    class IsPlayerVisible : public EntityNode<IsPlayerVisible, BT::ConditionNode, components::Transform> {
+    class IsPlayerVisible : public EntityNode<IsPlayerVisible, BT::ConditionNode, engine::components::Transform> {
     public:
         using EntityNode::EntityNode;
         static BT::PortsList providedPorts();

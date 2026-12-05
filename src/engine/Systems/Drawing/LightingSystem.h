@@ -6,14 +6,14 @@
 
 #include <SFML/Graphics/Rect.hpp>
 
-#include "Components/ChunkMember.h"
-#include "Components/Light.h"
-#include "Components/Transform.h"
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Graphics/RenderPipeline.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/Light.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "engine/Graphics/RenderPipeline.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Ages timed lights (flashes) and hands every Light in view to the render pipeline.
     class LightingSystem : public ecs::System {
         // a smooth wobble in -1..1 that differs per light; not the game's RNG, so

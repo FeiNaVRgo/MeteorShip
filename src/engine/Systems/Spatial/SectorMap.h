@@ -11,9 +11,9 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Systems/Spatial/ChunkGrid.h"
+#include "engine/Systems/Spatial/ChunkGrid.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // One thing a structure is made of, where its plan put it (Lua: plan:obstacle...).
     struct StructurePiece {
         enum class Kind : std::uint8_t { Obstacle, Enemy, Scrap };

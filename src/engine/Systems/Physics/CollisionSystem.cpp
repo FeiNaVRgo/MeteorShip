@@ -1,4 +1,4 @@
-#include "CollisionSystem.h"
+#include "engine/Systems/Physics/CollisionSystem.h"
 
 #include <algorithm>
 #include <ranges>
@@ -8,17 +8,17 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Components/BoundingBox.h"
-#include "Components/CollisionShape.h"
-#include "Components/Transform.h"
-#include "ECS/World.h"
-#include "Systems/Physics/CollisionGeometry.h"
-#include "Systems/Physics/OpenCLCollisionDetector.h"
-#include "Systems/Spatial/BroadPhase.h"
-#include "Utility/Math.h"
-#include "Utility/Timing.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/CollisionShape.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/World.h"
+#include "engine/Systems/Physics/CollisionGeometry.h"
+#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
+#include "engine/Systems/Spatial/BroadPhase.h"
+#include "engine/Utility/Math.h"
+#include "engine/Utility/Timing.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     void CollisionSystem::transformShape(const std::size_t shapeIndex) {
         const auto& shape = shapes[shapeIndex];
         const auto& transform =

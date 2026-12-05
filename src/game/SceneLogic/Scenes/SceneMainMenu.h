@@ -1,7 +1,7 @@
 #ifndef METEORSHIP_SCENEMAINMENU_H
 #define METEORSHIP_SCENEMAINMENU_H
 
-#include "SceneBase.h"
+#include "game/SceneLogic/Scenes/SceneBase.h"
 
 namespace ms::scene_logic::scenes {
     // the title screen: play, settings, exit

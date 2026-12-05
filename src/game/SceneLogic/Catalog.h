@@ -9,10 +9,10 @@
 #include <string_view>
 #include <vector>
 
-#include "Content/Definitions.h"
-#include "Inventory/Inventory.h"
-#include "SceneLogic/Shop.h"
-#include "Utility/StringMap.h"
+#include "game/Content/Definitions.h"
+#include "game/Inventory/Inventory.h"
+#include "game/SceneLogic/Shop.h"
+#include "engine/Utility/StringMap.h"
 
 namespace ms::content {
     class DefinitionLoader;
@@ -20,8 +20,8 @@ namespace ms::content {
 
 namespace ms::scene_logic {
     class Catalog {
-        utility::StringMap<inventory::Spell> spells;
-        utility::StringMap<inventory::Turret> turrets;
+        engine::utility::StringMap<inventory::Spell> spells;
+        engine::utility::StringMap<inventory::Turret> turrets;
         std::vector<content::EnemyDefinition> enemies;
         std::vector<content::ChunkGeneratorDefinition> chunkGenerators;
         std::vector<content::ObstacleDefinition> obstacles;

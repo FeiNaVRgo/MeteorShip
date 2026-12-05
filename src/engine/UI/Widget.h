@@ -11,9 +11,9 @@
 #include <variant>
 #include <vector>
 #include <SFML/Graphics/Sprite.hpp>
-#include "nuklear_config.h"
+#include "engine/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     namespace widgets {
         struct LabelWidget {
             std::string text;

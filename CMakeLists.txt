@@ -27,12 +27,13 @@ find_package(sol2 CONFIG REQUIRED)
 # ---- Sources ----
 # src/engine: what any game built on this engine could use: the ECS, rendering, physics,
 #             chunks and spatial index, audio, the Lua runtime and sf.* bindings, the UI kit.
-#             It never includes anything from src/game.
+#             Namespace ms::engine. It never uses anything from src/game.
 # src/game:   MeteorShip itself: its components and systems, content, inventory, scenes,
-#             the Game class and the Lua API that scripts use.
-# Both folders are include roots, so includes stay short ("ECS/World.h", "Inventory/Spell.h").
-# The engine is a library of its own that can't see src/game, so a game include in engine
-# code fails to build instead of quietly tying the two together.
+#             the Game class and the Lua API that scripts use. Namespace ms; it names engine
+#             things as engine::... (engine::World, engine::ecs::Entity).
+# Includes start at src/ and say which side they come from: "engine/ECS/World.h",
+# "game/Inventory/Spell.h". The check_engine_includes target stops the build when an
+# engine file includes anything from src/game.
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.cpp")
 file(GLOB_RECURSE ENGINE_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.h")
 file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.cpp")
@@ -41,11 +42,19 @@ file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/
 set(DATA_PATH_SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Utility/DataPath.cpp")
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/Utility/DataPath\\.cpp$")
 
-# An OBJECT library: compiled once, and every engine object goes into each executable
-# that links it (the game and the unit tests), as if its files were listed there.
-add_library(MeteorShipEngine OBJECT ${ENGINE_INCLUDE} ${ENGINE_SOURCES})
-target_include_directories(MeteorShipEngine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/engine")
+# A static library (libMeteorShipEngine.a): compiled once, and each executable that links
+# it (the game, the unit tests) takes only the engine objects it uses.
+add_library(MeteorShipEngine STATIC ${ENGINE_INCLUDE} ${ENGINE_SOURCES})
+target_include_directories(MeteorShipEngine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(MeteorShipEngine PUBLIC -freflection)
+
+# Runs on every build (it only reads the engine's files) and fails it when engine code
+# includes game code, so the engine stays usable without src/game.
+add_custom_target(check_engine_includes
+        COMMAND ${CMAKE_COMMAND} "-DENGINE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src/engine"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckEngineIncludes.cmake"
+        VERBATIM)
+add_dependencies(MeteorShipEngine check_engine_includes)
 
 target_compile_definitions(MeteorShipEngine PUBLIC
         # Match BehaviorTree.CPP's expected-lite ABI when its headers are used with C++26.
@@ -76,7 +85,6 @@ add_executable(${PROJECT_NAME}
         ${GAME_SOURCES}
         "${DATA_PATH_SOURCE}"
 )
-target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/game")
 target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipEngine)
 
 # ---- Unit tests (run with ctest, or the MeteorShipTests target in CLion) ----
@@ -101,7 +109,6 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Shop.cpp"
             "${DATA_PATH_SOURCE}"
     )
-    target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/game")
     target_link_libraries(MeteorShipTests PRIVATE MeteorShipEngine)
     # the tests read the OpenCL kernel straight from the source folder
     target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

@@ -13,10 +13,10 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/ECS.h"
-#include "Systems/Spatial/ChunkGrid.h"
+#include "engine/ECS/ECS.h"
+#include "engine/Systems/Spatial/ChunkGrid.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Where a chunk is in its life. A chunk that isn't in the map is unloaded: nothing of
     // it is in the world, apart from its save when it was generated before.
     enum class ChunkState : std::uint8_t {

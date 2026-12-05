@@ -9,23 +9,21 @@
 #include <filesystem>
 #include <vector>
 
-#include "Content/Definitions.h"
+#include "game/Content/Definitions.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     class ScriptManager;
 }
-
-namespace ms::utility {
+namespace ms::engine::utility {
     class AssetManager;
 }
-
 namespace ms::content {
     class DefinitionLoader {
-        scripting::ScriptManager& scripts;
-        const utility::AssetManager& assets;
+        engine::scripting::ScriptManager& scripts;
+        const engine::utility::AssetManager& assets;
 
     public:
-        DefinitionLoader(scripting::ScriptManager& scripts, const utility::AssetManager& assets)
+        DefinitionLoader(engine::scripting::ScriptManager& scripts, const engine::utility::AssetManager& assets)
             : scripts(scripts), assets(assets) {}
 
         [[nodiscard]] std::vector<SpellDefinition> loadSpells() const;

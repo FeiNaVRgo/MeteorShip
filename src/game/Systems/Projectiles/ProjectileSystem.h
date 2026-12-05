@@ -4,23 +4,23 @@
 #include <algorithm>
 #include <vector>
 
-#include "Components/Projectile.h"
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Projectiles/ProjectileSpawner.h"
+#include "game/Components/Projectile.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::systems {
     // Runs projectiles' on_update hooks, ages them, and ends them when their life or
     // their trigger timer runs out (releasing the payload where the spell says so).
-    class ProjectileSystem : public ecs::System {
+    class ProjectileSystem : public engine::ecs::System {
         using Hooks = inventory::SharedList<inventory::ProjectileModifierHook>;
         struct Updating {
-            ecs::Entity entity;
+            engine::ecs::Entity entity;
             Hooks hooks;
         };
         struct Expired {
-            ecs::Entity entity;
+            engine::ecs::Entity entity;
             Hooks hooks;
             bool releasePayload;
         };
@@ -41,7 +41,7 @@ namespace ms::systems {
             // on_update first, after a view that only collects: a hook may add or remove
             // projectiles, which must not happen while a view walks them (ECS audit, ECS2)
             updating.clear();
-            ecs.view<components::Projectile>().each([this](const ecs::Entity entity,
+            ecs.view<components::Projectile>().each([this](const engine::ecs::Entity entity,
                                                            const components::Projectile& projectile) {
                 if (!projectile.pendingRemoval && hasUpdateHook(projectile.modifierHooks)) {
                     updating.push_back({entity, projectile.modifierHooks});
@@ -57,7 +57,7 @@ namespace ms::systems {
             updating.clear();
 
             expired.clear();
-            ecs.view<components::Projectile>().each([&](const ecs::Entity entity, components::Projectile& projectile) {
+            ecs.view<components::Projectile>().each([&](const engine::ecs::Entity entity, components::Projectile& projectile) {
                 if (projectile.pendingRemoval) return;
                 const auto& hooks = projectile.modifierHooks;
                 projectile.age += deltaTime;

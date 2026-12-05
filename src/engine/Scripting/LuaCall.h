@@ -8,9 +8,9 @@
 
 #include <sol/sol.hpp>
 
-#include "Utility/Log.h"
+#include "engine/Utility/Log.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     // Logs the error held by a failed result (once per `what`) and returns false.
     inline bool checkLuaResult(const sol::protected_function_result& result, const std::string_view what) {
         if (result.valid()) return true;

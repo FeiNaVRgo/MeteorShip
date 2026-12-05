@@ -1,4 +1,4 @@
-#include "SceneMain.h"
+#include "game/SceneLogic/Scenes/SceneMain.h"
 
 #include <algorithm>
 #include <chrono>
@@ -9,55 +9,55 @@
 #include <stdexcept>
 #include <utility>
 
-#include "Components/ChunkMember.h"
-#include "Components/Enemy.h"
-#include "Components/Health.h"
-#include "Components/Obstacle.h"
-#include "Components/Pickup.h"
-#include "Components/Projectile.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "Content/DefinitionLoader.h"
-#include "Game.h"
-#include "Graphics/OffscreenIndicators.h"
-#include "Systems/Behavior/BehaviorSystem.h"
-#include "Systems/Drawing/AnimationSystem.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Drawing/DrawingSystem.h"
-#include "Systems/Drawing/LightingSystem.h"
-#include "Systems/Drawing/ShaderEffectSystem.h"
-#include "Systems/Enemy/EnemyWeaponSystem.h"
-#include "Systems/Health/HealthSystem.h"
-#include "Systems/Physics/CollisionResponseSystem.h"
-#include "Systems/Physics/CollisionSystem.h"
-#include "Systems/Physics/HitResponseSystem.h"
-#include "Systems/Physics/HitSystem.h"
-#include "Systems/Physics/MovementSystem.h"
-#include "Systems/Pickup/PickupSystem.h"
-#include "Systems/Player/PlayerSystem.h"
-#include "Systems/Player/TurretSystem.h"
-#include "Systems/Projectiles/ProjectileSystem.h"
-#include "Systems/Queries.h"
-#include "Systems/Spatial/ChunkSystem.h"
-#include "Systems/Spatial/CullingSystem.h"
-#include "Systems/Spatial/SpatialIndexSystem.h"
-#include "UI/Console.h"
-#include "UI/ItemCard.h"
-#include "Utility/DataPath.h"
-#include "Utility/Log.h"
-#include "Utility/Random.h"
-#include "nuklear_config.h"
+#include "engine/Components/ChunkMember.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/Health.h"
+#include "engine/Components/Obstacle.h"
+#include "game/Components/Pickup.h"
+#include "game/Components/Projectile.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "game/Content/DefinitionLoader.h"
+#include "game/Game.h"
+#include "game/Graphics/OffscreenIndicators.h"
+#include "engine/Systems/Behavior/BehaviorSystem.h"
+#include "engine/Systems/Drawing/AnimationSystem.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Drawing/DrawingSystem.h"
+#include "engine/Systems/Drawing/LightingSystem.h"
+#include "game/Systems/Drawing/ShaderEffectSystem.h"
+#include "game/Systems/Enemy/EnemyWeaponSystem.h"
+#include "game/Systems/Health/HealthSystem.h"
+#include "game/Systems/Physics/CollisionResponseSystem.h"
+#include "engine/Systems/Physics/CollisionSystem.h"
+#include "game/Systems/Physics/HitResponseSystem.h"
+#include "game/Systems/Physics/HitSystem.h"
+#include "engine/Systems/Physics/MovementSystem.h"
+#include "game/Systems/Pickup/PickupSystem.h"
+#include "game/Systems/Player/PlayerSystem.h"
+#include "game/Systems/Player/TurretSystem.h"
+#include "game/Systems/Projectiles/ProjectileSystem.h"
+#include "game/Systems/Queries.h"
+#include "game/Systems/Spatial/ChunkSystem.h"
+#include "game/Systems/Spatial/CullingSystem.h"
+#include "engine/Systems/Spatial/SpatialIndexSystem.h"
+#include "engine/UI/Console.h"
+#include "game/UI/ItemCard.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/Random.h"
+#include "engine/nuklear_config.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
         // Draws the frame once per render view (scene, glow buffer, bloom, final) and
         // saves each as <folder>/frame_<time>_<view>.png. The window is left showing
         // the view that was selected before.
-        void captureFrame(sf::RenderWindow& window, graphics::RenderPipeline& pipeline,
+        void captureFrame(sf::RenderWindow& window, engine::graphics::RenderPipeline& pipeline,
                           const std::filesystem::path& folder) {
-            using View = graphics::RenderPipeline::DebugView;
+            using View = engine::graphics::RenderPipeline::DebugView;
             if (folder.empty()) {
-                logging::warn("no screenshots folder, frame not captured");
+                engine::logging::warn("no screenshots folder, frame not captured");
                 return;
             }
             std::error_code error;
@@ -74,11 +74,11 @@ namespace ms::scene_logic::scenes {
                 pipeline.present(window);
                 grab.update(window);
                 const auto file = folder / std::format("frame_{}_{}.png", stamp, name);
-                if (!grab.copyToImage().saveToFile(file)) logging::error("could not save {}", file.string());
+                if (!grab.copyToImage().saveToFile(file)) engine::logging::error("could not save {}", file.string());
             }
             while (pipeline.debugView() != selected) pipeline.cycleDebugView();
             pipeline.present(window);
-            logging::info("frame captured to {}", (folder / std::format("frame_{}_*.png", stamp)).string());
+            engine::logging::info("frame captured to {}", (folder / std::format("frame_{}_*.png", stamp)).string());
         }
     }
 
@@ -111,29 +111,29 @@ namespace ms::scene_logic::scenes {
         registerSystems();
         // Lua's world:spawn_enemy (summoners, enemies that split on death...); full health,
         // facing the ship. Logged and NullEntity when the id is unknown or it fails.
-        world->setEnemySpawner([this](const std::string& id, const sf::Vector2f position) -> ecs::Entity {
+        world->setEnemySpawner([this](const std::string& id, const sf::Vector2f position) -> engine::ecs::Entity {
             const auto* definition = catalog.findEnemy(id);
             if (!definition) {
-                logging::writeOnce<logging::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
-                return ecs::NullEntity;
+                engine::logging::writeOnce<engine::logging::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
+                return engine::ecs::NullEntity;
             }
             const auto* ship = playerTransform();
             try {
                 return factory.createEnemy(*definition, position, 1.f,
                                            ship ? std::optional(ship->getPosition()) : std::nullopt);
             } catch (const std::exception& error) {
-                logging::writeOnce<logging::Level::Error>("spawn_enemy failed " + id, "spawn_enemy '{}' failed: {}",
+                engine::logging::writeOnce<engine::logging::Level::Error>("spawn_enemy failed " + id, "spawn_enemy '{}' failed: {}",
                                                           id, error.what());
-                return ecs::NullEntity;
+                return engine::ecs::NullEntity;
             }
         });
         // Lua's world:spawn_obstacle, chunk generators and structures; NullEntity for an unknown id
         world->setObstacleSpawner([this](const std::string& id, const sf::Vector2f position,
-                                         const components::ObstaclePlacement& placement) -> ecs::Entity {
+                                         const engine::components::ObstaclePlacement& placement) -> engine::ecs::Entity {
             const auto* definition = catalog.findObstacle(id);
             if (!definition) {
-                logging::writeOnce<logging::Level::Warn>("unknown obstacle " + id, "Unknown obstacle '{}'", id);
-                return ecs::NullEntity;
+                engine::logging::writeOnce<engine::logging::Level::Warn>("unknown obstacle " + id, "Unknown obstacle '{}'", id);
+                return engine::ecs::NullEntity;
             }
             return factory.createObstacle(*definition, position, placement);
         });
@@ -141,7 +141,7 @@ namespace ms::scene_logic::scenes {
         world->setScrapSpawner([this](const int value, const sf::Vector2f position, const float life) {
             return factory.spawnScrap(value, position, life);
         });
-        ui.root = std::make_unique<ui::UINode>();
+        ui.root = std::make_unique<engine::ui::UINode>();
         inventoryPanel.build(*ui.root);
         // an item dragged out of the inventory is thrown into space towards the mouse
         inventoryPanel.setThrowHandler([this](const inventory::SlotAddress& source, const sf::Vector2f releasedAt) {
@@ -157,13 +157,13 @@ namespace ms::scene_logic::scenes {
                                                                    catalog.getStructures(), catalog.getObstacles());
         world->registerSystem<systems::PlayerSystem>();
         world->registerSystem<systems::ProjectileSystem>();
-        world->registerSystem<systems::MovementSystem>();
-        behaviorSystem = &world->registerSystem<systems::BehaviorSystem>();
-        world->registerSystem<systems::SpatialIndexSystem>();
+        world->registerSystem<engine::systems::MovementSystem>();
+        behaviorSystem = &world->registerSystem<engine::systems::BehaviorSystem>();
+        world->registerSystem<engine::systems::SpatialIndexSystem>();
         world->registerSystem<systems::CullingSystem>();
         auto& collisionResponse = world->registerSystem<systems::CollisionResponseSystem>();
-        collisionSystem = &world->registerSystem<systems::CollisionSystem>(
-            [&collisionResponse](const Event::CollisionDetected& event) {
+        collisionSystem = &world->registerSystem<engine::systems::CollisionSystem>(
+            [&collisionResponse](const engine::Event::CollisionDetected& event) {
                 return collisionResponse.resolveCollision(event);
             });
         world->registerSystem<systems::HitSystem>();
@@ -174,16 +174,16 @@ namespace ms::scene_logic::scenes {
         pickupSystem = &world->registerSystem<systems::PickupSystem>([this](const components::Pickup& pickup) {
             return collectPickup(pickup);
         });
-        animationSystem = &world->registerSystem<systems::AnimationSystem>();
+        animationSystem = &world->registerSystem<engine::systems::AnimationSystem>();
         shaderEffectSystem = &world->registerSystem<systems::ShaderEffectSystem>();
-        lightingSystem = &world->registerSystem<systems::LightingSystem>();
+        lightingSystem = &world->registerSystem<engine::systems::LightingSystem>();
         world->registerSystem<systems::DrawingSystem>();
     }
 
     void SceneMain::subscribe() {
-        listen<Event::RemoveEntity>([this](const Event::RemoveEntity& e) { world->getECS().destroyEntity(e.entity); });
-        listen<Event::EntityDied>([this](const Event::EntityDied& e) { onEntityDied(e); });
-        listen<Event::PlayerDied>([this](const Event::PlayerDied&) { enterGameOver(); });
+        listen<engine::Event::RemoveEntity>([this](const engine::Event::RemoveEntity& e) { world->getECS().destroyEntity(e.entity); });
+        listen<engine::Event::EntityDied>([this](const engine::Event::EntityDied& e) { onEntityDied(e); });
+        listen<engine::Event::PlayerDied>([this](const engine::Event::PlayerDied&) { enterGameOver(); });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             if (key.code == sf::Keyboard::Key::F1) world->debugDraw = !world->debugDraw;
             // final image / scene / glow buffer / bloom / light buffer / normals
@@ -229,9 +229,9 @@ namespace ms::scene_logic::scenes {
 
         // every run gets its own seed, logged so the run can be played again (L12)
         const std::uint64_t fixedSeed = game.getSettings()->gameplay.seed;
-        const std::uint64_t seed = fixedSeed != 0 ? fixedSeed : utility::Random::freshSeed();
-        utility::random().reseed(seed);
-        logging::info("Run seed {}{}", seed, fixedSeed != 0 ? " (fixed in settings.json)" : "");
+        const std::uint64_t seed = fixedSeed != 0 ? fixedSeed : engine::utility::Random::freshSeed();
+        engine::utility::random().reseed(seed);
+        engine::logging::info("Run seed {}{}", seed, fixedSeed != 0 ? " (fixed in settings.json)" : "");
 
         inventory.restoreLoadout(startingLoadout);
         inventoryPanel.setBlocker(std::nullopt);
@@ -251,7 +251,7 @@ namespace ms::scene_logic::scenes {
         // handling and health come from the ship file, read every run so they can be
         // tuned without rebuilding
         const auto ship = content::DefinitionLoader{game.getScripts(), game.getAssetManager()}.loadShip(
-            utility::dataPath(shipConfigPath), inventory::DefaultTurretMountCount);
+            engine::utility::dataPath(shipConfigPath), inventory::DefaultTurretMountCount);
         playerEntity = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
         // how this ship collects things (its "pickups"), read every run like the rest
         pickupSystem->setTuning(ship.pickups);
@@ -259,17 +259,17 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::startWaves() {
         if (catalog.getEnemies().empty()) {
-            logging::warn("No enemy definitions loaded; the main scene starts without enemies");
+            engine::logging::warn("No enemy definitions loaded; the main scene starts without enemies");
             waves.reset({});
             return;
         }
         // the file is read on every run, so wave edits show up on Restart
         spawnFunctions.clear();
         try {
-            waves.reset(loadWavePlan(utility::dataPath(waveFilePath)));
-            if (waves.empty()) logging::warn("{} has no waves", waveFilePath);
+            waves.reset(loadWavePlan(engine::utility::dataPath(waveFilePath)));
+            if (waves.empty()) engine::logging::warn("{} has no waves", waveFilePath);
         } catch (const std::exception& error) {
-            logging::error("{}; using a single endless wave instead", error.what());
+            engine::logging::error("{}; using a single endless wave instead", error.what());
             waves.reset(fallbackWavePlan(catalog.getEnemies().front().id));
         }
     }
@@ -278,7 +278,7 @@ namespace ms::scene_logic::scenes {
         connections.clear();
         world->clear();
         // the run's entities are all gone, and so are their ecs:state tables
-        game.getScripts().forgetEntityState([](ecs::Entity) { return false; });
+        game.getScripts().forgetEntityState([](engine::ecs::Entity) { return false; });
         playerEntity.reset();
         spawnRequests.clear();
         pendingAction = ui::RunMenuChoice::None;
@@ -288,15 +288,15 @@ namespace ms::scene_logic::scenes {
         // other scenes draw with the plain window view
         // (sized to the current window, so menus aren't stretched after a resize)
         auto& window = game.getMainWindow();
-        window.setView(utility::pixelView(sf::Vector2f(window.getSize())));
+        window.setView(engine::utility::pixelView(sf::Vector2f(window.getSize())));
     }
 
     components::Health* SceneMain::playerHealth() const {
         return playerEntity ? world->getECS().tryGetComponent<components::Health>(*playerEntity) : nullptr;
     }
 
-    const components::Transform* SceneMain::playerTransform() const {
-        return playerEntity ? world->getECS().tryGetComponent<components::Transform>(*playerEntity) : nullptr;
+    const engine::components::Transform* SceneMain::playerTransform() const {
+        return playerEntity ? world->getECS().tryGetComponent<engine::components::Transform>(*playerEntity) : nullptr;
     }
 
     ui::HullReading SceneMain::playerHull() const {
@@ -374,15 +374,15 @@ namespace ms::scene_logic::scenes {
     void SceneMain::drawEnemyIndicators() {
         indicatorPositions.clear();
         // not the frozen ones out in loaded chunks
-        world->getECS().view<components::Enemy, components::Transform>(ecs::exclude<components::Dormant>).each(
-            [this](const ecs::Entity, const components::Enemy&, const components::Transform& transform) {
+        world->getECS().view<components::Enemy, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
+            [this](const engine::ecs::Entity, const components::Enemy&, const engine::components::Transform& transform) {
                 indicatorPositions.push_back(transform.getPosition());
             });
         graphics::drawOffscreenIndicators(game.getMainWindow(), world->getCamera(), indicatorPositions);
     }
 
     void SceneMain::step(const float deltaTime) {
-        stepTime.add(utility::measureSeconds([&] { world->getECS().update(deltaTime); }));
+        stepTime.add(engine::utility::measureSeconds([&] { world->getECS().update(deltaTime); }));
         behaviorTime.add(behaviorSystem->lastUpdateSeconds);
         chunkTime.add(chunkSystem->lastUpdateSeconds);
         collisionTime.add(collisionSystem->lastUpdateSeconds);
@@ -392,7 +392,7 @@ namespace ms::scene_logic::scenes {
         // ecs:state tables of whatever was removed this step, however it was removed
         auto& entities = world->getECS();
         game.getScripts().forgetEntityState(
-            [&entities](const ecs::Entity entity) { return entities.isEntityAlive(entity); });
+            [&entities](const engine::ecs::Entity entity) { return entities.isEntityAlive(entity); });
         if (state != GameState::Playing) return;
 
         stats.timeSurvived += deltaTime;
@@ -400,13 +400,13 @@ namespace ms::scene_logic::scenes {
         if (!shopOpen && !shop.empty() && waves.betweenWaves() && waves.waveNumber() > shopWave) openShop();
         // a chunk's own enemies (sentries waiting out in space) don't hold the next wave back
         auto& ecs = world->getECS();
-        const auto waveEnemies = ecs.count<components::Enemy>() - ecs.count<components::Enemy, components::ChunkMember>();
+        const auto waveEnemies = ecs.count<components::Enemy>() - ecs.count<components::Enemy, engine::components::ChunkMember>();
         if (!shopOpen) waves.update(deltaTime, waveEnemies, spawnRequests);
         if (waves.waveNumber() != announcedWave) {
             announcedWave = waves.waveNumber();
             // its sound and look are in actions.json
-            systems::triggerAction(*world, "wave_start", ecs::NullEntity);
-            world->getEventDispatcher().push(Event::WaveStarted{.wave = announcedWave});
+            systems::triggerAction(*world, "wave_start", engine::ecs::NullEntity);
+            world->getEventDispatcher().push(engine::Event::WaveStarted{.wave = announcedWave});
         }
         spawnWaveEnemies();
     }
@@ -421,10 +421,10 @@ namespace ms::scene_logic::scenes {
                 // a Lua spawn function's place, or the entry's pattern (E6)
                 std::optional<sf::Vector2f> position;
                 if (!request.spawnFunction.empty()) position = luaSpawnPosition(request);
-                if (!position) position = spawnPosition(request, world->getCamera(), utility::random());
+                if (!position) position = spawnPosition(request, world->getCamera(), engine::utility::random());
                 factory.createEnemy(*definition, *position, request.healthScale, facing);
             } catch (const std::exception& error) {
-                logging::writeOnce<logging::Level::Error>("spawn " + definition->id, "Failed to spawn enemy '{}': {}",
+                engine::logging::writeOnce<engine::logging::Level::Error>("spawn " + definition->id, "Failed to spawn enemy '{}': {}",
                                                           definition->id, error.what());
             }
         }
@@ -439,13 +439,13 @@ namespace ms::scene_logic::scenes {
             try {
                 function = game.getScripts().function(waves.script(), name);
             } catch (const std::exception& error) {
-                logging::writeOnce<logging::Level::Error>(what + " load", "{}: {}", what, error.what());
+                engine::logging::writeOnce<engine::logging::Level::Error>(what + " load", "{}: {}", what, error.what());
                 return std::nullopt;
             }
         }
         if (!function.defined()) {
             if (!function.isDisabled()) {
-                logging::writeOnce<logging::Level::Warn>(what + " missing", "{} isn't defined in {}; using ring spawns",
+                engine::logging::writeOnce<engine::logging::Level::Warn>(what + " missing", "{} isn't defined in {}; using ring spawns",
                                                          what, waves.script());
             }
             return std::nullopt;
@@ -467,12 +467,12 @@ namespace ms::scene_logic::scenes {
         if (result->get_type() == sol::type::userdata && result->get<sol::object>().is<sf::Vector2f>()) {
             return result->get<sf::Vector2f>();
         }
-        logging::writeOnce<logging::Level::Warn>(what + " answer", "{} must return an sf.Vector2f; using ring spawns",
+        engine::logging::writeOnce<engine::logging::Level::Warn>(what + " answer", "{} must return an sf.Vector2f; using ring spawns",
                                                  what);
         return std::nullopt;
     }
 
-    void SceneMain::onEntityDied(const Event::EntityDied& event) {
+    void SceneMain::onEntityDied(const engine::Event::EntityDied& event) {
         // the entity is removed by a RemoveEntity queued after this event,
         // so its components can still be read here
         auto& ecs = world->getECS();
@@ -488,12 +488,12 @@ namespace ms::scene_logic::scenes {
         if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(event.entity)) {
             onEnemyKilled(event.entity, catalog.findEnemy(enemy->definitionId), position);
         }
-        if (ecs.hasComponent<components::Obstacle>(event.entity)) onObstacleDestroyed(event.entity, position);
+        if (ecs.hasComponent<engine::components::Obstacle>(event.entity)) onObstacleDestroyed(event.entity, position);
         // the entity is still there, so its own "death" effects (explosion, sound) can find it
         systems::triggerAction(*world, "death", event.entity, position, {.source = event.killer});
     }
 
-    void SceneMain::onEnemyKilled(const ecs::Entity enemy, const content::EnemyDefinition* definition,
+    void SceneMain::onEnemyKilled(const engine::ecs::Entity enemy, const content::EnemyDefinition* definition,
                                   const std::optional<sf::Vector2f> position) {
         if (state == GameState::GameOver) return;
         stats.score += world->getECS().getComponent<components::Enemy>(enemy).scoreValue;
@@ -501,19 +501,19 @@ namespace ms::scene_logic::scenes {
         if (!definition || !position) return;
         if (definition->scrap > 0) factory.spawnScrap(definition->scrap, *position);
 
-        auto& random = utility::random();
+        auto& random = engine::utility::random();
         if (definition->loot.empty() || definition->dropChance <= 0.f || !random.chance(definition->dropChance)) return;
         factory.spawnSpellPickup(definition->loot[random.integer<std::size_t>(0, definition->loot.size() - 1)],
                                  *position);
     }
 
-    void SceneMain::onObstacleDestroyed(const ecs::Entity obstacle, const std::optional<sf::Vector2f> position) {
+    void SceneMain::onObstacleDestroyed(const engine::ecs::Entity obstacle, const std::optional<sf::Vector2f> position) {
         auto& ecs = world->getECS();
         // copied: spawning adds components, which may move this one
-        const auto rock = ecs.getComponent<components::Obstacle>(obstacle);
+        const auto rock = ecs.getComponent<engine::components::Obstacle>(obstacle);
         const auto* definition = catalog.findObstacle(rock.definitionId);
         if (!definition || !position) return;
-        const auto* body = ecs.tryGetComponent<components::Rigidbody>(obstacle);
+        const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(obstacle);
         const sf::Vector2f drift = body ? body->velocity : sf::Vector2f{};
         // as much scrap as there was rock
         const int value = static_cast<int>(std::lround(static_cast<float>(definition->scrap) * rock.scale * rock.scale));
@@ -522,7 +522,7 @@ namespace ms::scene_logic::scenes {
         const float pieceScale = rock.scale * definition->splitScale;
         const auto* piece = definition->splitInto.empty() ? nullptr : catalog.findObstacle(definition->splitInto);
         if (!piece || definition->splitCount <= 0 || pieceScale < definition->splitMinScale) return;
-        auto& random = utility::random();
+        auto& random = engine::utility::random();
         const float turn = random.uniform(0.f, 360.f);
         for (int i = 0; i < definition->splitCount; ++i) {
             // spread evenly around, flying apart from where the rock was
@@ -541,7 +541,7 @@ namespace ms::scene_logic::scenes {
     bool SceneMain::collectPickup(const components::Pickup& pickup) {
         if (pickup.scrap > 0) {
             scrap += pickup.scrap;
-            systems::triggerAction(*world, "pickup_scrap", playerEntity.value_or(ecs::NullEntity));
+            systems::triggerAction(*world, "pickup_scrap", playerEntity.value_or(engine::ecs::NullEntity));
             return true;
         }
         // an item: it goes back into the inventory just as it was thrown out
@@ -562,8 +562,8 @@ namespace ms::scene_logic::scenes {
             return false;
         }
         inventoryPanel.showMessage("Picked up " + name + ".");
-        systems::triggerAction(*world, "pickup", playerEntity.value_or(ecs::NullEntity));
-        logging::info("Picked up {}", name);
+        systems::triggerAction(*world, "pickup", playerEntity.value_or(engine::ecs::NullEntity));
+        engine::logging::info("Picked up {}", name);
         return true;
     }
 
@@ -582,7 +582,7 @@ namespace ms::scene_logic::scenes {
         const auto velocity = direction * pickupSystem->getTuning().throwSpeed;
 
         std::string name;
-        ecs::Entity thrown = ecs::NullEntity;
+        engine::ecs::Entity thrown = engine::ecs::NullEntity;
         if (source.holdsSpell()) {
             auto spell = inventory.takeSpell(source);
             if (!spell) return;
@@ -599,12 +599,12 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::drawPickupPrompt(nk_context* ctx, const sf::Vector2u window) const {
-        if (state != GameState::Playing || ui::Console::isOpen()) return;
+        if (state != GameState::Playing || engine::ui::Console::isOpen()) return;
         const auto entity = pickupSystem->getInteractable();
         auto& ecs = world->getECS();
         if (!entity || !ecs.isEntityAlive(*entity)) return;
         const auto* pickup = ecs.tryGetComponent<components::Pickup>(*entity);
-        const auto* transform = ecs.tryGetComponent<components::Transform>(*entity);
+        const auto* transform = ecs.tryGetComponent<engine::components::Transform>(*entity);
         if (!pickup || pickup->taken || !transform) return;
 
         const auto center = sf::Vector2f(game.getMainWindow().mapCoordsToPixel(transform->getPosition(),
@@ -637,7 +637,7 @@ namespace ms::scene_logic::scenes {
         if (state == GameState::GameOver) return;
         state = GameState::GameOver;
         simulation.reset();
-        logging::info("Player ship destroyed: score {}, {} kills, survived {}, wave {}", stats.score, stats.kills,
+        engine::logging::info("Player ship destroyed: score {}, {} kills, survived {}, wave {}", stats.score, stats.kills,
                       ui::formatTime(stats.timeSurvived), waves.waveNumber());
         newBestScore = bestScore.submit(stats.score);
     }
@@ -655,10 +655,10 @@ namespace ms::scene_logic::scenes {
     void SceneMain::openShop() {
         shopOpen = true;
         shopWave = waves.waveNumber();
-        shop.open(utility::random().engine());
+        shop.open(engine::utility::random().engine());
         shopMessage.clear();
-        systems::triggerAction(*world, "shop_open", ecs::NullEntity);
-        logging::info("Wave {} cleared; shop open with {} scrap", shopWave, scrap);
+        systems::triggerAction(*world, "shop_open", engine::ecs::NullEntity);
+        engine::logging::info("Wave {} cleared; shop open with {} scrap", shopWave, scrap);
     }
 
     void SceneMain::runShopAction() {
@@ -683,9 +683,9 @@ namespace ms::scene_logic::scenes {
                     return;
                 }
                 shopMessage = "Bought " + item.name;
-                logging::info("Bought {} for {} scrap", item.name, item.price);
+                engine::logging::info("Bought {} for {} scrap", item.name, item.price);
                 shop.buy(action.offer, scrap);
-                systems::triggerAction(*world, "shop_buy", ecs::NullEntity);
+                systems::triggerAction(*world, "shop_buy", engine::ecs::NullEntity);
                 break;
             }
             case Kind::Repair: {
@@ -695,11 +695,11 @@ namespace ms::scene_logic::scenes {
                 scrap -= Shop::RepairPrice;
                 shopMessage = "Hull repaired";
                 // on the ship, so a repair can glow on it
-                systems::triggerAction(*world, "shop_repair", playerEntity.value_or(ecs::NullEntity));
+                systems::triggerAction(*world, "shop_repair", playerEntity.value_or(engine::ecs::NullEntity));
                 break;
             }
             case Kind::Reroll:
-                if (shop.reroll(scrap, utility::random().engine())) shopMessage.clear();
+                if (shop.reroll(scrap, engine::utility::random().engine())) shopMessage.clear();
                 break;
             case Kind::Close:
                 shopOpen = false;
@@ -740,9 +740,9 @@ namespace ms::scene_logic::scenes {
             .enemies = ecs.count<components::Enemy>(),
             .projectiles = ecs.count<components::Projectile>(),
             .quadtreeNodes = world->getSpatialIndex().nodeCount(),
-            .activeChunks = world->getChunks().count(systems::ChunkState::Active),
-            .loadedChunks = world->getChunks().count(systems::ChunkState::Loaded),
-            .queuedChunks = world->getChunks().count(systems::ChunkState::Queued),
+            .activeChunks = world->getChunks().count(engine::systems::ChunkState::Active),
+            .loadedChunks = world->getChunks().count(engine::systems::ChunkState::Loaded),
+            .queuedChunks = world->getChunks().count(engine::systems::ChunkState::Queued),
             .savedChunks = world->getChunks().savedCount(),
             .storedEntities = world->getChunks().storedEntityCount(),
             .storedRecipes = world->getChunks().recipeCount(),
@@ -751,7 +751,7 @@ namespace ms::scene_logic::scenes {
             .sectors = world->getSectors().sectorCount(),
             .structures = world->getSectors().structureCount(),
             .chunkSize = world->getSpatialIndex().grid().size(),
-            .errors = logging::errorCount(),
+            .errors = engine::logging::errorCount(),
         };
     }
 
@@ -760,15 +760,15 @@ namespace ms::scene_logic::scenes {
         const auto& index = world->getSpatialIndex();
         const auto& chunks = world->getChunks();
         const auto& camera = world->getCamera();
-        const auto visible = utility::visibleArea(camera);
+        const auto visible = engine::utility::visibleArea(camera);
         const auto& window = game.getMainWindow();
-        index.forEachChunk([&](const systems::ChunkCoord coord, const systems::Quadtree& tree) {
+        index.forEachChunk([&](const engine::systems::ChunkCoord coord, const engine::systems::Quadtree& tree) {
             const auto shown = index.grid().boundsOf(coord).findIntersection(visible);
             if (!shown) return;
             const auto corner = sf::Vector2f(window.mapCoordsToPixel(shown->position, camera));
             std::string text = std::format("({}, {})", coord.x, coord.y);
             if (const auto* chunk = chunks.find(coord)) {
-                text += std::format(" {} {}", systems::nameOf(chunk->state),
+                text += std::format(" {} {}", engine::systems::nameOf(chunk->state),
                                     chunk->generator.empty() ? std::string("(none)") : chunk->generator);
                 if (const auto kept = chunks.memberCount(world->getECS(), coord, *chunk)) text += std::format(", keeps {}", kept);
                 if (world->getSectors().structureAt(coord)) {
@@ -790,19 +790,19 @@ namespace ms::scene_logic::scenes {
         if (range.empty()) return {};
         ui::ChunkMapView view{.columns = range.width(), .rows = range.height()};
         view.cells.reserve(range.count());
-        range.forEach([&](const systems::ChunkCoord coord) {
+        range.forEach([&](const engine::systems::ChunkCoord coord) {
             if (const auto state = chunks.stateOf(coord)) {
                 switch (*state) {
-                    case systems::ChunkState::Active: view.cells.push_back(ui::ChunkCell::Active); return;
-                    case systems::ChunkState::Loaded: view.cells.push_back(ui::ChunkCell::Loaded); return;
-                    case systems::ChunkState::Queued: view.cells.push_back(ui::ChunkCell::Queued); return;
+                    case engine::systems::ChunkState::Active: view.cells.push_back(ui::ChunkCell::Active); return;
+                    case engine::systems::ChunkState::Loaded: view.cells.push_back(ui::ChunkCell::Loaded); return;
+                    case engine::systems::ChunkState::Queued: view.cells.push_back(ui::ChunkCell::Queued); return;
                 }
             }
             view.cells.push_back(chunks.isSaved(coord) ? ui::ChunkCell::Saved : ui::ChunkCell::Unloaded);
         });
         const auto& shown = chunks.viewRange();
         view.view = {{shown.min.x - range.min.x, shown.min.y - range.min.y}, {shown.width(), shown.height()}};
-        chunks.forEachGroup([&](const systems::ChunkRange& group) {
+        chunks.forEachGroup([&](const engine::systems::ChunkRange& group) {
             const auto shownPart = group.overlap(range);
             if (shownPart.empty()) return;
             view.groups.push_back({{shownPart.min.x - range.min.x, shownPart.min.y - range.min.y},
@@ -816,7 +816,7 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::drawUI(nk_context* ctx) {
         // the inventory takes the mouse only while playing (and not while typing in the console)
-        inventoryPanel.setEnabled(state == GameState::Playing && !ui::Console::isOpen());
+        inventoryPanel.setEnabled(state == GameState::Playing && !engine::ui::Console::isOpen());
         inventoryPanel.update();
         SceneBase::drawUI(ctx); // the inventory
         const auto window = game.getMainWindow().getSize();

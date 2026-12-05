@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace ms::components {
+namespace ms::engine::components {
     // Which side something fights on (systems::teamOf works it out for an entity).
     // Projectiles remember the team of whoever fired them, so a shot keeps its side
     // even after the shooter is destroyed.

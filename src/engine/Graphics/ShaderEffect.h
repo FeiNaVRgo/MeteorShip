@@ -29,11 +29,11 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
-#include "Graphics/ShaderUniforms.h"
-#include "Utility/Log.h"
+#include "engine/ECS/Entity.h"
+#include "engine/Graphics/ShaderUniforms.h"
+#include "engine/Utility/Log.h"
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     using UniformValue = std::variant<float, sf::Vector2f, sf::Vector3f, sf::Glsl::Vec4, const sf::Texture*>;
 
     struct Uniform {

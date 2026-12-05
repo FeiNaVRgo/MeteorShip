@@ -6,15 +6,15 @@
 #include <optional>
 
 #include "TestFramework.h"
-#include "Components/EnemyWeapons.h"
-#include "Components/Health.h"
-#include "Components/Projectile.h"
-#include "Components/Rigidbody.h"
-#include "ECS/ECS.h"
-#include "Inventory/Payload.h"
-#include "Inventory/Spell.h"
-#include "Inventory/Turret.h"
-#include "Systems/Health/Damage.h"
+#include "game/Components/EnemyWeapons.h"
+#include "game/Components/Health.h"
+#include "game/Components/Projectile.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/ECS/ECS.h"
+#include "game/Inventory/Payload.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
+#include "game/Systems/Health/Damage.h"
 
 using namespace ms;
 
@@ -168,7 +168,7 @@ TEST(add_timer_gives_the_target_its_timer) {
 }
 
 TEST(damage_from_a_projectile_is_credited_to_its_shooter) {
-    ecs::ECS ecs;
+    engine::ecs::ECS ecs;
     ecs.registerComponent<components::Projectile>();
     const auto shooter = ecs.createEntity();
     const auto bullet = ecs.createEntity();
@@ -177,11 +177,11 @@ TEST(damage_from_a_projectile_is_credited_to_its_shooter) {
     CHECK(systems::responsibleFor(ecs, bullet) == shooter);
     // anything else (an enemy ramming, a Lua script naming itself) is its own source
     CHECK(systems::responsibleFor(ecs, shooter) == shooter);
-    CHECK(systems::responsibleFor(ecs, ecs::NullEntity) == ecs::NullEntity);
+    CHECK(systems::responsibleFor(ecs, engine::ecs::NullEntity) == engine::ecs::NullEntity);
 }
 
 TEST(steering_sets_a_target_instead_of_the_velocity) {
-    components::Rigidbody body{.velocity = {50.f, 0.f}, .maxAcceleration = 100.f};
+    engine::components::Rigidbody body{.velocity = {50.f, 0.f}, .maxAcceleration = 100.f};
     body.steer({0.f, 30.f});
     CHECK(body.steering);
     CHECK(body.desiredVelocity == sf::Vector2f(0.f, 30.f));
@@ -273,7 +273,7 @@ TEST(turret_reports_the_step_its_recharge_finishes) {
 namespace {
     // ages a projectile by whole simulation steps, as ProjectileSystem does
     void fly(components::Projectile& projectile, const int steps) {
-        for (int step = 0; step < steps; ++step) projectile.age += utility::SimulationStep;
+        for (int step = 0; step < steps; ++step) projectile.age += engine::utility::SimulationStep;
     }
 }
 
@@ -291,7 +291,7 @@ TEST(piercing_shot_hurts_everyone_from_its_fifth_step) {
 }
 
 TEST(a_target_takes_a_projectiles_damage_once) {
-    constexpr ecs::Entity target = 7;
+    constexpr engine::ecs::Entity target = 7;
     components::Projectile shot;
     CHECK(shot.claimDamage(target));
     fly(shot, 1);
@@ -302,7 +302,7 @@ TEST(a_target_takes_a_projectiles_damage_once) {
 }
 
 TEST(piercing_shot_hurts_a_target_every_step_it_is_inside) {
-    constexpr ecs::Entity target = 7;
+    constexpr engine::ecs::Entity target = 7;
     components::Projectile shot;
     shot.piercing = true;
     CHECK(shot.claimDamage(target));
@@ -314,10 +314,10 @@ TEST(piercing_shot_hurts_a_target_every_step_it_is_inside) {
 }
 
 TEST(damage_every_spaces_out_a_piercing_shots_damage) {
-    constexpr ecs::Entity target = 7;
+    constexpr engine::ecs::Entity target = 7;
     components::Projectile shot;
     shot.piercing = true;
-    shot.damageEvery = 3.f * utility::SimulationStep;
+    shot.damageEvery = 3.f * engine::utility::SimulationStep;
     CHECK(shot.claimDamage(target));
     int hits = 0;
     for (int step = 0; step < 9; ++step) {

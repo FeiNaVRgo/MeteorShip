@@ -12,14 +12,13 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Damage.h"
-#include "Components/Projectile.h"
-#include "ECS/ECS.h"
+#include "game/Components/Damage.h"
+#include "game/Components/Projectile.h"
+#include "engine/ECS/ECS.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::systems {
     // a hit that takes health from above this share of the maximum to at or below it
     // triggers "low_health" on the target
@@ -31,7 +30,7 @@ namespace ms::systems {
         // Who is responsible: credited with the kill (Health::lastAttacker, then
         // EntityDied::killer). A projectile stands for whoever fired it.
         // NullEntity when nobody is.
-        ecs::Entity source = ecs::NullEntity;
+        engine::ecs::Entity source = engine::ecs::NullEntity;
         // what kind of damage; reserved for resistances, every type does full damage
         components::DamageType type = components::DamageType::Projectile;
         // where it landed, for the "hit" and "crit" actions; the target's position if unset
@@ -42,7 +41,7 @@ namespace ms::systems {
 
     // The entity credited with damage dealt by `source`: a projectile's owner, or else
     // the source itself (NullEntity stays NullEntity).
-    [[nodiscard]] inline ecs::Entity responsibleFor(ecs::ECS& ecs, const ecs::Entity source) {
+    [[nodiscard]] inline engine::ecs::Entity responsibleFor(engine::ecs::ECS& ecs, const engine::ecs::Entity source) {
         if (const auto* projectile = ecs.tryGetComponent<components::Projectile>(source)) return projectile->owner;
         return source;
     }
@@ -56,7 +55,7 @@ namespace ms::systems {
     //
     // It runs action effects, which may add entities: don't hold component references
     // across the call.
-    bool dealDamage(World& world, ecs::Entity target, const DamageInfo& damage);
+    bool dealDamage(engine::World& world, engine::ecs::Entity target, const DamageInfo& damage);
 }
 
 #endif //METEORSHIP_DAMAGE_SYSTEM_H

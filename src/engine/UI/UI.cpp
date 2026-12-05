@@ -1,11 +1,11 @@
-#include "UI.h"
+#include "engine/UI/UI.h"
 
 #include <climits>
 
-#include "Nk.h"
-#include "nuklear_config.h"
+#include "engine/UI/Nk.h"
+#include "engine/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     nk_style_button nineSliceButtonStyle(const sf::Texture& texture, const nk_ushort border) {
         const auto size = texture.getSize();
         const auto slice = nk_sub9slice_handle(

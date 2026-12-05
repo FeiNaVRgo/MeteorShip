@@ -1,16 +1,16 @@
-#include "ActionTable.h"
+#include "game/Content/ActionTable.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <utility>
 
-#include "Scripting/ScriptManager.h"
-#include "Utility/Json.h"
-#include "Utility/Log.h"
+#include "engine/Scripting/ScriptManager.h"
+#include "engine/Utility/Json.h"
+#include "engine/Utility/Log.h"
 
 namespace ms::content {
-    namespace json = utility::json;
+    namespace json = engine::utility::json;
 
     namespace {
         std::uint8_t colorChannel(const json::Value& value, const std::string& field, const std::string& where) {
@@ -61,7 +61,7 @@ namespace ms::content {
         void resolveLuaEffect(const json::Reader& effect, const EffectScripts& scripts, EffectSpec& spec) {
             if (!scripts.manager) effect.fail("'lua' effects can't be used here");
             spec.script = effect.get<std::string>("script", scripts.defaultScript);
-            std::optional<scripting::LuaFunctionRef> function;
+            std::optional<engine::scripting::LuaFunctionRef> function;
             try {
                 // runs the script the first time (later tables share it)
                 function = scripts.manager->function(spec.script, spec.name);
@@ -72,7 +72,7 @@ namespace ms::content {
             if (!spec.script.empty() && !function->defined()) {
                 effect.fail("Lua function '" + spec.name + "' is not defined in " + function->scriptPath());
             }
-            spec.function = std::make_shared<const scripting::LuaFunctionRef>(std::move(*function));
+            spec.function = std::make_shared<const engine::scripting::LuaFunctionRef>(std::move(*function));
         }
 
 
@@ -124,7 +124,7 @@ namespace ms::content {
         return value ? parseColorValue(*value, std::string(key), object.where()) : fallback;
     }
 
-    components::Light parseLight(const json::Reader& light, components::Light defaults) {
+    engine::components::Light parseLight(const json::Reader& light, engine::components::Light defaults) {
         if (const auto* color = light.find("color")) defaults.color = parseColorValue(*color, "color", light.where());
         defaults.intensity = light.nonNegative("intensity", defaults.intensity);
         defaults.radius = light.nonNegative("radius", defaults.radius);
@@ -134,12 +134,12 @@ namespace ms::content {
         return defaults;
     }
 
-    std::optional<components::Light> optionalLight(const json::Reader& definition) {
+    std::optional<engine::components::Light> optionalLight(const json::Reader& definition) {
         const auto* value = definition.find("light");
         if (!value) return std::nullopt;
         if (value->is_bool()) {
             if (value->as_bool()) definition.fail("'light' must be an object or false");
-            return components::Light{.radius = 0.f};
+            return engine::components::Light{.radius = 0.f};
         }
         return parseLight(definition.child("light"));
     }
@@ -164,14 +164,14 @@ namespace ms::content {
     std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
                                                        const EffectScripts& scripts) {
         if (!std::filesystem::exists(path)) {
-            logging::warn("no {}; actions have no effects", path.string());
+            engine::logging::warn("no {}; actions have no effects", path.string());
             return std::make_shared<ActionTable>();
         }
         try {
             const auto object = json::readObjectFile(path, "action effects");
             return parseActionTable(json::Reader(object, path.string()), scripts);
         } catch (const std::exception& error) {
-            logging::error("{}", error.what());
+            engine::logging::error("{}", error.what());
             return std::make_shared<ActionTable>();
         }
     }

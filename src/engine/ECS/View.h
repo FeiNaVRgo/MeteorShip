@@ -6,10 +6,10 @@
 #include <functional>
 #include <vector>
 
-#include "ECS/Entity.h"
-#include "ECS/SparseSet.h"
+#include "engine/ECS/Entity.h"
+#include "engine/ECS/SparseSet.h"
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     // Components an entity must not have to be in a view:
     //   ecs.view<Transform, Rigidbody>(ecs::exclude<Dormant>)
     template<typename... Ts>

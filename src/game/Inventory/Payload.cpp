@@ -1,8 +1,8 @@
-#include "Payload.h"
+#include "game/Inventory/Payload.h"
 
 #include <algorithm>
 
-#include "Inventory/Turret.h"
+#include "game/Inventory/Turret.h"
 
 namespace ms::inventory {
     namespace {

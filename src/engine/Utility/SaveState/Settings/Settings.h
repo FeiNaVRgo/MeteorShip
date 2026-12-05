@@ -6,11 +6,11 @@
 #include <string>
 #include <utility>
 
-#include "SettingsData.h"
-#include "Utility/Log.h"
-#include "Utility/SaveState/SaveState.h"
+#include "engine/Utility/SaveState/Settings/SettingsData.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/SaveState/SaveState.h"
 
-namespace ms::utility
+namespace ms::engine::utility
 {
     class Settings
     {

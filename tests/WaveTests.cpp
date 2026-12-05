@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "SceneLogic/Waves.h"
+#include "game/SceneLogic/Waves.h"
 
 using namespace ms::scene_logic;
 

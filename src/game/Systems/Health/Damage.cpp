@@ -1,15 +1,15 @@
-#include "Damage.h"
+#include "game/Systems/Health/Damage.h"
 
 #include <algorithm>
 
-#include "Components/Damage.h"
-#include "Components/Health.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Queries.h"
+#include "game/Components/Damage.h"
+#include "game/Components/Health.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Queries.h"
 
 namespace ms::systems {
-    bool dealDamage(World& world, const ecs::Entity target, const DamageInfo& damage) {
+    bool dealDamage(engine::World& world, const engine::ecs::Entity target, const DamageInfo& damage) {
         auto& ecs = world.getECS();
         // written so that NaN fails too
         if (!(damage.amount > 0.f)) return false;
@@ -51,11 +51,11 @@ namespace ms::systems {
             .critical = damage.critical,
             .damageType = damage.type,
             .source = health->lastAttacker,
-            .projectile = ecs.hasComponent<components::Projectile>(damage.source) ? damage.source : ecs::NullEntity,
+            .projectile = ecs.hasComponent<components::Projectile>(damage.source) ? damage.source : engine::ecs::NullEntity,
         };
 
         // for Lua's on_entity_damaged and any C++ listener, after this step
-        world.getEventDispatcher().push(Event::EntityDamaged{
+        world.getEventDispatcher().push(engine::Event::EntityDamaged{
             .entity = target, .source = details.source, .amount = amount, .critical = damage.critical});
         // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json
         triggerAction(world, "hit", target, position, details);

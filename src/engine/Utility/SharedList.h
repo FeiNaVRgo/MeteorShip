@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace ms::utility {
+namespace ms::engine::utility {
     // A read-only list shared by every copy. Copying it copies one pointer instead of
     // the elements (every projectile of one cast shares its spell tree, M9).
     // push_back makes a new list, so other copies keep the old one.

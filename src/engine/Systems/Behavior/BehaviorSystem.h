@@ -3,12 +3,12 @@
 
 #include <vector>
 
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Systems/Behavior/TreeTicking.h"
-#include "Utility/Timing.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "engine/Systems/Behavior/TreeTicking.h"
+#include "engine/Utility/Timing.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Ticks every entity's behavior tree once per step, with the step's time in its
     // context (see tickBehaviorTrees for what a tree may do while it ticks).
     class BehaviorSystem : public ecs::System {

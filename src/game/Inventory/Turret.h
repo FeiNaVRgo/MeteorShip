@@ -13,13 +13,12 @@
 
 #include <SFML/Graphics/Sprite.hpp>
 
-#include "ECS/Entity.h"
-#include "Spell.h"
+#include "engine/ECS/Entity.h"
+#include "game/Inventory/Spell.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::inventory {
     struct TurretStats {
         bool shuffle = false;
@@ -40,22 +39,22 @@ namespace ms::inventory {
 
     // What a turret's "target" function gets (Lua: TargetContext).
     struct TargetContext {
-        World& world;
-        ecs::Entity owner{};   // the ship carrying the turret
+        engine::World& world;
+        engine::ecs::Entity owner{};   // the ship carrying the turret
         sf::Vector2f origin{}; // where the turret sits
     };
 
     // A target function's answer: an entity or a point to aim at, or neither (the
     // turret holds fire). TurretSystem looks the entity's position up.
     struct TurretTarget {
-        ecs::Entity entity = ecs::NullEntity;
+        engine::ecs::Entity entity = engine::ecs::NullEntity;
         std::optional<sf::Vector2f> point;
     };
 
     // What a turret's "spread_function" gets for each shot (Lua: SpreadContext).
     struct SpreadContext {
-        World& world;
-        ecs::Entity owner{};
+        engine::World& world;
+        engine::ecs::Entity owner{};
         float aimAngle = 0.f;      // radians: where this shot is aimed (its formation slot)
         float spreadDegrees = 0.f; // the turret's spread plus the spell's spread_modification
         std::size_t index = 0;     // this shot's place in the cast, from 1
@@ -89,7 +88,7 @@ namespace ms::inventory {
         DeckOrder deckOrder;
         std::size_t deckCursor = 0;
         TurretTargetMode targetMode = TurretTargetMode::Automatic;
-        std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> onFire;
+        std::function<bool(engine::World&, engine::ecs::Entity, sf::Vector2f, float)> onFire;
         TargetPicker targetPicker;
         SpreadFunction spreadFunction;
         std::shared_ptr<const content::ActionTable> effects;
@@ -162,14 +161,14 @@ namespace ms::inventory {
         bool readyToShoot() const {
             return castDelayRemaining <= 0.f && rechargeRemaining <= 0.f;
         }
-        void shoot(World& world, ecs::Entity owner, sf::Vector2f origin,
+        void shoot(engine::World& world, engine::ecs::Entity owner, sf::Vector2f origin,
                    float aimAngleRadians);
         // sound played once per shot (a file name in assets/sounds; empty = silent)
         void setFireSound(std::string sound, const float volume) {
             fireSound = std::move(sound);
             fireVolume = volume;
         }
-        void setOnFireHook(std::function<bool(World&, ecs::Entity, sf::Vector2f, float)> hook) {
+        void setOnFireHook(std::function<bool(engine::World&, engine::ecs::Entity, sf::Vector2f, float)> hook) {
             onFire = std::move(hook);
         }
         void setTargetPicker(TargetPicker picker) { targetPicker = std::move(picker); }
@@ -180,7 +179,7 @@ namespace ms::inventory {
 
         // The target function's pick; nullopt without one (or when it had no answer).
         // A copy of the function runs, so it may change the inventory or the turret.
-        std::optional<TurretTarget> pickTarget(World& world, const ecs::Entity owner, const sf::Vector2f origin) const {
+        std::optional<TurretTarget> pickTarget(engine::World& world, const engine::ecs::Entity owner, const sf::Vector2f origin) const {
             if (!targetPicker) return std::nullopt;
             const auto picker = targetPicker;
             TargetContext context{.world = world, .owner = owner, .origin = origin};

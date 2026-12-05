@@ -1,4 +1,4 @@
-#include "GameHud.h"
+#include "game/UI/GameHud.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,24 +7,24 @@
 #include <string>
 #include <utility>
 
-#include "UI/Nk.h"
+#include "engine/UI/Nk.h"
 
 namespace ms::ui {
     namespace {
         // bottom centre, above the inventory's status line
-        const Panel<place::BottomCenter> statusPanel{
-            .name = "HUD", .size = {300.f, 74.f}, .placement = {.gap = 40.f}, .style = PanelStyle::overlay(110)};
+        const engine::ui::Panel<engine::ui::place::BottomCenter> statusPanel{
+            .name = "HUD", .size = {300.f, 74.f}, .placement = {.gap = 40.f}, .style = engine::ui::PanelStyle::overlay(110)};
 
         // the menu stays above the full-screen inventory window, so it gets the clicks
-        const Panel<place::Center, focus::Always> pausePanel{
-            .name = "RunMenu", .size = {260.f, 220.f}, .style = PanelStyle::dialog()};
-        const Panel<place::Center, focus::Always> gameOverPanel{
-            .name = "RunMenu", .size = {260.f, 290.f}, .style = PanelStyle::dialog()};
+        const engine::ui::Panel<engine::ui::place::Center, engine::ui::focus::Always> pausePanel{
+            .name = "RunMenu", .size = {260.f, 220.f}, .style = engine::ui::PanelStyle::dialog()};
+        const engine::ui::Panel<engine::ui::place::Center, engine::ui::focus::Always> gameOverPanel{
+            .name = "RunMenu", .size = {260.f, 290.f}, .style = engine::ui::PanelStyle::dialog()};
 
         // right edge, clear of the inventory on the left; brought to the front while
         // the mouse is over it, so its buttons get the clicks
-        const Panel<place::RightCenter, focus::OnHover> shopPanel{
-            .name = "Shop", .size = {320.f, 330.f}, .placement = {.margin = 16.f}, .style = PanelStyle::dialog()};
+        const engine::ui::Panel<engine::ui::place::RightCenter, engine::ui::focus::OnHover> shopPanel{
+            .name = "Shop", .size = {320.f, 330.f}, .placement = {.margin = 16.f}, .style = engine::ui::PanelStyle::dialog()};
 
         nk_color hullColor(const float fraction) {
             if (fraction > 0.5f) return nk_rgb(70, 200, 90);
@@ -55,17 +55,17 @@ namespace ms::ui {
             maximum = std::max<nk_size>(1, static_cast<nk_size>(std::ceil(view.hull.max)));
         }
 
-        StyleScope barColor(ctx);
+        engine::ui::StyleScope barColor(ctx);
         barColor.item(&ctx->style.progress.cursor_normal, nk_style_item_color(hullColor(view.hull.fraction())));
         statusPanel.draw(ctx, window, [&] {
-            weightedRow(ctx, 18.f, {0.2f, 0.55f, 0.25f},
+            engine::ui::weightedRow(ctx, 18.f, {0.2f, 0.55f, 0.25f},
                         [&] { nk_label(ctx, "HULL", NK_TEXT_LEFT); },
                         [&] { nk_prog(ctx, current, maximum, nk_false); },
                         [&] { nk_label(ctx, std::format("{}/{}", current, maximum).c_str(), NK_TEXT_RIGHT); });
-            labelRow(ctx, 18.f, {{std::format("Score {}", view.stats.score)},
+            engine::ui::labelRow(ctx, 18.f, {{std::format("Score {}", view.stats.score)},
                                  {std::format("Kills {}", view.stats.kills), NK_TEXT_CENTERED},
                                  {std::format("Best {}", view.bestScore), NK_TEXT_RIGHT}});
-            labelRow(ctx, 18.f, {{waveText(view.waves, view.shopOpen)},
+            engine::ui::labelRow(ctx, 18.f, {{waveText(view.waves, view.shopOpen)},
                                  {std::format("Scrap {}", view.scrap), NK_TEXT_CENTERED},
                                  {formatTime(view.stats.timeSurvived), NK_TEXT_RIGHT}});
         });
@@ -96,8 +96,8 @@ namespace ms::ui {
         const auto& style = ctx->style.window;
         const float height = static_cast<float>(std::size(lines)) * (lineHeight + style.spacing.y) +
                              style.padding.y * 2.f + 4.f;
-        const Panel<place::At> panel{.name = "DebugOverlay", .size = {230.f, height},
-                                     .placement = {.position = {12.f, 150.f}}, .style = PanelStyle::overlay(150)};
+        const engine::ui::Panel<engine::ui::place::At> panel{.name = "DebugOverlay", .size = {230.f, height},
+                                     .placement = {.position = {12.f, 150.f}}, .style = engine::ui::PanelStyle::overlay(150)};
         panel.draw(ctx, window, [&] {
             nk_layout_row_dynamic(ctx, lineHeight, 1);
             for (const auto& line : lines) nk_label(ctx, line.c_str(), NK_TEXT_LEFT);
@@ -112,7 +112,7 @@ namespace ms::ui {
         constexpr const char* name = "ChunkLabels";
         const struct nk_rect area = nk_rect(0.f, 0.f, static_cast<float>(window.x), static_cast<float>(window.y));
         {
-            StyleScope style(ctx);
+            engine::ui::StyleScope style(ctx);
             style.background(nk_rgba(0, 0, 0, 0));
             nk_window_set_bounds(ctx, name, area);
             if (nk_begin(ctx, name, area, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) {
@@ -153,9 +153,9 @@ namespace ms::ui {
         const sf::Vector2f size{std::max(mapSize.x, LegendWidth) + style.padding.x * 2.f + 4.f,
                                 mapSize.y + 2.f * (LineHeight + style.spacing.y) + style.spacing.y +
                                     style.padding.y * 2.f + 4.f};
-        const Panel<place::At> panel{.name = "ChunkMap", .size = size,
+        const engine::ui::Panel<engine::ui::place::At> panel{.name = "ChunkMap", .size = size,
                                      .placement = {.position = {static_cast<float>(window.x) - size.x - 12.f, 12.f}},
-                                     .style = PanelStyle::overlay(150)};
+                                     .style = engine::ui::PanelStyle::overlay(150)};
         panel.draw(ctx, window, [&] {
             nk_layout_row_dynamic(ctx, LineHeight, 1);
             nk_label(ctx, "Chunks (F1)", NK_TEXT_LEFT);
@@ -223,20 +223,20 @@ namespace ms::ui {
     RunMenuChoice GameHud::drawRunMenu(nk_context* ctx, const sf::Vector2u window, const RunMenuView& view) const {
         RunMenuChoice choice = RunMenuChoice::None;
         const auto body = [&] {
-            labelRow(ctx, 30.f, {{view.gameOver ? "GAME OVER" : "PAUSED", NK_TEXT_CENTERED}});
+            engine::ui::labelRow(ctx, 30.f, {{view.gameOver ? "GAME OVER" : "PAUSED", NK_TEXT_CENTERED}});
             if (view.gameOver) {
-                keyValueRows(ctx, 18.f, {{"Score", std::to_string(view.stats.score)},
+                engine::ui::keyValueRows(ctx, 18.f, {{"Score", std::to_string(view.stats.score)},
                                          {"Kills", std::to_string(view.stats.kills)},
                                          {"Time survived", formatTime(view.stats.timeSurvived)},
                                          {"Wave", std::to_string(view.wave)}});
-                labelRow(ctx, 18.f, {{view.newBestScore ? "New best score!" : std::format("Best {}", view.bestScore),
+                engine::ui::labelRow(ctx, 18.f, {{view.newBestScore ? "New best score!" : std::format("Best {}", view.bestScore),
                                       NK_TEXT_CENTERED}});
             }
-            spacer(ctx, 8.f);
+            engine::ui::spacer(ctx, 8.f);
             nk_layout_row_dynamic(ctx, 40.f, 1);
-            if (!view.gameOver && button(ctx, "RESUME", &buttonSkin)) choice = RunMenuChoice::Resume;
-            if (button(ctx, "RESTART", &buttonSkin)) choice = RunMenuChoice::Restart;
-            if (button(ctx, "MAIN MENU", &buttonSkin)) choice = RunMenuChoice::MainMenu;
+            if (!view.gameOver && engine::ui::button(ctx, "RESUME", &buttonSkin)) choice = RunMenuChoice::Resume;
+            if (engine::ui::button(ctx, "RESTART", &buttonSkin)) choice = RunMenuChoice::Restart;
+            if (engine::ui::button(ctx, "MAIN MENU", &buttonSkin)) choice = RunMenuChoice::MainMenu;
         };
         if (view.gameOver) gameOverPanel.draw(ctx, window, body);
         else pausePanel.draw(ctx, window, body);
@@ -255,8 +255,8 @@ namespace ms::ui {
         const auto priceTag = [](const int price) { return std::format("{} scrap", price); };
 
         shopPanel.draw(ctx, window, [&] {
-            labelRow(ctx, 26.f, {{std::format("SHOP - wave {} cleared", view.wave), NK_TEXT_CENTERED}});
-            labelRow(ctx, 18.f, {{std::format("Scrap: {}", view.scrap), NK_TEXT_CENTERED}});
+            engine::ui::labelRow(ctx, 26.f, {{std::format("SHOP - wave {} cleared", view.wave), NK_TEXT_CENTERED}});
+            engine::ui::labelRow(ctx, 18.f, {{std::format("Scrap: {}", view.scrap), NK_TEXT_CENTERED}});
 
             // one row per offer: what it is, and a button only if it can be bought
             const auto& offers = view.shop.getOffers();
@@ -267,11 +267,11 @@ namespace ms::ui {
                 if (sold) blocked = "SOLD";
                 else if (!(spell ? view.spellRoom : view.mountRoom)) blocked = spell ? "NO SLOT" : "NO MOUNT";
                 else if (view.scrap < item.price) blocked = priceTag(item.price);
-                weightedRow(ctx, 34.f, {0.6f, 0.4f},
+                engine::ui::weightedRow(ctx, 34.f, {0.6f, 0.4f},
                             [&] { nk_label(ctx, std::format("{} ({})", item.name, spell ? "spell" : "turret").c_str(),
                                            NK_TEXT_LEFT); },
                             [&] {
-                                if (buttonOr(ctx, blocked, std::format("BUY {}", item.price), &buttonSkin)) {
+                                if (engine::ui::buttonOr(ctx, blocked, std::format("BUY {}", item.price), &buttonSkin)) {
                                     choice = ShopChoice{Kind::Buy, i};
                                 }
                             });
@@ -281,24 +281,24 @@ namespace ms::ui {
             const std::string repairBlocked = view.hull.full() ? "HULL FULL"
                                             : view.scrap < repairPrice ? priceTag(repairPrice)
                                                                        : "";
-            weightedRow(ctx, 34.f, {0.6f, 0.4f},
+            engine::ui::weightedRow(ctx, 34.f, {0.6f, 0.4f},
                         [&] { nk_label(ctx, std::format("Hull repair +{:.0f}%",
                                                         scene_logic::Shop::RepairFraction * 100.f).c_str(),
                                        NK_TEXT_LEFT); },
                         [&] {
-                            if (buttonOr(ctx, repairBlocked, std::format("REPAIR {}", repairPrice), &buttonSkin)) {
+                            if (engine::ui::buttonOr(ctx, repairBlocked, std::format("REPAIR {}", repairPrice), &buttonSkin)) {
                                 choice = ShopChoice{Kind::Repair};
                             }
                         });
 
-            labelRow(ctx, 18.f, {{std::string(view.message), NK_TEXT_CENTERED}});
+            engine::ui::labelRow(ctx, 18.f, {{std::string(view.message), NK_TEXT_CENTERED}});
             nk_layout_row_dynamic(ctx, 40.f, 2);
             const int rerollPrice = view.shop.rerollPrice();
             const std::string rerollBlocked = view.scrap < rerollPrice ? std::format("Reroll {}", rerollPrice) : "";
-            if (buttonOr(ctx, rerollBlocked, std::format("REROLL {}", rerollPrice), &buttonSkin)) {
+            if (engine::ui::buttonOr(ctx, rerollBlocked, std::format("REROLL {}", rerollPrice), &buttonSkin)) {
                 choice = ShopChoice{Kind::Reroll};
             }
-            if (button(ctx, "NEXT WAVE", &buttonSkin)) choice = ShopChoice{Kind::Close};
+            if (engine::ui::button(ctx, "NEXT WAVE", &buttonSkin)) choice = ShopChoice{Kind::Close};
         });
         return choice;
     }

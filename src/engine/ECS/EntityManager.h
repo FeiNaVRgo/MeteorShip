@@ -7,9 +7,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     // what the ECS needs from whatever hands out entity handles
     template<typename M>
     concept EntityAllocator = std::default_initializable<M> &&

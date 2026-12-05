@@ -1,5 +1,5 @@
-#include "LuaBindings/lua_effects_bindings.h"
-#include "LuaBindings/sol_optional_compat.h"
+#include "game/LuaBindings/lua_effects_bindings.h"
+#include "engine/LuaBindings/sol_optional_compat.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -9,24 +9,24 @@
 
 #include <sol/sol.hpp>
 
-#include "Components/Light.h"
-#include "Components/ShaderEffects.h"
-#include "ECS/World.h"
-#include "Game.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Drawing/Effects.h"
-#include "Utility/Reflection.h"
-#include "LuaBindings/lua_reflection.h"
+#include "engine/Components/Light.h"
+#include "engine/Components/ShaderEffects.h"
+#include "engine/ECS/World.h"
+#include "game/Game.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Drawing/Effects.h"
+#include "engine/Utility/Reflection.h"
+#include "engine/LuaBindings/lua_reflection.h"
 
 namespace ms::scripting {
     namespace detail {
-        inline World& currentWorld(Game& game) {
+        inline engine::World& currentWorld(Game& game) {
             const auto world = game.getCurrentWorld();
             if (!world) throw std::runtime_error("effects: there is no world right now (not in a run)");
             return *world;
         }
 
-        inline std::optional<graphics::UniformValue> luaUniform(Game& game, const sol::object& value) {
+        inline std::optional<engine::graphics::UniformValue> luaUniform(Game& game, const sol::object& value) {
             switch (value.get_type()) {
                 case sol::type::number:
                     return value.as<float>();
@@ -61,7 +61,7 @@ namespace ms::scripting {
         }
 
         // the named shader with options.duration and options.uniforms
-        inline graphics::ShaderEffect luaEffect(Game& game, World& world, const std::string& name,
+        inline engine::graphics::ShaderEffect luaEffect(Game& game, engine::World& world, const std::string& name,
                                                 const float defaultDuration, const sol::optional<sol::table>& options) {
             const float duration = options ? options->get_or("duration", defaultDuration) : defaultDuration;
             auto effect = systems::makeShaderEffect(world, name, std::max(duration, 0.f));
@@ -92,8 +92,8 @@ namespace ms::scripting {
 
     void lua_effects_bind(sol::state& lua, Game& game) {
         using namespace detail;
-        bind_reflected_enum<components::LightFade>(lua, "LightFade");
-        new_reflected_usertype_snake_case<components::Light>(lua, "Light", sol::constructors<sol::types<>>());
+        engine::scripting::bind_reflected_enum<engine::components::LightFade>(lua, "LightFade");
+        engine::scripting::new_reflected_usertype_snake_case<engine::components::Light>(lua, "Light", sol::constructors<sol::types<>>());
 
         auto effects = lua.create_named_table("effects");
 
@@ -133,29 +133,29 @@ namespace ms::scripting {
             game.reloadEffects();
         };
 
-        effects["trigger"] = [&game](const std::string& action, sol::optional<ecs::Entity> entity,
+        effects["trigger"] = [&game](const std::string& action, sol::optional<engine::ecs::Entity> entity,
                                      sol::optional<float> x, sol::optional<float> y) {
             std::optional<sf::Vector2f> position;
             if (x && y) position = sf::Vector2f(*x, *y);
-            systems::triggerAction(currentWorld(game), action, entity.value_or(ecs::NullEntity), position);
+            systems::triggerAction(currentWorld(game), action, entity.value_or(engine::ecs::NullEntity), position);
         };
 
-        effects["shader"] = [&game](const ecs::Entity entity, const std::string& name,
+        effects["shader"] = [&game](const engine::ecs::Entity entity, const std::string& name,
                                     sol::optional<sol::table> options) {
             auto& world = currentWorld(game);
             return systems::addEntityShader(world, entity, luaEffect(game, world, name, 0.3f, options));
         };
 
-        effects["material"] = [&game](const ecs::Entity entity, const std::string& name,
+        effects["material"] = [&game](const engine::ecs::Entity entity, const std::string& name,
                                       sol::optional<sol::table> options) {
             auto& world = currentWorld(game);
             return systems::setEntityMaterial(world, entity, luaEffect(game, world, name, 0.f, options));
         };
 
-        effects["material_uniform"] = [&game](const ecs::Entity entity, const std::string& uniform,
+        effects["material_uniform"] = [&game](const engine::ecs::Entity entity, const std::string& uniform,
                                               const sol::object& value) {
             auto& world = currentWorld(game);
-            auto* shaders = world.getECS().tryGetComponent<components::ShaderEffects>(entity);
+            auto* shaders = world.getECS().tryGetComponent<engine::components::ShaderEffects>(entity);
             if (!shaders || !shaders->material) return false;
             const auto converted = luaUniform(game, value);
             if (!converted) throw std::runtime_error("effects: uniform '" + uniform + "' has an unusable value");
@@ -163,7 +163,7 @@ namespace ms::scripting {
             return true;
         };
 
-        effects["clear"] = [&game](const ecs::Entity entity) {
+        effects["clear"] = [&game](const engine::ecs::Entity entity) {
             systems::clearEntityShaders(currentWorld(game), entity);
         };
 
@@ -175,7 +175,7 @@ namespace ms::scripting {
                 const sol::optional<float> x = (*options)["x"];
                 const sol::optional<float> y = (*options)["y"];
                 if (x && y) effect.worldCenter = sf::Vector2f(*x, *y);
-                if (const sol::optional<ecs::Entity> follow = (*options)["follow"]) effect.follow = *follow;
+                if (const sol::optional<engine::ecs::Entity> follow = (*options)["follow"]) effect.follow = *follow;
                 stack = options->get_or("stack", false);
             }
             return systems::addScreenShader(world, std::move(effect), stack);
@@ -186,7 +186,7 @@ namespace ms::scripting {
         };
 
         effects["flash"] = [&game](const float x, const float y, sol::optional<sol::table> options) {
-            components::Light light{.intensity = 2.f, .radius = 150.f};
+            engine::components::Light light{.intensity = 2.f, .radius = 150.f};
             float duration = 0.3f;
             if (options) {
                 light.color = luaColor((*options)["color"].get<sol::object>(), light.color);
@@ -195,7 +195,7 @@ namespace ms::scripting {
                 light.flicker = options->get_or("flicker", light.flicker);
                 duration = options->get_or("duration", duration);
                 if (const sol::optional<std::string> fade = (*options)["fade"]) {
-                    const auto parsed = utility::enumFromName<components::LightFade>(*fade);
+                    const auto parsed = engine::utility::enumFromName<engine::components::LightFade>(*fade);
                     if (!parsed) throw std::runtime_error("effects.flash: fade must be quadratic, linear or none");
                     light.fade = *parsed;
                 }

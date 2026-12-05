@@ -1,14 +1,14 @@
-#include "ChunkMap.h"
+#include "engine/Systems/Spatial/ChunkMap.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <tuple>
 
-#include "Components/ChunkMember.h"
-#include "Components/Transform.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/Transform.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     namespace {
         // splitmix64's finaliser: spreads every input bit over the whole result
         std::uint64_t mix(std::uint64_t value) {

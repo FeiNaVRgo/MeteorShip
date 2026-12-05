@@ -1,15 +1,15 @@
-#include "Catalog.h"
+#include "game/SceneLogic/Catalog.h"
 
 #include <algorithm>
 #include <utility>
 
-#include "Content/DefinitionLoader.h"
-#include "Utility/Log.h"
+#include "game/Content/DefinitionLoader.h"
+#include "engine/Utility/Log.h"
 
 namespace ms::scene_logic {
     namespace {
         template<typename T>
-        const T* find(const utility::StringMap<T>& map, const std::string_view id) {
+        const T* find(const engine::utility::StringMap<T>& map, const std::string_view id) {
             const auto found = map.find(id);
             return found == map.end() ? nullptr : &found->second;
         }
@@ -18,18 +18,18 @@ namespace ms::scene_logic {
         void mountTurret(inventory::Inventory& inventory, const std::size_t mount,
                          const content::TurretDefinition& definition, const Catalog& catalog) {
             if (!inventory.setTurret(mount, definition.turret)) {
-                logging::warn("Failed to mount turret '{}'", definition.id);
+                engine::logging::warn("Failed to mount turret '{}'", definition.id);
                 return;
             }
             for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
                 const auto* spell = catalog.findSpell(definition.spells[slot]);
                 if (!spell) {
-                    logging::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
+                    engine::logging::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
                     continue;
                 }
                 if (slot >= inventory.turretCapacity(mount) ||
                     !inventory.setSpell({inventory::SlotCollection::TurretSpell, slot, mount}, *spell)) {
-                    logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
+                    engine::logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
                     return;
                 }
             }
@@ -44,7 +44,7 @@ namespace ms::scene_logic {
             catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
             // only the starter kit is in the inventory from the start; the rest is found or bought
             if (definition.starting && !starting.storeSpell(std::move(definition.spell))) {
-                logging::warn("Spell inventory is full; '{}' was not added", definition.id);
+                engine::logging::warn("Spell inventory is full; '{}' was not added", definition.id);
             }
         }
 
@@ -62,8 +62,8 @@ namespace ms::scene_logic {
             if (!definition.starting) continue;
             if (mount < starting.turretMountCount()) {
                 mountTurret(starting, mount++, definition, catalog);
-            } else if (logging::once("more turrets than mounts")) {
-                logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted", definition.id);
+            } else if (engine::logging::once("more turrets than mounts")) {
+                engine::logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted", definition.id);
             }
         }
         catalog.enemies = loader.loadEnemies();
@@ -86,7 +86,7 @@ namespace ms::scene_logic {
         const auto it = std::ranges::find(enemies, id, &content::EnemyDefinition::id);
         if (it != enemies.end()) return &*it;
         if (enemies.empty()) return nullptr;
-        logging::writeOnce<logging::Level::Warn>("wave enemy " + std::string(id),
+        engine::logging::writeOnce<engine::logging::Level::Warn>("wave enemy " + std::string(id),
                                                  "Waves ask for unknown enemy '{}'; spawning '{}' instead", id,
                                                  enemies.front().id);
         return &enemies.front();

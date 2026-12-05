@@ -1,9 +1,9 @@
 //
 // Created by ricardo on 17.10.2026.
 //
-#include "World.h"
+#include "engine/ECS/World.h"
 
-namespace ms {
+namespace ms::engine {
     World::World(Game& game, sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline,
                  systems::OpenCLCollisionDetector& collisionDetector)
         : game(game),

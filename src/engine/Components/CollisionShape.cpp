@@ -1,10 +1,10 @@
-#include "CollisionShape.h"
+#include "engine/Components/CollisionShape.h"
 
 #include <utility>
 
-#include "Systems/Physics/CollisionGeometry.h"
+#include "engine/Systems/Physics/CollisionGeometry.h"
 
-namespace ms::components {
+namespace ms::engine::components {
     CollisionShape::CollisionShape(std::vector<sf::Vector2f> vertices)
         : vertices(std::move(vertices)), triangles(systems::collision_geometry::triangulate(this->vertices)) {}
 }

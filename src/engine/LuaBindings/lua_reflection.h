@@ -5,7 +5,7 @@
 // declarations of the reflection-based binders (see the #else below). The game itself
 // is always built by GCC.
 
-#include "sol_optional_compat.h"
+#include "engine/LuaBindings/sol_optional_compat.h"
 
 #if defined(__cpp_impl_reflection)
 #include <meta>
@@ -16,9 +16,9 @@
 #include <string_view>
 #include <utility>
 
-#include "Utility/Reflection.h"
+#include "engine/Utility/Reflection.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     inline std::string to_lua_snake_case(const std::string_view name) {
         return utility::toSnakeCase(name);
     }

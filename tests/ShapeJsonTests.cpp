@@ -3,7 +3,7 @@
 #include <string>
 
 #include "TestFramework.h"
-#include "Content/ShapeJson.h"
+#include "game/Content/ShapeJson.h"
 
 namespace shape_json = ms::content::shape_json;
 

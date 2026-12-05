@@ -13,16 +13,16 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Systems/Physics/CollisionGeometry.h"
-#include "Utility/Json.h"
+#include "engine/Systems/Physics/CollisionGeometry.h"
+#include "engine/Utility/Json.h"
 
-namespace ms::utility::json {
+namespace ms::engine::utility::json {
     // { "x", "y", "w", "h" }, w and h above zero
     template<>
     struct Decoder<sf::FloatRect> {
-        static sf::FloatRect decode(const Value& value, const std::string_view field, const std::string_view where) {
-            if (!value.is_object()) wrongType(field, "{ \"x\", \"y\", \"w\", \"h\" }", where);
-            const Reader box(value.as_object(), std::string(where));
+        static sf::FloatRect decode(const engine::utility::json::Value& value, const std::string_view field, const std::string_view where) {
+            if (!value.is_object()) engine::utility::json::wrongType(field, "{ \"x\", \"y\", \"w\", \"h\" }", where);
+            const engine::utility::json::Reader box(value.as_object(), std::string(where));
             const sf::FloatRect rectangle({box.required<float>("x"), box.required<float>("y")},
                                           {box.required<float>("w"), box.required<float>("h")});
             if (rectangle.size.x <= 0.f || rectangle.size.y <= 0.f) {
@@ -46,21 +46,21 @@ namespace ms::content::shape_json {
     }
 
     // "collision_shape", or an empty vector when the key is missing
-    inline std::vector<sf::Vector2f> readCollisionShape(const utility::json::Object& object, const std::string& where) {
-        const utility::json::Reader reader(object, where);
+    inline std::vector<sf::Vector2f> readCollisionShape(const engine::utility::json::Object& object, const std::string& where) {
+        const engine::utility::json::Reader reader(object, where);
         auto points = reader.get<std::vector<sf::Vector2f>>("collision_shape", {});
         if (!reader.has("collision_shape")) return points;
         if (points.size() < 3) reader.fail("'collision_shape' needs at least 3 points");
         // the same triangulation the collision system uses, so a shape that loads also collides
-        if (systems::collision_geometry::triangulate(points).empty()) {
+        if (engine::systems::collision_geometry::triangulate(points).empty()) {
             reader.fail("'collision_shape' must be a simple polygon (no crossing edges, not all in a line)");
         }
         return points;
     }
 
     // "hitboxes", or an empty vector when the key is missing
-    inline std::vector<sf::FloatRect> readHitboxes(const utility::json::Object& object, const std::string& where) {
-        const utility::json::Reader reader(object, where);
+    inline std::vector<sf::FloatRect> readHitboxes(const engine::utility::json::Object& object, const std::string& where) {
+        const engine::utility::json::Reader reader(object, where);
         auto rectangles = reader.get<std::vector<sf::FloatRect>>("hitboxes", {});
         if (reader.has("hitboxes") && rectangles.empty()) reader.fail("'hitboxes' must not be empty");
         return rectangles;

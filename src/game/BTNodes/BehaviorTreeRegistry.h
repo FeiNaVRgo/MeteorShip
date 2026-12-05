@@ -12,7 +12,7 @@
 #include <behaviortree_cpp/blackboard.h>
 #include <behaviortree_cpp/bt_factory.h>
 
-#include "Utility/Reflection.h"
+#include "engine/Utility/Reflection.h"
 
 namespace ms {
     class Game;
@@ -33,7 +33,7 @@ namespace ms::bt_nodes {
         // makes <MoveForward/> available in tree files.
         template<typename... Nodes>
         void registerNodes() {
-            (factory.registerNodeType<Nodes>(std::string(utility::typeIdentifier<Nodes>())), ...);
+            (factory.registerNodeType<Nodes>(std::string(engine::utility::typeIdentifier<Nodes>())), ...);
         }
 
         // Parses a behavior tree file the first time it is asked for and registers its

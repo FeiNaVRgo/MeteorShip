@@ -1,6 +1,6 @@
-#include "LuaBindings/lua_sfml_bindings.h"
+#include "engine/LuaBindings/lua_sfml_bindings.h"
 
-#include "LuaBindings/sol_optional_compat.h"
+#include "engine/LuaBindings/sol_optional_compat.h"
 
 #include <cstdint>
 #include <string>
@@ -8,10 +8,10 @@
 #include <vector>
 #include <SFML/Graphics.hpp>
 #include <SFML/Window.hpp>
-#include "LuaBindings/lua_reflection.h"
-#include "Utility/DataPath.h"
+#include "engine/LuaBindings/lua_reflection.h"
+#include "engine/Utility/DataPath.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     namespace {
         template<typename Vector, typename Scalar>
         void bind_vector2(sol::state& lua, const char* name) {

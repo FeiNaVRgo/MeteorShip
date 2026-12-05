@@ -21,19 +21,18 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Damage.h"
-#include "Components/Light.h"
-#include "Content/ActionTable.h"
-#include "ECS/Entity.h"
-#include "Graphics/AnimatedSprite.h"
-#include "Utility/SharedList.h"
+#include "game/Components/Damage.h"
+#include "engine/Components/Light.h"
+#include "game/Content/ActionTable.h"
+#include "engine/ECS/Entity.h"
+#include "engine/Graphics/AnimatedSprite.h"
+#include "engine/Utility/SharedList.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::inventory {
-    using utility::SharedList;
+    using engine::utility::SharedList;
 
     enum class TriggerType {
         None,
@@ -44,9 +43,9 @@ namespace ms::inventory {
 
     // Context passed to projectile and modifier callbacks
     struct ModifierContext {
-        World& world;
-        ecs::Entity projectileEntity{};
-        std::optional<ecs::Entity> targetEntity; // set only on collision / hit
+        engine::World& world;
+        engine::ecs::Entity projectileEntity{};
+        std::optional<engine::ecs::Entity> targetEntity; // set only on collision / hit
         // on collision: from the target's centre towards the projectile, length 1
         // (zero when they share a centre); a rough surface normal, good for bounces
         sf::Vector2f hitNormal{};
@@ -121,8 +120,8 @@ namespace ms::inventory {
 
     // Context passed to a utility spell's function when it is cast
     struct CastContext {
-        World& world;
-        ecs::Entity owner{};      // who cast it: the ship or enemy (may be gone for a payload)
+        engine::World& world;
+        engine::ecs::Entity owner{};      // who cast it: the ship or enemy (may be gone for a payload)
         sf::Vector2f origin{};    // where the cast left from: the turret, or the projectile that released it
         float aimAngle = 0.f;     // radians, the direction the cast was aimed (its formation slot)
     };
@@ -320,10 +319,10 @@ namespace ms::inventory {
         std::string name = "Unnamed";
         std::string description; // "description": a line for its card; empty = say what its kind does
         std::optional<sf::Sprite> icon;
-        std::optional<graphics::AnimatedSprite> projectileSprite;
+        std::optional<engine::graphics::AnimatedSprite> projectileSprite;
         float projectileGlow = 3.5f;
         std::optional<sf::Vector2f> projectileSize; // "hitbox": [w, h]; else the sprite's size
-        std::optional<components::Light> projectileLight;
+        std::optional<engine::components::Light> projectileLight;
         std::shared_ptr<const content::ActionTable> effects;
         ProjectileType type = Projectile{};
 
@@ -331,7 +330,7 @@ namespace ms::inventory {
         Spell() = default;
 
         explicit Spell(std::string name, ProjectileType type = Projectile{}, std::optional<sf::Sprite> icon = std::nullopt,
-                       std::optional<graphics::AnimatedSprite> projectileSprite = std::nullopt)
+                       std::optional<engine::graphics::AnimatedSprite> projectileSprite = std::nullopt)
             : name(std::move(name)),
               icon(std::move(icon)),
               projectileSprite(std::move(projectileSprite)),
@@ -345,10 +344,10 @@ namespace ms::inventory {
         [[nodiscard]] const sf::Sprite* getIcon() const { return icon ? &*icon : nullptr; }
         void setIcon(sf::Sprite s) { icon = std::move(s); }
 
-        [[nodiscard]] const graphics::AnimatedSprite* getProjectileSprite() const {
+        [[nodiscard]] const engine::graphics::AnimatedSprite* getProjectileSprite() const {
             return projectileSprite ? &*projectileSprite : nullptr;
         }
-        void setProjectileSprite(graphics::AnimatedSprite s) { projectileSprite = std::move(s); }
+        void setProjectileSprite(engine::graphics::AnimatedSprite s) { projectileSprite = std::move(s); }
         // how brightly its projectiles glow (Drawable::glow); "glow" in the spell's JSON
         [[nodiscard]] float getProjectileGlow() const { return projectileGlow; }
         void setProjectileGlow(const float g) { projectileGlow = g; }
@@ -356,8 +355,8 @@ namespace ms::inventory {
         [[nodiscard]] const std::optional<sf::Vector2f>& getProjectileSize() const { return projectileSize; }
         void setProjectileSize(std::optional<sf::Vector2f> size) { projectileSize = size; }
         // the light its projectiles carry ("light"; by default one in the sprite's colour)
-        [[nodiscard]] const std::optional<components::Light>& getProjectileLight() const { return projectileLight; }
-        void setProjectileLight(std::optional<components::Light> light) { projectileLight = std::move(light); }
+        [[nodiscard]] const std::optional<engine::components::Light>& getProjectileLight() const { return projectileLight; }
+        void setProjectileLight(std::optional<engine::components::Light> light) { projectileLight = std::move(light); }
         // "effects": its projectiles' own action effects ("impact", "launch", ...)
         [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getEffects() const { return effects; }
         void setEffects(std::shared_ptr<const content::ActionTable> table) { effects = std::move(table); }

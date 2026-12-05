@@ -1,6 +1,6 @@
-#include "IsPlayerVisible.h"
+#include "game/BTNodes/IsPlayerVisible.h"
 
-#include "Utility/Math.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::bt_nodes {
     BT::PortsList IsPlayerVisible::providedPorts() {
@@ -11,7 +11,7 @@ namespace ms::bt_nodes {
         const auto sightRange = nonNegativeInput("sight_range");
         if (!sightRange) return BT::NodeStatus::FAILURE;
         const auto player = scope.playerPosition();
-        const bool visible = player && utility::squaredDistance(scope.get<components::Transform>().getPosition(),
+        const bool visible = player && engine::utility::squaredDistance(scope.get<engine::components::Transform>().getPosition(),
                                                                 *player) <= *sightRange * *sightRange;
         setOutput("player_visible", visible);
         return visible ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;

@@ -4,10 +4,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "Components/Team.h"
-#include "ECS/Entity.h"
-#include "Inventory/Spell.h"
-#include "Utility/Timing.h"
+#include "engine/Components/Team.h"
+#include "engine/ECS/Entity.h"
+#include "game/Inventory/Spell.h"
+#include "engine/Utility/Timing.h"
 
 namespace ms::components {
     // Noita's Piercing Shot (https://noita.wiki.gg/wiki/Piercing_Shot): once a piercing
@@ -15,9 +15,9 @@ namespace ms::components {
     inline constexpr int PiercingFriendlyFireSteps = 5;
 
     struct Projectile {
-        ecs::Entity owner = ecs::NullEntity;
+        engine::ecs::Entity owner = engine::ecs::NullEntity;
         // side of whoever fired it; same-team targets are not hit unless friendlyFire
-        Team team = Team::Neutral;
+        engine::components::Team team = engine::components::Team::Neutral;
         float lifeTime = 1.f; //seconds
         float age = 0.f;
         float speedMultiplier = 1.f;
@@ -33,27 +33,27 @@ namespace ms::components {
         // shared with every other projectile from the same cast; never edited in place
         inventory::SharedList<inventory::ShootableSpell> payload;
         inventory::SharedList<inventory::ProjectileModifierHook> modifierHooks;
-        std::unordered_set<ecs::Entity> hitEntities;
+        std::unordered_set<engine::ecs::Entity> hitEntities;
         // each target it has hurt, and its age when it last did
-        std::unordered_map<ecs::Entity, float> damagedEntities;
+        std::unordered_map<engine::ecs::Entity, float> damagedEntities;
 
         // A piercing shot's friendly fire: from its 5th step on it may hit anyone, its
         // shooter included. (Ages are sums of steps, so the comparison allows half a
         // step for rounding.)
         [[nodiscard]] bool piercingFriendlyFire() const {
-            return piercing && age + utility::SimulationStep / 2.f >=
-                                   static_cast<float>(PiercingFriendlyFireSteps) * utility::SimulationStep;
+            return piercing && age + engine::utility::SimulationStep / 2.f >=
+                                   static_cast<float>(PiercingFriendlyFireSteps) * engine::utility::SimulationStep;
         }
 
         // Whether its damage may land on target now, and if so, notes that it did. A
         // target takes a projectile's damage once. A piercing one hurts it again every
         // step it stays inside (Noita), but no sooner than damageEvery after the last time,
         // and never twice in one step (a direct hit and its own blast).
-        bool claimDamage(const ecs::Entity target) {
+        bool claimDamage(const engine::ecs::Entity target) {
             const auto [last, first] = damagedEntities.try_emplace(target, age);
             if (first) return true;
             const float since = age - last->second;
-            if (!piercing || since <= 0.f || since + utility::SimulationStep / 2.f < damageEvery) return false;
+            if (!piercing || since <= 0.f || since + engine::utility::SimulationStep / 2.f < damageEvery) return false;
             last->second = age;
             return true;
         }

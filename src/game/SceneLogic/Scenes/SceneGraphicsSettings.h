@@ -9,20 +9,20 @@
 #include <string>
 #include <vector>
 
-#include "SceneBase.h"
-#include "Utility/SaveState/Settings/SettingsData.h"
+#include "game/SceneLogic/Scenes/SceneBase.h"
+#include "engine/Utility/SaveState/Settings/SettingsData.h"
 
 namespace ms::scene_logic::scenes {
     class SceneGraphicsSettings : public SceneBase {
-        using Graphics = utility::SettingsData::Graphics;
+        using Graphics = engine::utility::SettingsData::Graphics;
 
         // put each control back to the saved value (on entering, and after DEFAULTS)
         std::vector<std::function<void()>> refreshers;
 
         [[nodiscard]] Graphics& graphics() const;
         // a labelled row under `above`; returns the label, for the next row to go under
-        ui::UINode& addCheckbox(const ui::UINode& above, const std::string& text, bool Graphics::* field);
-        ui::UINode& addSlider(const ui::UINode& above, const std::string& text, double Graphics::* field, float min,
+        engine::ui::UINode& addCheckbox(const engine::ui::UINode& above, const std::string& text, bool Graphics::* field);
+        engine::ui::UINode& addSlider(const engine::ui::UINode& above, const std::string& text, double Graphics::* field, float min,
                               float max, float step);
         void refresh();
 

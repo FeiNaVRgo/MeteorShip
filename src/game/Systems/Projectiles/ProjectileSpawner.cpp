@@ -1,42 +1,42 @@
-#include "ProjectileSpawner.h"
+#include "game/Systems/Projectiles/ProjectileSpawner.h"
 
 #include <algorithm>
 #include <cmath>
 #include <variant>
 
-#include "Components/ActionEffects.h"
-#include "Components/Damage.h"
-#include "Components/Light.h"
-#include "Components/BoundingBox.h"
-#include "Components/Drawable.h"
-#include "Components/Hitbox.h"
-#include "Components/Projectile.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Queries.h"
-#include "Utility/Math.h"
+#include "game/Components/ActionEffects.h"
+#include "game/Components/Damage.h"
+#include "engine/Components/Light.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/Drawable.h"
+#include "engine/Components/Hitbox.h"
+#include "game/Components/Projectile.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Queries.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::systems {
-    ecs::Entity spawnProjectile(
-        World& world,
-        const ecs::Entity owner,
+    engine::ecs::Entity spawnProjectile(
+        engine::World& world,
+        const engine::ecs::Entity owner,
         const sf::Vector2f origin,
         const float angleRadians,
         const float speedMultiplier,
         const inventory::ShootableSpell& spellInfo) {
         auto& ecs = world.getECS();
         const auto entity = ecs.createEntity();
-        auto& transform = ecs.addComponent<components::Transform>(entity);
+        auto& transform = ecs.addComponent<engine::components::Transform>(entity);
         transform.setPosition(origin);
-        const auto direction = utility::directionFromAngle(sf::radians(angleRadians));
-        transform.setRotation(utility::rotationFromDirection(direction));
+        const auto direction = engine::utility::directionFromAngle(sf::radians(angleRadians));
+        transform.setRotation(engine::utility::rotationFromDirection(direction));
 
         // spells from JSON always have a speed; one made in Lua may not
         const float speed = spellInfo.finalStats.speed.value_or(inventory::DefaultProjectileSpeed) * speedMultiplier;
 
-        auto& rigidbody = ecs.addComponent<components::Rigidbody>(entity);
+        auto& rigidbody = ecs.addComponent<engine::components::Rigidbody>(entity);
         rigidbody.velocity = direction * speed;
 
         sf::Vector2f boundsSize(inventory::DefaultProjectileSize, inventory::DefaultProjectileSize);
@@ -56,7 +56,7 @@ namespace ms::systems {
         projectile.modifierHooks = spellInfo.modifierHooks;
 
         // the spell's projectile animation, or else its icon
-        components::Drawable drawable;
+        engine::components::Drawable drawable;
         if (const auto* animated = spellInfo.spell.getProjectileSprite()) {
             drawable.sprite = animated->createInstance();
         } else if (const auto* icon = spellInfo.spell.getIcon()) {
@@ -65,17 +65,17 @@ namespace ms::systems {
         if (drawable.sprite) {
             drawable.glow = spellInfo.spell.getProjectileGlow();
             boundsSize = sf::Vector2f(drawable.sprite->rect.size);
-            ecs.addComponent<components::Drawable>(entity, std::move(drawable));
+            ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
         }
 
         // the spell's "hitbox" wins over its sprite's size
         if (const auto& size = spellInfo.spell.getProjectileSize()) boundsSize = *size;
         const auto halfSize = boundsSize / 2.f;
-        ecs.addComponent<components::BoundingBox>(
-            entity, components::BoundingBox{utility::centeredRect(origin, boundsSize)});
-        ecs.addComponent<components::Hitbox>(
+        ecs.addComponent<engine::components::BoundingBox>(
+            entity, engine::components::BoundingBox{engine::utility::centeredRect(origin, boundsSize)});
+        ecs.addComponent<engine::components::Hitbox>(
             entity,
-            components::Hitbox{{sf::FloatRect(-halfSize, boundsSize)}});
+            engine::components::Hitbox{{sf::FloatRect(-halfSize, boundsSize)}});
 
         auto& damage = ecs.addComponent<components::DamageAmount>(entity);
         damage.type = spellInfo.finalStats.damageType.value_or(components::DamageType::Projectile);
@@ -84,7 +84,7 @@ namespace ms::systems {
         damage.radius = std::max(0.f, spellInfo.finalStats.radius.value_or(0.f));
 
         if (const auto& light = spellInfo.spell.getProjectileLight()) {
-            ecs.addComponent<components::Light>(entity, *light);
+            ecs.addComponent<engine::components::Light>(entity, *light);
         }
         if (const auto& effects = spellInfo.spell.getEffects()) {
             ecs.addComponent<components::ActionEffects>(entity, components::ActionEffects{effects});
@@ -98,9 +98,9 @@ namespace ms::systems {
         return entity;
     }
 
-    ecs::Entity castSpell(
-        World& world,
-        const ecs::Entity owner,
+    engine::ecs::Entity castSpell(
+        engine::World& world,
+        const engine::ecs::Entity owner,
         const sf::Vector2f origin,
         const float angleRadians,
         const float speedMultiplier,
@@ -111,17 +111,17 @@ namespace ms::systems {
                     .world = world, .owner = owner, .origin = origin, .aimAngle = angleRadians};
                 utility->uti(context);
             }
-            return ecs::NullEntity;
+            return engine::ecs::NullEntity;
         }
         return spawnProjectile(world, owner, origin, angleRadians, speedMultiplier, spellInfo);
     }
 
-    void releaseProjectilePayload(World& world, const ecs::Entity projectileEntity) {
+    void releaseProjectilePayload(engine::World& world, const engine::ecs::Entity projectileEntity) {
         auto& ecs = world.getECS();
         if (!ecs.isEntityAlive(projectileEntity) ||
             !ecs.hasComponent<components::Projectile>(projectileEntity) ||
-            !ecs.hasComponent<components::Transform>(projectileEntity) ||
-            !ecs.hasComponent<components::Rigidbody>(projectileEntity)) {
+            !ecs.hasComponent<engine::components::Transform>(projectileEntity) ||
+            !ecs.hasComponent<engine::components::Rigidbody>(projectileEntity)) {
             return;
         }
 
@@ -132,18 +132,18 @@ namespace ms::systems {
         const auto team = projectile.team;
         const auto speedMultiplier = projectile.speedMultiplier;
         const auto payload = projectile.payload;
-        const auto& transform = ecs.getComponent<components::Transform>(projectileEntity);
+        const auto& transform = ecs.getComponent<engine::components::Transform>(projectileEntity);
         const auto origin = transform.getPosition();
-        const auto velocity = ecs.getComponent<components::Rigidbody>(projectileEntity).velocity;
+        const auto velocity = ecs.getComponent<engine::components::Rigidbody>(projectileEntity).velocity;
         const auto direction = velocity.x == 0.f && velocity.y == 0.f
-                                   ? utility::angleToVector(transform.getRotation())
+                                   ? engine::utility::angleToVector(transform.getRotation())
                                    : velocity;
         // the spell's on_release hooks may turn the release (B6); copies first, since
         // hooks may add entities, which moves components
         const auto formation = projectile.payloadFormation;
         const auto hooks = projectile.modifierHooks;
         inventory::ModifierContext context{.world = world, .projectileEntity = projectileEntity,
-                                           .releaseAngle = utility::angleFromDirection(direction).asRadians()};
+                                           .releaseAngle = engine::utility::angleFromDirection(direction).asRadians()};
         inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onRelease, context);
         const float angleRadians = context.releaseAngle;
         const auto payloadAngles = formation.calculateAngles(payload.size(), angleRadians);

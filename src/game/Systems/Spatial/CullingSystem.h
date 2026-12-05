@@ -4,16 +4,16 @@
 #include <cmath>
 #include <vector>
 
-#include "Components/BoundingBox.h"
-#include "Components/ChunkMember.h"
-#include "Components/Enemy.h"
-#include "Components/Projectile.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Utility/Math.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/ChunkMember.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/Projectile.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::systems {
     // Deals with what is too far away to matter. Projectiles that left the active chunks
@@ -22,9 +22,9 @@ namespace ms::systems {
     // view, on the side it was on, so outrunning a wave doesn't skip it; one with
     // "when_far": "remove" is removed instead. Enemies in a chunk's keeping are left to
     // the chunks (ChunkMap), which save them where they are. Runs after SpatialIndexSystem.
-    class CullingSystem : public ecs::System {
-        std::vector<ecs::Entity> returned;
-        std::vector<ecs::Entity> despawned;
+    class CullingSystem : public engine::ecs::System {
+        std::vector<engine::ecs::Entity> returned;
+        std::vector<engine::ecs::Entity> despawned;
 
     public:
         // how far outside the view (px) a returned enemy reappears
@@ -38,13 +38,13 @@ namespace ms::systems {
             returned.clear();
             despawned.clear();
 
-            ecs.view<components::Projectile, components::BoundingBox>().each(
-                [&](const ecs::Entity entity, const components::Projectile&, const components::BoundingBox& box) {
+            ecs.view<components::Projectile, engine::components::BoundingBox>().each(
+                [&](const engine::ecs::Entity entity, const components::Projectile&, const engine::components::BoundingBox& box) {
                     if (!active.findIntersection(box.bounds)) world.queueRemoval(entity);
                 });
-            ecs.view<components::Enemy, components::Transform>().each(
-                [&](const ecs::Entity entity, const components::Enemy& enemy, components::Transform& transform) {
-                    if (ecs.hasComponent<components::ChunkMember>(entity)) return;
+            ecs.view<components::Enemy, engine::components::Transform>().each(
+                [&](const engine::ecs::Entity entity, const components::Enemy& enemy, engine::components::Transform& transform) {
+                    if (ecs.hasComponent<engine::components::ChunkMember>(entity)) return;
                     const auto offset = transform.getPosition() - camera.getCenter();
                     const auto far = camera.getSize() * enemy.farDistance;
                     if (std::abs(offset.x) <= far.x && std::abs(offset.y) <= far.y) return;
@@ -68,14 +68,14 @@ namespace ms::systems {
 
     private:
         // just outside the view in the direction it went, facing the middle, at rest
-        static void bringBack(ecs::ECS& ecs, const ecs::Entity entity, components::Transform& transform,
+        static void bringBack(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, engine::components::Transform& transform,
                               const sf::View& camera, const sf::Vector2f offset) {
             if (offset == sf::Vector2f{}) return;
             const auto direction = offset.normalized();
             const auto half = camera.getSize() / 2.f + sf::Vector2f(ReturnMargin, ReturnMargin);
-            transform.setPosition(camera.getCenter() + direction * utility::distanceToRectEdge(direction, half));
-            transform.setRotation(utility::rotationFromDirection(-direction));
-            if (auto* body = ecs.tryGetComponent<components::Rigidbody>(entity)) body->velocity = {};
+            transform.setPosition(camera.getCenter() + direction * engine::utility::distanceToRectEdge(direction, half));
+            transform.setRotation(engine::utility::rotationFromDirection(-direction));
+            if (auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(entity)) body->velocity = {};
         }
     };
 }

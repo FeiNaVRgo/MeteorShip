@@ -10,14 +10,14 @@
 
 #include <SFML/Graphics/Rect.hpp>
 
-#include "Components/CollisionShape.h"
-#include "ECS/Entity.h"
-#include "ECS/System.h"
-#include "Events/Event.h"
-#include "Systems/Physics/CollisionGeometry.h"
-#include "Systems/Physics/OpenCLCollisionDetector.h"
+#include "engine/Components/CollisionShape.h"
+#include "engine/ECS/Entity.h"
+#include "engine/ECS/System.h"
+#include "engine/Events/Event.h"
+#include "engine/Systems/Physics/CollisionGeometry.h"
+#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Pushes overlapping collision shapes apart: broad phase through the chunks' quadtrees,
     // then SAT on triangle pairs (on the GPU for big batches), resolved by the game's
     // resolver (MeteorShip: CollisionResponseSystem) over a few solver passes.

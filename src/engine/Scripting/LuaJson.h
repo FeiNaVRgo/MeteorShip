@@ -7,7 +7,7 @@
 #include <boost/json.hpp>
 #include <sol/sol.hpp>
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     // A JSON value as the Lua value it reads as: objects and arrays become tables
     // (arrays from index 1), null becomes nil.
     inline sol::object toLua(sol::state_view lua, const boost::json::value& value) {

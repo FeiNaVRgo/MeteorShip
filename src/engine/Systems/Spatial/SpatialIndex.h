@@ -8,11 +8,11 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
-#include "Systems/Spatial/ChunkGrid.h"
-#include "Systems/Spatial/Quadtree.h"
+#include "engine/ECS/Entity.h"
+#include "engine/Systems/Spatial/ChunkGrid.h"
+#include "engine/Systems/Spatial/Quadtree.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Where entities are, for physics, hits, blasts, targeting and scripts. The world is
     // split into fixed square chunks (ChunkGrid). A rectangle of them around the camera
     // is active, and each active chunk has its own quadtree whose root is the chunk. The

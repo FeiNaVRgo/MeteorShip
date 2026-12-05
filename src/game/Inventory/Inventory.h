@@ -15,8 +15,8 @@
 
 #include <SFML/Graphics/Sprite.hpp>
 
-#include "Spell.h"
-#include "Turret.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
 
 namespace ms::inventory {
     inline constexpr std::size_t DefaultSpellSlotCount = 12;

@@ -5,8 +5,8 @@
 #include <memory>
 #include <string>
 
-#include "ECS/World.h"
-#include "UI/UI.h"
+#include "engine/ECS/World.h"
+#include "engine/UI/UI.h"
 
 namespace ms {
     class Game;
@@ -22,8 +22,8 @@ namespace ms::scene_logic::scenes {
 
     protected:
         Game& game;
-        std::shared_ptr<World> world;
-        ui::UI ui;
+        std::shared_ptr<engine::World> world;
+        engine::ui::UI ui;
 
         // the red nine-slice look every menu button uses
         [[nodiscard]] nk_style_button menuButtonSkin() const;
@@ -37,7 +37,7 @@ namespace ms::scene_logic::scenes {
         SceneBase& operator=(const SceneBase&) = delete;
 
         [[nodiscard]] const std::string& getName() const { return name; }
-        [[nodiscard]] std::shared_ptr<World> getWorld() const { return world; }
+        [[nodiscard]] std::shared_ptr<engine::World> getWorld() const { return world; }
         // the scene's UI tree; scenes with their own panels (HUD, pause...) draw them on top
         virtual void drawUI(nk_context* ctx);
 

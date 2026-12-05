@@ -14,10 +14,10 @@
 
 #include <sol/sol.hpp>
 
-#include "ECS/Entity.h"
-#include "Scripting/LuaScripts.h"
+#include "engine/ECS/Entity.h"
+#include "engine/Scripting/LuaScripts.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     class ScriptManager {
         // the state is declared first, so the Lua objects below go before it closes
         sol::state lua;

@@ -8,13 +8,12 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Pickup.h"
-#include "ECS/Entity.h"
+#include "game/Components/Pickup.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::systems {
     struct PickupLook {
         float scale = 2.f; // of the sprite
@@ -23,7 +22,7 @@ namespace ms::systems {
 
     // A pickup at `position` drawn with the sprite asset `sprite` (its first frame,
     // spinning like the others). Throws std::runtime_error when there is no such sprite.
-    ecs::Entity spawnPickup(World& world, sf::Vector2f position, std::string_view sprite, components::Pickup pickup,
+    engine::ecs::Entity spawnPickup(engine::World& world, sf::Vector2f position, std::string_view sprite, components::Pickup pickup,
                             const PickupLook& look = {});
 }
 

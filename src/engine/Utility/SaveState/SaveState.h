@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-#include "Utility/FileIO.h"
-#include "Utility/SaveState/Serialization.h"
+#include "engine/Utility/FileIO.h"
+#include "engine/Utility/SaveState/Serialization.h"
 
-namespace ms::utility::savestate {
+namespace ms::engine::utility::savestate {
     class SaveState {
     public:
         class EntryProxy;

@@ -1,4 +1,4 @@
-#include "ScriptManager.h"
+#include "engine/Scripting/ScriptManager.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -8,11 +8,11 @@
 #include <stdexcept>
 #include <utility>
 
-#include "Utility/DataPath.h"
-#include "Utility/Log.h"
-#include "Utility/Random.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/Random.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     namespace {
         bool validModuleName(const std::string& name) {
             return !name.empty() && name.front() != '.' && name.back() != '.' &&

@@ -4,12 +4,11 @@
 #include <functional>
 #include <unordered_map>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::components {
     // The one damage type list (Lua: ComponentDamageType; JSON: "fire", "frost"...).
     // A spell's "damage_type" says what its shots deal (default projectile); contact
@@ -43,12 +42,12 @@ namespace ms::components {
 
     // What an "on_damage" hook gets (Lua: DamageContext).
     struct DamageContext {
-        World& world;
-        ecs::Entity entity{};                 // what is about to take the damage
+        engine::World& world;
+        engine::ecs::Entity entity{};                 // what is about to take the damage
         float amount = 0.f;                   // after resistances; the hook may change it
         DamageType damageType = DamageType::Projectile;
         bool critical = false;
-        ecs::Entity source = ecs::NullEntity; // who is credited (a shot's shooter)
+        engine::ecs::Entity source = engine::ecs::NullEntity; // who is credited (a shot's shooter)
         float health = 0.f;                   // its health before this hit
     };
 

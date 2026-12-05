@@ -1,9 +1,9 @@
 #ifndef METEORSHIP_CHUNKMEMBER_H
 #define METEORSHIP_CHUNKMEMBER_H
 
-#include "Systems/Spatial/ChunkGrid.h"
+#include "engine/Systems/Spatial/ChunkGrid.h"
 
-namespace ms::components {
+namespace ms::engine::components {
     // In a chunk's keeping (see Systems/Spatial/ChunkMap.h): made by the chunk's generator,
     // or moved in from another chunk since. It is frozen while its chunk is loaded but not
     // active, and put away whole with the chunk when the chunk unloads, to come back as it

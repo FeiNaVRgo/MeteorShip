@@ -1,10 +1,10 @@
-#include "UINode.h"
+#include "engine/UI/UINode.h"
 
 #include <algorithm>
 
-#include "nuklear_config.h"
+#include "engine/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::engine::ui {
     static sf::Vector2f alignmentFactor(const Alignment alignment) {
         switch (alignment) {
             case Alignment::TopLeft:      return {0.0f, 0.0f};

@@ -6,21 +6,20 @@
 
 #include <boost/signals2/connection.hpp>
 
-#include "ECS/Entity.h"
-#include "ECS/System.h"
-#include "Events/Event.h"
-#include "Events/EventBus.h"
+#include "engine/ECS/Entity.h"
+#include "engine/ECS/System.h"
+#include "engine/Events/Event.h"
+#include "engine/Events/EventBus.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::systems {
     // What a HitDetected means: an enemy touching the player hurts it and knocks it
     // back; a projectile hitting something deals damage, explodes, releases a collision
     // trigger's payload, runs its hooks and (unless it pierces) dies. A piercing shot
     // goes on hurting a target and releasing its payload every step it is inside it.
-    class HitResponseSystem : public ecs::System {
+    class HitResponseSystem : public engine::ecs::System {
         boost::signals2::scoped_connection hitDetectedConnection;
         // entity pairs that touched in the previous / current step
         std::unordered_set<std::uint64_t> previousContacts;
@@ -28,12 +27,12 @@ namespace ms::systems {
 
         // speed (px/s) added to the ship, away from an enemy that touches it
         static constexpr float ContactKnockback = 220.f;
-        static void applyContactDamage(World& world, ecs::Entity player, ecs::Entity enemy, float damage);
+        static void applyContactDamage(engine::World& world, engine::ecs::Entity player, engine::ecs::Entity enemy, float damage);
 
-        void handleHitDetected(const Event::HitDetected& event);
+        void handleHitDetected(const engine::Event::HitDetected& event);
 
     public:
-        explicit HitResponseSystem(EventBus& events);
+        explicit HitResponseSystem(engine::EventBus& events);
 
         void update(float deltaTime) override;
         void reset() override;

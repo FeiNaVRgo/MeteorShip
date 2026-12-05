@@ -16,10 +16,10 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "SceneLogic/RunStats.h"
-#include "SceneLogic/Shop.h"
-#include "SceneLogic/Waves.h"
-#include "nuklear_config.h"
+#include "game/SceneLogic/RunStats.h"
+#include "game/SceneLogic/Shop.h"
+#include "game/SceneLogic/Waves.h"
+#include "engine/nuklear_config.h"
 
 namespace ms::ui {
     // "m:ss"

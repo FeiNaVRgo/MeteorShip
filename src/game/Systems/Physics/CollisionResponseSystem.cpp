@@ -1,22 +1,22 @@
-#include "CollisionResponseSystem.h"
+#include "game/Systems/Physics/CollisionResponseSystem.h"
 
 #include <algorithm>
 #include <cmath>
 
-#include "Components/Obstacle.h"
-#include "Components/Player.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "ECS/World.h"
+#include "engine/Components/Obstacle.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/World.h"
 
 namespace ms::systems {
-    bool CollisionResponseSystem::resolveCollision(const Event::CollisionDetected& event) {
+    bool CollisionResponseSystem::resolveCollision(const engine::Event::CollisionDetected& event) {
         auto& ecs = getWorld().getECS();
         const auto first = event.first;
         const auto second = event.second;
         if (!ecs.isEntityAlive(first) || !ecs.isEntityAlive(second) ||
-            !ecs.hasComponent<components::Transform>(first) ||
-            !ecs.hasComponent<components::Transform>(second)) {
+            !ecs.hasComponent<engine::components::Transform>(first) ||
+            !ecs.hasComponent<engine::components::Transform>(second)) {
             return false;
         }
 
@@ -25,16 +25,16 @@ namespace ms::systems {
             return false;
         }
 
-        const bool firstHasBody = ecs.hasComponent<components::Rigidbody>(first);
-        const bool secondHasBody = ecs.hasComponent<components::Rigidbody>(second);
+        const bool firstHasBody = ecs.hasComponent<engine::components::Rigidbody>(first);
+        const bool secondHasBody = ecs.hasComponent<engine::components::Rigidbody>(second);
         const bool firstIsPlayer = ecs.hasComponent<components::Player>(first);
         const bool secondIsPlayer = ecs.hasComponent<components::Player>(second);
 
         // The ship isn't pushed around by enemies, but an obstacle (a rock) moves for
         // nobody: against one, the other side gives way, the ship too. Two obstacles
         // push each other apart.
-        const bool firstIsObstacle = ecs.hasComponent<components::Obstacle>(first);
-        const bool secondIsObstacle = ecs.hasComponent<components::Obstacle>(second);
+        const bool firstIsObstacle = ecs.hasComponent<engine::components::Obstacle>(first);
+        const bool secondIsObstacle = ecs.hasComponent<engine::components::Obstacle>(second);
         const bool againstObstacle = firstIsObstacle != secondIsObstacle;
         const auto inverseMassOf = [againstObstacle](const bool hasBody, const bool isPlayer, const bool isObstacle) {
             if (!hasBody) return 0.f;
@@ -62,14 +62,14 @@ namespace ms::systems {
         const auto correction = normal * (correctionDepth / inverseMassSum);
         const auto firstCorrection = -correction * firstInverseMass;
         const auto secondCorrection = correction * secondInverseMass;
-        ecs.getComponent<components::Transform>(first).move(firstCorrection);
-        ecs.getComponent<components::Transform>(second).move(secondCorrection);
+        ecs.getComponent<engine::components::Transform>(first).move(firstCorrection);
+        ecs.getComponent<engine::components::Transform>(second).move(secondCorrection);
 
         const auto firstVelocity = firstHasBody
-                                       ? ecs.getComponent<components::Rigidbody>(first).velocity
+                                       ? ecs.getComponent<engine::components::Rigidbody>(first).velocity
                                        : sf::Vector2f{};
         const auto secondVelocity = secondHasBody
-                                        ? ecs.getComponent<components::Rigidbody>(second).velocity
+                                        ? ecs.getComponent<engine::components::Rigidbody>(second).velocity
                                         : sf::Vector2f{};
         const auto relativeVelocity = secondVelocity - firstVelocity;
         const float normalVelocity =
@@ -81,11 +81,11 @@ namespace ms::systems {
         const float impulseMagnitude = -normalVelocity / inverseMassSum;
         const auto impulse = normal * impulseMagnitude;
         if (firstHasBody) {
-            ecs.getComponent<components::Rigidbody>(first).velocity -=
+            ecs.getComponent<engine::components::Rigidbody>(first).velocity -=
                 impulse * firstInverseMass;
         }
         if (secondHasBody) {
-            ecs.getComponent<components::Rigidbody>(second).velocity +=
+            ecs.getComponent<engine::components::Rigidbody>(second).velocity +=
                 impulse * secondInverseMass;
         }
         return correctedPosition;

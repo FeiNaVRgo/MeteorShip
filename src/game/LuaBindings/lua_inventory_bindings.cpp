@@ -1,35 +1,35 @@
 // lua_inventory_bind: see lua_game_bindings.h
-#include "LuaBindings/lua_game_bindings.h"
-#include "LuaBindings/sol_optional_compat.h"
+#include "game/LuaBindings/lua_game_bindings.h"
+#include "engine/LuaBindings/sol_optional_compat.h"
 
 #include <string>
 #include <stdexcept>
 
 #include <sol/sol.hpp>
 
-#include "Components/Damage.h"
-#include "ECS/World.h"
-#include "Inventory/Spell.h"
-#include "Inventory/Turret.h"
-#include "LuaBindings/lua_reflection.h"
-#include "Scripting/HookAnswer.h"
-#include "Scripting/LuaCall.h"
+#include "game/Components/Damage.h"
+#include "engine/ECS/World.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
+#include "engine/LuaBindings/lua_reflection.h"
+#include "game/Scripting/HookAnswer.h"
+#include "engine/Scripting/LuaCall.h"
 
 namespace ms::scripting {
     void lua_inventory_bind(sol::state& lua) {
         using namespace components;
-        bind_reflected_enum<DamageType>(lua, "ComponentDamageType");
-        bind_reflected_enum<inventory::TriggerType>(lua, "ProjectileTriggerType");
-        bind_reflected_enum<inventory::FormationType>(lua, "SpellFormationType");
+        engine::scripting::bind_reflected_enum<DamageType>(lua, "ComponentDamageType");
+        engine::scripting::bind_reflected_enum<inventory::TriggerType>(lua, "ProjectileTriggerType");
+        engine::scripting::bind_reflected_enum<inventory::FormationType>(lua, "SpellFormationType");
 
-        new_reflected_usertype<DamageAmount>(lua, "DamageAmount", sol::constructors<sol::types<>>());
+        engine::scripting::new_reflected_usertype<DamageAmount>(lua, "DamageAmount", sol::constructors<sol::types<>>());
         lua["DamageAmount"]["DamageType"] = lua.get<sol::object>("ComponentDamageType");
 
-        auto projectileStats = new_reflected_usertype_snake_case<inventory::ProjectileStats>(
+        auto projectileStats = engine::scripting::new_reflected_usertype_snake_case<inventory::ProjectileStats>(
             lua, "ProjectileStats", sol::constructors<sol::types<>>());
         lua["ProjectileStats"]["TriggerType"] = lua.get<sol::object>("ProjectileTriggerType");
 
-        auto spellFormation = new_reflected_usertype_snake_case<inventory::SpellFormation>(
+        auto spellFormation = engine::scripting::new_reflected_usertype_snake_case<inventory::SpellFormation>(
             lua, "SpellFormation",
             sol::constructors<sol::types<>, sol::types<inventory::FormationType>,
                               sol::types<inventory::FormationType, float>>());
@@ -49,11 +49,11 @@ namespace ms::scripting {
                                      inventory::ModifierContext& context) mutable {
                         const auto result = callback(context);
                         // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
-                        if (checkLuaResult(result, what)) applyHookAnswer(slotName, result, context, what);
+                        if (engine::scripting::checkLuaResult(result, what)) applyHookAnswer(slotName, result, context, what);
                     };
                 };
         }
-        bind_reflected_methods(hookType);
+        engine::scripting::bind_reflected_methods(hookType);
 
         lua.new_usertype<inventory::Spell>("Spell",
             sol::constructors<sol::types<>>(),
@@ -82,7 +82,7 @@ namespace ms::scripting {
             });
 
         lua.new_usertype<inventory::ModifierContext>("ModifierContext", sol::no_constructor,
-            "world", sol::property([](inventory::ModifierContext& context) -> World& { return context.world; }),
+            "world", sol::property([](inventory::ModifierContext& context) -> engine::World& { return context.world; }),
             "projectile_entity", &inventory::ModifierContext::projectileEntity,
             // nil when there is no target (spawn, update, expiry)
             "target_entity", sol::readonly_property([](const inventory::ModifierContext& context) {
@@ -114,13 +114,13 @@ namespace ms::scripting {
             }));
         // what a utility spell's function receives when the spell is cast
         lua.new_usertype<inventory::CastContext>("CastContext", sol::no_constructor,
-            "world", sol::property([](inventory::CastContext& context) -> World& { return context.world; }),
+            "world", sol::property([](inventory::CastContext& context) -> engine::World& { return context.world; }),
             "owner", sol::readonly_property([](const inventory::CastContext& context) { return context.owner; }),
             "origin", sol::readonly_property([](const inventory::CastContext& context) { return context.origin; }),
             "aim_angle", sol::readonly_property([](const inventory::CastContext& context) { return context.aimAngle; }));
         // what a turret's "spread_function" gets for each shot
         lua.new_usertype<inventory::SpreadContext>("SpreadContext", sol::no_constructor,
-            "world", sol::property([](inventory::SpreadContext& context) -> World& { return context.world; }),
+            "world", sol::property([](inventory::SpreadContext& context) -> engine::World& { return context.world; }),
             "owner", sol::readonly_property([](const inventory::SpreadContext& context) { return context.owner; }),
             "aim_angle", sol::readonly_property([](const inventory::SpreadContext& context) { return context.aimAngle; }),
             "spread", sol::readonly_property([](const inventory::SpreadContext& context) {
@@ -133,7 +133,7 @@ namespace ms::scripting {
             }));
         // what a turret's "target" function gets
         lua.new_usertype<inventory::TargetContext>("TargetContext", sol::no_constructor,
-            "world", sol::property([](inventory::TargetContext& context) -> World& { return context.world; }),
+            "world", sol::property([](inventory::TargetContext& context) -> engine::World& { return context.world; }),
             "owner", sol::readonly_property([](const inventory::TargetContext& context) { return context.owner; }),
             "origin", sol::readonly_property([](const inventory::TargetContext& context) { return context.origin; }));
     }

@@ -3,16 +3,16 @@
 
 #include <vector>
 
-#include "Components/BoundingBox.h"
-#include "Components/ChunkMember.h"
-#include "Components/CollisionShape.h"
-#include "Components/Hitbox.h"
-#include "Components/Transform.h"
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Utility/Math.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/CollisionShape.h"
+#include "engine/Components/Hitbox.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "engine/Utility/Math.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Every step: makes the chunks of the active ring around the camera the indexed ones
     // (ChunkRings::active chunks past the ones the view reaches into, see ChunkMap), along
     // with the chunk groups that ring wakes (ChunkMap::activeSpan), so the indexed area

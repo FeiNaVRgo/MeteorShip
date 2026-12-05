@@ -1,4 +1,4 @@
-#include "ItemCard.h"
+#include "game/UI/ItemCard.h"
 
 #include <algorithm>
 #include <cmath>
@@ -6,8 +6,8 @@
 #include <string_view>
 #include <vector>
 
-#include "Inventory/Turret.h"
-#include "UI/Nk.h"
+#include "game/Inventory/Turret.h"
+#include "engine/UI/Nk.h"
 
 namespace ms::ui {
     namespace {
@@ -79,7 +79,7 @@ namespace ms::ui {
         void overlayWindow(nk_context* ctx, const char* name, const struct nk_rect bounds, const nk_color background,
                            const bool bordered, const bool inFront, Body&& body) {
             {
-                StyleScope style(ctx);
+                engine::ui::StyleScope style(ctx);
                 style.background(background).color(&ctx->style.window.border_color, nk_rgba(110, 120, 140, 220));
                 nk_flags flags = NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR;
                 if (bordered) flags |= NK_WINDOW_BORDER;
@@ -92,7 +92,7 @@ namespace ms::ui {
 
         void drawIcon(struct nk_command_buffer* canvas, const struct nk_rect rect, const sf::Sprite& icon,
                       const nk_color tint = nk_rgb(255, 255, 255)) {
-            const auto image = subImage(icon);
+            const auto image = engine::ui::subImage(icon);
             nk_draw_image(canvas, rect, &image, tint);
         }
 

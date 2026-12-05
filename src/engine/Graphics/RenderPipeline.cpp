@@ -1,4 +1,4 @@
-#include "RenderPipeline.h"
+#include "engine/Graphics/RenderPipeline.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,11 +7,11 @@
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/Sprite.hpp>
 
-#include "Utility/AssetManager.h"
-#include "Utility/Log.h"
-#include "Utility/Math.h"
+#include "engine/Utility/AssetManager.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/Math.h"
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     namespace {
         // how much each blur size adds, tightest first (tuned on captures, see F3)
         constexpr std::array<float, 5> BloomWeights{1.f, 0.67f, 0.4f, 0.27f, 0.17f};

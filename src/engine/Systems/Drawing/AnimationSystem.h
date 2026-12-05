@@ -3,13 +3,13 @@
 
 #include <algorithm>
 
-#include "Components/ChunkMember.h"
-#include "Components/Drawable.h"
-#include "ECS/ECS.h"
-#include "ECS/World.h"
-#include "Utility/Math.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/Drawable.h"
+#include "engine/ECS/ECS.h"
+#include "engine/ECS/World.h"
+#include "engine/Utility/Math.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // Steps every animated sprite by simulation time, so animations run at the same
     // speed at any frame rate and stop while the game is paused. One-shot animations
     // (loop = false) remove their entity when they finish.

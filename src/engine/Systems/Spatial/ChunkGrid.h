@@ -11,7 +11,7 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // A chunk's place in the grid. Chunk (0, 0) covers [0, size) on both axes, chunk
     // (-1, 0) the size pixels to its left, and y grows downwards like the screen's.
     struct ChunkCoord {

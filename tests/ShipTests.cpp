@@ -4,37 +4,37 @@
 #include <string>
 
 #include "TestFramework.h"
-#include "Content/DefinitionLoader.h"
-#include "Scripting/ScriptManager.h"
-#include "Utility/AssetManager.h"
-#include "Utility/DataPath.h"
+#include "game/Content/DefinitionLoader.h"
+#include "engine/Scripting/ScriptManager.h"
+#include "engine/Utility/AssetManager.h"
+#include "engine/Utility/DataPath.h"
 
 using namespace ms;
 
 namespace {
     // a ship fixture, loaded the way SceneMain does (one turret mount)
-    content::ShipDefinition loadShip(scripting::ScriptManager& scripts, const std::string& name) {
-        utility::initDataRoot();
-        const utility::AssetManager assets; // ships name their sprite; nothing is looked up
+    content::ShipDefinition loadShip(engine::scripting::ScriptManager& scripts, const std::string& name) {
+        engine::utility::initDataRoot();
+        const engine::utility::AssetManager assets; // ships name their sprite; nothing is looked up
         return content::DefinitionLoader{scripts, assets}.loadShip(
-            utility::dataPath("tests/data/ships/" + name + ".json"), 1);
+            engine::utility::dataPath("tests/data/ships/" + name + ".json"), 1);
     }
 }
 
 TEST(ship_without_controller_flies_with_the_keyboard) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     const auto ship = loadShip(scripts, "plain");
     CHECK(!ship.handling.controller);
     CHECK(ship.handling.thrust == 100.f);
 }
 
 TEST(ship_controller_comes_from_its_script) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     CHECK(static_cast<bool>(loadShip(scripts, "controlled").handling.controller));
 }
 
 TEST(broken_ship_lua_is_left_out_instead_of_failing_the_ship) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     // each still loads, without the broken part: the built-in handling flies it
     CHECK(!loadShip(scripts, "missing_function").handling.controller);
     CHECK(!loadShip(scripts, "missing_script").handling.controller);
@@ -45,7 +45,7 @@ TEST(broken_ship_lua_is_left_out_instead_of_failing_the_ship) {
 }
 
 TEST(ship_resistances_scale_damage_by_type) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     const auto ship = loadShip(scripts, "resistant");
     CHECK(ship.resistances.has_value());
     CHECK(ship.resistances->factorFor(components::DamageType::Fire) == 0.5f);
@@ -57,7 +57,7 @@ TEST(ship_resistances_scale_damage_by_type) {
 }
 
 TEST(ship_on_damage_and_pickup_settings_load) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     const auto ship = loadShip(scripts, "shielded");
     CHECK(static_cast<bool>(ship.onDamage));
     CHECK(ship.pickups.pickupRadius == 50.f);

@@ -1,24 +1,23 @@
 // lua_body_access_bind: see lua_component_access.h
-#include "LuaBindings/lua_component_access.h"
+#include "game/LuaBindings/lua_component_access.h"
 
 #include <optional>
 
 #include <sol/sol.hpp>
 
-#include "Components/BoundingBox.h"
-#include "Components/CollisionShape.h"
-#include "Components/Hitbox.h"
-#include "Components/Rigidbody.h"
-#include "Components/Transform.h"
-#include "LuaBindings/lua_component_refs.h"
+#include "engine/Components/BoundingBox.h"
+#include "engine/Components/CollisionShape.h"
+#include "engine/Components/Hitbox.h"
+#include "engine/Components/Rigidbody.h"
+#include "engine/Components/Transform.h"
+#include "engine/LuaBindings/lua_component_refs.h"
 
 namespace ms::scripting {
-    void lua_body_access_bind(sol::state& lua, sol::usertype<ecs::ECS>& ecsType) {
-        using namespace components;
-        bind_component_access<Rigidbody>(lua, ecsType, "rigidbody");
-        bind_component_access<BoundingBox>(lua, ecsType, "bounding_box");
-        bind_component_access<CollisionShape>(lua, ecsType, "collision_shape");
-        bind_component_access<Hitbox>(lua, ecsType, "hitbox");
-        bind_component_access<Transform>(lua, ecsType, "transform");
+    void lua_body_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
+        engine::scripting::bind_component_access<engine::components::Rigidbody>(lua, ecsType, "rigidbody");
+        engine::scripting::bind_component_access<engine::components::BoundingBox>(lua, ecsType, "bounding_box");
+        engine::scripting::bind_component_access<engine::components::CollisionShape>(lua, ecsType, "collision_shape");
+        engine::scripting::bind_component_access<engine::components::Hitbox>(lua, ecsType, "hitbox");
+        engine::scripting::bind_component_access<engine::components::Transform>(lua, ecsType, "transform");
     }
 }

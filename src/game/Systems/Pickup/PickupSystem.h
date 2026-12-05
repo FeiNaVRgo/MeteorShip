@@ -8,14 +8,14 @@
 #include <utility>
 #include <vector>
 
-#include "Components/ChunkMember.h"
-#include "Components/Drawable.h"
-#include "Components/Pickup.h"
-#include "Components/Transform.h"
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Queries.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/Drawable.h"
+#include "game/Components/Pickup.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Queries.h"
 
 namespace ms::systems {
     // Things lying in space: they spin, blink before they vanish ("pickup_expiring" in
@@ -25,7 +25,7 @@ namespace ms::systems {
     // requestInteract (E). A script's pickup runs its on_collect, anything else goes to
     // the collector (the scene). Either says whether it was taken (a full inventory
     // leaves a spell where it is).
-    class PickupSystem : public ecs::System {
+    class PickupSystem : public engine::ecs::System {
     public:
         using Tuning = components::PickupTuning;
         using Collector = std::function<bool(const components::Pickup&)>;
@@ -33,13 +33,13 @@ namespace ms::systems {
     private:
         Collector collect;
         Tuning tuning;
-        std::vector<ecs::Entity> touched;
-        std::vector<ecs::Entity> expiring;
+        std::vector<engine::ecs::Entity> touched;
+        std::vector<engine::ecs::Entity> expiring;
         // the interact pickup closest to the ship and within reach, as of the last step
-        std::optional<ecs::Entity> interactable;
+        std::optional<engine::ecs::Entity> interactable;
         bool interactRequested = false;
 
-        void take(const ecs::Entity entity, components::Pickup& pickup) {
+        void take(const engine::ecs::Entity entity, components::Pickup& pickup) {
             pickup.taken = true;
             getWorld().queueRemoval(entity);
         }
@@ -53,7 +53,7 @@ namespace ms::systems {
         [[nodiscard]] const Tuning& getTuning() const { return tuning; }
 
         // the item (or other interact pickup) E would collect now; check it is still alive
-        [[nodiscard]] std::optional<ecs::Entity> getInteractable() const { return interactable; }
+        [[nodiscard]] std::optional<engine::ecs::Entity> getInteractable() const { return interactable; }
         // collect the interactable pickup on the next step
         void requestInteract() { interactRequested = true; }
 
@@ -68,8 +68,8 @@ namespace ms::systems {
             float interactableDistance = tuning.interactRadius * tuning.interactRadius;
             // the glide loses this much of its speed this step
             const float glide = std::exp(-tuning.glideDrag * deltaTime);
-            ecs.view<components::Pickup, components::Transform>(ecs::exclude<components::Dormant>).each(
-                [&](const ecs::Entity entity, components::Pickup& pickup, components::Transform& transform) {
+            ecs.view<components::Pickup, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
+                [&](const engine::ecs::Entity entity, components::Pickup& pickup, engine::components::Transform& transform) {
                     if (pickup.taken) return;
                     // about to vanish: "pickup_expiring" (actions.json makes it blink)
                     if (pickup.lifeLeft > tuning.blinkTime && pickup.lifeLeft - deltaTime <= tuning.blinkTime) {
@@ -133,7 +133,7 @@ namespace ms::systems {
 
     private:
         // a script's pickup: its on_collect says whether it was taken
-        bool collectScripted(const ecs::Entity entity, const components::Pickup& item, const ecs::Entity ship) {
+        bool collectScripted(const engine::ecs::Entity entity, const components::Pickup& item, const engine::ecs::Entity ship) {
             auto& world = getWorld();
             components::PickupContext context{.world = world, .pickup = entity, .ship = ship,
                                               .position = positionOf(world.getECS(), entity).value_or(sf::Vector2f{})};

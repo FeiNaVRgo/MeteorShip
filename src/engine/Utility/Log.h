@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace ms::logging {
+namespace ms::engine::logging {
     enum class Level { Info, Warn, Error };
 
     struct Line {

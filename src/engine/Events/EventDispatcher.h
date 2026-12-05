@@ -8,9 +8,9 @@
 #include <queue>
 #include <utility>
 
-#include "Event.h"
+#include "engine/Events/Event.h"
 
-namespace ms {
+namespace ms::engine {
     class EventDispatcher {
         std::queue<Event> events;
 

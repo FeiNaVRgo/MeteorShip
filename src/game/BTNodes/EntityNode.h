@@ -20,18 +20,18 @@
 #include <behaviortree_cpp/tree_node.h>
 #include <SFML/System/Vector2.hpp>
 
-#include "BTNodes/BTContext.h"
-#include "Components/Player.h"
-#include "Components/Transform.h"
-#include "ECS/World.h"
+#include "engine/BTNodes/BTContext.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/World.h"
 
 namespace ms::bt_nodes {
     // what a node sees of the world on one tick
     struct NodeScope {
-        World& world;
-        ecs::ECS& ecs;
-        ecs::Entity self;
-        std::optional<ecs::Entity> player;
+        engine::World& world;
+        engine::ecs::ECS& ecs;
+        engine::ecs::Entity self;
+        std::optional<engine::ecs::Entity> player;
         float deltaTime;
 
         template<typename C>
@@ -40,7 +40,7 @@ namespace ms::bt_nodes {
         // the player's position, when the context names a live player (that isn't self)
         [[nodiscard]] std::optional<sf::Vector2f> playerPosition() const {
             if (!player || *player == self || !ecs.hasComponent<components::Player>(*player)) return std::nullopt;
-            const auto* transform = ecs.tryGetComponent<components::Transform>(*player);
+            const auto* transform = ecs.tryGetComponent<engine::components::Transform>(*player);
             return transform ? std::optional(transform->getPosition()) : std::nullopt;
         }
     };
@@ -52,12 +52,12 @@ namespace ms::bt_nodes {
 
         // the bt_context port every entity node reads, plus the node's own
         static BT::PortsList ports(BT::PortsList own = {}) {
-            own.insert(BT::InputPort<BTContext>("bt_context"));
+            own.insert(BT::InputPort<engine::bt_nodes::BTContext>("bt_context"));
             return own;
         }
 
         BT::NodeStatus tick() override {
-            const auto context = this->template getInput<BTContext>("bt_context");
+            const auto context = this->template getInput<engine::bt_nodes::BTContext>("bt_context");
             if (!context || !std::isfinite(context->deltaTime) || context->deltaTime < 0.f) return BT::NodeStatus::FAILURE;
             const auto world = context->world.lock();
             if (!world) return BT::NodeStatus::FAILURE;

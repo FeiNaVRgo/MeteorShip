@@ -12,13 +12,13 @@
 #include <utility>
 #include <vector>
 
-#include "ECS/ComponentManager.h"
-#include "ECS/Entity.h"
-#include "ECS/EntityManager.h"
-#include "ECS/System.h"
-#include "ECS/View.h"
+#include "engine/ECS/ComponentManager.h"
+#include "engine/ECS/Entity.h"
+#include "engine/ECS/EntityManager.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/View.h"
 
-namespace ms::ecs {
+namespace ms::engine::ecs {
     // An entity put away whole (BasicECS::storeEntity): its components, taken out of every
     // pool. The entity itself stays alive with no components, so no view or system sees
     // it and nothing walks it, while every handle to it (in a behavior tree, a Lua table,

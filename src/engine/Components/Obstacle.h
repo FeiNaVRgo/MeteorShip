@@ -6,7 +6,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::components {
+namespace ms::engine::components {
     // Something solid lying in space that is on nobody's side: an asteroid, a wreck
     // (assets/entities/obstacles, made by EntityFactory::createObstacle). Ships and enemies
     // bump off it without moving it, and shots from both sides hit it. One with health

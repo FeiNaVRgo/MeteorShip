@@ -5,17 +5,17 @@
 #include <utility>
 #include <vector>
 
-#include "Components/ChunkMember.h"
-#include "Components/Enemy.h"
-#include "Components/EnemyWeapons.h"
-#include "Components/Health.h"
-#include "Components/Player.h"
-#include "Components/Transform.h"
-#include "ECS/ECS.h"
-#include "ECS/World.h"
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Queries.h"
-#include "Utility/Math.h"
+#include "engine/Components/ChunkMember.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/EnemyWeapons.h"
+#include "game/Components/Health.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/ECS.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Queries.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::systems {
     // Enemy turrets: counts their cooldowns down, and fires the shots asked for this
@@ -25,9 +25,9 @@ namespace ms::systems {
     // every ready turret at the player while the enemy is on screen and within its
     // fire range. Shooting from off screen would feel unfair, so it doesn't. Scripted
     // shots have no such limit; the script decides.
-    class EnemyWeaponSystem : public ecs::System {
-        std::vector<ecs::Entity> shooters;
-        std::vector<std::pair<ecs::Entity, std::size_t>> recharged; // enemy, turret
+    class EnemyWeaponSystem : public engine::ecs::System {
+        std::vector<engine::ecs::Entity> shooters;
+        std::vector<std::pair<engine::ecs::Entity, std::size_t>> recharged; // enemy, turret
 
     public:
         void update(const float deltaTime) override {
@@ -36,13 +36,13 @@ namespace ms::systems {
 
             const auto player = livingPlayer(ecs);
             const auto target = player ? positionOf(ecs, *player) : std::nullopt;
-            const auto visible = utility::visibleArea(world.getCamera());
+            const auto visible = engine::utility::visibleArea(world.getCamera());
 
             shooters.clear();
             recharged.clear();
-            ecs.view<components::Enemy, components::EnemyWeapons, components::Transform>(ecs::exclude<components::Dormant>).each(
-                [&](const ecs::Entity entity, components::Enemy&, components::EnemyWeapons& weapons,
-                    const components::Transform& transform) {
+            ecs.view<components::Enemy, components::EnemyWeapons, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
+                [&](const engine::ecs::Entity entity, components::Enemy&, components::EnemyWeapons& weapons,
+                    const engine::components::Transform& transform) {
                     for (std::size_t i = 0; i < weapons.turrets.size(); ++i) {
                         if (weapons.turrets[i].updateCooldown(deltaTime)) recharged.emplace_back(entity, i);
                     }
@@ -77,10 +77,10 @@ namespace ms::systems {
             const auto toTarget = target - position;
             const float distanceSquared = toTarget.lengthSquared();
             if (distanceSquared <= 0.f || distanceSquared > weapons.range * weapons.range) return;
-            weapons.requestAll(utility::angleFromDirection(toTarget).asRadians());
+            weapons.requestAll(engine::utility::angleFromDirection(toTarget).asRadians());
         }
 
-        void fireRequested(const ecs::Entity entity) {
+        void fireRequested(const engine::ecs::Entity entity) {
             auto& world = getWorld();
             auto& ecs = world.getECS();
             auto* weapons = ecs.tryGetComponent<components::EnemyWeapons>(entity);

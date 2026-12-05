@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "Inventory/Turret.h"
+#include "game/Inventory/Turret.h"
 
 namespace ms::components {
     // Turrets an enemy fires (enemy JSON "turrets"). Each enemy has its own copies, so

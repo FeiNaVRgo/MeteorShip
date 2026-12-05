@@ -1,4 +1,4 @@
-#include "AssetManager.h"
+#include "engine/Utility/AssetManager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,12 +11,12 @@
 
 #include <SFML/Graphics/Image.hpp>
 
-#include "Graphics/ShaderUniforms.h"
-#include "Utility/DataPath.h"
-#include "Utility/Json.h"
-#include "Utility/Log.h"
+#include "engine/Graphics/ShaderUniforms.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Json.h"
+#include "engine/Utility/Log.h"
 
-namespace ms::utility {
+namespace ms::engine::utility {
     namespace {
         // Box blur, `radius` pixels each way, edges clamped.
         std::vector<float> blurred(const std::vector<float>& values, const unsigned width, const unsigned height,

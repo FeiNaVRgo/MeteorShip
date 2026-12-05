@@ -1,16 +1,16 @@
-#include "Turret.h"
-#include "Payload.h"
+#include "game/Inventory/Turret.h"
+#include "game/Inventory/Payload.h"
 
-#include "Utility/Random.h"
-#include "ECS/World.h"
+#include "engine/Utility/Random.h"
+#include "engine/ECS/World.h"
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
-#include "Systems/Drawing/Actions.h"
-#include "Systems/Drawing/Effects.h"
-#include "Systems/Projectiles/ProjectileSpawner.h"
+#include "game/Systems/Drawing/Actions.h"
+#include "game/Systems/Drawing/Effects.h"
+#include "game/Systems/Projectiles/ProjectileSpawner.h"
 
 namespace ms::inventory {
     Turret::Turret(std::string name, std::optional<sf::Sprite> icon, const TurretStats& stats)
@@ -49,12 +49,12 @@ namespace ms::inventory {
         for (std::size_t index = 0; index < spellOrder.size(); ++index) {
             if (spellOrder[index]) deckOrder.push_back(index);
         }
-        if (stats.shuffle) std::ranges::shuffle(deckOrder, utility::random().engine());
+        if (stats.shuffle) std::ranges::shuffle(deckOrder, engine::utility::random().engine());
         deckCursor = 0;
         cycleRechargeModifier = 0.f;
     }
 
-    void Turret::shoot(World& world, const ecs::Entity owner,
+    void Turret::shoot(engine::World& world, const engine::ecs::Entity owner,
                        const sf::Vector2f origin, const float aimAngleRadians) {
         if (!readyToShoot()) return;
         if (onFire && !onFire(world, owner, origin, aimAngleRadians)) return;
@@ -87,13 +87,13 @@ namespace ms::inventory {
                     if (spreadAngle) {
                         angle = *spreadAngle;
                     } else if (spread > 0.f) {
-                        angle += sf::degrees(utility::random().uniform(-spread, spread)).asRadians();
+                        angle += sf::degrees(engine::utility::random().uniform(-spread, spread)).asRadians();
                     }
                     ++shotsFired;
                 }
                 // a utility spell runs its function and makes no projectile
                 if (ms::systems::castSpell(world, owner, origin, angle, stats.speedMultiplier, spells[i]) !=
-                    ecs::NullEntity) {
+                    engine::ecs::NullEntity) {
                     fired = true;
                 }
             }

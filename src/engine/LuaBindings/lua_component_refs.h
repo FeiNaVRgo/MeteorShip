@@ -21,11 +21,11 @@
 #include <SFML/System/Vector3.hpp>
 #include <sol/sol.hpp>
 
-#include "ECS/ECS.h"
+#include "engine/ECS/ECS.h"
 // std::optional is a range in C++26; this keeps sol from treating it as a container
-#include "sol_optional_compat.h"
+#include "engine/LuaBindings/sol_optional_compat.h"
 
-namespace ms::scripting {
+namespace ms::engine::scripting {
     // What Lua gets from ecs:get_<name>(entity). It holds the entity, not a pointer:
     // every field access looks the component up again. If the entity or component is
     // gone, the access raises a Lua error (logged by the caller, see Scripting/LuaCall.h).

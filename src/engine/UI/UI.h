@@ -4,12 +4,12 @@
 
 #ifndef METEORSHIP_UI_H
 #define METEORSHIP_UI_H
-#include "UINode.h"
+#include "engine/UI/UINode.h"
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
 
 struct nk_context;
-namespace ms::ui {
+namespace ms::engine::ui {
     nk_style_button nineSliceButtonStyle(const sf::Texture& texture, nk_ushort border = 5);
 
     class UI {

@@ -4,30 +4,30 @@
 #include <algorithm>
 #include <vector>
 
-#include "Components/ChunkMember.h"
-#include "Components/ShaderEffects.h"
-#include "ECS/System.h"
-#include "ECS/World.h"
-#include "Systems/Queries.h"
+#include "engine/Components/ChunkMember.h"
+#include "engine/Components/ShaderEffects.h"
+#include "engine/ECS/System.h"
+#include "engine/ECS/World.h"
+#include "game/Systems/Queries.h"
 
 namespace ms::systems {
     // Ages the timed shader effects on entities and drops the finished ones; an
     // entity left with no material and no effects loses the component.
-    class ShaderEffectSystem : public ecs::System {
+    class ShaderEffectSystem : public engine::ecs::System {
     public:
         void update(const float deltaTime) override {
             auto& ecs = getWorld().getECS();
-            std::vector<ecs::Entity> empty;
-            ecs.view<components::ShaderEffects>(ecs::exclude<components::Dormant>).each(
-                [&](const ecs::Entity entity, components::ShaderEffects& effects) {
+            std::vector<engine::ecs::Entity> empty;
+            ecs.view<engine::components::ShaderEffects>(engine::ecs::exclude<engine::components::Dormant>).each(
+                [&](const engine::ecs::Entity entity, engine::components::ShaderEffects& effects) {
                     for (auto& effect : effects.timed) effect.elapsed += deltaTime;
-                    std::erase_if(effects.timed, [](const graphics::ShaderEffect& effect) { return effect.finished(); });
+                    std::erase_if(effects.timed, [](const engine::graphics::ShaderEffect& effect) { return effect.finished(); });
                     if (effects.timed.empty() && !effects.material) empty.push_back(entity);
                 });
-            for (const auto entity : empty) ecs.removeComponent<components::ShaderEffects>(entity);
+            for (const auto entity : empty) ecs.removeComponent<engine::components::ShaderEffects>(entity);
             // screen effects that follow something (a boss's distortion, a gravity well)
             getWorld().getRenderPipeline().followEntities(
-                [&ecs](const ecs::Entity entity) { return positionOf(ecs, entity); });
+                [&ecs](const engine::ecs::Entity entity) { return positionOf(ecs, entity); });
         }
     };
 }

@@ -9,9 +9,9 @@
 
 #include <SFML/Graphics/Rect.hpp>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms::systems {
+namespace ms::engine::systems {
     // anything that says which entity it is and where its bounds are
     template<typename T>
     concept HasEntityBounds = requires(const T& item) {

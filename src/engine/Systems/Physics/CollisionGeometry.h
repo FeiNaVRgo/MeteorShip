@@ -15,10 +15,10 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Hitbox.h"
-#include "Components/Transform.h"
+#include "engine/Components/Hitbox.h"
+#include "engine/Components/Transform.h"
 
-namespace ms::systems::collision_geometry {
+namespace ms::engine::systems::collision_geometry {
     using Polygon = std::vector<sf::Vector2f>;
     using Triangle = std::array<sf::Vector2f, 3>;
 

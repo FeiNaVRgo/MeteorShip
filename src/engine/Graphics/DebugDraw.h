@@ -12,7 +12,7 @@
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     // a closed line through the points (in the states' space)
     template<std::ranges::input_range Points>
     void drawOutline(sf::RenderTarget& target, const Points& points, const sf::Color color,

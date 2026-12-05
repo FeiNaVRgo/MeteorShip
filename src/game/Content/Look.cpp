@@ -1,15 +1,15 @@
-#include "Look.h"
+#include "game/Content/Look.h"
 
 #include <algorithm>
 
 #include <exception>
 
-#include "Utility/Json.h"
-#include "Utility/Log.h"
+#include "engine/Utility/Json.h"
+#include "engine/Utility/Log.h"
 
 namespace ms::content {
     namespace {
-        using utility::json::Reader;
+        using engine::utility::json::Reader;
 
         void readLook(const Reader& look, Look& result) {
             auto& s = result.settings;
@@ -51,14 +51,14 @@ namespace ms::content {
     Look loadLook(const std::filesystem::path& path) {
         Look look;
         if (!std::filesystem::exists(path)) {
-            logging::warn("no {}; using the default look", path.string());
+            engine::logging::warn("no {}; using the default look", path.string());
             return look;
         }
         try {
-            const auto object = utility::json::readObjectFile(path, "look");
+            const auto object = engine::utility::json::readObjectFile(path, "look");
             readLook(Reader(object, path.string()), look);
         } catch (const std::exception& error) {
-            logging::error("{}", error.what());
+            engine::logging::error("{}", error.what());
             return Look{};
         }
         return look;

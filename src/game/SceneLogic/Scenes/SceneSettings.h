@@ -5,12 +5,12 @@
 #ifndef METEORSHIP_SCENESETTINGS_H
 #define METEORSHIP_SCENESETTINGS_H
 
-#include "SceneBase.h"
+#include "game/SceneLogic/Scenes/SceneBase.h"
 
 namespace ms::scene_logic::scenes {
     class SceneSettings : public SceneBase {
         // the collision backend dropdown, owned by ui.root
-        ui::UINode* collisionDropdown = nullptr;
+        engine::ui::UINode* collisionDropdown = nullptr;
         // points the dropdown at the backend really in use
         void showActiveCollisionBackend();
 

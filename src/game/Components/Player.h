@@ -7,18 +7,17 @@
 
 #include <functional>
 
-#include "ECS/Entity.h"
+#include "engine/ECS/Entity.h"
 
-namespace ms {
+namespace ms::engine {
     class World;
 }
-
 namespace ms::components {
     // What a ship controller gets every step (Lua: ShipContext, with fly_default() and
     // forward() on top).
     struct ShipContext {
-        World& world;
-        ecs::Entity entity{}; // the ship
+        engine::World& world;
+        engine::ecs::Entity entity{}; // the ship
         float deltaTime = 0.f;
     };
 

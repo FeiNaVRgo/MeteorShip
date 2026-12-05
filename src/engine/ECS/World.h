@@ -11,15 +11,19 @@
 #include <utility>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/View.hpp>
-#include "ECS.h"
-#include "Components/Obstacle.h"
-#include "Events/EventDispatcher.h"
-#include "Systems/Spatial/ChunkMap.h"
-#include "Systems/Spatial/SectorMap.h"
-#include "Systems/Spatial/SpatialIndex.h"
+#include "engine/ECS/ECS.h"
+#include "engine/Components/Obstacle.h"
+#include "engine/Events/EventDispatcher.h"
+#include "engine/Systems/Spatial/ChunkMap.h"
+#include "engine/Systems/Spatial/SectorMap.h"
+#include "engine/Systems/Spatial/SpatialIndex.h"
 
 namespace ms {
+    // the game's application class; the engine only hands it back (World::getGame)
     class Game;
+}
+
+namespace ms::engine {
     namespace systems {
         class OpenCLCollisionDetector;
     }

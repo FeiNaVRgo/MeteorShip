@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "Utility/Random.h"
+#include "engine/Utility/Random.h"
 
 namespace ms::scene_logic {
     enum class ShopItemKind { Spell, Turret };
@@ -32,7 +32,7 @@ namespace ms::scene_logic {
         std::vector<ShopOffer> offers;
         int rerolls = 0;
 
-        void rollOffers(utility::Random::Engine& random);
+        void rollOffers(engine::utility::Random::Engine& random);
 
     public:
         static constexpr std::size_t OfferCount = 3;
@@ -46,7 +46,7 @@ namespace ms::scene_logic {
         [[nodiscard]] bool empty() const { return catalog.empty(); }
 
         // a new visit: fresh offers, and the reroll price starts over
-        void open(utility::Random::Engine& random);
+        void open(engine::utility::Random::Engine& random);
         [[nodiscard]] const std::vector<ShopOffer>& getOffers() const { return offers; }
 
         [[nodiscard]] bool canBuy(std::size_t index, int scrap) const;
@@ -55,7 +55,7 @@ namespace ms::scene_logic {
 
         [[nodiscard]] int rerollPrice() const { return FirstRerollPrice + rerolls * RerollPriceStep; }
         // new offers in the same visit; false (nothing changes) if the scrap isn't enough
-        bool reroll(int& scrap, utility::Random::Engine& random);
+        bool reroll(int& scrap, engine::utility::Random::Engine& random);
     };
 }
 

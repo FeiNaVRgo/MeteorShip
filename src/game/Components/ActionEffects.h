@@ -3,7 +3,7 @@
 
 #include <memory>
 
-#include "Content/ActionTable.h"
+#include "game/Content/ActionTable.h"
 
 namespace ms::components {
     // The "effects" of the definition this entity came from (an enemy, the ship, a

@@ -10,33 +10,39 @@
 
 #include <boost/signals2/connection.hpp>
 
-#include "Graphics/Starfield.h"
-#include "Inventory/Inventory.h"
-#include "SceneBase.h"
-#include "SceneLogic/BestScore.h"
-#include "SceneLogic/Catalog.h"
-#include "SceneLogic/EntityFactory.h"
-#include "SceneLogic/RunStats.h"
-#include "SceneLogic/Shop.h"
-#include "SceneLogic/Waves.h"
-#include "Scripting/LuaScripts.h"
-#include "UI/GameHud.h"
-#include "UI/InventoryPanel.h"
-#include "Utility/Math.h"
-#include "Utility/Timing.h"
+#include "game/Graphics/Starfield.h"
+#include "game/Inventory/Inventory.h"
+#include "game/SceneLogic/Scenes/SceneBase.h"
+#include "game/SceneLogic/BestScore.h"
+#include "game/SceneLogic/Catalog.h"
+#include "game/SceneLogic/EntityFactory.h"
+#include "game/SceneLogic/RunStats.h"
+#include "game/SceneLogic/Shop.h"
+#include "game/SceneLogic/Waves.h"
+#include "engine/Scripting/LuaScripts.h"
+#include "game/UI/GameHud.h"
+#include "game/UI/InventoryPanel.h"
+#include "engine/Utility/Math.h"
+#include "engine/Utility/Timing.h"
+
+namespace ms::engine::components {
+    struct Transform;
+}
 
 namespace ms::components {
     struct Health;
     struct Pickup;
-    struct Transform;
+}
+
+namespace ms::engine::systems {
+    class AnimationSystem;
+    class BehaviorSystem;
+    class CollisionSystem;
+    class LightingSystem;
 }
 
 namespace ms::systems {
-    class AnimationSystem;
-    class BehaviorSystem;
     class ChunkSystem;
-    class CollisionSystem;
-    class LightingSystem;
     class PickupSystem;
     class ShaderEffectSystem;
 }
@@ -53,16 +59,16 @@ namespace ms::scene_logic::scenes {
         // and pickups don't carry over into the next one
         inventory::Inventory::Loadout startingLoadout;
 
-        utility::FixedTimestep<utility::SimulationStep> simulation;
+        engine::utility::FixedTimestep<engine::utility::SimulationStep> simulation;
         GameState state = GameState::Playing;
-        std::optional<ecs::Entity> playerEntity;
+        std::optional<engine::ecs::Entity> playerEntity;
         RunStats stats;
         BestScore bestScore;
         bool newBestScore = false;
         WaveDirector waves;
         std::vector<SpawnRequest> spawnRequests;
         // the wave file's Lua spawn functions by name, found on first use (cleared each run)
-        std::unordered_map<std::string, scripting::LuaFunctionRef> spawnFunctions;
+        std::unordered_map<std::string, engine::scripting::LuaFunctionRef> spawnFunctions;
         int announcedWave = 0;
 
         // the shop between waves: it opens when a wave is cleared and holds the
@@ -83,14 +89,14 @@ namespace ms::scene_logic::scenes {
         graphics::Starfield starfield;
         ui::GameHud hud;
         // smoothed timings for the debug overlay, in seconds
-        utility::RunningAverage<float> frameTime, stepTime, behaviorTime, collisionTime, chunkTime;
+        engine::utility::RunningAverage<float> frameTime, stepTime, behaviorTime, collisionTime, chunkTime;
         // owned by the world; stepped on its own during game over / read for the overlay
-        systems::AnimationSystem* animationSystem = nullptr;
+        engine::systems::AnimationSystem* animationSystem = nullptr;
         systems::ShaderEffectSystem* shaderEffectSystem = nullptr;
-        systems::LightingSystem* lightingSystem = nullptr;
-        systems::BehaviorSystem* behaviorSystem = nullptr;
+        engine::systems::LightingSystem* lightingSystem = nullptr;
+        engine::systems::BehaviorSystem* behaviorSystem = nullptr;
         systems::PickupSystem* pickupSystem = nullptr;
-        systems::CollisionSystem* collisionSystem = nullptr;
+        engine::systems::CollisionSystem* collisionSystem = nullptr;
         systems::ChunkSystem* chunkSystem = nullptr;
         // F3: save the next frame's render buffers as PNGs (see captureFrame)
         bool captureRequested = false;
@@ -106,7 +112,7 @@ namespace ms::scene_logic::scenes {
 
         // the ship's parts, or nullptr while there is no ship
         [[nodiscard]] components::Health* playerHealth() const;
-        [[nodiscard]] const components::Transform* playerTransform() const;
+        [[nodiscard]] const engine::components::Transform* playerTransform() const;
         [[nodiscard]] ui::HullReading playerHull() const;
 
         void createPlayer();
@@ -118,11 +124,11 @@ namespace ms::scene_logic::scenes {
         void spawnWaveEnemies();
         // where a Lua spawn function puts this enemy; nullopt (logged once) when it can't say
         std::optional<sf::Vector2f> luaSpawnPosition(const SpawnRequest& request);
-        void onEntityDied(const Event::EntityDied& event);
+        void onEntityDied(const engine::Event::EntityDied& event);
         // a destroyed rock: its scrap, and the smaller rocks it breaks into
-        void onObstacleDestroyed(ecs::Entity obstacle, std::optional<sf::Vector2f> position);
+        void onObstacleDestroyed(engine::ecs::Entity obstacle, std::optional<sf::Vector2f> position);
         // score, kill count and the loot roll
-        void onEnemyKilled(ecs::Entity enemy, const content::EnemyDefinition* definition,
+        void onEnemyKilled(engine::ecs::Entity enemy, const content::EnemyDefinition* definition,
                            std::optional<sf::Vector2f> position);
         // the pickup system hands over what the ship touched (or E picked up); true = taken
         bool collectPickup(const components::Pickup& pickup);

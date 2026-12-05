@@ -10,14 +10,14 @@
 #include <vector>
 
 #include "TestFramework.h"
-#include "Systems/Physics/CollisionGeometry.h"
-#include "Systems/Physics/OpenCLCollisionDetector.h"
-#include "Utility/DataPath.h"
+#include "engine/Systems/Physics/CollisionGeometry.h"
+#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
+#include "engine/Utility/DataPath.h"
 
 namespace {
-    using ms::systems::SatContact;
-    using ms::systems::SatTrianglePair;
-    namespace geometry = ms::systems::collision_geometry;
+    using ms::engine::systems::SatContact;
+    using ms::engine::systems::SatTrianglePair;
+    namespace geometry = ms::engine::systems::collision_geometry;
 
     SatContact cpuContact(const SatTrianglePair& pair) {
         const auto contact = geometry::intersectConvex(
@@ -66,13 +66,13 @@ TEST(sat_detects_overlap_and_separation) {
 }
 
 TEST(opencl_matches_cpu_on_random_triangles) {
-    if (!ms::systems::OpenCLCollisionDetector::builtWithOpenCL()) {
+    if (!ms::engine::systems::OpenCLCollisionDetector::builtWithOpenCL()) {
         std::printf("  skipped: built without OpenCL\n");
         return;
     }
-    ms::utility::initDataRoot();
+    ms::engine::utility::initDataRoot();
     // any OpenCL device, so a CPU runtime is tested too when there is no GPU
-    ms::systems::OpenCLCollisionDetector detector(false);
+    ms::engine::systems::OpenCLCollisionDetector detector(false);
     const auto& devices = detector.getAvailableDeviceNames();
     if (devices.empty()) {
         std::printf("  skipped: no OpenCL device\n");

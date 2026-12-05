@@ -2,15 +2,15 @@
 // Created by iformat on 10/19/26.
 //
 
-#include "Widget.h"
-#include "Nk.h"
+#include "engine/UI/Widget.h"
+#include "engine/UI/Nk.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <iostream>
 #include <SFML/Graphics/Texture.hpp>
 
-void ms::ui::WidgetDrawer::handleClick(
+void ms::engine::ui::WidgetDrawer::handleClick(
     const bool clicked, const std::function<void()>& onClick) const {
     if (!clicked || !onClick) return;
     if (input) {
@@ -20,16 +20,16 @@ void ms::ui::WidgetDrawer::handleClick(
     }
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::LabelWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::LabelWidget &w) const {
     if (w.visible) nk_label(ctx, w.text.c_str(), w.align);
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::ButtonWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::ButtonWidget &w) const {
     handleClick(button(ctx, w.text.c_str(), w.style ? &*w.style : nullptr), w.onClick);
 }
 
 namespace {
-    using Highlight = ms::ui::widgets::InventorySlotWidget::Highlight;
+    using Highlight = ms::engine::ui::widgets::InventorySlotWidget::Highlight;
 
     nk_color borderColor(const Highlight highlight) {
         switch (highlight) {
@@ -47,7 +47,7 @@ namespace {
     }
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::InventorySlotWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::InventorySlotWidget &w) const {
     if (!w.visible) return;
     struct nk_rect bounds{};
     nk_widget(&bounds, ctx);
@@ -80,7 +80,7 @@ void ms::ui::WidgetDrawer::operator()(widgets::InventorySlotWidget &w) const {
     }
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::TurretStatusWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::TurretStatusWidget &w) const {
     if (!w.visible) return;
 
     struct nk_rect bounds{};
@@ -110,17 +110,17 @@ void ms::ui::WidgetDrawer::operator()(widgets::TurretStatusWidget &w) const {
     // the numbers are on the turret's card, shown while the mouse is over the bars
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::SliderWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::SliderWidget &w) const {
     if (nk_slider_float(ctx, w.min, &w.value, w.max, w.step) && w.onChanged) w.onChanged(w.value);
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::CheckboxWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::CheckboxWidget &w) const {
     if (nk_checkbox_label(ctx, w.text.c_str(), &w.checked) && w.onChanged) w.onChanged(w.checked != 0);
 }
 
-void ms::ui::WidgetDrawer::operator()(widgets::PropertyWidget &w) const { nk_property_int(ctx, w.name.c_str(), w.min, &w.value, w.max, w.step, 1.0f); }
+void ms::engine::ui::WidgetDrawer::operator()(widgets::PropertyWidget &w) const { nk_property_int(ctx, w.name.c_str(), w.min, &w.value, w.max, w.step, 1.0f); }
 
-void ms::ui::WidgetDrawer::operator()(widgets::DropdownWidget &w) const {
+void ms::engine::ui::WidgetDrawer::operator()(widgets::DropdownWidget &w) const {
     if (w.options.empty()) return;
 
     std::vector<const char*> options;

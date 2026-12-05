@@ -3,7 +3,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::ui {
+namespace ms::engine::ui {
     // Something on screen that takes mouse clicks, so the game knows not to fire the
     // turrets through it.
     class PointerCapture {

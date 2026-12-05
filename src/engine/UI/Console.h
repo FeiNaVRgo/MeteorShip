@@ -16,7 +16,7 @@ namespace sol {
     class state;
 }
 
-namespace ms::ui {
+namespace ms::engine::ui {
     class Console {
         static inline bool openFlag = false;
         std::array<char, 256> input{};

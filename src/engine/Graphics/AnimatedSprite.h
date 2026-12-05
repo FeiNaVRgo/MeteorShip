@@ -9,7 +9,7 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Time.hpp>
 
-namespace ms::graphics {
+namespace ms::engine::graphics {
     struct AnimatedSprite {
         sf::Sprite sprite;
         sf::IntRect rect;

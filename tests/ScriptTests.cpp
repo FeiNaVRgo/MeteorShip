@@ -7,11 +7,11 @@
 #include <boost/json.hpp>
 
 #include "TestFramework.h"
-#include "Content/ActionTable.h"
-#include "Scripting/HookAnswer.h"
-#include "Scripting/ScriptManager.h"
-#include "Utility/DataPath.h"
-#include "Utility/Json.h"
+#include "game/Content/ActionTable.h"
+#include "game/Scripting/HookAnswer.h"
+#include "engine/Scripting/ScriptManager.h"
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Json.h"
 
 using namespace ms;
 
@@ -21,7 +21,7 @@ namespace {
     constexpr auto EffectsScript = "tests/lua/effects.lua";
 
     // the string a function returns, or "" when it failed or isn't there
-    std::string callForString(const scripting::LuaFunctionRef& function) {
+    std::string callForString(const engine::scripting::LuaFunctionRef& function) {
         const auto result = function.call("test");
         return result && result->get_type() == sol::type::string ? result->get<std::string>() : "";
     }
@@ -30,7 +30,7 @@ namespace {
     std::shared_ptr<const content::ActionTable> parseTable(const std::string& text,
                                                            const content::EffectScripts& scripts) {
         const auto value = boost::json::parse(text);
-        return content::parseActionTable(utility::json::Reader(value.as_object(), "test table"), scripts);
+        return content::parseActionTable(engine::utility::json::Reader(value.as_object(), "test table"), scripts);
     }
 
     // the first effect of `action`
@@ -47,8 +47,8 @@ namespace {
 }
 
 TEST(scripts_with_the_same_function_name_do_not_clash) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     CHECK(callForString(scripts.function(ScriptA, "which_script")) == "a");
     CHECK(callForString(scripts.function(ScriptB, "which_script")) == "b");
     // and neither leaks into the shared globals
@@ -56,8 +56,8 @@ TEST(scripts_with_the_same_function_name_do_not_clash) {
 }
 
 TEST(a_global_defined_later_is_still_found) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     const auto function = scripts.function("", "defined_later");
     CHECK(!function.defined());
     // main.lua or the console may define it after the engine looked for it
@@ -67,8 +67,8 @@ TEST(a_global_defined_later_is_still_found) {
 }
 
 TEST(a_failing_function_is_switched_off_until_reload) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     const auto function = scripts.function(ScriptA, "fails_on_purpose");
     CHECK(function.defined());
     CHECK(!function.isDisabled());
@@ -85,8 +85,8 @@ TEST(a_failing_function_is_switched_off_until_reload) {
 }
 
 TEST(lua_effect_finds_its_function_in_the_named_script) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     const auto table = parseTable(R"({"hit": [{"lua": "describe_hit", "script": "tests/lua/effects.lua"}]})",
                                   {.manager = &scripts});
     const auto& effect = firstEffect(*table, "hit");
@@ -96,8 +96,8 @@ TEST(lua_effect_finds_its_function_in_the_named_script) {
 }
 
 TEST(lua_effect_uses_the_definitions_script_by_default) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     // what an enemy, ship or spell with "script": "tests/lua/effects.lua" gives its "effects"
     const auto table = parseTable(R"({"death": [{"lua": "describe_hit"}]})",
                                   {.manager = &scripts, .defaultScript = EffectsScript});
@@ -105,8 +105,8 @@ TEST(lua_effect_uses_the_definitions_script_by_default) {
 }
 
 TEST(lua_effect_without_a_script_uses_the_globals) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     // the global doesn't exist yet: allowed, because main.lua runs after actions.json loads
     const auto table = parseTable(R"({"hit": [{"lua": "global_effect"}]})", {.manager = &scripts});
     const auto& effect = firstEffect(*table, "hit");
@@ -117,8 +117,8 @@ TEST(lua_effect_without_a_script_uses_the_globals) {
 }
 
 TEST(lua_effect_names_its_script_errors_when_loading) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     // a function the named script doesn't define
     CHECK_THROWS(parseTable(R"({"hit": [{"lua": "no_such_function", "script": "tests/lua/effects.lua"}]})",
                             {.manager = &scripts}));
@@ -145,7 +145,7 @@ TEST(effects_without_lua_need_no_scripts) {
 }
 
 TEST(on_collision_answers_keep_destroy_or_nothing) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     auto& lua = scripts.state();
     const auto answer = [&lua](const std::string& body) {
         const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();
@@ -163,15 +163,15 @@ TEST(on_collision_answers_keep_destroy_or_nothing) {
 }
 
 TEST(require_returns_what_the_module_returns) {
-    utility::initDataRoot();
-    scripting::ScriptManager scripts;
+    engine::utility::initDataRoot();
+    engine::scripting::ScriptManager scripts;
     // scripts/lua/turrets/targeting.lua returns a table of its functions
     CHECK(callForString(scripts.function("tests/lua/uses_module.lua", "module_kind")) == "table");
     CHECK(callForString(scripts.function("tests/lua/uses_module.lua", "has_borrowed")) == "function");
 }
 
 TEST(entity_state_is_kept_per_entity_until_it_is_gone) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     auto first = scripts.entityState(1);
     first["heading"] = 2.5;
     // the same table comes back for the same entity, another for another entity
@@ -180,13 +180,13 @@ TEST(entity_state_is_kept_per_entity_until_it_is_gone) {
     CHECK(scripts.entityStateCount() == 2);
 
     // the sweep after each step drops the tables of removed entities only
-    scripts.forgetEntityState([](const ecs::Entity entity) { return entity == 2; });
+    scripts.forgetEntityState([](const engine::ecs::Entity entity) { return entity == 2; });
     CHECK(scripts.entityStateCount() == 1);
     CHECK(!scripts.entityState(1)["heading"].valid()); // a fresh table
 }
 
 TEST(hook_answers_for_can_hit_on_damage_and_on_explode) {
-    scripting::ScriptManager scripts;
+    engine::scripting::ScriptManager scripts;
     auto& lua = scripts.state();
     const auto run = [&lua](const std::string& body) {
         const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();

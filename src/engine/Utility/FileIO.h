@@ -13,7 +13,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace ms::utility {
+namespace ms::engine::utility {
     // the whole file, or nothing when it can't be opened
     [[nodiscard]] inline std::optional<std::string> tryReadTextFile(const std::filesystem::path& path) {
         std::ifstream file(path, std::ios::binary);

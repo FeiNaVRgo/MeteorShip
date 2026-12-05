@@ -9,47 +9,47 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Enemy.h"
-#include "Components/Health.h"
-#include "Components/Player.h"
-#include "Components/Team.h"
-#include "Components/Transform.h"
-#include "ECS/ECS.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/Health.h"
+#include "game/Components/Player.h"
+#include "engine/Components/Team.h"
+#include "engine/Components/Transform.h"
+#include "engine/ECS/ECS.h"
 
 namespace ms::systems {
     // alive in the ECS, but its health ran out (only entities with Health can be dead)
-    [[nodiscard]] inline bool isDead(ecs::ECS& ecs, const ecs::Entity entity) {
+    [[nodiscard]] inline bool isDead(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
         const auto* health = ecs.tryGetComponent<components::Health>(entity);
         return health && health->dead;
     }
 
-    [[nodiscard]] inline std::optional<sf::Vector2f> positionOf(ecs::ECS& ecs, const ecs::Entity entity) {
-        const auto* transform = ecs.tryGetComponent<components::Transform>(entity);
+    [[nodiscard]] inline std::optional<sf::Vector2f> positionOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
+        const auto* transform = ecs.tryGetComponent<engine::components::Transform>(entity);
         return transform ? std::optional(transform->getPosition()) : std::nullopt;
     }
 
     // the player's ship while it exists and isn't destroyed
-    [[nodiscard]] inline std::optional<ecs::Entity> livingPlayer(ecs::ECS& ecs) {
-        std::optional<ecs::Entity> player;
-        ecs.view<components::Player>().each([&](const ecs::Entity entity, const components::Player&) {
+    [[nodiscard]] inline std::optional<engine::ecs::Entity> livingPlayer(engine::ecs::ECS& ecs) {
+        std::optional<engine::ecs::Entity> player;
+        ecs.view<components::Player>().each([&](const engine::ecs::Entity entity, const components::Player&) {
             if (!player && !isDead(ecs, entity)) player = entity;
         });
         return player;
     }
 
     // Which side something fights on; projectiles keep the team of whoever fired them.
-    [[nodiscard]] inline components::Team teamOf(ecs::ECS& ecs, const ecs::Entity entity) {
-        if (!ecs.isEntityAlive(entity)) return components::Team::Neutral;
-        if (ecs.hasComponent<components::Player>(entity)) return components::Team::Player;
-        if (ecs.hasComponent<components::Enemy>(entity)) return components::Team::Enemy;
-        return components::Team::Neutral;
+    [[nodiscard]] inline engine::components::Team teamOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
+        if (!ecs.isEntityAlive(entity)) return engine::components::Team::Neutral;
+        if (ecs.hasComponent<components::Player>(entity)) return engine::components::Team::Player;
+        if (ecs.hasComponent<components::Enemy>(entity)) return engine::components::Team::Enemy;
+        return engine::components::Team::Neutral;
     }
 
     // When exactly one of the two has component A: {that one, the other}.
     //   if (const auto pair = oneWith<Projectile>(ecs, a, b)) { auto [projectile, target] = *pair; ... }
     template<typename A>
-    [[nodiscard]] std::optional<std::pair<ecs::Entity, ecs::Entity>> oneWith(ecs::ECS& ecs, const ecs::Entity first,
-                                                                             const ecs::Entity second) {
+    [[nodiscard]] std::optional<std::pair<engine::ecs::Entity, engine::ecs::Entity>> oneWith(engine::ecs::ECS& ecs, const engine::ecs::Entity first,
+                                                                             const engine::ecs::Entity second) {
         const bool firstHas = ecs.hasComponent<A>(first);
         if (firstHas == ecs.hasComponent<A>(second)) return std::nullopt;
         return firstHas ? std::pair{first, second} : std::pair{second, first};

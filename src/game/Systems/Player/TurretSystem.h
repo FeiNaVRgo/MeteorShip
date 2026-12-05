@@ -8,58 +8,56 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "ECS/Entity.h"
-#include "ECS/System.h"
+#include "engine/ECS/Entity.h"
+#include "engine/ECS/System.h"
 
-namespace ms::components {
+namespace ms::engine::components {
     struct Transform;
 }
-
 namespace ms::inventory {
     class Inventory;
     class Turret;
 }
 
-namespace ms::ui {
+namespace ms::engine::ui {
     class PointerCapture;
 }
-
 namespace ms::systems {
     // The player's turrets: an entity per mounted turret that follows its hardpoint,
     // aims at the mouse (manual), or in automatic mode at what its "target" function
     // picks (else the nearest visible enemy), and fires while the left button is held,
     // unless the click landed on the UI.
-    class TurretSystem : public ecs::System {
+    class TurretSystem : public engine::ecs::System {
         struct ShotRequest {
             std::size_t mountIndex;
-            ecs::Entity owner;
+            engine::ecs::Entity owner;
             sf::Vector2f origin;
             float aimAngleRadians;
         };
 
         inventory::Inventory& inventory;
-        ui::PointerCapture& pointerCapture;
+        engine::ui::PointerCapture& pointerCapture;
         bool suppressFiringUntilRelease = false;
-        std::vector<std::optional<ecs::Entity>> turretEntities;
+        std::vector<std::optional<engine::ecs::Entity>> turretEntities;
         // the inventory version the turret sprites were last copied from (M9)
         std::optional<std::uint64_t> spritesForVersion;
         std::vector<ShotRequest> shots;
-        std::vector<ecs::Entity> ships;
+        std::vector<engine::ecs::Entity> ships;
 
         bool isFiring();
         // one entity per mounted turret, with the turret's icon as its sprite
         void synchronizeTurretEntities();
-        void updateTurretSprite(ecs::Entity entity, const sf::Sprite* icon);
+        void updateTurretSprite(engine::ecs::Entity entity, const sf::Sprite* icon);
         // Places, aims and maybe fires one mounted turret. Looks the ship's components up
         // itself: a Lua target function may add entities, which moves components.
-        std::optional<ShotRequest> updateTurret(ecs::Entity player, std::size_t mountIndex, sf::Vector2f mouseTarget,
+        std::optional<ShotRequest> updateTurret(engine::ecs::Entity player, std::size_t mountIndex, sf::Vector2f mouseTarget,
                                                 float elapsedTime, bool firing);
         // what the turret aims at: the mouse, its target function's pick, or the nearest enemy
-        [[nodiscard]] std::optional<sf::Vector2f> aimPoint(const inventory::Turret& turret, ecs::Entity player,
+        [[nodiscard]] std::optional<sf::Vector2f> aimPoint(const inventory::Turret& turret, engine::ecs::Entity player,
                                                            sf::Vector2f mountPosition, sf::Vector2f mouseTarget) const;
 
     public:
-        TurretSystem(inventory::Inventory& inventory, ui::PointerCapture& ui) : inventory(inventory), pointerCapture(ui) {}
+        TurretSystem(inventory::Inventory& inventory, engine::ui::PointerCapture& ui) : inventory(inventory), pointerCapture(ui) {}
 
         void update(float elapsedTime) override;
         void reset() override;

@@ -1,8 +1,8 @@
-#include "SceneGraphicsSettings.h"
+#include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
 
 #include <utility>
 
-#include "Game.h"
+#include "game/Game.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
@@ -18,11 +18,11 @@ namespace ms::scene_logic::scenes {
         return game.getSettings()->graphics;
     }
 
-    ui::UINode& SceneGraphicsSettings::addCheckbox(const ui::UINode& above, const std::string& text,
+    engine::ui::UINode& SceneGraphicsSettings::addCheckbox(const engine::ui::UINode& above, const std::string& text,
                                                    bool Graphics::* field) {
-        auto& label = ui.root->add(ui::widgets::LabelWidget{.text = text, .align = NK_TEXT_LEFT}, LabelSize);
+        auto& label = ui.root->add(engine::ui::widgets::LabelWidget{.text = text, .align = NK_TEXT_LEFT}, LabelSize);
         label.belowLeft(above, RowGap);
-        auto& box = ui.root->add(ui::widgets::CheckboxWidget{
+        auto& box = ui.root->add(engine::ui::widgets::CheckboxWidget{
                                      .text = "",
                                      .checked = graphics().*field,
                                      .onChanged = [this, field](const bool on) {
@@ -32,17 +32,17 @@ namespace ms::scene_logic::scenes {
                                  }, ControlSize);
         box.rightOf(label, 8.f);
         refreshers.emplace_back([this, &box, field] {
-            if (auto* widget = box.getWidget<ui::widgets::CheckboxWidget>()) widget->checked = graphics().*field;
+            if (auto* widget = box.getWidget<engine::ui::widgets::CheckboxWidget>()) widget->checked = graphics().*field;
         });
         return label;
     }
 
-    ui::UINode& SceneGraphicsSettings::addSlider(const ui::UINode& above, const std::string& text,
+    engine::ui::UINode& SceneGraphicsSettings::addSlider(const engine::ui::UINode& above, const std::string& text,
                                                  double Graphics::* field, const float min, const float max,
                                                  const float step) {
-        auto& label = ui.root->add(ui::widgets::LabelWidget{.text = text, .align = NK_TEXT_LEFT}, LabelSize);
+        auto& label = ui.root->add(engine::ui::widgets::LabelWidget{.text = text, .align = NK_TEXT_LEFT}, LabelSize);
         label.belowLeft(above, RowGap);
-        auto& slider = ui.root->add(ui::widgets::SliderWidget{
+        auto& slider = ui.root->add(engine::ui::widgets::SliderWidget{
                                         .value = static_cast<float>(graphics().*field),
                                         .min = min,
                                         .max = max,
@@ -54,7 +54,7 @@ namespace ms::scene_logic::scenes {
                                     }, ControlSize);
         slider.rightOf(label, 8.f);
         refreshers.emplace_back([this, &slider, field] {
-            if (auto* widget = slider.getWidget<ui::widgets::SliderWidget>()) {
+            if (auto* widget = slider.getWidget<engine::ui::widgets::SliderWidget>()) {
                 widget->value = static_cast<float>(graphics().*field);
             }
         });
@@ -64,21 +64,21 @@ namespace ms::scene_logic::scenes {
     SceneGraphicsSettings::SceneGraphicsSettings(Game& game, std::string name)
         : SceneBase(game, std::move(name)) {
         const auto buttonStyle = menuButtonSkin();
-        ui.root = std::make_unique<ui::UINode>();
+        ui.root = std::make_unique<engine::ui::UINode>();
 
-        auto& title = ui.root->add(ui::widgets::LabelWidget{.text = "GRAPHICS", .align = NK_TEXT_CENTERED},
+        auto& title = ui.root->add(engine::ui::widgets::LabelWidget{.text = "GRAPHICS", .align = NK_TEXT_CENTERED},
                                    {400.f, 40.f});
-        title.alignToParent(ui::Alignment::Center, {0.f, -170.f});
+        title.alignToParent(engine::ui::Alignment::Center, {0.f, -170.f});
 
-        auto& effects = ui.root->add(ui::widgets::LabelWidget{.text = "- EFFECTS -", .align = NK_TEXT_LEFT}, LabelSize);
+        auto& effects = ui.root->add(engine::ui::widgets::LabelWidget{.text = "- EFFECTS -", .align = NK_TEXT_LEFT}, LabelSize);
         effects.below(title, 16.f, LeftColumn);
-        const ui::UINode* row = &effects;
+        const engine::ui::UINode* row = &effects;
         row = &addCheckbox(*row, "BLOOM", &Graphics::bloom);
         row = &addSlider(*row, "GLOW", &Graphics::bloom_intensity, 0.f, 2.f, 0.05f);
         row = &addSlider(*row, "VIGNETTE", &Graphics::vignette, 0.f, 0.6f, 0.05f);
         row = &addCheckbox(*row, "SCREEN FX", &Graphics::screen_effects);
 
-        auto& lighting = ui.root->add(ui::widgets::LabelWidget{.text = "- LIGHTING -", .align = NK_TEXT_LEFT},
+        auto& lighting = ui.root->add(engine::ui::widgets::LabelWidget{.text = "- LIGHTING -", .align = NK_TEXT_LEFT},
                                       LabelSize);
         lighting.below(title, 16.f, RightColumn);
         row = &lighting;
@@ -87,7 +87,7 @@ namespace ms::scene_logic::scenes {
         row = &addCheckbox(*row, "NORMAL MAPS", &Graphics::normal_maps);
         row = &addSlider(*row, "SURFACE", &Graphics::normal_strength, 0.f, 2.f, 0.05f);
 
-        ui.root->add(ui::widgets::ButtonWidget{
+        ui.root->add(engine::ui::widgets::ButtonWidget{
                          .text = "DEFAULTS",
                          .onClick = [this] {
                              graphics() = Graphics{};
@@ -95,12 +95,12 @@ namespace ms::scene_logic::scenes {
                              refresh();
                          },
                          .style = buttonStyle
-                     }, {180.f, 48.f}).alignToParent(ui::Alignment::Center, {-100.f, 130.f});
-        ui.root->add(ui::widgets::ButtonWidget{
+                     }, {180.f, 48.f}).alignToParent(engine::ui::Alignment::Center, {-100.f, 130.f});
+        ui.root->add(engine::ui::widgets::ButtonWidget{
                          .text = "BACK",
                          .onClick = goTo("settings"),
                          .style = buttonStyle
-                     }, {180.f, 48.f}).alignToParent(ui::Alignment::Center, {100.f, 130.f});
+                     }, {180.f, 48.f}).alignToParent(engine::ui::Alignment::Center, {100.f, 130.f});
     }
 
     void SceneGraphicsSettings::init() {

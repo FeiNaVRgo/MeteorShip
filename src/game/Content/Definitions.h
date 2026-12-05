@@ -15,15 +15,15 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "Components/Damage.h"
-#include "Components/Enemy.h"
-#include "Components/HealthBar.h"
-#include "Components/Light.h"
-#include "Components/Pickup.h"
-#include "Components/Player.h"
-#include "Content/ActionTable.h"
-#include "Inventory/Spell.h"
-#include "Inventory/Turret.h"
+#include "game/Components/Damage.h"
+#include "game/Components/Enemy.h"
+#include "game/Components/HealthBar.h"
+#include "engine/Components/Light.h"
+#include "game/Components/Pickup.h"
+#include "game/Components/Player.h"
+#include "game/Content/ActionTable.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
 
 namespace ms::content {
     struct SpellDefinition {
@@ -67,7 +67,7 @@ namespace ms::content {
         // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
         std::vector<sf::Vector2f> collisionShape;
         std::vector<sf::FloatRect> hitboxes;
-        std::optional<components::Light> light; // "light": a light it carries
+        std::optional<engine::components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
         float scale = 1.f;                      // "scale": its size (sprite, outline, hitboxes)
@@ -94,7 +94,7 @@ namespace ms::content {
         std::vector<sf::Vector2f> turretMounts; // "turret_mounts": [{ "x", "y" }], from the sprite's top-left
         std::vector<sf::Vector2f> collisionShape;
         std::vector<sf::FloatRect> hitboxes;
-        std::optional<components::Light> light; // "light": a light it carries
+        std::optional<engine::components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
         std::optional<components::Resistances> resistances; // "resistances": damage multipliers by type

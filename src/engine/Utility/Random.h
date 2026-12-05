@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <random>
 
-namespace ms::utility {
+namespace ms::engine::utility {
     class Random {
     public:
         using Engine = std::mt19937_64;

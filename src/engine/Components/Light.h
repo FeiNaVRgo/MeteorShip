@@ -4,7 +4,7 @@
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::components {
+namespace ms::engine::components {
     // how a timed light (a flash) fades over its duration (JSON / Lua "fade")
     enum class LightFade {
         Quadratic, // bright, then a quick fade (the default)
