@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <span>
 #include <set>
 #include <string>
@@ -339,4 +340,88 @@ TEST(shipped_chunk_generators_load) {
     for (int distance = 0; distance < 20; ++distance) {
         CHECK(std::ranges::any_of(generators, [distance](const auto& g) { return g.fits(distance); }));
     }
+}
+
+namespace {
+    // what the recipe tests keep as a recipe: anything with a Kind
+    struct Kind {
+        int value = 0;
+    };
+
+    systems::ChunkRecipes kindRecipes(ecs::ECS& ecs, int& made) {
+        return {
+            .describe = [](ecs::ECS& entities, const ecs::Entity entity) -> std::optional<systems::EntityRecipe> {
+                const auto* kind = entities.tryGetComponent<Kind>(entity);
+                const auto* transform = entities.tryGetComponent<components::Transform>(entity);
+                if (!kind || !transform) return std::nullopt;
+                return systems::EntityRecipe{.kind = systems::EntityRecipe::Kind::Scrap, .value = kind->value,
+                                             .position = transform->getPosition()};
+            },
+            .make = [&ecs, &made](const systems::EntityRecipe& recipe, ChunkCoord, std::size_t) {
+                ++made;
+                const auto entity = ecs.createEntity();
+                ecs.addComponent<components::Transform>(entity).setPosition(recipe.position);
+                ecs.addComponent<Kind>(entity, Kind{recipe.value});
+                return entity;
+            },
+        };
+    }
+}
+
+TEST(common_entities_are_kept_as_recipes_and_made_again) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    int made = 0;
+    chunks.setRecipes(kindRecipes(ecs, made));
+    Filler filler{ecs, chunks, 2};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    const ChunkCoord coord{1, 0};
+    const auto first = aliveIn(ecs, chunks, coord);
+    ecs.addComponent<Kind>(first[0], Kind{7}); // a common one
+    const auto moved = middleOf(coord) + sf::Vector2f(-20.f, 5.f);
+    ecs.getComponent<components::Transform>(first[0]).setPosition(moved);
+
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    CHECK(!ecs.isEntityAlive(first[0])); // gone, kept as a recipe
+    CHECK(ecs.isEntityAlive(first[1]));  // put away whole
+    CHECK(chunks.recipeCount() == 1);
+    CHECK(chunks.storedEntityCount() == 25 * 2 - 1);
+
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK(made == 1);
+    CHECK(chunks.recipeCount() == 0);
+    const auto back = aliveIn(ecs, chunks, coord);
+    CHECK(back.size() == 2);
+    const auto remade = std::ranges::find_if(back, [&](const ecs::Entity e) { return ecs.hasComponent<Kind>(e); });
+    CHECK(remade != back.end());
+    if (remade != back.end()) {
+        CHECK(*remade != first[0]);
+        CHECK(ecs.getComponent<Kind>(*remade).value == 7);
+        CHECK(ecs.getComponent<components::Transform>(*remade).getPosition() == moved);
+        CHECK((ecs.getComponent<components::ChunkMember>(*remade).home == coord));
+        CHECK(!ecs.hasComponent<components::Dormant>(*remade));
+    }
+    CHECK(std::ranges::find(back, first[1]) != back.end());
+}
+
+TEST(a_recipe_that_cant_be_made_again_is_dropped) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    int made = 0;
+    auto recipes = kindRecipes(ecs, made);
+    recipes.make = [&made](const systems::EntityRecipe&, ChunkCoord, std::size_t) {
+        ++made;
+        return ecs::NullEntity; // say, an enemy definition that is gone
+    };
+    chunks.setRecipes(std::move(recipes));
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    ecs.addComponent<Kind>(aliveIn(ecs, chunks, {1, 0}).front());
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK(made == 1);
+    CHECK(aliveIn(ecs, chunks, {1, 0}).empty());
+    CHECK(chunks.recipeCount() == 0);
 }

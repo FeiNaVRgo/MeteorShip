@@ -696,6 +696,7 @@ namespace ms::scene_logic::scenes {
             .queuedChunks = world->getChunks().count(systems::ChunkState::Queued),
             .savedChunks = world->getChunks().savedCount(),
             .storedEntities = world->getChunks().storedEntityCount(),
+            .storedRecipes = world->getChunks().recipeCount(),
             .storedBytes = world->getChunks().storedByteCount(),
             .chunkSize = world->getSpatialIndex().grid().size(),
             .errors = logging::errorCount(),

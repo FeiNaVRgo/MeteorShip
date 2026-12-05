@@ -63,7 +63,8 @@ namespace ms::ui {
         std::size_t loadedChunks = 0;
         std::size_t queuedChunks = 0;
         std::size_t savedChunks = 0;    // unloaded, kept as they were left
-        std::size_t storedEntities = 0; // put away in those (not in `entities`)
+        std::size_t storedEntities = 0; // put away whole in those (not in `entities`)
+        std::size_t storedRecipes = 0;  // kept as recipes in those
         std::size_t storedBytes = 0;    // what they take at least
         float chunkSize = 0.f;
         std::size_t errors = 0;

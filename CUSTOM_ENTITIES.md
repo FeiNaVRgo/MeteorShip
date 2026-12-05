@@ -624,16 +624,20 @@ reaches into:
 
 A chunk that enters the load ring is queued and filled a couple per step, nearest first
 (the ones already in the active ring at once). The first time, it is generated (see Chunk
-generators). When it is unloaded, everything in its keeping is put away whole, exactly as
-it was left: a damaged picket keeps its damage, a half-looted cache its remaining scrap.
-Loading the chunk again brings those same entities back instead of generating it again, so
-a chunk is generated once per run. The ring between "loaded" and "unload" keeps a chunk from
+generators). When it is unloaded, what is in its keeping is saved as it was left, and loading
+the chunk again brings it back instead of generating it again, so a chunk is generated once
+per run. Enemies and scrap lying until collected are kept as recipes, a few dozen bytes each:
+an enemy is made again from its definition where it was, moving as it was, with the health it
+had left, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's progress and
+whatever was done to it since (a script's `set_on_damage`, a slow) start over. Everything else
+(dropped items, script pickups, anything else a generator adopted) is put away whole and comes back exactly as it
+was, the same entity with every component. The ring between "loaded" and "unload" keeps a chunk from
 being saved and brought back every time the ship crosses its edge.
 
 What is in an active chunk and moves into another loaded chunk goes into that chunk's
 keeping: an enemy that gave chase belongs to wherever it got to, and is saved there.
 
-A put-away entity stays alive, with no components at all, so handles to it (in `ecs:state`
+An entity put away whole stays alive, with no components at all, so handles to it (in `ecs:state`
 tables, in hooks) still work when it comes back. Meanwhile `ecs:is_entity_alive(e)` is true
 for it but every `has_<component>` is false, so check for the component you need rather
 than only whether the entity is alive.
@@ -668,7 +672,7 @@ but only until the next step rebuilds it.
 | `owner_of(entity)` | the `x, y` of the chunk whose keeping it is in, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
-| `saved_count`, `stored_count` | unloaded chunks kept as they were left, and the entities put away in them |
+| `saved_count`, `stored_count`, `recipe_count` | unloaded chunks kept as they were left, the entities put away whole in them, and the enemies and scrap kept as recipes |
 
 `ecs:for_each_<component>` also visits dormant entities. A script that does something to every
 enemy, say, should skip `world.chunks:is_dormant(e)` ones, which are out of sight and frozen.
@@ -796,7 +800,7 @@ F1 shows hitbox outlines and a panel with frame, step, AI (behavior tree) and ch
 entity, enemy, projectile, chunk and quadtree node counts, and the number of logged errors. It frames the
 active chunks in cyan with their quadtree nodes in red, and tags each one on screen with its coordinates,
 state, generator, how many things it keeps and how many entities are indexed in it. The panel also counts
-saved chunks and the entities put away in them, with the least memory those take (the components
+saved chunks, the entities put away whole and the ones kept as recipes, with the least memory those take (the components
 themselves, not what they point to). The chunk map in the top right shows every chunk around the view by
 state: active, loaded, queued, saved (unloaded, kept as it was left) or never loaded; the white frame is the
 view and the white dot the chunk the run started in. F2 cycles what the screen shows: the

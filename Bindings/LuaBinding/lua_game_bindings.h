@@ -604,11 +604,13 @@ namespace ms::scripting {
             "queued_count", sol::readonly_property([](const ChunksView& view) {
                 return view.world->getChunks().count(systems::ChunkState::Queued);
             }),
-            // unloaded chunks kept as they were left, and the entities put away in them
+            // unloaded chunks kept as they were left, the entities put away whole in them, and
+            // the enemies and scrap kept as recipes to make them again
             "saved_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().savedCount(); }),
             "stored_count", sol::readonly_property([](const ChunksView& view) {
                 return view.world->getChunks().storedEntityCount();
             }),
+            "recipe_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().recipeCount(); }),
             // chunks:state_at(position) -> "active", "loaded", "queued", or nil when unloaded
             "state_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {
                 const auto& chunks = view.world->getChunks();

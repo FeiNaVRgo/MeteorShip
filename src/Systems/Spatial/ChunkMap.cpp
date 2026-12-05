@@ -31,6 +31,10 @@ namespace ms::systems {
             return member && member->home == coord ? member : nullptr;
         }
 
+        std::size_t recipeBytes(const EntityRecipe& recipe) {
+            return sizeof(ChunkSave::Entry) + recipe.id.capacity();
+        }
+
         // frozen unless its chunk is active
         void matchState(ecs::ECS& ecs, const ecs::Entity entity, const ChunkState state) {
             if (state == ChunkState::Active) {
@@ -53,7 +57,7 @@ namespace ms::systems {
     void ChunkMap::reset(const std::uint64_t seed, const ChunkCoord start) {
         chunks.clear();
         saves.clear();
-        storedEntities = storedBytes = 0;
+        storedEntities = storedRecipes = storedBytes = 0;
         runSeed = seed;
         origin = start;
         view = active = load = keep = {};
@@ -166,6 +170,14 @@ namespace ms::systems {
         ChunkSave saved{.generator = chunk.generator};
         for (const auto entity : chunk.members) {
             if (!memberOf(ecs, entity, coord)) continue;
+            if (auto recipe = recipes.describe ? recipes.describe(ecs, entity) : std::nullopt) {
+                // made again from the recipe when the chunk loads
+                ecs.destroyEntity(entity);
+                ++storedRecipes;
+                storedBytes += recipeBytes(*recipe);
+                saved.entities.emplace_back(std::move(*recipe));
+                continue;
+            }
             auto stored = ecs.storeEntity(entity);
             ++storedEntities;
             storedBytes += stored.bytes();
@@ -177,12 +189,22 @@ namespace ms::systems {
 
     void ChunkMap::restore(ecs::ECS& ecs, const ChunkCoord coord, Chunk& chunk, ChunkSave& saved) {
         chunk.generator = std::move(saved.generator);
-        for (auto& stored : saved.entities) {
-            --storedEntities;
-            storedBytes -= stored.bytes();
-            const auto entity = stored.entity;
-            // false when it was destroyed while put away
-            if (!ecs.restoreEntity(stored)) continue;
+        std::size_t recipeIndex = 0;
+        for (auto& entry : saved.entities) {
+            ecs::Entity entity = ecs::NullEntity;
+            if (auto* recipe = std::get_if<EntityRecipe>(&entry)) {
+                --storedRecipes;
+                storedBytes -= recipeBytes(*recipe);
+                if (recipes.make) entity = recipes.make(*recipe, coord, recipeIndex++);
+                if (!ecs.isEntityAlive(entity)) continue;
+            } else {
+                auto& stored = std::get<ecs::StoredEntity>(entry);
+                --storedEntities;
+                storedBytes -= stored.bytes();
+                entity = stored.entity;
+                // false when it was destroyed while put away
+                if (!ecs.restoreEntity(stored)) continue;
+            }
             if (auto* member = ecs.tryGetComponent<components::ChunkMember>(entity)) {
                 member->home = coord;
             } else {

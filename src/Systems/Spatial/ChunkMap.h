@@ -8,7 +8,10 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <variant>
 #include <vector>
+
+#include <SFML/System/Vector2.hpp>
 
 #include "ECS/ECS.h"
 #include "Systems/Spatial/ChunkGrid.h"
@@ -41,12 +44,36 @@ namespace ms::systems {
         std::vector<ecs::Entity> members;
     };
 
+    // A common entity kept as what it takes to make it again, instead of whole: a few
+    // dozen bytes instead of every component (see ChunkRecipes).
+    struct EntityRecipe {
+        enum class Kind : std::uint8_t { Enemy, Scrap };
+        Kind kind = Kind::Enemy;
+        std::string id;          // Enemy: its definition
+        int value = 0;           // Scrap: what it is worth
+        sf::Vector2f position;
+        float rotation = 0.f;    // degrees
+        sf::Vector2f velocity;   // px/s
+        float health = 0.f;      // Enemy: what it had left
+    };
+
+    // Which entities an unloading chunk keeps as recipes, and how to make them again.
+    // describe() gives the recipe for an entity that can be made again from one (nullopt
+    // keeps it whole); make() makes it, NullEntity when it can't any more (an enemy
+    // definition that is gone). `index` counts the recipes in the chunk's save, for a
+    // random stream per entity. Without them every entity is kept whole.
+    struct ChunkRecipes {
+        std::function<std::optional<EntityRecipe>(ecs::ECS&, ecs::Entity)> describe;
+        std::function<ecs::Entity(const EntityRecipe&, ChunkCoord, std::size_t index)> make;
+    };
+
     // What an unloaded chunk had in it, kept for the rest of the run: its entities put away
-    // whole (ecs::StoredEntity), so loading the chunk again brings it back as it was left
-    // instead of generating it again.
+    // whole (ecs::StoredEntity), or as recipes for the common ones, so loading the chunk
+    // again brings it back as it was left instead of generating it again.
     struct ChunkSave {
+        using Entry = std::variant<ecs::StoredEntity, EntityRecipe>;
         std::string generator;
-        std::vector<ecs::StoredEntity> entities;
+        std::vector<Entry> entities;
     };
 
     // How far each ring reaches past the chunks the view reaches into, in chunks.
@@ -66,7 +93,8 @@ namespace ms::systems {
     //  - an entity in an active chunk that moves into another loaded chunk goes into that
     //    chunk's keeping, so whatever gives chase belongs to wherever it got to;
     //  - chunks further out than the unload ring are unloaded: their entities are put
-    //    away whole in the chunk's save (ecs::StoredEntity) for when it loads again.
+    //    away in the chunk's save for when it loads again, whole (ecs::StoredEntity) or,
+    //    for the common ones, as a recipe to make them again (ChunkRecipes).
     // So a chunk is generated once per run. Generation is seeded per chunk from the run
     // seed, so the same seed makes the same chunks. The ring between load and unload keeps
     // a chunk from being saved and brought back every time the player crosses its edge.
@@ -88,7 +116,9 @@ namespace ms::systems {
         std::unordered_map<ChunkCoord, Chunk, ChunkCoordHash> chunks;
         // every unloaded chunk that was generated, kept for the whole run
         std::unordered_map<ChunkCoord, ChunkSave, ChunkCoordHash> saves;
-        std::size_t storedEntities = 0; // in all the saves
+        ChunkRecipes recipes;
+        std::size_t storedEntities = 0; // kept whole in all the saves
+        std::size_t storedRecipes = 0;  // kept as recipes in all the saves
         std::size_t storedBytes = 0;
         std::uint64_t runSeed = 0;
         ChunkCoord origin;
@@ -109,6 +139,8 @@ namespace ms::systems {
         // are the world's to clear). Chunks are seeded from `seed`; generators measure
         // distance from `origin`, the chunk the run starts in.
         void reset(std::uint64_t seed, ChunkCoord origin);
+        // which entities unloading chunks keep as recipes (see ChunkRecipes); kept by reset()
+        void setRecipes(ChunkRecipes chunkRecipes) { recipes = std::move(chunkRecipes); }
 
         [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
         [[nodiscard]] const ChunkRings& getRings() const { return rings; }
@@ -150,9 +182,10 @@ namespace ms::systems {
         // the unloaded chunks kept as they were left
         [[nodiscard]] std::size_t savedCount() const { return saves.size(); }
         [[nodiscard]] bool isSaved(const ChunkCoord chunk) const { return saves.contains(chunk); }
-        // the entities put away in all the saves, and what they take at least (the
-        // components' sizeof, not what they point to)
+        // the entities put away whole in all the saves, the ones kept as recipes, and
+        // what both take at least (the components' sizeof, not what they point to)
         [[nodiscard]] std::size_t storedEntityCount() const { return storedEntities; }
+        [[nodiscard]] std::size_t recipeCount() const { return storedRecipes; }
         [[nodiscard]] std::size_t storedByteCount() const { return storedBytes; }
         // the live entities in the chunk's keeping
         [[nodiscard]] std::size_t memberCount(ecs::ECS& ecs, ChunkCoord coord, const Chunk& chunk) const;
