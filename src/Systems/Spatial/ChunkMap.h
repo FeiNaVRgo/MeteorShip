@@ -15,11 +15,11 @@
 
 namespace ms::systems {
     // Where a chunk is in its life. A chunk that isn't in the map is unloaded: nothing of
-    // it exists, apart from its record of what the player already took there.
+    // it is in the world, apart from its save when it was generated before.
     enum class ChunkState : std::uint8_t {
-        Queued, // should be loaded, waiting for its turn to be generated
-        Loaded, // generated, with its entities frozen (Dormant)
-        Active, // generated, simulated and indexed
+        Queued, // should be loaded, waiting for its turn to be filled (generated or restored)
+        Loaded, // filled, with its entities frozen (Dormant)
+        Active, // filled, simulated and indexed
     };
 
     [[nodiscard]] std::string_view nameOf(ChunkState state);
@@ -36,9 +36,17 @@ namespace ms::systems {
         ChunkState state = ChunkState::Queued;
         // the generator that filled it; empty while queued, or when no generator fits
         std::string generator;
-        // what its generator made, in order; NullEntity where the player already took
-        // that one on an earlier visit
-        std::vector<ecs::Entity> made;
+        // what is in its keeping (components::ChunkMember): what its generator made and
+        // what moved in since. Can hold entities that died or moved on; they are skipped.
+        std::vector<ecs::Entity> members;
+    };
+
+    // What an unloaded chunk had in it, kept for the rest of the run: its entities put away
+    // whole (ecs::StoredEntity), so loading the chunk again brings it back as it was left
+    // instead of generating it again.
+    struct ChunkSave {
+        std::string generator;
+        std::vector<ecs::StoredEntity> entities;
     };
 
     // How far each ring reaches past the chunks the view reaches into, in chunks.
@@ -50,53 +58,57 @@ namespace ms::systems {
 
     // The chunks around the player and what lives in them. Every step update() moves
     // the rings with the view:
-    //  - chunks entering the load ring are queued, then generated a few per step
-    //    (nearest first, and every one in the active ring at once);
+    //  - chunks entering the load ring are queued, then filled a few per step (nearest
+    //    first, and every one in the active ring at once): generated the first time, and
+    //    brought back from their save after that;
     //  - chunks in the active ring are Active, the rest of the load ring Loaded, and
     //    their entities are woken or frozen (components::Dormant) to match;
-    //  - chunks further out than the unload ring are unloaded: their entities leave the
-    //    world, and the chunk notes which of them were taken (killed, collected or
-    //    wandered off) so generating it again doesn't bring those back.
-    // Generation is seeded per chunk from the run seed, so a chunk is the same every time
-    // it is generated in a run. The ring between load and unload keeps a chunk from being
-    // unloaded and generated again every time the player crosses its edge.
+    //  - an entity in an active chunk that moves into another loaded chunk goes into that
+    //    chunk's keeping, so whatever gives chase belongs to wherever it got to;
+    //  - chunks further out than the unload ring are unloaded: their entities are put
+    //    away whole in the chunk's save (ecs::StoredEntity) for when it loads again.
+    // So a chunk is generated once per run. Generation is seeded per chunk from the run
+    // seed, so the same seed makes the same chunks. The ring between load and unload keeps
+    // a chunk from being saved and brought back every time the player crosses its edge.
     class ChunkMap {
     public:
         // fills the chunk; whatever it makes goes through adopt()
         using Generate = std::function<void(ChunkCoord, Chunk&)>;
-        // takes an unloaded chunk's entity out of the world (World::queueRemoval in the game)
-        using Remove = std::function<void(ecs::Entity)>;
 
         static constexpr std::size_t DefaultGenerationsPerStep = 2;
 
     private:
+        struct Move {
+            ecs::Entity entity;
+            ChunkCoord to;
+        };
+
         ChunkGrid grid;
         ChunkRings rings;
         std::unordered_map<ChunkCoord, Chunk, ChunkCoordHash> chunks;
-        // by chunk, the sorted indices of what is gone for good; kept for the whole run
-        std::unordered_map<ChunkCoord, std::vector<std::uint32_t>, ChunkCoordHash> taken;
+        // every unloaded chunk that was generated, kept for the whole run
+        std::unordered_map<ChunkCoord, ChunkSave, ChunkCoordHash> saves;
+        std::size_t storedEntities = 0; // in all the saves
+        std::size_t storedBytes = 0;
         std::uint64_t runSeed = 0;
         ChunkCoord origin;
         ChunkRange view, active, load, keep;
         std::optional<ChunkCoord> generating;
-        Remove remover;
         std::vector<ChunkCoord> queued; // scratch, kept between steps
+        std::vector<Move> moves;        // scratch, kept between steps
 
-        [[nodiscard]] bool isTaken(ChunkCoord chunk, std::uint32_t index) const;
-        void removeEntity(ecs::ECS& ecs, ecs::Entity entity) const;
-        void setState(ecs::ECS& ecs, Chunk& chunk, ChunkState state) const;
-        void unload(ecs::ECS& ecs, ChunkCoord coord, const Chunk& chunk);
-        void releaseWanderers(ecs::ECS& ecs, ChunkCoord coord, const Chunk& chunk) const;
+        void setState(ecs::ECS& ecs, ChunkCoord coord, Chunk& chunk, ChunkState state) const;
+        void save(ecs::ECS& ecs, ChunkCoord coord, const Chunk& chunk);
+        void restore(ecs::ECS& ecs, ChunkCoord coord, Chunk& chunk, ChunkSave& save);
+        void moveMembers(ecs::ECS& ecs);
 
     public:
         explicit ChunkMap(const ChunkGrid grid, const ChunkRings rings = {}) : grid(grid), rings(rings) {}
 
-        // A new run: forgets every chunk and record (the entities are the world's to
-        // clear). Chunks are seeded from `seed`; generators measure distance from
-        // `origin`, the chunk the run starts in.
+        // A new run: forgets every chunk and save (the entities, stored ones included,
+        // are the world's to clear). Chunks are seeded from `seed`; generators measure
+        // distance from `origin`, the chunk the run starts in.
         void reset(std::uint64_t seed, ChunkCoord origin);
-        // how unloaded entities leave the world; without one they are destroyed at once
-        void setRemover(Remove remove) { remover = std::move(remove); }
 
         [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
         [[nodiscard]] const ChunkRings& getRings() const { return rings; }
@@ -117,16 +129,16 @@ namespace ms::systems {
         // chunks between it and the origin, a diagonal step counting as one
         [[nodiscard]] int distanceFromOrigin(ChunkCoord chunk) const;
 
-        // One step: unloads, queues, generates (every queued chunk in the active ring and
-        // up to `budget` more, nearest first), wakes and freezes, and releases what left
-        // its chunk. See the class comment.
+        // One step: unloads (saving), queues, fills (every queued chunk in the active ring
+        // and up to `budget` more, nearest first: generating new ones, restoring saved
+        // ones), wakes and freezes, and hands what moved over to the chunk it is in now.
+        // See the class comment.
         void update(ecs::ECS& ecs, const ChunkRange& viewRange, const Generate& generate,
                     std::size_t budget = DefaultGenerationsPerStep);
 
-        // While a chunk is being generated: makes the entity that chunk's next one. It is
-        // frozen when the chunk isn't active, and removed at once (NullEntity returned)
-        // when the player already took that one on an earlier visit. Outside generation,
-        // or for an entity a chunk already owns, the entity is returned unchanged.
+        // While a chunk is being generated: puts the entity in that chunk's keeping, frozen
+        // when the chunk isn't active. Outside generation, or for an entity a chunk
+        // already keeps, the entity is left as it is. Returns the entity.
         ecs::Entity adopt(ecs::ECS& ecs, ecs::Entity entity);
         [[nodiscard]] std::optional<ChunkCoord> generatingChunk() const { return generating; }
 
@@ -135,12 +147,15 @@ namespace ms::systems {
         [[nodiscard]] std::optional<ChunkState> stateOf(ChunkCoord chunk) const;
         [[nodiscard]] std::size_t size() const { return chunks.size(); }
         [[nodiscard]] std::size_t count(ChunkState state) const;
-        // chunks (loaded or not) where something is gone for good
-        [[nodiscard]] std::size_t recordCount() const { return taken.size(); }
-        // how many of the chunk's entities are gone for good, as of its last unload
-        [[nodiscard]] std::size_t takenCount(ChunkCoord chunk) const;
-        // what the chunk made that is still there and still its own
-        [[nodiscard]] std::size_t ownedCount(ecs::ECS& ecs, const Chunk& chunk) const;
+        // the unloaded chunks kept as they were left
+        [[nodiscard]] std::size_t savedCount() const { return saves.size(); }
+        [[nodiscard]] bool isSaved(const ChunkCoord chunk) const { return saves.contains(chunk); }
+        // the entities put away in all the saves, and what they take at least (the
+        // components' sizeof, not what they point to)
+        [[nodiscard]] std::size_t storedEntityCount() const { return storedEntities; }
+        [[nodiscard]] std::size_t storedByteCount() const { return storedBytes; }
+        // the live entities in the chunk's keeping
+        [[nodiscard]] std::size_t memberCount(ecs::ECS& ecs, ChunkCoord coord, const Chunk& chunk) const;
 
         // f(ChunkCoord, const Chunk&) for every chunk in the map, in no particular order
         template<typename F>

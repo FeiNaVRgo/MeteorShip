@@ -9,6 +9,7 @@
 #include <cassert>
 #include <concepts>
 #include <cstddef>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -18,6 +19,23 @@
 #include "ECS/Entity.h"
 
 namespace ms::ecs {
+    class IComponentPool;
+
+    // One component taken out of its pool whole (IComponentPool::take), to be put back on
+    // the same entity later. Lets an entity be put away and brought back exactly as it
+    // was without any code per component type (see BasicECS::storeEntity).
+    class StoredComponent {
+    public:
+        virtual ~StoredComponent() = default;
+        // the type it was taken from; it goes back into that type's pool
+        [[nodiscard]] virtual ComponentType type() const = 0;
+        // sizeof the component: what it takes at least, not counting what it points to
+        [[nodiscard]] virtual std::size_t size() const = 0;
+        // Moves the value into `pool`, which must be the pool of type(), adding it to the
+        // entity or replacing the one it has. Only once: the value is gone afterwards.
+        virtual void putBack(IComponentPool& pool, Entity entity) = 0;
+    };
+
     // The type-erased part every pool has, so an entity can be removed from all of them.
     //
     // A pool also counts the loops walking it (views, forEach). While one is, adding an
@@ -41,6 +59,9 @@ namespace ms::ecs {
     public:
         virtual ~IComponentPool() = default;
         virtual void remove(Entity entity) = 0;
+        // Removes the entity's component and hands it over whole; nullptr when it has none.
+        // Throws like remove() while the pool is walked.
+        [[nodiscard]] virtual std::unique_ptr<StoredComponent> take(Entity entity) = 0;
         [[nodiscard]] virtual bool has(Entity entity) const = 0;
         [[nodiscard]] virtual std::size_t size() const = 0;
         // the component type, for error messages
@@ -102,6 +123,18 @@ namespace ms::ecs {
                                     std::string(componentTypeName<T>()));
         }
 
+        class Stored final : public StoredComponent {
+            T value;
+
+        public:
+            explicit Stored(T&& value) : value(std::move(value)) {}
+            [[nodiscard]] ComponentType type() const override { return componentTypeId<T>(); }
+            [[nodiscard]] std::size_t size() const override { return sizeof(T); }
+            void putBack(IComponentPool& pool, const Entity entity) override {
+                static_cast<SparseSet&>(pool).emplace(entity, std::move(value));
+            }
+        };
+
     public:
         [[nodiscard]] bool has(const Entity entity) const override {
             const auto index = indexOf(entity);
@@ -161,6 +194,14 @@ namespace ms::ecs {
             dense.pop_back();
             components.pop_back();
             sparse[indexOf(entity)] = Empty;
+        }
+
+        [[nodiscard]] std::unique_ptr<StoredComponent> take(const Entity entity) override {
+            if (!has(entity)) return nullptr;
+            requireNotWalked("remove", entity);
+            auto stored = std::make_unique<Stored>(std::move(components[slotOf(entity)]));
+            remove(entity);
+            return stored;
         }
 
         // every (entity, component) pair, in storage order

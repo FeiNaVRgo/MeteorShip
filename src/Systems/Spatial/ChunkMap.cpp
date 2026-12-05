@@ -24,6 +24,21 @@ namespace ms::systems {
             }
             ~GeneratingScope() { generating.reset(); }
         };
+
+        // the entity, if it is alive and in the keeping of `coord`
+        components::ChunkMember* memberOf(ecs::ECS& ecs, const ecs::Entity entity, const ChunkCoord coord) {
+            auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
+            return member && member->home == coord ? member : nullptr;
+        }
+
+        // frozen unless its chunk is active
+        void matchState(ecs::ECS& ecs, const ecs::Entity entity, const ChunkState state) {
+            if (state == ChunkState::Active) {
+                ecs.removeComponent<components::Dormant>(entity);
+            } else if (!ecs.hasComponent<components::Dormant>(entity)) {
+                ecs.addComponent<components::Dormant>(entity);
+            }
+        }
     }
 
     std::string_view nameOf(const ChunkState state) {
@@ -37,7 +52,8 @@ namespace ms::systems {
 
     void ChunkMap::reset(const std::uint64_t seed, const ChunkCoord start) {
         chunks.clear();
-        taken.clear();
+        saves.clear();
+        storedEntities = storedBytes = 0;
         runSeed = seed;
         origin = start;
         view = active = load = keep = {};
@@ -54,19 +70,6 @@ namespace ms::systems {
         return std::max(std::abs(chunk.x - origin.x), std::abs(chunk.y - origin.y));
     }
 
-    bool ChunkMap::isTaken(const ChunkCoord chunk, const std::uint32_t index) const {
-        const auto found = taken.find(chunk);
-        return found != taken.end() && std::ranges::binary_search(found->second, index);
-    }
-
-    void ChunkMap::removeEntity(ecs::ECS& ecs, const ecs::Entity entity) const {
-        if (remover) {
-            remover(entity);
-        } else {
-            ecs.destroyEntity(entity);
-        }
-    }
-
     void ChunkMap::update(ecs::ECS& ecs, const ChunkRange& viewRange, const Generate& generate,
                           const std::size_t budget) {
         view = viewRange;
@@ -74,7 +77,8 @@ namespace ms::systems {
         load = viewRange.grown(std::max(rings.load, rings.active));
         keep = viewRange.grown(std::max({rings.unload, rings.load, rings.active}));
 
-        // out past the unload ring: gone; still queued but out of the load ring: no longer wanted
+        // out past the unload ring: saved and gone; still queued but out of the load ring:
+        // no longer wanted (and nothing to save)
         for (auto it = chunks.begin(); it != chunks.end();) {
             const auto& [coord, chunk] = *it;
             const bool wanted = chunk.state == ChunkState::Queued ? load.contains(coord) : keep.contains(coord);
@@ -82,7 +86,7 @@ namespace ms::systems {
                 ++it;
                 continue;
             }
-            unload(ecs, coord, chunk);
+            if (chunk.state != ChunkState::Queued) save(ecs, coord, chunk);
             it = chunks.erase(it);
         }
 
@@ -107,6 +111,11 @@ namespace ms::systems {
             if (!inActive) ++ahead;
             auto& chunk = chunks.at(coord);
             chunk.state = inActive ? ChunkState::Active : ChunkState::Loaded;
+            if (const auto saved = saves.find(coord); saved != saves.end()) {
+                restore(ecs, coord, chunk, saved->second);
+                saves.erase(saved);
+                continue;
+            }
             const GeneratingScope scope(generating, coord);
             if (generate) generate(coord, chunk);
         }
@@ -114,50 +123,74 @@ namespace ms::systems {
         for (auto& [coord, chunk] : chunks) {
             if (chunk.state == ChunkState::Queued) continue;
             const auto wanted = active.contains(coord) ? ChunkState::Active : ChunkState::Loaded;
-            if (chunk.state != wanted) setState(ecs, chunk, wanted);
-            if (chunk.state == ChunkState::Active) releaseWanderers(ecs, coord, chunk);
+            if (chunk.state != wanted) setState(ecs, coord, chunk, wanted);
         }
+        moveMembers(ecs);
     }
 
-    void ChunkMap::setState(ecs::ECS& ecs, Chunk& chunk, const ChunkState state) const {
-        for (const auto entity : chunk.made) {
-            const auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
-            if (!member || member->released) continue;
-            if (state == ChunkState::Active) {
-                ecs.removeComponent<components::Dormant>(entity);
-            } else if (!ecs.hasComponent<components::Dormant>(entity)) {
-                ecs.addComponent<components::Dormant>(entity);
-            }
+    void ChunkMap::setState(ecs::ECS& ecs, const ChunkCoord coord, Chunk& chunk, const ChunkState state) const {
+        for (const auto entity : chunk.members) {
+            if (memberOf(ecs, entity, coord)) matchState(ecs, entity, state);
         }
         chunk.state = state;
     }
 
-    void ChunkMap::releaseWanderers(ecs::ECS& ecs, const ChunkCoord coord, const Chunk& chunk) const {
-        for (const auto entity : chunk.made) {
-            auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
-            if (!member || member->released) continue;
-            const auto* transform = ecs.tryGetComponent<components::Transform>(entity);
-            if (!transform || grid.coordOf(transform->getPosition()) == coord) continue;
-            member->released = true;
-            ecs.removeComponent<components::Dormant>(entity);
+    void ChunkMap::moveMembers(ecs::ECS& ecs) {
+        moves.clear();
+        for (auto& [coord, chunk] : chunks) {
+            // only what is awake moves
+            if (chunk.state != ChunkState::Active) continue;
+            std::erase_if(chunk.members, [&](const ecs::Entity entity) {
+                auto* member = memberOf(ecs, entity, coord);
+                if (!member) return true; // gone, or in another chunk's keeping
+                const auto* transform = ecs.tryGetComponent<components::Transform>(entity);
+                if (!transform) return false;
+                const auto there = grid.coordOf(transform->getPosition());
+                if (there == coord) return false;
+                // it stays this chunk's until the one it is in has been filled
+                const auto found = chunks.find(there);
+                if (found == chunks.end() || found->second.state == ChunkState::Queued) return false;
+                member->home = there;
+                moves.push_back({entity, there});
+                return true;
+            });
+        }
+        for (const auto& [entity, to] : moves) {
+            auto& chunk = chunks.at(to);
+            chunk.members.push_back(entity);
+            matchState(ecs, entity, chunk.state);
         }
     }
 
-    void ChunkMap::unload(ecs::ECS& ecs, const ChunkCoord coord, const Chunk& chunk) {
-        auto& gone = taken[coord];
-        for (std::uint32_t index = 0; index < chunk.made.size(); ++index) {
-            const auto entity = chunk.made[index];
-            if (entity == ecs::NullEntity) continue; // taken on an earlier visit, already noted
-            const auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
-            if (!member || member->released) {
-                gone.push_back(index);
-                continue;
-            }
-            removeEntity(ecs, entity);
+    void ChunkMap::save(ecs::ECS& ecs, const ChunkCoord coord, const Chunk& chunk) {
+        ChunkSave saved{.generator = chunk.generator};
+        for (const auto entity : chunk.members) {
+            if (!memberOf(ecs, entity, coord)) continue;
+            auto stored = ecs.storeEntity(entity);
+            ++storedEntities;
+            storedBytes += stored.bytes();
+            saved.entities.push_back(std::move(stored));
         }
-        std::ranges::sort(gone);
-        gone.erase(std::ranges::unique(gone).begin(), gone.end());
-        if (gone.empty()) taken.erase(coord);
+        // even with nothing in it: the save is what keeps the chunk from being generated again
+        saves.insert_or_assign(coord, std::move(saved));
+    }
+
+    void ChunkMap::restore(ecs::ECS& ecs, const ChunkCoord coord, Chunk& chunk, ChunkSave& saved) {
+        chunk.generator = std::move(saved.generator);
+        for (auto& stored : saved.entities) {
+            --storedEntities;
+            storedBytes -= stored.bytes();
+            const auto entity = stored.entity;
+            // false when it was destroyed while put away
+            if (!ecs.restoreEntity(stored)) continue;
+            if (auto* member = ecs.tryGetComponent<components::ChunkMember>(entity)) {
+                member->home = coord;
+            } else {
+                ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = coord});
+            }
+            matchState(ecs, entity, chunk.state);
+            chunk.members.push_back(entity);
+        }
     }
 
     ecs::Entity ChunkMap::adopt(ecs::ECS& ecs, const ecs::Entity entity) {
@@ -165,17 +198,9 @@ namespace ms::systems {
             return entity;
         }
         auto& chunk = chunks.at(*generating);
-        const auto index = static_cast<std::uint32_t>(chunk.made.size());
-        if (isTaken(*generating, index)) {
-            chunk.made.push_back(ecs::NullEntity);
-            // frozen until the removal goes through, so it can't act in the meantime
-            if (!ecs.hasComponent<components::Dormant>(entity)) ecs.addComponent<components::Dormant>(entity);
-            removeEntity(ecs, entity);
-            return ecs::NullEntity;
-        }
-        chunk.made.push_back(entity);
-        ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = *generating, .index = index});
-        if (chunk.state != ChunkState::Active) ecs.addComponent<components::Dormant>(entity);
+        chunk.members.push_back(entity);
+        ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = *generating});
+        matchState(ecs, entity, chunk.state);
         return entity;
     }
 
@@ -194,15 +219,8 @@ namespace ms::systems {
             std::ranges::count_if(chunks, [state](const auto& entry) { return entry.second.state == state; }));
     }
 
-    std::size_t ChunkMap::takenCount(const ChunkCoord chunk) const {
-        const auto found = taken.find(chunk);
-        return found == taken.end() ? 0 : found->second.size();
-    }
-
-    std::size_t ChunkMap::ownedCount(ecs::ECS& ecs, const Chunk& chunk) const {
-        return static_cast<std::size_t>(std::ranges::count_if(chunk.made, [&ecs](const ecs::Entity entity) {
-            const auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
-            return member && !member->released;
-        }));
+    std::size_t ChunkMap::memberCount(ecs::ECS& ecs, const ChunkCoord coord, const Chunk& chunk) const {
+        return static_cast<std::size_t>(std::ranges::count_if(
+            chunk.members, [&](const ecs::Entity entity) { return memberOf(ecs, entity, coord) != nullptr; }));
     }
 }

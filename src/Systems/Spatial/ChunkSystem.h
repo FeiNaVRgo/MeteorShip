@@ -35,18 +35,19 @@ namespace ms::systems {
         int distance = 0; // chunks from where the run started
         bool open = true;
 
-        // the entity becomes the chunk's (ChunkMap::adopt); NullEntity when the player
-        // already took this one on an earlier visit. Throws once the call is over.
+        // the entity goes into the chunk's keeping (ChunkMap::adopt). Throws once the
+        // call is over.
         ecs::Entity adopt(ecs::Entity entity) const;
         // throws std::runtime_error when the generation call is over
         void checkOpen(const char* what) const;
     };
 
     // Runs the chunks' lives every step (ChunkMap::update, around the camera) and fills
-    // each new chunk: from the chunk's own seed it picks one of the generators that fit
-    // its distance from the start, by weight, and calls that generator's Lua function in
-    // the chunk's own random stream. A chunk is therefore the same every time it is
-    // generated in a run, whatever order the player visits chunks in.
+    // each chunk the first time it loads: from the chunk's own seed it picks one of the
+    // generators that fit its distance from the start, by weight, and calls that
+    // generator's Lua function in the chunk's own random stream. The same run seed
+    // therefore makes the same chunks, whatever order the player visits them in. After
+    // that the chunk is saved and restored by ChunkMap, never generated again.
     class ChunkSystem : public ecs::System {
         scripting::ScriptManager& scripts;
         const std::vector<content::ChunkGeneratorDefinition>& generators;

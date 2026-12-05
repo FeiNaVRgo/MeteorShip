@@ -686,14 +686,17 @@ namespace ms::scene_logic::scenes {
             .chunks = chunkTime.get(),
             .trianglePairs = collisionSystem->lastTrianglePairs,
             .gpu = collisionSystem->lastUsedGpu,
-            .entities = ecs.getAliveCount(),
+            // stored ones are alive too, but with nothing on them; they are counted apart
+            .entities = ecs.getAliveCount() - std::min(ecs.getAliveCount(), world->getChunks().storedEntityCount()),
             .enemies = ecs.count<components::Enemy>(),
             .projectiles = ecs.count<components::Projectile>(),
             .quadtreeNodes = world->getSpatialIndex().nodeCount(),
             .activeChunks = world->getChunks().count(systems::ChunkState::Active),
             .loadedChunks = world->getChunks().count(systems::ChunkState::Loaded),
             .queuedChunks = world->getChunks().count(systems::ChunkState::Queued),
-            .chunkRecords = world->getChunks().recordCount(),
+            .savedChunks = world->getChunks().savedCount(),
+            .storedEntities = world->getChunks().storedEntityCount(),
+            .storedBytes = world->getChunks().storedByteCount(),
             .chunkSize = world->getSpatialIndex().grid().size(),
             .errors = logging::errorCount(),
         };
@@ -714,8 +717,7 @@ namespace ms::scene_logic::scenes {
             if (const auto* chunk = chunks.find(coord)) {
                 text += std::format(" {} {}", systems::nameOf(chunk->state),
                                     chunk->generator.empty() ? std::string("(none)") : chunk->generator);
-                if (const auto owned = chunks.ownedCount(world->getECS(), *chunk)) text += std::format(", owns {}", owned);
-                if (const auto taken = chunks.takenCount(coord)) text += std::format(", {} taken", taken);
+                if (const auto kept = chunks.memberCount(world->getECS(), coord, *chunk)) text += std::format(", keeps {}", kept);
             }
             text += std::format(", {} indexed", tree.queryAll().size());
             labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f), .text = std::move(text)});
@@ -738,7 +740,7 @@ namespace ms::scene_logic::scenes {
                     case systems::ChunkState::Queued: view.cells.push_back(ui::ChunkCell::Queued); return;
                 }
             }
-            view.cells.push_back(chunks.takenCount(coord) > 0 ? ui::ChunkCell::Taken : ui::ChunkCell::Unloaded);
+            view.cells.push_back(chunks.isSaved(coord) ? ui::ChunkCell::Saved : ui::ChunkCell::Unloaded);
         });
         const auto& shown = chunks.viewRange();
         view.view = {{shown.min.x - range.min.x, shown.min.y - range.min.y}, {shown.width(), shown.height()}};

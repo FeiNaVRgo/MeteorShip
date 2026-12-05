@@ -1,6 +1,6 @@
 // The chunks' lives (ChunkMap): the rings around the view, generating a few at a time,
-// freezing what lies in chunks that are only loaded, remembering what the player took,
-// and releasing what wanders off. Also the pieces under them: views that leave out a
+// freezing what lies in chunks that are only loaded, saving unloaded chunks as they were
+// left, and handing what moves over to the chunk it is in. Also the pieces under them: views that leave out a
 // component, per-chunk random streams, and picking a generator.
 
 #include "TestFramework.h"
@@ -55,15 +55,20 @@ namespace {
         }
     };
 
-    // the entities a chunk made that are still alive
+    // the live entities in a chunk's keeping
     std::vector<ecs::Entity> aliveIn(ecs::ECS& ecs, const systems::ChunkMap& chunks, const ChunkCoord coord) {
         std::vector<ecs::Entity> alive;
         if (const auto* chunk = chunks.find(coord)) {
-            for (const auto entity : chunk->made) {
-                if (ecs.isEntityAlive(entity)) alive.push_back(entity);
+            for (const auto entity : chunk->members) {
+                const auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
+                if (member && member->home == coord) alive.push_back(entity);
             }
         }
         return alive;
+    }
+
+    sf::Vector2f middleOf(const ChunkCoord coord) {
+        return {(static_cast<float>(coord.x) + 0.5f) * Size, (static_cast<float>(coord.y) + 0.5f) * Size};
     }
 }
 
@@ -159,7 +164,7 @@ TEST(loaded_chunks_freeze_what_they_hold) {
     CHECK(!ecs.hasComponent<components::Dormant>(inActive.front()));
     CHECK(ecs.hasComponent<components::Dormant>(inLoaded.front()));
     const auto& member = ecs.getComponent<components::ChunkMember>(inLoaded.front());
-    CHECK((member.home == ChunkCoord{2, 0}) && member.index == 0 && !member.released);
+    CHECK((member.home == ChunkCoord{2, 0}));
 
     // the view moves right: (2, 0) wakes, (-1, 0) falls asleep
     chunks.update(ecs, viewAt(1, 0), std::ref(filler), 100);
@@ -167,7 +172,7 @@ TEST(loaded_chunks_freeze_what_they_hold) {
     CHECK(ecs.hasComponent<components::Dormant>(aliveIn(ecs, chunks, {-1, 0}).front()));
 }
 
-TEST(chunks_remember_what_was_taken) {
+TEST(unloaded_chunks_come_back_as_they_were_left) {
     ecs::ECS ecs;
     systems::ChunkMap chunks{systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
@@ -177,43 +182,99 @@ TEST(chunks_remember_what_was_taken) {
     const auto first = aliveIn(ecs, chunks, coord);
     CHECK(first.size() == 3);
     ecs.destroyEntity(first[1]); // killed or collected
+    ecs.getComponent<components::Transform>(first[2]).setPosition(middleOf(coord) + sf::Vector2f(10.f, 0.f));
+    const auto generated = filler.filled.size();
 
-    // far enough away that the chunk unloads: the rest leave the world with it
+    // far enough away that the chunk unloads: what is left is put away, alive but bare
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
     CHECK(!chunks.stateOf(coord));
-    CHECK(!ecs.isEntityAlive(first[0]) && !ecs.isEntityAlive(first[2]));
-    CHECK(chunks.takenCount(coord) == 1);
-    CHECK(chunks.recordCount() >= 1);
+    CHECK(chunks.isSaved(coord));
+    CHECK(ecs.isEntityAlive(first[0]) && ecs.isEntityAlive(first[2]));
+    CHECK(!ecs.hasComponent<components::Transform>(first[0]));
+    CHECK(!ecs.hasComponent<components::ChunkMember>(first[2]));
+    CHECK(chunks.storedEntityCount() == 25 * 3 - 1);
+    CHECK(chunks.storedByteCount() > 0);
+    // a chunk with nothing left in it is saved too, so it isn't generated again
+    CHECK(chunks.savedCount() >= 25);
 
-    // back again: made anew, all but the one that was taken
+    // back again: the same entities as they were left, and nothing generated anew
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
-    const auto* chunk = chunks.find(coord);
-    CHECK(chunk != nullptr);
-    if (chunk) {
-        CHECK(chunk->made.size() == 3);
-        CHECK(chunk->made[1] == ecs::NullEntity);
-        CHECK(ecs.isEntityAlive(chunk->made[0]) && ecs.isEntityAlive(chunk->made[2]));
-    }
-    // chunks where nothing was taken keep no record
-    CHECK(chunks.takenCount({-1, 0}) == 0);
+    CHECK(filler.filled.size() == generated + 25); // only the chunks around (20, 0) were new
+    CHECK(!chunks.isSaved(coord));
+    const auto back = aliveIn(ecs, chunks, coord);
+    CHECK((back == std::vector{first[0], first[2]}));
+    CHECK(ecs.getComponent<components::Transform>(first[2]).getPosition() == middleOf(coord) + sf::Vector2f(10.f, 0.f));
+    CHECK(!ecs.hasComponent<components::Dormant>(first[0])); // (1, 0) is active again
+    CHECK(chunks.storedEntityCount() == 25 * 3); // now the chunks around (20, 0) are put away
 }
 
-TEST(what_leaves_its_chunk_is_released) {
+TEST(an_entity_destroyed_while_its_chunk_is_saved_stays_gone) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    Filler filler{ecs, chunks, 2};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    const auto first = aliveIn(ecs, chunks, {2, 0});
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    ecs.destroyEntity(first[0]); // a script removed it while it was put away
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK((aliveIn(ecs, chunks, {2, 0}) == std::vector{first[1]}));
+}
+
+TEST(a_chunk_restored_straight_into_the_active_ring_is_awake) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    const auto entity = aliveIn(ecs, chunks, {2, 0}).front(); // loaded, so it was saved frozen
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    // a jump straight back, with the chunk in the active ring
+    chunks.update(ecs, viewAt(2, 0), std::ref(filler), 0);
+    CHECK(chunks.stateOf({2, 0}) == ChunkState::Active);
+    CHECK(ecs.hasComponent<components::Transform>(entity));
+    CHECK(!ecs.hasComponent<components::Dormant>(entity));
+}
+
+TEST(what_moves_goes_into_the_keeping_of_the_chunk_it_is_in) {
     ecs::ECS ecs;
     systems::ChunkMap chunks{systems::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     const auto wanderer = aliveIn(ecs, chunks, {1, 0}).front();
-    ecs.getComponent<components::Transform>(wanderer).setPosition({-0.5f * Size, 0.5f * Size}); // into (-1, 0)
+    ecs.getComponent<components::Transform>(wanderer).setPosition(middleOf({-1, 0}));
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
-    CHECK(ecs.getComponent<components::ChunkMember>(wanderer).released);
-    CHECK(chunks.ownedCount(ecs, *chunks.find({1, 0})) == 0);
+    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{-1, 0}));
+    CHECK(chunks.memberCount(ecs, {1, 0}, *chunks.find({1, 0})) == 0);
+    CHECK(chunks.memberCount(ecs, {-1, 0}, *chunks.find({-1, 0})) == 2);
 
-    // its chunk unloading doesn't take it along, and counts it as gone
+    // into a loaded chunk: frozen there
+    ecs.getComponent<components::Transform>(wanderer).setPosition(middleOf({-2, 0}));
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{-2, 0}));
+    CHECK(ecs.hasComponent<components::Dormant>(wanderer));
+
+    // and saved with that chunk, not the one that made it
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
-    CHECK(ecs.isEntityAlive(wanderer));
-    CHECK(chunks.takenCount({1, 0}) == 1);
+    chunks.update(ecs, viewAt(-1, 0), std::ref(filler), 100);
+    CHECK(aliveIn(ecs, chunks, {-2, 0}).size() == 2);
+    CHECK(chunks.find({1, 0}) && aliveIn(ecs, chunks, {1, 0}).empty());
+}
+
+TEST(what_moves_into_a_chunk_not_filled_yet_stays_where_it_was) {
+    ecs::ECS ecs;
+    systems::ChunkMap chunks{systems::ChunkGrid(Size)};
+    chunks.reset(1, {0, 0});
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // only the active ring is filled
+    CHECK(chunks.stateOf({2, 0}) == ChunkState::Queued);
+    const auto wanderer = aliveIn(ecs, chunks, {1, 0}).front();
+    ecs.getComponent<components::Transform>(wanderer).setPosition(middleOf({2, 0}));
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0);
+    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{1, 0}));
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100); // now (2, 0) is generated
+    CHECK((ecs.getComponent<components::ChunkMember>(wanderer).home == ChunkCoord{2, 0}));
 }
 
 TEST(adopting_only_works_while_a_chunk_is_generated) {

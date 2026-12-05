@@ -1,3 +1,4 @@
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -250,4 +251,79 @@ TEST(any_number_of_component_types_can_be_used) {
     world.destroyEntity(entity);
     const auto reused = world.createEntity();
     CHECK(!world.hasComponent<NumberedComponent<47>>(reused));
+}
+
+TEST(a_stored_entity_keeps_its_handle_and_comes_back_whole) {
+    ecs::ECS world;
+    const auto entity = world.createEntity();
+    world.addComponent<Position>(entity, Position{7});
+    world.addComponent<Speed>(entity, Speed{2.5f});
+    // a move-only component goes along too
+    world.addComponent<std::unique_ptr<int>>(entity, std::make_unique<int>(42));
+    const auto other = world.createEntity();
+    world.addComponent<Position>(other, Position{1});
+
+    auto stored = world.storeEntity(entity);
+    CHECK(stored.entity == entity);
+    CHECK(stored.components.size() == 3);
+    CHECK(stored.bytes() >= sizeof(Position) + sizeof(Speed));
+    // still alive, but with nothing on it: no view or count sees it
+    CHECK(world.isEntityAlive(entity));
+    CHECK(!world.hasComponent<Position>(entity) && !world.hasComponent<Speed>(entity));
+    CHECK(world.count<Position>() == 1);
+    // and its slot isn't handed out again meanwhile
+    CHECK(ecs::indexOf(world.createEntity()) != ecs::indexOf(entity));
+
+    CHECK(world.restoreEntity(stored));
+    CHECK(stored.components.empty());
+    CHECK(world.getComponent<Position>(entity).x == 7);
+    CHECK(world.getComponent<Speed>(entity).value == 2.5f);
+    CHECK(*world.getComponent<std::unique_ptr<int>>(entity) == 42);
+    CHECK(world.getComponent<Position>(other).x == 1);
+    CHECK(world.count<Position>() == 2);
+}
+
+TEST(a_stored_entity_destroyed_meanwhile_is_not_restored) {
+    ecs::ECS world;
+    const auto entity = world.createEntity();
+    world.addComponent<Position>(entity, Position{3});
+    auto stored = world.storeEntity(entity);
+    world.destroyEntity(entity);
+    const auto reused = world.createEntity(); // same slot, new version
+    CHECK(ecs::indexOf(reused) == ecs::indexOf(entity));
+    CHECK(!world.restoreEntity(stored));
+    CHECK(stored.components.empty());
+    CHECK(!world.hasComponent<Position>(reused));
+    // storing a dead entity stores nothing
+    CHECK(world.storeEntity(entity).components.empty());
+}
+
+TEST(restoring_replaces_what_the_entity_was_given_while_stored) {
+    ecs::ECS world;
+    const auto entity = world.createEntity();
+    world.addComponent<Position>(entity, Position{5});
+    auto stored = world.storeEntity(entity);
+    world.addComponent<Position>(entity, Position{9});
+    world.addComponent<Speed>(entity, Speed{1.f});
+    CHECK(world.restoreEntity(stored));
+    CHECK(world.getComponent<Position>(entity).x == 5);
+    CHECK(world.hasComponent<Speed>(entity)); // what it had no stored value for stays
+}
+
+TEST(storing_and_restoring_refuse_while_a_view_walks_the_pools) {
+    ecs::ECS world;
+    const auto walker = world.createEntity();
+    world.addComponent<Position>(walker);
+    const auto entity = world.createEntity();
+    world.addComponent<Position>(entity, Position{4});
+    world.addComponent<Speed>(entity);
+    auto stored = world.storeEntity(entity);
+    world.view<Position>().each([&](const ecs::Entity, Position&) {
+        CHECK_THROWS(world.storeEntity(walker));
+        CHECK(world.hasComponent<Position>(walker)); // nothing taken
+        CHECK_THROWS(world.restoreEntity(stored));
+    });
+    CHECK(!world.hasComponent<Speed>(entity)); // nothing put back either
+    CHECK(world.restoreEntity(stored));
+    CHECK(world.getComponent<Position>(entity).x == 4 && world.hasComponent<Speed>(entity));
 }

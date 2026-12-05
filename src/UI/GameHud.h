@@ -62,7 +62,9 @@ namespace ms::ui {
         std::size_t activeChunks = 0;
         std::size_t loadedChunks = 0;
         std::size_t queuedChunks = 0;
-        std::size_t chunkRecords = 0; // chunks where something was taken for good
+        std::size_t savedChunks = 0;    // unloaded, kept as they were left
+        std::size_t storedEntities = 0; // put away in those (not in `entities`)
+        std::size_t storedBytes = 0;    // what they take at least
         float chunkSize = 0.f;
         std::size_t errors = 0;
     };
@@ -76,7 +78,7 @@ namespace ms::ui {
     // F1: what the chunk map panel shows for one chunk
     enum class ChunkCell : std::uint8_t {
         Unloaded, // nothing of it exists
-        Taken,    // unloaded, but the player took something there that won't come back
+        Saved,    // unloaded, kept as it was left for when it loads again
         Queued,   // should be loaded, waiting to be generated
         Loaded,   // generated and frozen
         Active,   // simulated

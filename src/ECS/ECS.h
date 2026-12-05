@@ -19,6 +19,22 @@
 #include "ECS/View.h"
 
 namespace ms::ecs {
+    // An entity put away whole (BasicECS::storeEntity): its components, taken out of every
+    // pool. The entity itself stays alive with no components, so no view or system sees
+    // it and nothing walks it, while every handle to it (in a behavior tree, a Lua table,
+    // a hook) stays valid for when its components are put back (restoreEntity).
+    struct StoredEntity {
+        Entity entity = NullEntity;
+        std::vector<std::unique_ptr<StoredComponent>> components;
+
+        // what its components take at least (their sizeof, not what they point to)
+        [[nodiscard]] std::size_t bytes() const {
+            std::size_t total = sizeof(StoredEntity);
+            for (const auto& component : components) total += component->size() + sizeof(component);
+            return total;
+        }
+    };
+
     template<typename Components = ComponentManager, typename Entities = EntityManager>
     class BasicECS {
         static_assert(EntityAllocator<Entities>, "BasicECS: Entities must satisfy ecs::EntityAllocator");
@@ -70,6 +86,27 @@ namespace ms::ecs {
             if (!entityManager.isAlive(entity)) return;
             componentManager.removeAll(entity);
             entityManager.destroy(entity);
+        }
+
+        // Puts the entity away whole (see StoredEntity): takes all its components, and
+        // leaves it alive with none. Throws, taking nothing, while a view walks one of them.
+        [[nodiscard]] StoredEntity storeEntity(const Entity entity) {
+            if (!entityManager.isAlive(entity)) return {};
+            return {.entity = entity, .components = componentManager.takeAll(entity)};
+        }
+
+        // Puts a stored entity's components back on it, replacing any it was given since.
+        // False, dropping them, when the entity was destroyed in the meantime (its handle
+        // is stale then, so this can't land on whatever reused the slot). Throws, putting
+        // nothing back, while a view walks one of the pools they go into.
+        bool restoreEntity(StoredEntity& stored) {
+            if (!entityManager.isAlive(stored.entity)) {
+                stored.components.clear();
+                return false;
+            }
+            componentManager.putBack(stored.entity, stored.components);
+            stored.components.clear();
+            return true;
         }
 
         [[nodiscard]] bool isEntityAlive(const Entity entity) const { return entityManager.isAlive(entity); }

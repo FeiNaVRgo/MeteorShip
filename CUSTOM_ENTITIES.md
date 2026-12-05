@@ -622,11 +622,21 @@ reaches into:
 | loaded | 2 more | generated ahead of the player; what is in them is frozen (dormant) |
 | unload | 3 more | a loaded chunk is unloaded only once it is past this ring |
 
-A chunk that enters the load ring is queued and generated a couple per step, nearest first
-(the ones already in the active ring at once). When a chunk is unloaded, what it made leaves
-the world, and it is made again the next time the chunk is generated. The ring between
-"loaded" and "unload" keeps a chunk from being unloaded and generated again every time the
-ship crosses its edge.
+A chunk that enters the load ring is queued and filled a couple per step, nearest first
+(the ones already in the active ring at once). The first time, it is generated (see Chunk
+generators). When it is unloaded, everything in its keeping is put away whole, exactly as
+it was left: a damaged picket keeps its damage, a half-looted cache its remaining scrap.
+Loading the chunk again brings those same entities back instead of generating it again, so
+a chunk is generated once per run. The ring between "loaded" and "unload" keeps a chunk from
+being saved and brought back every time the ship crosses its edge.
+
+What is in an active chunk and moves into another loaded chunk goes into that chunk's
+keeping: an enemy that gave chase belongs to wherever it got to, and is saved there.
+
+A put-away entity stays alive, with no components at all, so handles to it (in `ecs:state`
+tables, in hooks) still work when it comes back. Meanwhile `ecs:is_entity_alive(e)` is true
+for it but every `has_<component>` is false, so check for the component you need rather
+than only whether the entity is alive.
 
 Collisions, hits, blasts, turret targeting and the queries below only see what is in an
 active chunk, and projectiles that leave the active chunks are removed. Each active chunk
@@ -655,9 +665,10 @@ but only until the next step rebuilds it.
 |---|---|
 | `state_at(position)` | `"active"`, `"loaded"`, `"queued"`, or nil when that chunk is unloaded |
 | `generator_at(position)` | the id of the generator that filled that chunk, or nil |
-| `owner_of(entity)` | the `x, y` of the chunk that owns it, or nil |
+| `owner_of(entity)` | the `x, y` of the chunk whose keeping it is in, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
+| `saved_count`, `stored_count` | unloaded chunks kept as they were left, and the entities put away in them |
 
 `ecs:for_each_<component>` also visits dormant entities. A script that does something to every
 enemy, say, should skip `world.chunks:is_dormant(e)` ones, which are out of sight and frozen.
@@ -706,24 +717,22 @@ The `chunk` it gets:
 | `distance` | chunks from where the run started |
 | `generator`, `world` | this generator's id, and the world |
 | `random_point([margin])` | a random point in the chunk, at least margin px from its edges |
-| `spawn_enemy(id, position)` | an enemy the chunk owns, or nil |
-| `spawn_scrap(value, position)` | scrap the chunk owns, lying there until collected, or nil |
-| `adopt(entity)` | makes something made another way (`world:spawn_pickup`...) the chunk's; returns it, or nil |
+| `spawn_enemy(id, position)` | an enemy in the chunk's keeping, or nil for an unknown id |
+| `spawn_scrap(value, position)` | scrap in the chunk's keeping, lying there until collected |
+| `adopt(entity)` | puts something made another way (`world:spawn_pickup`...) in the chunk's keeping; returns it |
 
-What the chunk owns is frozen while the chunk is only loaded, so a picket waits by its cache
-until the ship comes near, and leaves the world when the chunk is unloaded. The chunk notes
-what the player took (killed or collected): when the chunk is generated again, `spawn_*` and
-`adopt` return nil for those, and they stay gone. Something that leaves its chunk (an enemy
-giving chase) is released: from then on it lives like any other enemy, and counts as taken.
-A chunk's enemies never count towards clearing a wave, released or not.
+What the chunk keeps is frozen while the chunk is only loaded, so a picket waits by its cache
+until the ship comes near, and is saved with the chunk when it unloads (see Chunks and spatial
+queries). What the player killed or collected is simply not there any more. A chunk's
+enemies never count towards clearing a wave, and are never brought back near the ship or
+removed for being far away (`when_far`); the chunks look after them.
 
-A generator runs in the chunk's own random stream: `math.random`, `chunk:random_point` and
-whatever the spawned things roll are seeded from the run seed and the chunk. So a chunk is the
-same every time it is generated in a run, whatever order the ship visits chunks in, and
-generating doesn't change the run's other rolls. Keep it that way: make the same things in the
-same order every time, since what was taken is remembered by the order things were made in.
-Spawn through `chunk:` (or adopt what you made); a plain `world:spawn_enemy` here makes an
-ordinary enemy that the chunk knows nothing about. Generated enemies run their `on_spawn` and
+A generator runs once per chunk, in the chunk's own random stream: `math.random`,
+`chunk:random_point` and whatever the spawned things roll are seeded from the run seed and the
+chunk. So the same run seed makes the same chunks, whatever order the ship visits them in, and
+generating doesn't change the run's other rolls. Spawn through `chunk:` (or adopt what you
+made); a plain `world:spawn_enemy` here makes an ordinary enemy that the chunk knows nothing
+about. Generated enemies run their `on_spawn` and
 fire `on_enemy_spawned` like any other. The chunk is only usable during the call. New
 generators show up on the next run (Restart); edits to their Lua with F5, for chunks generated
 after that.
@@ -786,10 +795,11 @@ the components.
 F1 shows hitbox outlines and a panel with frame, step, AI (behavior tree) and chunk generation times,
 entity, enemy, projectile, chunk and quadtree node counts, and the number of logged errors. It frames the
 active chunks in cyan with their quadtree nodes in red, and tags each one on screen with its coordinates,
-state, generator, how many things it owns, how many were taken there and how many entities are indexed in
-it. The chunk map in the top right shows every chunk around the view by state: active, loaded, queued,
-unloaded, or unloaded with something taken; the white frame is the view and the white dot the chunk the run
-started in. F2 cycles what the screen shows: the
+state, generator, how many things it keeps and how many entities are indexed in it. The panel also counts
+saved chunks and the entities put away in them, with the least memory those take (the components
+themselves, not what they point to). The chunk map in the top right shows every chunk around the view by
+state: active, loaded, queued, saved (unloaded, kept as it was left) or never loaded; the white frame is the
+view and the white dot the chunk the run started in. F2 cycles what the screen shows: the
 final image, the scene without post-processing, the glow buffer, and the bloom alone. F12 opens a console with the latest
 log lines. Lua typed into it runs in the shared globals (not inside a script's environment),
 so you can inspect or change things live, for example `game.world.ecs:alive_count()`. Up and Down recall earlier

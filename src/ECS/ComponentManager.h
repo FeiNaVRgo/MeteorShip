@@ -4,6 +4,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,19 +53,53 @@ namespace ms::ecs {
             return id < componentPools.size() ? componentPools[id].get() : nullptr;
         }
 
-        // Throws, changing nothing, if a view is walking one of the entity's components:
-        // a half-destroyed entity would be worse than either outcome.
-        void removeAll(const Entity entity) {
+    private:
+        // throws if a view walks one of the entity's components; `what` names the change
+        void requireNoneWalked(const Entity entity, const std::string_view what) const {
             for (const auto& pool : componentPools) {
                 if (pool && pool->walked() && pool->has(entity)) {
-                    throw std::logic_error("can't destroy entity " + std::to_string(entity) +
+                    throw std::logic_error("can't " + std::string(what) + " entity " + std::to_string(entity) +
                                            " while a view is walking its " + std::string(pool->componentName()) +
                                            " components; queue the removal (World::queueRemoval) instead");
                 }
             }
+        }
+
+    public:
+        // Throws, changing nothing, if a view is walking one of the entity's components:
+        // a half-destroyed entity would be worse than either outcome.
+        void removeAll(const Entity entity) {
+            requireNoneWalked(entity, "destroy");
             for (const auto& pool : componentPools) {
                 if (pool && pool->has(entity)) pool->remove(entity);
             }
+        }
+
+        // Every component of the entity, taken out of the pools whole (the entity is left
+        // with none). Throws, taking nothing, if a view is walking one of them.
+        [[nodiscard]] std::vector<std::unique_ptr<StoredComponent>> takeAll(const Entity entity) {
+            requireNoneWalked(entity, "store");
+            std::vector<std::unique_ptr<StoredComponent>> taken;
+            for (const auto& pool : componentPools) {
+                if (!pool) continue;
+                if (auto component = pool->take(entity)) taken.push_back(std::move(component));
+            }
+            return taken;
+        }
+
+        // Puts components from takeAll back on the entity, replacing any of the same type it
+        // has been given since; `stored` is left holding spent values. Throws, putting
+        // nothing back, if a view is walking one of the pools they go into.
+        void putBack(const Entity entity, std::vector<std::unique_ptr<StoredComponent>>& stored) {
+            for (const auto& component : stored) {
+                const auto& pool = componentPools.at(component->type());
+                if (pool && pool->walked()) {
+                    throw std::logic_error("can't restore entity " + std::to_string(entity) +
+                                           " while a view is walking its " + std::string(pool->componentName()) +
+                                           " components");
+                }
+            }
+            for (const auto& component : stored) component->putBack(*componentPools[component->type()], entity);
         }
 
         // optional: makes the pool up front (it is made on first use anyway)

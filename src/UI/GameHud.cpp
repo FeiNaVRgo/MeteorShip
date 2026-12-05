@@ -83,7 +83,8 @@ namespace ms::ui {
             std::format("Enemies     {}", view.enemies),
             std::format("Projectiles {}", view.projectiles),
             std::format("Chunks      {} active, {} loaded", view.activeChunks, view.loadedChunks),
-            std::format("            {} queued, {} taken", view.queuedChunks, view.chunkRecords),
+            std::format("            {} queued, {} saved", view.queuedChunks, view.savedChunks),
+            std::format("Stored      {} ({} KB+)", view.storedEntities, (view.storedBytes + 1023) / 1024),
             std::format("Chunk size  {:.0f} px", view.chunkSize),
             std::format("Quadtrees   {} nodes", view.quadtreeNodes),
             std::format("Errors      {}", view.errors),
@@ -139,7 +140,7 @@ namespace ms::ui {
                 case ChunkCell::Active: return nk_rgb(70, 210, 255);
                 case ChunkCell::Loaded: return nk_rgb(240, 180, 60);
                 case ChunkCell::Queued: return nk_rgb(190, 110, 255);
-                case ChunkCell::Taken: return nk_rgb(150, 70, 70);
+                case ChunkCell::Saved: return nk_rgb(70, 125, 95);
                 case ChunkCell::Unloaded: break;
             }
             return nk_rgb(45, 50, 62);
@@ -188,7 +189,7 @@ namespace ms::ui {
             const auto* font = ctx->style.font;
             float x = legend.x;
             for (const auto& [cell, text] : {std::pair{ChunkCell::Active, "active"}, std::pair{ChunkCell::Loaded, "loaded"},
-                                             std::pair{ChunkCell::Queued, "queued"}, std::pair{ChunkCell::Taken, "taken"}}) {
+                                             std::pair{ChunkCell::Queued, "queued"}, std::pair{ChunkCell::Saved, "saved"}}) {
                 nk_fill_rect(canvas, nk_rect(x, legend.y + (legend.h - Cell) / 2.f, Cell, Cell), 0.f, colorOf(cell));
                 x += Cell + 3.f;
                 const int length = static_cast<int>(std::char_traits<char>::length(text));

@@ -604,6 +604,11 @@ namespace ms::scripting {
             "queued_count", sol::readonly_property([](const ChunksView& view) {
                 return view.world->getChunks().count(systems::ChunkState::Queued);
             }),
+            // unloaded chunks kept as they were left, and the entities put away in them
+            "saved_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().savedCount(); }),
+            "stored_count", sol::readonly_property([](const ChunksView& view) {
+                return view.world->getChunks().storedEntityCount();
+            }),
             // chunks:state_at(position) -> "active", "loaded", "queued", or nil when unloaded
             "state_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {
                 const auto& chunks = view.world->getChunks();
@@ -618,11 +623,11 @@ namespace ms::scripting {
                 if (!chunk || chunk->generator.empty()) return std::nullopt;
                 return chunk->generator;
             },
-            // chunks:owner_of(entity) -> x, y of the chunk that owns it, or nil
+            // chunks:owner_of(entity) -> x, y of the chunk whose keeping it is in, or nil
             "owner_of", [](const ChunksView& view, const ecs::Entity entity, sol::this_state state) {
                 sol::variadic_results results;
                 const auto* member = view.world->getECS().tryGetComponent<components::ChunkMember>(entity);
-                if (!member || member->released) {
+                if (!member) {
                     results.push_back(sol::make_object(state, sol::lua_nil));
                 } else {
                     results.push_back(sol::make_object(state, member->home.x));
@@ -660,14 +665,14 @@ namespace ms::scripting {
                 return sf::Vector2f{random.uniform(bounds.position.x + inset, bounds.position.x + bounds.size.x - inset),
                                     random.uniform(bounds.position.y + inset, bounds.position.y + bounds.size.y - inset)};
             },
-            // chunk:adopt(entity) -> the entity, now the chunk's; nil when the player already took this one
+            // chunk:adopt(entity) -> the entity, now in the chunk's keeping
             "adopt", [adopted](const ChunkContext& chunk, const ecs::Entity entity) { return adopted(chunk, entity); },
-            // chunk:spawn_enemy(id, position) -> the chunk's new enemy, or nil (taken already, unknown id)
+            // chunk:spawn_enemy(id, position) -> the chunk's new enemy, or nil (unknown id)
             "spawn_enemy", [adopted](const ChunkContext& chunk, const std::string& id, const sf::Vector2f& position) {
                 chunk.checkOpen("spawn_enemy");
                 return adopted(chunk, chunk.world->spawnEnemy(id, position));
             },
-            // chunk:spawn_scrap(value, position) -> scrap that stays until collected, or nil (taken already)
+            // chunk:spawn_scrap(value, position) -> scrap that stays until collected
             "spawn_scrap", [adopted](const ChunkContext& chunk, const int value, const sf::Vector2f& position) {
                 chunk.checkOpen("spawn_scrap");
                 if (value <= 0) throw std::runtime_error("chunk:spawn_scrap: the value must be above 0");
