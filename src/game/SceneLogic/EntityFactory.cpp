@@ -188,6 +188,8 @@ namespace ms::scene_logic {
         return enemy;
     }
 
+    //TODO:
+    //this is hard coded and wrong, rock outline should have been sandboxes as a lua body constructor for entity that is rock-like
     ecs::Entity EntityFactory::createObstacle(const content::ObstacleDefinition& definition, const sf::Vector2f position,
                                               components::ObstaclePlacement placement) {
         auto& ecs = world->getECS();
