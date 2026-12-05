@@ -25,24 +25,34 @@ find_package(unofficial-lua CONFIG REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
 
 # ---- Sources ----
-file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
-file(GLOB_RECURSE PROJECT_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*.h")
+# src/engine: what any game built on this engine could use: the ECS, rendering, physics,
+#             chunks and spatial index, audio, the Lua runtime and sf.* bindings, the UI kit.
+#             It never includes anything from src/game.
+# src/game:   MeteorShip itself: its components and systems, content, inventory, scenes,
+#             the Game class and the Lua API that scripts use.
+# Both folders are include roots, so includes stay short ("ECS/World.h", "Inventory/Spell.h").
+# The engine is a library of its own that can't see src/game, so a game include in engine
+# code fails to build instead of quietly tying the two together.
+file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.cpp")
+file(GLOB_RECURSE ENGINE_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.h")
+file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.cpp")
+file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.h")
+# DataPath.cpp is built into each executable instead: METEORSHIP_DATA_DIR differs between them
+set(DATA_PATH_SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Utility/DataPath.cpp")
+list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/Utility/DataPath\\.cpp$")
 
-add_executable(${PROJECT_NAME}
-        "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
-        ${PROJECT_INCLUDE}
-        ${PROJECT_SOURCES}
-)
+# An OBJECT library: compiled once, and every engine object goes into each executable
+# that links it (the game and the unit tests), as if its files were listed there.
+add_library(MeteorShipEngine OBJECT ${ENGINE_INCLUDE} ${ENGINE_SOURCES})
+target_include_directories(MeteorShipEngine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/engine")
+target_compile_options(MeteorShipEngine PUBLIC -freflection)
 
-target_include_directories(${PROJECT_NAME} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_compile_options(${PROJECT_NAME} PRIVATE -freflection)
-
-target_compile_definitions(${PROJECT_NAME} PRIVATE
+target_compile_definitions(MeteorShipEngine PUBLIC
         # Match BehaviorTree.CPP's expected-lite ABI when its headers are used with C++26.
         nsel_CONFIG_SELECT_EXPECTED=1
 )
 
-target_link_libraries(${PROJECT_NAME} PRIVATE
+target_link_libraries(MeteorShipEngine PUBLIC
         glad::glad
         SFML::Network SFML::Graphics SFML::Window SFML::Audio SFML::System
         Boost::json
@@ -54,53 +64,47 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 if(OpenCL_FOUND)
-    target_link_libraries(${PROJECT_NAME} PRIVATE OpenCL::OpenCL)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE METEORSHIP_HAS_OPENCL)
+    target_link_libraries(MeteorShipEngine PUBLIC OpenCL::OpenCL)
+    target_compile_definitions(MeteorShipEngine PUBLIC METEORSHIP_HAS_OPENCL)
 else()
     message(STATUS "OpenCL not found: collision detection will run on the CPU only")
 endif()
+
+add_executable(${PROJECT_NAME}
+        "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
+        ${GAME_INCLUDE}
+        ${GAME_SOURCES}
+        "${DATA_PATH_SOURCE}"
+)
+target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/game")
+target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipEngine)
 
 # ---- Unit tests (run with ctest, or the MeteorShipTests target in CLion) ----
 option(METEORSHIP_BUILD_TESTS "Build the unit tests" ON)
 if(METEORSHIP_BUILD_TESTS)
     enable_testing()
     file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/*.cpp")
-    # The game code under test. Code that needs a running Game (a window, a World) stays
-    # out; tests/EngineStubs.cpp stands in for the few engine calls these files make.
+    # The engine (already compiled) and the game code under test. Game code that needs a
+    # running Game (a window, a World) stays out; tests/EngineStubs.cpp stands in for the
+    # few calls into game systems that these files make.
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
-            "${CMAKE_CURRENT_LIST_DIR}/src/Content/ActionTable.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Content/DefinitionLoader.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Content/Look.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Graphics/ShaderUniforms.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Inventory.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/ItemInfo.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Payload.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Spell.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Inventory/Turret.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Waves.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/SceneLogic/Shop.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Scripting/ScriptManager.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Physics/OpenCLCollisionDetector.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Spatial/ChunkMap.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Systems/Spatial/SectorMap.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Utility/AssetManager.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/Utility/DataPath.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/ActionTable.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/DefinitionLoader.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Look.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Inventory.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/ItemInfo.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Payload.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Spell.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Turret.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Waves.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Shop.cpp"
+            "${DATA_PATH_SOURCE}"
     )
-    target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_compile_options(MeteorShipTests PRIVATE -freflection)
-    target_link_libraries(MeteorShipTests PRIVATE
-            BT::behaviortree_cpp
-            Boost::json Boost::signals2
-            glad::glad
-            SFML::Graphics SFML::Window SFML::System
-            unofficial::lua::lua sol2::sol2)
+    target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/game")
+    target_link_libraries(MeteorShipTests PRIVATE MeteorShipEngine)
     # the tests read the OpenCL kernel straight from the source folder
     target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-    if(OpenCL_FOUND)
-        target_link_libraries(MeteorShipTests PRIVATE OpenCL::OpenCL)
-        target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_HAS_OPENCL)
-    endif()
     add_test(NAME MeteorShipTests COMMAND MeteorShipTests)
     if(WIN32)
         add_custom_command(TARGET MeteorShipTests POST_BUILD

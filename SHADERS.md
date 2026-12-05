@@ -18,7 +18,7 @@ What you can change, and where:
 
 ## How a frame is drawn
 
-`src/Graphics/RenderPipeline.h` has the details. In short:
+`src/engine/Graphics/RenderPipeline.h` has the details. In short:
 
 1. The world is drawn into a **scene** buffer. Anything that glows (`glow` on a sprite:
    bullets, explosions, loot, hit flashes) is drawn again into an **emissive** buffer.
