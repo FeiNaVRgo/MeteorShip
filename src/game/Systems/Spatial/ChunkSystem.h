@@ -47,14 +47,11 @@ namespace ms::systems {
     // the structure being laid out, to add pieces to. Like ChunkContext, only during the call.
     struct StructurePlan {
         engine::systems::Structure* structure = nullptr;
-        const std::vector<content::ObstacleDefinition>* obstacles = nullptr;
         float reach = 0.f; // px around the centre that pieces surely fit in
         bool open = true;
 
         // throws std::runtime_error when the plan call is over
         void checkOpen(const char* what) const;
-        // how far an obstacle of that definition and scale reaches; throws for an unknown id
-        [[nodiscard]] float obstacleRadius(const std::string& id, float scale) const;
         void add(engine::systems::StructurePiece piece) const;
     };
 
@@ -72,13 +69,13 @@ namespace ms::systems {
     // fit its distance from the start, by weight, from its own seed, and that generator's
     // Lua function runs in the chunk's own random stream. The same run seed therefore
     // makes the same world, whatever order the player visits it in. After that the chunk
-    // is saved and restored by ChunkMap, never generated again: enemies, obstacles and
-    // lying scrap as recipes (describe / make), everything else whole.
+    // is saved and restored by ChunkMap, never generated again: enemies, bodies (unless
+    // their kind keeps them whole) and lying scrap as recipes (describe / make),
+    // everything else whole.
     class ChunkSystem : public engine::ecs::System {
         engine::scripting::ScriptManager& scripts;
         const std::vector<content::ChunkGeneratorDefinition>& generators;
         const std::vector<content::StructureDefinition>& structures;
-        const std::vector<content::ObstacleDefinition>& obstacles;
         std::unordered_map<std::string, engine::scripting::LuaFunctionRef> functions; // by generator id
         std::unordered_map<std::string, engine::scripting::LuaFunctionRef> plans;     // by structure id
         engine::systems::ChunkMap::Generate generateHook;
@@ -96,13 +93,12 @@ namespace ms::systems {
 
     public:
         ChunkSystem(engine::scripting::ScriptManager& scripts, const std::vector<content::ChunkGeneratorDefinition>& generators,
-                    const std::vector<content::StructureDefinition>& structures,
-                    const std::vector<content::ObstacleDefinition>& obstacles);
+                    const std::vector<content::StructureDefinition>& structures);
 
         void update(float) override;
 
-        // The recipe for an enemy or an obstacle (from its definition, with where it was,
-        // how it moved and the health it had left; an obstacle also its size and outline)
+        // The recipe for an enemy or a body (from its definition or kind, with where it
+        // was, how it moved and the health it had left; a body also its scale and seed)
         // or for scrap lying until collected; nullopt for anything else, which is kept whole. What a recipe leaves out (Lua state, a tree halfway
         // through, status effects) starts over when the enemy is made again, as it would
         // for a new one, and its on_spawn runs again.

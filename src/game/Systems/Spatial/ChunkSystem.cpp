@@ -8,7 +8,7 @@
 
 #include "game/Components/Enemy.h"
 #include "game/Components/Health.h"
-#include "engine/Components/Obstacle.h"
+#include "engine/Components/Body.h"
 #include "game/Components/Pickup.h"
 #include "engine/Components/Rigidbody.h"
 #include "engine/Components/Transform.h"
@@ -37,14 +37,6 @@ namespace ms::systems {
         }
     }
 
-    float StructurePlan::obstacleRadius(const std::string& id, const float scale) const {
-        if (obstacles) {
-            const auto found = std::ranges::find(*obstacles, id, &content::ObstacleDefinition::id);
-            if (found != obstacles->end()) return found->radius * scale;
-        }
-        throw std::runtime_error("plan:obstacle: unknown obstacle '" + id + "'");
-    }
-
     void StructurePlan::add(engine::systems::StructurePiece piece) const { structure->pieces.push_back(std::move(piece)); }
 
     namespace {
@@ -59,9 +51,8 @@ namespace ms::systems {
 
     ChunkSystem::ChunkSystem(engine::scripting::ScriptManager& scripts,
                              const std::vector<content::ChunkGeneratorDefinition>& generators,
-                             const std::vector<content::StructureDefinition>& structures,
-                             const std::vector<content::ObstacleDefinition>& obstacles)
-        : scripts(scripts), generators(generators), structures(structures), obstacles(obstacles),
+                             const std::vector<content::StructureDefinition>& structures)
+        : scripts(scripts), generators(generators), structures(structures),
           generateHook([this](const engine::systems::ChunkCoord coord, engine::systems::Chunk& chunk) { generate(coord, chunk); }),
           planHook([this](const engine::systems::SectorCoord coord, engine::systems::Sector& sector) { planSector(coord, sector); }) {}
 
@@ -115,7 +106,7 @@ namespace ms::systems {
         // what surely fits whatever chunk the centre is in: the reach in whole chunks
         const float reach = static_cast<float>(engine::systems::SectorMap::StructureReach) * chunks.getGrid().size();
         const auto context = std::make_shared<StructurePlan>(
-            StructurePlan{.structure = &structure, .obstacles = &obstacles, .reach = reach});
+            StructurePlan{.structure = &structure, .reach = reach});
         (void)function->call("structure plan '" + definition->id + "'", context);
         context->open = false;
         if (!structure.pieces.empty()) sector.structures.push_back(std::move(structure));
@@ -126,10 +117,10 @@ namespace ms::systems {
         auto& ecs = world.getECS();
         engine::ecs::Entity entity = engine::ecs::NullEntity;
         switch (piece.kind) {
-            case engine::systems::StructurePiece::Kind::Obstacle:
-                entity = world.spawnObstacle(piece.id, piece.position,
-                                             {.scale = piece.scale, .rotation = piece.rotation,
-                                              .velocity = piece.velocity, .spin = piece.spin, .seed = piece.seed});
+            case engine::systems::StructurePiece::Kind::Body:
+                entity = world.spawnBody(piece.id, piece.position,
+                                         {.scale = piece.scale, .rotation = piece.rotation,
+                                          .velocity = piece.velocity, .spin = piece.spin, .seed = piece.seed});
                 break;
             case engine::systems::StructurePiece::Kind::Enemy: entity = world.spawnEnemy(piece.id, piece.position); break;
             case engine::systems::StructurePiece::Kind::Scrap:
@@ -151,12 +142,12 @@ namespace ms::systems {
             recipe.velocity = body->velocity;
             recipe.spin = body->spin;
         }
-        if (const auto* obstacle = ecs.tryGetComponent<engine::components::Obstacle>(entity)) {
-            if (obstacle->definitionId.empty()) return std::nullopt;
-            recipe.kind = engine::systems::EntityRecipe::Kind::Obstacle;
-            recipe.id = obstacle->definitionId;
-            recipe.scale = obstacle->scale;
-            recipe.seed = obstacle->seed;
+        if (const auto* body = ecs.tryGetComponent<engine::components::Body>(entity)) {
+            if (body->kind.empty() || body->keepWhole) return std::nullopt;
+            recipe.kind = engine::systems::EntityRecipe::Kind::Body;
+            recipe.id = body->kind;
+            recipe.scale = body->scale;
+            recipe.seed = body->seed;
             if (const auto* health = ecs.tryGetComponent<components::Health>(entity)) {
                 if (health->dead) return std::nullopt;
                 recipe.health = health->current;
@@ -198,10 +189,10 @@ namespace ms::systems {
             case engine::systems::EntityRecipe::Kind::Scrap:
                 entity = world.spawnScrap(recipe.value, recipe.position, components::Pickup::Forever);
                 break;
-            case engine::systems::EntityRecipe::Kind::Obstacle:
-                entity = world.spawnObstacle(recipe.id, recipe.position,
-                                             {.scale = recipe.scale, .rotation = recipe.rotation,
-                                              .velocity = recipe.velocity, .spin = recipe.spin, .seed = recipe.seed});
+            case engine::systems::EntityRecipe::Kind::Body:
+                entity = world.spawnBody(recipe.id, recipe.position,
+                                         {.scale = recipe.scale, .rotation = recipe.rotation,
+                                          .velocity = recipe.velocity, .spin = recipe.spin, .seed = recipe.seed});
                 break;
         }
         if (!ecs.isEntityAlive(entity)) return engine::ecs::NullEntity;

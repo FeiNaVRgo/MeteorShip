@@ -70,5 +70,8 @@
   ],
   "shop_repair": [
     { "sound": "pickup", "volume": 0.8 }
+  ],
+  "swallow": [
+    { "light": { "color": [255, 190, 120], "radius": 140, "intensity": 1.8, "fade": "linear" }, "duration": 0.35 }
   ]
 }

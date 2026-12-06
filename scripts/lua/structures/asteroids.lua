@@ -10,12 +10,11 @@ local function in_disc(radius)
     return sf.Vector2f(math.cos(angle) * distance, math.sin(angle) * distance)
 end
 
-local ROCK_RADIUS = 36 -- asteroid.json and ore_asteroid.json
-
 -- A slowly drifting field of rocks of every size, mostly small, a few rich in scrap,
 -- with scrap caught between them. Further out it is bigger and denser, and from 4 chunks
 -- out pickets wait in it.
 function asteroid_field(plan)
+    local rock_radius = bodies.kinds.asteroid.radius -- scripts/lua/bodies/rocks.lua
     local radius = math.min(plan.reach * 0.85, 1100 + plan.distance * 60)
     local count = math.min(28 + plan.distance * 2, 60)
     local placed = {}
@@ -34,11 +33,11 @@ function asteroid_field(plan)
     while #placed < count and tries < count * 8 do
         tries = tries + 1
         local scale = 0.6 + math.random() ^ 2.5 * 1.8
-        local size = ROCK_RADIUS * scale * 1.1
+        local size = rock_radius * scale * 1.1
         local position = plan.center + in_disc(radius)
         if free(position, size) then
             local kind = math.random() < 0.08 and "ore_asteroid" or "asteroid"
-            plan:obstacle(kind, position, {
+            plan:body(kind, position, {
                 scale = scale,
                 rotation = math.random() * 360,
                 velocity = sf.Vector2f((math.random() - 0.5) * 8, (math.random() - 0.5) * 8),

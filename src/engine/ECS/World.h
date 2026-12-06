@@ -12,7 +12,7 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/View.hpp>
 #include "engine/ECS/ECS.h"
-#include "engine/Components/Obstacle.h"
+#include "engine/Components/Placement.h"
 #include "engine/Events/EventDispatcher.h"
 #include "engine/Systems/Spatial/ChunkMap.h"
 #include "engine/Systems/Spatial/SectorMap.h"
@@ -37,8 +37,9 @@ namespace ms::engine {
         using EnemySpawner = std::function<ecs::Entity(const std::string& id, sf::Vector2f position)>;
         // scrap worth `value`, lying for `life` seconds (Pickup::Forever for good)
         using ScrapSpawner = std::function<ecs::Entity(int value, sf::Vector2f position, float life)>;
-        using ObstacleSpawner = std::function<ecs::Entity(const std::string& id, sf::Vector2f position,
-                                                          const components::ObstaclePlacement& placement)>;
+        // a body from its kind (components::Body)
+        using BodySpawner = std::function<ecs::Entity(const std::string& kind, sf::Vector2f position,
+                                                      const components::Placement& placement)>;
 
     private:
         // only handed back by getGame(): Game is game code, so the engine never looks inside it
@@ -57,7 +58,7 @@ namespace ms::engine {
         sf::View camera;
         EnemySpawner enemySpawner;
         ScrapSpawner scrapSpawner;
-        ObstacleSpawner obstacleSpawner;
+        BodySpawner bodySpawner;
         utility::DebugStats debugStats;
     public:
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
@@ -107,12 +108,13 @@ namespace ms::engine {
             return scrapSpawner ? scrapSpawner(value, position, life) : ecs::NullEntity;
         }
 
-        // An obstacle from its definition id (Lua: world:spawn_obstacle); NullEntity when
-        // the id is unknown or no scene provided one.
-        void setObstacleSpawner(ObstacleSpawner spawner) { obstacleSpawner = std::move(spawner); }
-        ecs::Entity spawnObstacle(const std::string& id, const sf::Vector2f position,
-                                  const components::ObstaclePlacement& placement = {}) {
-            return obstacleSpawner ? obstacleSpawner(id, position, placement) : ecs::NullEntity;
+        // A body of a kind a Lua script defined (Lua: world:spawn_body, see
+        // components::Body); NullEntity when the kind is unknown, its make function failed,
+        // or no scene provided a spawner.
+        void setBodySpawner(BodySpawner spawner) { bodySpawner = std::move(spawner); }
+        ecs::Entity spawnBody(const std::string& kind, const sf::Vector2f position,
+                              const components::Placement& placement = {}) {
+            return bodySpawner ? bodySpawner(kind, position, placement) : ecs::NullEntity;
         }
 
         void update(const float deltaTime) {

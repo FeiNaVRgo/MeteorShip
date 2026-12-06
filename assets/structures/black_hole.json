@@ -1,0 +1,7 @@
+{
+  "id": "black_hole",
+  "weight": 1,
+  "min_distance": 3,
+  "script": "scripts/lua/structures/black_hole.lua",
+  "plan": "black_hole"
+}

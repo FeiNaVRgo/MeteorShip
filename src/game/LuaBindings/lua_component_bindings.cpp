@@ -2,6 +2,7 @@
 #include "game/LuaBindings/lua_game_bindings.h"
 #include "engine/LuaBindings/sol_optional_compat.h"
 
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -10,15 +11,18 @@
 #include <sol/sol.hpp>
 
 #include "engine/Components/BehaviorTree.h"
+#include "engine/Components/Body.h"
 #include "engine/Components/BoundingBox.h"
 #include "engine/Components/CollisionShape.h"
 #include "game/Components/Damage.h"
 #include "engine/Components/Drawable.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/EnemyWeapons.h"
+#include "game/Components/Gravity.h"
 #include "game/Components/Health.h"
 #include "game/Components/HealthBar.h"
 #include "engine/Components/Hitbox.h"
+#include "engine/Components/Immovable.h"
 #include "game/Components/Pickup.h"
 #include "game/Components/Player.h"
 #include "game/Components/Projectile.h"
@@ -67,7 +71,14 @@ namespace ms::scripting {
         engine::scripting::new_reflected_usertype<engine::components::BoundingBox>(lua, "BoundingBox", sol::constructors<sol::types<>>());
         lua.new_usertype<engine::components::CollisionShape>("CollisionShape", sol::constructors<sol::types<>>(),
             "vertices", [](const engine::components::CollisionShape& value) { return sol::as_table(value.getVertices()); },
-            "vertex_count", [](const engine::components::CollisionShape& value) { return value.getVertices().size(); });
+            "vertex_count", [](const engine::components::CollisionShape& value) { return value.getVertices().size(); },
+            // shape:set_vertices({ sf.Vector2f, ... }): a new outline, around its entity's origin
+            "set_vertices", [](engine::components::CollisionShape& value, const sol::table& vertices) {
+                std::vector<sf::Vector2f> outline;
+                for (const auto& pair : vertices) outline.push_back(pair.second.as<sf::Vector2f>());
+                if (outline.size() < 3) throw std::runtime_error("set_vertices: an outline needs 3 points or more");
+                value = engine::components::CollisionShape(std::move(outline));
+            });
         lua["CollisionShape"]["from_vertices"] = [&lua](sol::table values) {
             std::vector<sf::Vector2f> vertices;
             for (const auto& pair : values) vertices.push_back(pair.second.as<sf::Vector2f>());
@@ -78,6 +89,8 @@ namespace ms::scripting {
             "has_texture", [](const engine::components::Drawable& value) { return value.texture.has_value(); },
             "has_sprite", [](const engine::components::Drawable& value) { return value.sprite.has_value(); },
             "glow", &engine::components::Drawable::glow,
+            // drawn before everything that isn't, under the ships (a black hole's disk)
+            "background", &engine::components::Drawable::background,
             // "tint" / "blink" effects in progress (seconds left, and how they look);
             // set tint_for or blink_for to start one from Lua
             "tint_for", &engine::components::Drawable::tintFor,
@@ -244,6 +257,23 @@ namespace ms::scripting {
             "clear_damaged_entities", [](Projectile& value) { value.damagedEntities.clear(); });
         auto rigidbody = engine::scripting::new_reflected_usertype<engine::components::Rigidbody>(lua, "Rigidbody", sol::constructors<sol::types<>>());
         engine::scripting::bind_reflected_methods(rigidbody); // body:steer(velocity), body:stop_steering()
+        // a pull (components::GravityWell): strength, radius, reach, falloff, and
+        // well:pull_at(distance), well:orbit_speed(distance)
+        auto gravityWell = engine::scripting::new_reflected_usertype_snake_case<GravityWell>(
+            lua, "GravityWell", sol::constructors<sol::types<>>());
+        engine::scripting::bind_reflected_methods(gravityWell);
+        // its radius swallows (a black hole); bends the stars behind it, sizes in well radii
+        lua.new_usertype<Horizon>("Horizon", sol::constructors<sol::types<>>());
+        engine::scripting::new_reflected_usertype_snake_case<GravityLens>(lua, "GravityLens", sol::constructors<sol::types<>>());
+        // made from a body kind (see Scripting/Bodies.h); the seed is handed to Lua as a
+        // signed integer, bit for bit, as spawn_body's `seed` takes it back
+        lua.new_usertype<engine::components::Body>("Body", sol::constructors<sol::types<>>(),
+            "kind", sol::readonly_property([](const engine::components::Body& body) { return body.kind; }),
+            "scale", sol::readonly_property([](const engine::components::Body& body) { return body.scale; }),
+            "seed", sol::readonly_property([](const engine::components::Body& body) { return static_cast<std::int64_t>(body.seed); }),
+            "keep_whole", &engine::components::Body::keepWhole);
+        // moves for nobody when things collide (a rock)
+        lua.new_usertype<engine::components::Immovable>("Immovable", sol::constructors<sol::types<>>());
         auto health = engine::scripting::new_reflected_usertype_snake_case<Health>(
             lua, "Health", sol::constructors<sol::types<>>());
         engine::scripting::bind_reflected_methods(health);

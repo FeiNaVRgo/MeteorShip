@@ -609,32 +609,33 @@ namespace ms::content {
         });
     }
 
-    std::vector<ObstacleDefinition> DefinitionLoader::loadObstacles() const {
-        return loadAll<ObstacleDefinition>(entityFolder("obstacles"), [this](const Reader& definition) {
-            loadScript(scripts, definition);
-            const ObstacleDefinition defaults;
-            ObstacleDefinition obstacle{
-                .id = definition.required<std::string>("id"),
-                .radius = definition.positive("radius", defaults.radius),
-                .corners = std::clamp(definition.get("corners", defaults.corners), 3, 32),
-                .roughness = std::clamp(definition.get("roughness", defaults.roughness), 0.f, 1.f),
-                .color = parseColor(definition, "color", defaults.color),
-                .health = definition.nonNegative("health", defaults.health),
-                .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
-                .glow = std::clamp(definition.get("glow", defaults.glow), 0.f, 4.f),
-            };
-            if (definition.has("split")) {
-                const auto split = definition.child("split");
-                obstacle.splitInto = split.required<std::string>("into");
-                obstacle.splitCount = std::clamp(split.get("count", 2), 0, 8);
-                obstacle.splitScale = split.positive("scale", defaults.splitScale);
-                obstacle.splitMinScale = split.positive("min_scale", defaults.splitMinScale);
-                // pieces at least as big as what they came from would split forever
-                if (obstacle.splitScale >= 1.f) definition.fail("'split.scale' must be below 1");
+    std::vector<std::string> DefinitionLoader::loadBodies() const {
+        constexpr std::string_view folder = "scripts/lua/bodies";
+        const auto directory = engine::utility::dataPath(folder);
+        std::vector<std::filesystem::path> files;
+        if (std::filesystem::is_directory(directory)) {
+            for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+                if (entry.is_regular_file() && entry.path().extension() == ".lua") files.push_back(entry.path());
             }
-            obstacle.effects = optionalEffects(scripts, definition);
-            return obstacle;
-        });
+        }
+        std::ranges::sort(files);
+        for (const auto& file : files) {
+            const std::string path = std::string(folder) + "/" + file.filename().string();
+            try {
+                (void)scripts.load(path);
+            } catch (const std::exception& error) {
+                engine::logging::error("Skipping {}: {}", path, error.what());
+            }
+        }
+        std::vector<std::string> ids;
+        const sol::optional<sol::table> kinds = scripts.state()["bodies"]["kinds"];
+        if (kinds) {
+            for (const auto& [id, kind] : *kinds) {
+                if (id.get_type() == sol::type::string) ids.push_back(id.as<std::string>());
+            }
+        }
+        std::ranges::sort(ids);
+        return ids;
     }
 
     std::vector<StructureDefinition> DefinitionLoader::loadStructures() const {

@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "engine/Components/ChunkMember.h"
-#include "engine/Components/Obstacle.h"
 #include "engine/Components/Transform.h"
 #include "engine/Graphics/FrameCapture.h"
 #include "engine/Systems/Behavior/BehaviorSystem.h"
@@ -27,6 +26,7 @@
 #include "game/Components/Pickup.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Game.h"
+#include "game/Scripting/Bodies.h"
 #include "game/Graphics/OffscreenIndicators.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Drawing/DrawingSystem.h"
@@ -34,6 +34,7 @@
 #include "game/Systems/Enemy/EnemyWeaponSystem.h"
 #include "game/Systems/Health/HealthSystem.h"
 #include "game/Systems/Physics/CollisionResponse.h"
+#include "game/Systems/Physics/GravitySystem.h"
 #include "game/Systems/Physics/HitResponseSystem.h"
 #include "game/Systems/Physics/HitSystem.h"
 #include "game/Systems/Pickup/PickupSystem.h"
@@ -77,9 +78,11 @@ namespace ms::scene_logic::scenes {
     void SceneMain::registerSystems() {
         // first, so the chunks are generated, woken and frozen before anything moves
         world->registerSystem<systems::ChunkSystem>(game.getScripts(), catalog.getChunkGenerators(),
-                                                    catalog.getStructures(), catalog.getObstacles());
+                                                    catalog.getStructures());
         world->registerSystem<systems::PlayerSystem>();
         world->registerSystem<systems::ProjectileSystem>();
+        // after the ship and the shots have steered, so the pull comes on top
+        world->registerSystem<systems::GravitySystem>();
         world->registerSystem<engine::systems::MovementSystem>();
         world->registerSystem<engine::systems::BehaviorSystem>();
         world->registerSystem<engine::systems::SpatialIndexSystem>();
@@ -116,15 +119,10 @@ namespace ms::scene_logic::scenes {
                 return engine::ecs::NullEntity;
             }
         });
-        // chunk generators and structures; NullEntity for an unknown id
-        world->setObstacleSpawner([this](const std::string& id, const sf::Vector2f position,
-                                         const engine::components::ObstaclePlacement& placement) -> engine::ecs::Entity {
-            const auto* definition = catalog.findObstacle(id);
-            if (!definition) {
-                engine::logging::writeOnce<engine::logging::Level::Warn>("unknown obstacle " + id, "Unknown obstacle '{}'", id);
-                return engine::ecs::NullEntity;
-            }
-            return factory.createObstacle(*definition, position, placement);
+        // body kinds defined in Lua: chunk generators, structures, world:spawn_body
+        world->setBodySpawner([this](const std::string& kind, const sf::Vector2f position,
+                                     const engine::components::Placement& placement) -> engine::ecs::Entity {
+            return scripting::spawnBody(*world, game.getScripts(), kind, position, placement);
         });
         // chunk generators' caches, scripted rewards
         world->setScrapSpawner([this](const int value, const sf::Vector2f position, const float life) {
@@ -325,9 +323,8 @@ namespace ms::scene_logic::scenes {
             const auto* definition = catalog.findEnemy(enemy->definitionId);
             if (definition && position) factory.dropLoot(*definition, *position);
         }
-        if (position && ecs.hasComponent<engine::components::Obstacle>(event.entity)) {
-            factory.breakObstacle(event.entity, *position);
-        }
+        // a body's kind may leave something behind (a rock its scrap and smaller rocks)
+        scripting::bodyDied(*world, game.getScripts(), event.entity, event.killer);
         // the entity is still there, so its own "death" effects (explosion, sound) can find it
         systems::triggerAction(*world, "death", event.entity, position, {.source = event.killer});
     }

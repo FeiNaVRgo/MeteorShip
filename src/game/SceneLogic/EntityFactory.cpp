@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <utility>
 #include <vector>
 
@@ -22,14 +21,12 @@
 #include "game/Components/Health.h"
 #include "engine/Components/Hitbox.h"
 #include "engine/Components/Light.h"
-#include "engine/Components/Obstacle.h"
 #include "game/Components/Pickup.h"
 #include "game/Components/Player.h"
 #include "engine/Components/Rigidbody.h"
 #include "engine/Components/Transform.h"
 #include "game/Components/TurretMountLayout.h"
 #include "game/Systems/Drawing/Actions.h"
-#include "game/Content/RockOutline.h"
 #include "game/Content/ShapeJson.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
@@ -72,14 +69,6 @@ namespace ms::scene_logic {
             ecs.addComponent<components::Health>(entity, body.health);
             // indexed now so it can be hit before the next rebuild
             world.getSpatialIndex().insertNew(entity, bounds);
-        }
-
-        // the colour, `brightness` times as bright
-        sf::Color shaded(const sf::Color color, const float brightness) {
-            const auto channel = [brightness](const std::uint8_t value) {
-                return static_cast<std::uint8_t>(std::clamp(static_cast<float>(value) * brightness, 0.f, 255.f));
-            };
-            return {channel(color.r), channel(color.g), channel(color.b), color.a};
         }
 
         engine::components::Drawable drawableOf(const engine::graphics::AnimatedSprite& sprite) {
@@ -192,60 +181,6 @@ namespace ms::scene_logic {
         return enemy;
     }
 
-    //TODO:
-    //this is hard coded and wrong, rock outline should have been sandboxes as a lua body constructor for entity that is rock-like
-    engine::ecs::Entity EntityFactory::createObstacle(const content::ObstacleDefinition& definition, const sf::Vector2f position,
-                                              engine::components::ObstaclePlacement placement) {
-        auto& ecs = world->getECS();
-        if (placement.seed == 0) {
-            placement.seed = engine::utility::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max());
-        }
-        const float scale = std::clamp(placement.scale, 0.1f, 8.f);
-        const float radius = definition.radius * scale;
-        auto outline = content::rockOutline(placement.seed, radius, definition.corners, definition.roughness);
-
-        const auto entity = ecs.createEntity();
-        auto& transform = ecs.addComponent<engine::components::Transform>(entity);
-        transform.setPosition(position);
-        transform.setRotation(sf::degrees(placement.rotation));
-
-        // a fan from the middle, lit from the top left; the shading turns with the rock
-        const sf::Vector2f light = sf::Vector2f(-0.6f, -0.8f);
-        sf::VertexArray rock(sf::PrimitiveType::TriangleFan, outline.size() + 2);
-        rock[0] = sf::Vertex{{0.f, 0.f}, shaded(definition.color, 1.1f)};
-        for (std::size_t i = 0; i < outline.size(); ++i) {
-            const auto point = outline[i];
-            const float facing = point.lengthSquared() > 0.f ? point.normalized().dot(light) : 0.f;
-            rock[i + 1] = sf::Vertex{point, shaded(definition.color, 0.75f + 0.3f * facing)};
-        }
-        rock[outline.size() + 1] = rock[1];
-        engine::components::Drawable drawable;
-        drawable.vertices = std::move(rock);
-        drawable.glow = definition.glow;
-        ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
-
-        const auto& bounds = ecs.addComponent<engine::components::BoundingBox>(
-            entity, engine::components::BoundingBox{engine::utility::centeredRect(position, {radius * 2.f, radius * 2.f})}).bounds;
-        ecs.addComponent<engine::components::CollisionShape>(entity, engine::components::CollisionShape{std::move(outline)});
-        // shots hit a square about the size of the rock's body
-        const float side = radius * 1.25f;
-        ecs.addComponent<engine::components::Hitbox>(
-            entity, engine::components::Hitbox{{engine::components::OBB2D(sf::FloatRect({-side / 2.f, -side / 2.f}, {side, side}))}});
-        ecs.addComponent<engine::components::Rigidbody>(
-            entity, engine::components::Rigidbody{.velocity = placement.velocity, .spin = placement.spin});
-        if (definition.health > 0.f) {
-            // a rock twice as big has four times the rock to get through
-            const float health = definition.health * scale * scale;
-            ecs.addComponent<components::Health>(entity, components::Health{.current = health, .max = health});
-        }
-        ecs.addComponent<engine::components::Obstacle>(
-            entity, engine::components::Obstacle{.definitionId = definition.id, .scale = scale, .seed = placement.seed});
-        attachLook(entity, std::nullopt, definition.effects);
-        // indexed now so it can be hit before the next rebuild
-        world->getSpatialIndex().insertNew(entity, bounds);
-        return entity;
-    }
-
     void EntityFactory::attachLook(const engine::ecs::Entity entity, const std::optional<engine::components::Light>& light,
                                    const std::shared_ptr<const content::ActionTable>& effects) {
         auto& ecs = world->getECS();
@@ -265,36 +200,6 @@ namespace ms::scene_logic {
         }
         // loot doesn't wait around forever
         spawnItem(*spell, position, {}, components::Pickup{}.lifeLeft);
-    }
-
-    void EntityFactory::breakObstacle(const engine::ecs::Entity obstacle, const sf::Vector2f position) {
-        auto& ecs = world->getECS();
-        // copied: spawning adds components, which may move these
-        const auto rock = ecs.getComponent<engine::components::Obstacle>(obstacle);
-        const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(obstacle);
-        const sf::Vector2f drift = body ? body->velocity : sf::Vector2f{};
-        const auto* definition = catalog.findObstacle(rock.definitionId);
-        if (!definition) return;
-        const int value = static_cast<int>(std::lround(static_cast<float>(definition->scrap) * rock.scale * rock.scale));
-        if (value > 0) spawnScrap(value, position);
-
-        const float pieceScale = rock.scale * definition->splitScale;
-        const auto* piece = definition->splitInto.empty() ? nullptr : catalog.findObstacle(definition->splitInto);
-        if (!piece || definition->splitCount <= 0 || pieceScale < definition->splitMinScale) return;
-        auto& random = engine::utility::random();
-        const float turn = random.uniform(0.f, 360.f);
-        const float offset = piece->radius * pieceScale * 0.6f;
-        for (int i = 0; i < definition->splitCount; ++i) {
-            // spread evenly around, flying apart from where the rock was
-            const auto direction = sf::Vector2f(1.f, sf::degrees(turn + 360.f * static_cast<float>(i) /
-                                                                     static_cast<float>(definition->splitCount)));
-            const auto made = createObstacle(
-                *piece, position + direction * offset,
-                {.scale = pieceScale, .rotation = random.uniform(0.f, 360.f),
-                 .velocity = drift + direction * random.uniform(40.f, 110.f), .spin = random.uniform(-60.f, 60.f)});
-            // kept by the chunk it is in, like the rock was, so it is saved with it
-            (void)world->getChunks().takeIn(ecs, made);
-        }
     }
 
     engine::ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,

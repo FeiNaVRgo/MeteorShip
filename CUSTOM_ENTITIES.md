@@ -1,6 +1,7 @@
 # Custom entities
 
-Custom definitions are loaded at startup from `assets/entities/{spells,turrets,enemies,obstacles}/*.json`.
+Custom definitions are loaded at startup from `assets/entities/{spells,turrets,enemies}/*.json`.
+Bodies (rocks, black holes...) are defined in Lua instead, in `scripts/lua/bodies/*.lua` (see Bodies).
 Paths in definitions (scripts, behavior trees) are relative to the game folder, the one that
 holds `assets/` and `scripts/`, and must stay inside it.
 
@@ -626,10 +627,12 @@ A chunk that enters the load ring is queued and filled a couple per step, neares
 (the ones already in the active ring at once). The first time, it is generated (see Chunk
 generators). When it is unloaded, what is in its keeping is saved as it was left, and loading
 the chunk again brings it back instead of generating it again, so a chunk is generated once
-per run. Enemies and scrap lying until collected are kept as recipes, a few dozen bytes each:
-an enemy is made again from its definition where it was, moving as it was, with the health it
-had left, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's progress and
-whatever was done to it since (a script's `set_on_damage`, a slow) start over. Everything else
+per run. Enemies, bodies and scrap lying until collected are kept as recipes, a few dozen bytes
+each: an enemy is made again from its definition where it was, moving as it was, with the health
+it had left, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's progress and
+whatever was done to it since (a script's `set_on_damage`, a slow) start over. A body is made again
+by its kind's `make` from the same seed and scale, so it comes back the same, unless its kind says
+`keep_whole`. Everything else
 (dropped items, script pickups, anything else a generator adopted) is put away whole and comes back exactly as it
 was, the same entity with every component. The ring between "loaded" and "unload" keeps a chunk from
 being saved and brought back every time the ship crosses its edge.
@@ -738,7 +741,7 @@ The `chunk` it gets:
 | `random_point([margin])` | a random point in the chunk, at least margin px from its edges |
 | `spawn_enemy(id, position)` | an enemy in the chunk's keeping, or nil for an unknown id |
 | `spawn_scrap(value, position)` | scrap in the chunk's keeping, lying there until collected |
-| `spawn_obstacle(id, position [, options])` | an obstacle in the chunk's keeping, or nil for an unknown id (options as for `world:spawn_obstacle`) |
+| `spawn_body(kind, position [, options])` | a body in the chunk's keeping, or nil for an unknown kind (options as for `world:spawn_body`) |
 | `adopt(entity)` | puts something made another way (`world:spawn_pickup`...) in the chunk's keeping; returns it |
 
 What the chunk keeps is frozen while the chunk is only loaded, so a picket waits by its cache
@@ -791,7 +794,7 @@ The plan function only says where the pieces go; nothing is made yet:
 
 ```lua
 function wreck(plan)
-    plan:obstacle("asteroid", plan.center, { scale = 2 })
+    plan:body("asteroid", plan.center, { scale = 2 })
     for i = 1, 6 do
         plan:scrap(4, plan.center + sf.Vector2f(math.random(-300, 300), math.random(-300, 300)))
     end
@@ -804,7 +807,7 @@ end
 | `id`, `center`, `distance` | the structure's id, its centre, and chunks from the start to it |
 | `reach` | px around the centre that pieces surely fit in (2048) |
 | `piece_count` | how many pieces it has so far |
-| `obstacle(id, position [, options])` | an obstacle there; options as for `world:spawn_obstacle`, but `seed` is picked for you |
+| `body(kind, position [, options])` | a body there; options as for `world:spawn_body`, but `seed` is picked for you. Returns the kind's table, for what the plan lays out around it (a black hole kind's `gravity(scale)`) |
 | `enemy(id, position)` | an enemy there |
 | `scrap(value, position)` | scrap lying there until collected |
 
@@ -816,44 +819,121 @@ brought back the same way. A footprint of more than one chunk is a chunk group, 
 structure loads and wakes at once. A plan runs in its sector's own random stream: the same run
 seed lays out the same structures. New structures show up on the next run (Restart).
 
-## Obstacles
+## Bodies
 
-Obstacles are solid things on nobody's side, `assets/entities/obstacles/*.json`: rocks with
-a lumpy outline in one colour. The ship and enemies bump off them without moving them, shots
-from both sides hit them, and turrets don't aim at them. One with `health` breaks up when it
-runs out: it drops its scrap and splits into smaller ones that fly apart. What it splits into
-is kept by the chunk it is in.
+Bodies are the things lying in space that aren't ships or enemies: rocks, black holes, and
+whatever else a script comes up with. Each kind is defined in Lua, with `bodies.define(id, kind)`,
+and every file in `scripts/lua/bodies/` runs when a run starts (any other script may define kinds
+too). The kind's `make` function builds a body out of components; the game only supplies the parts
+(see Body parts) and makes, saves and remakes bodies. `scripts/lua/bodies/rocks.lua` and
+`black_holes.lua` are the shipped kinds, each a small Lua function turning settings into a kind,
+so a new rock or hole is a few lines of settings.
 
-```json
-{
-  "id": "asteroid",
-  "radius": 36,
-  "corners": 10,
-  "roughness": 0.4,
-  "color": [112, 104, 96],
-  "health": 30,
-  "scrap": 1,
-  "split": { "into": "asteroid", "count": 2, "scale": 0.6, "min_scale": 0.6 }
-}
+```lua
+bodies.define("beacon", {
+    radius = 24,                 -- px at scale 1: how far it reaches, for structures' chunks
+    effects = { death = { { sound = "explosion", volume = 0.4 } } },
+    make = function(body)
+        local ecs, e = body.ecs, body.entity
+        local shape = sf.VertexArray.new(sf.PrimitiveType.TriangleFan)
+        for i = 0, 5 do
+            local a = i / 6 * 2 * math.pi
+            shape:append(sf.Vertex.new(sf.Vector2f(math.cos(a), math.sin(a)) * 24 * body.scale, sf.Color(90, 220, 255)))
+        end
+        local drawable = ecs:add_drawable(e)
+        drawable:set_vertices(shape)
+        drawable.glow = 1.5
+        ecs:add_hitbox(e):add_rectangle(OBB2D.new(sf.FloatRect(sf.Vector2f(-20, -20), sf.Vector2f(40, 40))))
+        ecs:add_bounding_box(e)
+        local health = ecs:add_health(e)
+        health.max, health.current = 40, 40
+    end,
+    on_death = function(body)
+        body.world:spawn_scrap(10, body.position)
+    end,
+})
 ```
 
 | Field | Meaning |
 |---|---|
-| `id` | its name (use the file name) |
-| `radius` | px at scale 1 (default 40) |
-| `corners`, `roughness` | how many corners its outline has (3-32, default 9), and how jagged it is (0 round to 1, default 0.35) |
-| `color`, `glow` | its colour, lit from the top left, and how much it glows (0-4) |
-| `health` | at scale 1; 0 (the default) can't be destroyed. It grows with the rock's area, so with its scale squared |
-| `scrap` | dropped when destroyed, at scale 1, also times the scale squared |
-| `split` | `into` (an obstacle id), `count` (default 2), `scale` (below 1, default 0.6) and `min_scale` (default 0.5): it breaks into `count` of `into` at `scale` times its own size, unless those would be smaller than `min_scale` |
-| `effects` | its own effects by action, as for enemies (`death`, `hit`...) |
+| `make(body)` | builds it (required); see below |
+| `radius` | px at scale 1 that it reaches (default 32), for which chunks a structure's piece covers |
+| `on_death(body)` | when its health runs out, before its `death` effects; `body.killer` is who did it (nil when unknown) |
+| `effects` | its own effects by action, as an enemy's JSON `"effects"` but written as Lua tables; they replace `actions.json`'s for it |
+| `keep_whole` | saved with its chunk as it is, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows) |
 
-`world:spawn_obstacle(id, position [, options])` makes one anywhere and returns it (nil for an
-unknown id). The options are all optional: `scale` (default 1), `rotation` (degrees),
-`velocity` (an `sf.Vector2f`, px/s), `spin` (degrees per second) and `seed`, which picks its
-outline: the same seed and definition always make the same rock (0, the default, picks one).
-It isn't in any chunk's keeping unless a chunk makes it or `world.chunks:keep(entity)` puts it
-there. Rigidbodies have a `spin` too, so anything can tumble.
+Anything else in the table is the kind's own (the shipped black holes keep `gravity(scale)` and
+`resize(ecs, entity, radius)` there). `bodies.kinds[id]` is the kind, `kind.id` its name.
+Defining an id again replaces the kind, so F5 picks up changes to `make` for bodies made after it.
+
+Before `make` runs, the body already has a Transform (where it was put, turned by `rotation`),
+a Rigidbody (`velocity`, `spin`) and a Body (`kind`, `scale`, `seed`, `keep_whole`). `make` runs
+with `math.random` drawing from the body's own seed, so the same seed makes the same body: a rock's
+outline comes out the same when its chunk makes it again. What `make` gets (and `on_death`):
+
+| Field | Meaning |
+|---|---|
+| `entity`, `world`, `ecs` | the body, and where it is |
+| `kind`, `scale`, `seed` | what it is made from; `seed` is a whole number, the same each time |
+| `position` | where it is |
+| `killer` | `on_death`: who killed it, or nil |
+
+After `make` the `spawn` action runs on it. A `make` that raises an error is logged once and the
+body isn't made.
+
+`world:spawn_body(kind, position [, options])` makes one anywhere and returns it (nil for an unknown
+kind, or when `make` failed). The options are all optional: `scale` (default 1), `rotation`
+(degrees), `velocity` (an `sf.Vector2f`, px/s), `spin` (degrees per second) and `seed` (0, the
+default, picks one; `body.seed` gives the same body again). It isn't in any chunk's keeping unless
+a chunk makes it or `world.chunks:keep(entity)` puts it there.
+
+### Body parts
+
+Besides the usual components (drawable, collision_shape, hitbox, bounding_box, health, light,
+`effects.material`...), these are made for bodies. Each has `ecs:add_<name>`, `get_`, `has_` and
+`remove_`:
+
+| Component | What it does |
+|---|---|
+| `immovable` | moves for nobody when things collide: the ship and enemies bump off it, as off a rock. Two immovable things push each other apart |
+| `gravity_well` | pulls everything around it: `strength` (px/s² at `radius`), `radius` (px, the body's own size), `reach` (px; nothing further out is pulled, and it fades out over the last quarter), `falloff` (default 1). `pull_at(distance)` and `orbit_speed(distance)` (how fast something that far out must fly across the line to the centre to circle it). `GravityWell.new()` makes one to compute with |
+| `horizon` | makes its gravity well's radius an event horizon: whatever crosses it is swallowed |
+| `gravity_lens` | bends the stars behind its gravity well: `radius` (where a star right behind would show as a ring) and `reach` (where the bending stops), both in well radii, and `shader` (default `gravitational_lens`, SHADERS.md) |
+| `body` | `kind`, `scale`, `seed` (read only) and `keep_whole` |
+
+`drawable.background = true` draws it before everything that isn't, under the ships (a black hole's
+picture).
+
+**The pull.** At `d` px from the centre it is `strength * (radius / d) ^ falloff`, no stronger inside
+the radius. With `falloff` 1 (gravity in a flat world) it is felt far out, and a circle round it
+takes the same speed at every distance; with 2 it is only felt close in. The ship's thrust is
+320 px/s², so it can't get away from where the pull is stronger than that. Ships, enemies, shots,
+rocks and thrown items all fall alike (an enemy fights it with its `max_acceleration`, and one
+steering with none just holds its course); gravity wells themselves aren't pulled, and nothing
+frozen in a dormant chunk is.
+
+**Swallowing.** Whatever comes closer than a horizon's radius is swallowed: the `swallow` action
+runs on it (with the hole's own `swallow` effects first, and `details.source` the hole), then a
+ship or an enemy takes `Gravity` damage of more than its health, even right after a hit, and dies as
+usual (score, loot, game over); anything else (a shot, a rock, scrap, an item) is removed. A
+resistance of 0 to `Gravity` makes an enemy safe.
+
+**The shipped black holes** (`black_hole`, `quasar`, `starved_hole`): a `gravity_well`, a `horizon`, a
+`gravity_lens`, and a square picture drawn by the `black_hole` shader (SHADERS.md) whose look is its
+settings' `look` uniforms; the Transform's scale is the horizon in px, so the picture is drawn in
+horizon radii. `assets/structures/black_hole.json` puts one in a sector now and then, with rocks
+circling it. A hole that grows with every meal:
+
+```lua
+effects.on("swallow", function(entity, x, y, action, details)
+    local ecs = game.world.ecs
+    local hole = details.source
+    local kind = bodies.kinds[ecs:get_body(hole).kind]
+    if kind and kind.resize then
+        kind.resize(ecs, hole, math.min(ecs:get_gravity_well(hole).radius * 1.03, 160))
+    end
+end)
+```
 
 ## Units and errors
 

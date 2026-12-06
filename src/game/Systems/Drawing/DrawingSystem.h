@@ -26,11 +26,13 @@
 #include "engine/ECS/World.h"
 #include "engine/Graphics/DebugDraw.h"
 #include "engine/Graphics/RenderPipeline.h"
+#include "game/Systems/Drawing/GravityLensDrawing.h"
 #include "game/Systems/Queries.h"
 
 namespace ms::systems {
-    // Draws every Drawable, health bars over damaged enemies, and with F1 the bounding
-    // boxes, collision outlines, hitboxes and quadtree.
+    // Draws the gravity lenses (GravityLensDrawing.h), every Drawable (the background
+    // ones first), health bars over damaged enemies, and with F1 the bounding boxes,
+    // collision outlines, hitboxes and quadtree.
     class DrawingSystem : public engine::ecs::System {
         // The sprite's colour this frame, from its "tint" and "blink" effects
         // (actions.json: the hit flash, and the ship blinking while it can't be hurt).
@@ -113,11 +115,12 @@ namespace ms::systems {
             sprite.setTexture(albedo, false);
         }
 
-        // Every Drawable into the scene. Glowing ones (Drawable::glow) and hit flashes
-        // are drawn a second time into the emissive buffer, which is what blooms. An
-        // entity with ShaderEffects is drawn (both times) through its current shader.
-        // Sprites that don't glow write their normals for lighting.
-        static void drawEntities(engine::graphics::RenderPipeline& pipeline, engine::ecs::ECS& ecs) {
+        // Every Drawable on that layer (Drawable::background or not) into the scene.
+        // Glowing ones (Drawable::glow) and hit flashes are drawn a second time into the
+        // emissive buffer, which is what blooms. An entity with ShaderEffects is drawn
+        // (both times) through its current shader. Sprites that don't glow write their
+        // normals for lighting.
+        static void drawEntities(engine::graphics::RenderPipeline& pipeline, engine::ecs::ECS& ecs, const bool background) {
             using engine::graphics::RenderPipeline;
             auto& scene = pipeline.scene();
             auto& emissive = pipeline.emissive();
@@ -127,6 +130,7 @@ namespace ms::systems {
             glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
             ecs.view<engine::components::Transform, engine::components::Drawable>(engine::ecs::exclude<engine::components::Dormant>).each(
                 [&](const engine::ecs::Entity entity, const engine::components::Transform& transform, engine::components::Drawable& drawable) {
+                    if (drawable.background != background) return;
                     sf::RenderStates states;
                     states.transform *= transform.getTransform();
                     glowStates.transform = states.transform;
@@ -244,7 +248,11 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& pipeline = world.getRenderPipeline();
             auto& scene = pipeline.scene();
-            drawEntities(pipeline, world.getECS());
+            // gravity lenses bend the starfield behind them before anything lies on it,
+            // then big bodies go under everything else
+            drawGravityLenses(world);
+            drawEntities(pipeline, world.getECS(), true);
+            drawEntities(pipeline, world.getECS(), false);
             drawHealthBars(scene, world.getECS());
             if (world.debugDraw) drawDebug(scene, world);
         }

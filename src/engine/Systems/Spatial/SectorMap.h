@@ -14,18 +14,18 @@
 #include "engine/Systems/Spatial/ChunkGrid.h"
 
 namespace ms::engine::systems {
-    // One thing a structure is made of, where its plan put it (Lua: plan:obstacle...).
+    // One thing a structure is made of, where its plan put it (Lua: plan:body...).
     struct StructurePiece {
-        enum class Kind : std::uint8_t { Obstacle, Enemy, Scrap };
-        Kind kind = Kind::Obstacle;
-        std::string id;         // the obstacle or enemy definition
+        enum class Kind : std::uint8_t { Body, Enemy, Scrap };
+        Kind kind = Kind::Body;
+        std::string id;         // Body: its kind; Enemy: its definition
         int value = 0;          // Scrap: what it is worth
         sf::Vector2f position;
         float rotation = 0.f;   // degrees
         sf::Vector2f velocity;  // px/s
         float spin = 0.f;       // degrees per second
-        float scale = 1.f;      // Obstacle
-        std::uint64_t seed = 0; // Obstacle: its outline
+        float scale = 1.f;      // Body
+        std::uint64_t seed = 0; // Body: what its kind makes it from
         float radius = 0.f;     // how far it reaches from its position, for the footprint
     };
 

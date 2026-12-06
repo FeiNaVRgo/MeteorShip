@@ -120,6 +120,17 @@ namespace ms::engine::graphics {
         return true;
     }
 
+    const sf::Texture& RenderPipeline::snapshotScene() {
+        // the post targets are free until present() runs the screen effects through them;
+        // two in turn, so the copy just handed out isn't overwritten by the next one
+        sceneTarget.display();
+        auto& copy = postTargets[nextSnapshot];
+        nextSnapshot = 1 - nextSnapshot;
+        blit(sceneTarget.getTexture(), copy, nullptr, sf::BlendNone);
+        copy.display();
+        return copy.getTexture();
+    }
+
     void RenderPipeline::addLight(const sf::Vector2f position, const float radius, const sf::Color color,
                                   const float intensity) {
         if (radius <= 0.f || intensity <= 0.f) return;

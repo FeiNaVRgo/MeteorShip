@@ -84,6 +84,11 @@ namespace ms::scripting {
         componentTypes["Drawable"] = lua.get<sol::object>("DrawableComponent");
         componentTypes["Enemy"] = lua.get<sol::object>("Enemy");
         componentTypes["EnemyWeapons"] = lua.get<sol::object>("EnemyWeapons");
+        componentTypes["Body"] = lua.get<sol::object>("Body");
+        componentTypes["GravityLens"] = lua.get<sol::object>("GravityLens");
+        componentTypes["GravityWell"] = lua.get<sol::object>("GravityWell");
+        componentTypes["Horizon"] = lua.get<sol::object>("Horizon");
+        componentTypes["Immovable"] = lua.get<sol::object>("Immovable");
         componentTypes["Health"] = lua.get<sol::object>("Health");
         componentTypes["Hitbox"] = lua.get<sol::object>("Hitbox");
         componentTypes["Player"] = lua.get<sol::object>("Player");

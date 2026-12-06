@@ -68,7 +68,8 @@ namespace ms::scene_logic {
         }
         catalog.enemies = loader.loadEnemies();
         catalog.chunkGenerators = loader.loadChunkGenerators();
-        catalog.obstacles = loader.loadObstacles();
+        // the body kinds are defined in Lua; this runs scripts/lua/bodies, once
+        (void)loader.loadBodies();
         catalog.structures = loader.loadStructures();
         return catalog;
     }
@@ -76,11 +77,6 @@ namespace ms::scene_logic {
     const inventory::Spell* Catalog::findSpell(const std::string_view id) const { return find(spells, id); }
 
     const inventory::Turret* Catalog::findTurret(const std::string_view id) const { return find(turrets, id); }
-
-    const content::ObstacleDefinition* Catalog::findObstacle(const std::string_view id) const {
-        const auto it = std::ranges::find(obstacles, id, &content::ObstacleDefinition::id);
-        return it == obstacles.end() ? nullptr : &*it;
-    }
 
     const content::EnemyDefinition* Catalog::findEnemy(const std::string_view id) const {
         const auto it = std::ranges::find(enemies, id, &content::EnemyDefinition::id);

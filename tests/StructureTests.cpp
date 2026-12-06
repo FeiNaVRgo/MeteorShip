@@ -1,17 +1,20 @@
 // The layer above the chunks (SectorMap): sectors planned once, structures kept inside
-// their reach, footprints; the rock outlines obstacles are drawn with; and the shipped
-// obstacle and structure definitions.
+// their reach, footprints; a gravity well's pull; the bodies registry and reading Lua
+// tables as data; and the shipped body kinds and structures.
 
 #include "TestFramework.h"
 
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "game/Components/Gravity.h"
 #include "game/Content/DefinitionLoader.h"
-#include "game/Content/RockOutline.h"
+#include "game/Scripting/BodyRegistry.h"
+#include "engine/Scripting/LuaJson.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Systems/Spatial/SectorMap.h"
 #include "engine/Utility/AssetManager.h"
@@ -28,7 +31,7 @@ namespace {
     constexpr int Side = SectorMap::SectorSide;
 
     StructurePiece rock(const sf::Vector2f position, const float radius = 10.f) {
-        return {.kind = StructurePiece::Kind::Obstacle, .id = "rock", .position = position, .radius = radius};
+        return {.kind = StructurePiece::Kind::Body, .id = "rock", .position = position, .radius = radius};
     }
 }
 
@@ -104,41 +107,97 @@ TEST(a_plan_cant_put_pieces_in_another_sector) {
     CHECK(structure.footprint.max.x == Side - 1);
 }
 
-TEST(the_same_seed_makes_the_same_rock) {
-    const auto rock = content::rockOutline(42, 50.f, 10, 0.4f);
-    CHECK(rock == content::rockOutline(42, 50.f, 10, 0.4f));
-    CHECK(rock != content::rockOutline(43, 50.f, 10, 0.4f));
-    CHECK(rock.size() == 10);
-    for (const auto point : rock) {
-        const float distance = point.length();
-        CHECK(distance <= 50.f + 0.001f && distance >= 50.f * 0.8f - 0.001f);
-    }
-    // going round: each corner further round the circle than the last
-    for (std::size_t i = 1; i < rock.size(); ++i) {
-        CHECK(std::atan2(rock[i].y, rock[i].x) != std::atan2(rock[i - 1].y, rock[i - 1].x));
-    }
-    CHECK(content::rockOutline(1, 10.f, 1, 0.f).size() == 3); // never fewer than a triangle
-}
-
-TEST(shipped_obstacles_and_structures_load) {
+TEST(shipped_bodies_and_structures_load) {
     engine::utility::initDataRoot();
     engine::scripting::ScriptManager scripts;
+    scripting::installBodyRegistry(scripts.state());
+    // the game binds GravityWell in full (lua_component_bind); this is what the kinds use
+    scripts.state().new_usertype<components::GravityWell>("GravityWell", sol::constructors<sol::types<>>(),
+        "strength", &components::GravityWell::strength, "radius", &components::GravityWell::radius,
+        "reach", &components::GravityWell::reach, "falloff", &components::GravityWell::falloff);
     const engine::utility::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
-    const auto obstacles = loader.loadObstacles();
-    std::set<std::string> obstacleIds;
-    for (const auto& obstacle : obstacles) obstacleIds.insert(obstacle.id);
-    CHECK(obstacleIds.contains("asteroid") && obstacleIds.contains("ore_asteroid"));
-    for (const auto& obstacle : obstacles) {
-        // what a rock splits into exists, and splitting ends
-        if (!obstacle.splitInto.empty()) CHECK(obstacleIds.contains(obstacle.splitInto));
-        CHECK(obstacle.splitScale < 1.f);
+    const auto kinds = loader.loadBodies();
+    const std::set<std::string> ids(kinds.begin(), kinds.end());
+    // what the structures and rocks.lua's splitting ask for
+    for (const char* id : {"asteroid", "ore_asteroid", "black_hole", "quasar", "starved_hole"}) CHECK(ids.contains(id));
+    const sol::table defined = scripts.state()["bodies"]["kinds"];
+    for (const auto& id : kinds) {
+        const sol::table kind = defined[id];
+        CHECK(kind["make"].get_type() == sol::type::function);
+        CHECK(kind.get_or("radius", 1.0) > 0.0);
     }
+    // a black hole kind gives its pull for laying out orbits
+    const sol::protected_function gravity = defined["black_hole"]["gravity"];
+    const auto made = gravity(1.5);
+    CHECK(made.valid());
+    const components::GravityWell well = made.get<components::GravityWell>();
+    CHECK(well.radius > 0.f && well.reach > well.radius && well.orbitSpeed(well.radius * 4.f) > 0.f);
+
     const auto structures = loader.loadStructures();
-    const auto field = std::ranges::find(structures, std::string("asteroid_field"), &content::StructureDefinition::id);
-    CHECK(field != structures.end() && !field->plan.empty());
+    for (const char* id : {"asteroid_field", "black_hole"}) {
+        const auto found = std::ranges::find(structures, std::string(id), &content::StructureDefinition::id);
+        CHECK(found != structures.end() && !found->plan.empty());
+    }
     // something fits every distance, so every sector picks something (maybe nothing)
     for (int distance = 0; distance < 30; ++distance) {
         CHECK(std::ranges::any_of(structures, [distance](const auto& s) { return s.fits(distance); }));
     }
+}
+
+TEST(bodies_define_checks_the_kind) {
+    engine::scripting::ScriptManager scripts;
+    scripting::installBodyRegistry(scripts.state());
+    auto& lua = scripts.state();
+    CHECK(lua.safe_script("bodies.define('pebble', { radius = 4, make = function(body) end })", sol::script_pass_on_error).valid());
+    CHECK(lua["bodies"]["kinds"]["pebble"]["id"].get<std::string>() == "pebble");
+    CHECK(!lua.safe_script("bodies.define('nothing', { radius = 4 })", sol::script_pass_on_error).valid());
+    CHECK(!lua.safe_script("bodies.define('flat', { radius = 0, make = function() end })", sol::script_pass_on_error).valid());
+    CHECK(!lua.safe_script("bodies.define(7, { make = function() end })", sol::script_pass_on_error).valid());
+    // installing again keeps what was defined
+    scripting::installBodyRegistry(lua);
+    CHECK(lua["bodies"]["kinds"]["pebble"].get_type() == sol::type::table);
+}
+
+TEST(a_lua_table_reads_as_json) {
+    sol::state lua;
+    const sol::object effects = lua.safe_script(R"(
+        return { death = { { sound = "explosion", volume = 0.3 }, { sprite = "Explosion", scale = 1.5 } }, spawn = {} }
+    )");
+    const auto json = engine::scripting::toJson(effects, "effects");
+    CHECK(json.is_object());
+    const auto& death = json.at("death");
+    CHECK(death.is_array() && death.as_array().size() == 2);
+    CHECK(death.as_array()[0].at("sound").as_string() == "explosion");
+    CHECK(std::abs(death.as_array()[0].at("volume").as_double() - 0.3) < 1e-9);
+    CHECK(death.as_array()[1].at("scale").as_double() == 1.5);
+    CHECK(json.at("spawn").is_array() && json.at("spawn").as_array().empty()); // empty reads as a list
+    const sol::object whole = lua.safe_script("return { count = 3 }");
+    CHECK(engine::scripting::toJson(whole, "x").at("count").is_int64());
+    bool refused = false;
+    try {
+        const sol::object function = lua.safe_script("return { f = function() end }");
+        (void)engine::scripting::toJson(function, "x");
+    } catch (const std::runtime_error&) {
+        refused = true;
+    }
+    CHECK(refused);
+}
+
+TEST(a_gravity_well_pulls_harder_closer_and_nothing_past_its_reach) {
+    const components::GravityWell well{.strength = 800.f, .radius = 50.f, .reach = 1000.f, .falloff = 1.f};
+    CHECK(std::abs(well.pullAt(50.f) - 800.f) < 0.01f);
+    CHECK(std::abs(well.pullAt(10.f) - 800.f) < 0.01f);  // no stronger inside the body
+    CHECK(std::abs(well.pullAt(500.f) - 80.f) < 0.01f);  // 1/r
+    CHECK(well.pullAt(700.f) < well.pullAt(500.f));
+    // fades out over the last quarter, smoothly down to nothing
+    CHECK(std::abs(well.pullAt(750.f) - 800.f * 50.f / 750.f) < 0.01f);
+    CHECK(well.pullAt(900.f) > 0.f && well.pullAt(900.f) < 800.f * 50.f / 900.f);
+    CHECK(well.pullAt(999.f) < 0.1f);
+    CHECK(well.pullAt(1000.f) == 0.f && well.pullAt(5000.f) == 0.f);
+    const components::GravityWell steep{.strength = 800.f, .radius = 50.f, .reach = 1000.f, .falloff = 2.f};
+    CHECK(std::abs(steep.pullAt(500.f) - 8.f) < 0.01f); // 1/r²
+    // in a flat world a circle takes the same speed at every distance
+    CHECK(std::abs(well.orbitSpeed(200.f) - well.orbitSpeed(600.f)) < 0.01f);
+    CHECK(std::abs(well.orbitSpeed(200.f) - std::sqrt(800.f * 50.f)) < 0.01f);
 }

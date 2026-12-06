@@ -13,10 +13,13 @@
 #include <sol/sol.hpp>
 
 #include "engine/Components/ChunkMember.h"
-#include "engine/Components/Obstacle.h"
+#include "engine/Components/Placement.h"
+#include "engine/Components/Transform.h"
 #include "game/Components/Pickup.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
+#include "game/Scripting/BodyRegistry.h"
+#include "game/Scripting/Bodies.h"
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Systems/Physics/OpenCLCollisionDetector.h"
@@ -33,16 +36,18 @@ namespace ms::scripting {
             engine::World* world;
         };
 
-        // spawn_obstacle's options: { scale, rotation, velocity, spin, seed }, all optional
-        inline engine::components::ObstaclePlacement obstaclePlacement(const sol::optional<sol::table>& options) {
-            engine::components::ObstaclePlacement placement;
+        // spawn_body's options: { scale, rotation, velocity, spin, seed }, all optional;
+        // `what` names the call in errors
+        inline engine::components::Placement placementOf(const sol::optional<sol::table>& options, const char* what) {
+            engine::components::Placement placement;
             if (!options) return placement;
             placement.scale = options->get_or("scale", placement.scale);
-            if (placement.scale <= 0.f) throw std::runtime_error("spawn_obstacle: 'scale' must be above 0");
+            if (placement.scale <= 0.f) throw std::runtime_error(std::string(what) + ": 'scale' must be above 0");
             placement.rotation = options->get_or("rotation", placement.rotation);
             placement.velocity = options->get_or("velocity", placement.velocity);
             placement.spin = options->get_or("spin", placement.spin);
-            placement.seed = options->get_or<std::uint64_t>("seed", placement.seed);
+            // as Lua has it: a signed integer, bit for bit (body.seed)
+            placement.seed = static_cast<std::uint64_t>(options->get_or<std::int64_t>("seed", 0));
             return placement;
         }
     }
@@ -205,11 +210,11 @@ namespace ms::scripting {
                 if (value <= 0) throw std::runtime_error("chunk:spawn_scrap: the value must be above 0");
                 return adopted(chunk, chunk.world->spawnScrap(value, position, components::Pickup::Forever));
             },
-            // chunk:spawn_obstacle(id, position [, options]) -> the chunk's new obstacle, or nil (unknown id)
-            "spawn_obstacle", [adopted](const ChunkContext& chunk, const std::string& id, const sf::Vector2f& position,
-                                        const sol::optional<sol::table> options) {
-                chunk.checkOpen("spawn_obstacle");
-                return adopted(chunk, chunk.world->spawnObstacle(id, position, obstaclePlacement(options)));
+            // chunk:spawn_body(kind, position [, options]) -> the chunk's new body, or nil (unknown kind)
+            "spawn_body", [adopted](const ChunkContext& chunk, const std::string& kind, const sf::Vector2f& position,
+                                    const sol::optional<sol::table> options) {
+                chunk.checkOpen("spawn_body");
+                return adopted(chunk, chunk.world->spawnBody(kind, position, placementOf(options, "chunk:spawn_body")));
             });
 
         // what a structure's plan function gets (see CUSTOM_ENTITIES.md, Structures)
@@ -221,17 +226,21 @@ namespace ms::scripting {
             "distance", sol::readonly_property([](const StructurePlan& plan) { return plan.structure->distance; }),
             "reach", sol::readonly_property([](const StructurePlan& plan) { return plan.reach; }),
             "piece_count", sol::readonly_property([](const StructurePlan& plan) { return plan.structure->pieces.size(); }),
-            // plan:obstacle(id, position [, { scale, rotation, velocity, spin }])
-            "obstacle", [](const StructurePlan& plan, const std::string& id, const sf::Vector2f& position,
-                           const sol::optional<sol::table> options) {
-                plan.checkOpen("obstacle");
-                const auto placement = obstaclePlacement(options);
-                plan.add({.kind = StructurePiece::Kind::Obstacle, .id = id, .position = position,
+            // plan:body(kind, position [, { scale, rotation, velocity, spin }]) -> the kind's
+            // table (bodies.kinds[kind]), for what the plan lays out around it
+            "body", [](const StructurePlan& plan, const std::string& kind, const sf::Vector2f& position,
+                       const sol::optional<sol::table> options, sol::this_state state) {
+                plan.checkOpen("body");
+                const auto found = scripting::bodyKind(sol::state_view(state.lua_state()), kind);
+                if (!found) throw std::runtime_error("plan:body: no body kind '" + kind + "' (bodies.define makes one)");
+                const auto placement = placementOf(options, "plan:body");
+                plan.add({.kind = StructurePiece::Kind::Body, .id = kind, .position = position,
                           .rotation = placement.rotation, .velocity = placement.velocity, .spin = placement.spin,
                           .scale = placement.scale,
-                          // its outline, from the sector's stream like everything else here
+                          // what its make draws from, from the sector's stream like everything else here
                           .seed = engine::utility::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max()),
-                          .radius = plan.obstacleRadius(id, placement.scale)});
+                          .radius = found->get_or("radius", scripting::DefaultBodyRadius) * placement.scale});
+                return *found;
             },
             // plan:enemy(id, position)
             "enemy", [](const StructurePlan& plan, const std::string& id, const sf::Vector2f& position) {
@@ -244,6 +253,26 @@ namespace ms::scripting {
                 if (value <= 0) throw std::runtime_error("plan:scrap: the value must be above 0");
                 plan.add({.kind = StructurePiece::Kind::Scrap, .value = value, .position = position, .radius = 16.f});
             });
+
+        // body kinds: bodies.define and bodies.kinds (Scripting/BodyRegistry.h), and what
+        // a kind's make(body) and on_death(body) get
+        installBodyRegistry(lua);
+        lua.new_usertype<BodyContext>("BodyContext", sol::no_constructor,
+            "world", sol::readonly_property([](const BodyContext& body) -> engine::World& { return *body.world; }),
+            "ecs", sol::readonly_property([](const BodyContext& body) -> engine::ecs::ECS& { return body.world->getECS(); }),
+            "entity", sol::readonly_property([](const BodyContext& body) { return body.entity; }),
+            "kind", sol::readonly_property([](const BodyContext& body) { return body.kind; }),
+            "scale", sol::readonly_property([](const BodyContext& body) { return body.scale; }),
+            "seed", sol::readonly_property([](const BodyContext& body) { return static_cast<std::int64_t>(body.seed); }),
+            // where it is (its Transform's position)
+            "position", sol::readonly_property([](const BodyContext& body) {
+                const auto* transform = body.world->getECS().tryGetComponent<engine::components::Transform>(body.entity);
+                return transform ? transform->getPosition() : sf::Vector2f{};
+            }),
+            // on_death: who killed it (nil when unknown)
+            "killer", sol::readonly_property([](const BodyContext& body) {
+                return body.killer == engine::ecs::NullEntity ? std::nullopt : std::optional(body.killer);
+            }));
 
         lua.new_usertype<engine::World>("World", sol::no_constructor,
             "game", sol::property(&engine::World::getGame),
@@ -290,12 +319,12 @@ namespace ms::scripting {
                 const auto enemy = world.spawnEnemy(id, position);
                 return enemy == engine::ecs::NullEntity ? std::nullopt : std::optional(enemy);
             },
-            // world:spawn_obstacle(id, position [, { scale, rotation, velocity, spin, seed }])
-            // -> the obstacle, or nil for an unknown id
-            "spawn_obstacle", [](engine::World& world, const std::string& id, const sf::Vector2f& position,
-                                 const sol::optional<sol::table> options) {
-                const auto obstacle = world.spawnObstacle(id, position, obstaclePlacement(options));
-                return obstacle == engine::ecs::NullEntity ? std::nullopt : std::optional(obstacle);
+            // world:spawn_body(kind, position [, { scale, rotation, velocity, spin, seed }])
+            // -> the body, or nil for an unknown kind (or when its make failed)
+            "spawn_body", [](engine::World& world, const std::string& kind, const sf::Vector2f& position,
+                             const sol::optional<sol::table> options) {
+                const auto body = world.spawnBody(kind, position, placementOf(options, "spawn_body"));
+                return body == engine::ecs::NullEntity ? std::nullopt : std::optional(body);
             },
             // world:spawn_scrap(value, position [, life]) -> scrap for the shop, gone after
             // life seconds (math.huge keeps it until it is collected)

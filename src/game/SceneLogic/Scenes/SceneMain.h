@@ -77,7 +77,7 @@ namespace ms::scene_logic::scenes {
 
         // the world's systems, in the order they run; the world keeps them
         void registerSystems();
-        // Lua's world:spawn_enemy, world:spawn_obstacle and world:spawn_scrap
+        // Lua's world:spawn_enemy, world:spawn_body and world:spawn_scrap
         void installSpawners();
         void subscribe();
         // calls handler for every event of type E until destroy()
@@ -95,7 +95,7 @@ namespace ms::scene_logic::scenes {
         void updateCamera(float elapsedTime, bool snap);
         // one fixed simulation step: systems, the events they raised, then the waves
         void step(float deltaTime);
-        // an enemy's score and loot, a rock's scrap and pieces, and the "death" action
+        // an enemy's score and loot, a body kind's on_death, and the "death" action
         void onEntityDied(const engine::Event::EntityDied& event);
         // the pickup system hands over what the ship touched (or E picked up); true = taken
         bool collectPickup(const components::Pickup& pickup);

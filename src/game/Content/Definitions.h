@@ -119,28 +119,6 @@ namespace ms::content {
         }
     };
 
-    // assets/entities/obstacles/*.json: something solid lying in space, a lumpy rock
-    // outline in one colour (CUSTOM_ENTITIES.md, Obstacles). Health and scrap grow with
-    // the area of the rock, so with its scale squared.
-    struct ObstacleDefinition {
-        std::string id;
-        float radius = 40.f;                 // "radius": px at scale 1
-        int corners = 9;                     // "corners": of its outline
-        float roughness = 0.35f;             // "roughness": 0 round to 1 very jagged
-        sf::Color color{112, 104, 96};       // "color"
-        float health = 0.f;                  // "health" at scale 1; 0: it can't be destroyed
-        int scrap = 0;                       // "scrap" it drops when destroyed, at scale 1
-        // "split": { "into", "count", "scale", "min_scale" }: when destroyed it breaks into
-        // `count` of `into`, each `scale` times its own size, unless they'd be smaller than
-        // min_scale
-        std::string splitInto;
-        int splitCount = 0;
-        float splitScale = 0.6f;
-        float splitMinScale = 0.5f;
-        float glow = 0.f;                    // "glow" (0-4)
-        std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
-    };
-
     // assets/structures/*.json: something the sector layer places, laid out by a Lua
     // function (CUSTOM_ENTITIES.md, Structures). Each sector picks one of those that fit
     // the distance of its structure's centre, by weight; one without "plan" leaves the

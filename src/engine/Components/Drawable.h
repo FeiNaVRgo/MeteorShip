@@ -31,6 +31,9 @@ namespace ms::engine::components {
         // brightness, so it blooms. 1 is the sprite's own brightness; up to 4 makes
         // small things (bullets) glow harder. Bullets, effects and pickups glow.
         float glow = 0.f;
+        // drawn before everything that isn't, so it lies under the ships: big bodies such
+        // as a black hole's disk
+        bool background = false;
         //think we should make a field with based on what we are drawing so we know what views to use
         //now we can make static functions for initialization of vertices
     };

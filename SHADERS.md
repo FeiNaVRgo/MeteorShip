@@ -149,6 +149,42 @@ without a texture (scrap diamonds) have no `source` to sample.
 | `chromatic`    | screen | `strength` 0.006                                                 |
 | `damage_pulse` | screen | `color` (0.85,0.08,0.08), `strength` 0.45                         |
 | `grade`        | screen (post) | `contrast` 1, `saturation` 1, `brightness` 0, `tint` (1,1,1) |
+| `black_hole`   | entity (material) | a black hole's picture, see below                         |
+| `gravitational_lens` | lens | bends the stars behind a black hole, see below                  |
+
+### Black holes
+
+A black hole (CUSTOM_ENTITIES.md, Bodies; `scripts/lua/bodies/black_holes.lua`) is drawn in two
+parts. Its picture is a square under everything else (`drawable.background`), drawn through the
+`black_hole` material. The square's texture coordinates count the hole's radius from its centre
+(-`size`..`size`, y down), so 1.0 is always the edge of the black disk. Its kind sets `size` and a
+`seed` per hole (from the body's seed), and the rest from its settings' `look`.
+`black_hole.frag` follows each pixel's ray of light back past the hole (a null geodesic around a
+non-rotating black hole): the rays that fall in are black, the ones that cross the accretion
+disk take its light, and the rest are left clear. So a tilted disk's far side arches over and
+under the black disk, as it would for a real one, and thin rings of light hug its edge.
+
+| uniform | default | what |
+|---|---|---|
+| `tilt` | 0.3 | radians between the view and the disk's axis: 0 straight down on it, 1.45 nearly edge on |
+| `inner`, `outer` | 1.2, 4.0 | where the disk begins and has faded out, in radii |
+| `hotColor`, `coolColor` | (1,0.93,0.8), (1,0.42,0.12) | its inner edge (and whatever comes towards you), its outer parts |
+| `ringColor`, `ring` | (1,0.85,0.65), 0.6 | the thin ring at the black disk's edge, and how bright it is |
+| `brightness` | 1.4 | the disk's |
+| `spin` | 0.8 | how fast the inner edge turns, radians a second; negative turns the other way |
+| `arms`, `twist`, `armStrength` | 2, 3, 0.35 | spiral arms in the gas (0: none), how tightly they wind, how much they stand out |
+| `turbulence` | 0.7 | 0 smooth gas, 1 clumpy and streaked |
+| `beaming` | 3 | how much brighter the side turning towards you is |
+| `halo` | 0.3 | a soft haze around the whole hole |
+
+Its lens (a `gravity_lens` component) runs first, before anything else is drawn: the scene (only
+the stars then) is copied, and a square `reach` radii around the hole is drawn back over it through
+the lens shader (the component's `shader`),
+which reads the copy (`scene`) bent towards the hole. So the stars behind it are bent and the
+ships flying past aren't. The game sets `scene`, `center` and `extent` (where the hole and the
+square are on screen, 0..1, y from the bottom), and `einstein` and `horizon` (the lens radius
+and the black disk, as shares of the square's half size). Texture coordinates run -1..1 across
+the square.
 
 ## Actions
 
@@ -178,6 +214,7 @@ The game triggers these actions. The subject is the entity the action happens to
 | `pickup_expiring` | a pickup with 3 s left (`blink_time`); it blinks by default |
 | `return`     | an enemy left far behind was brought back to the view's edge    |
 | `despawn`    | an enemy with `"when_far": "remove"` is being removed           |
+| `swallow`    | it crossed a black hole's horizon, just before it dies or is removed; the hole's own `swallow` effects come first |
 
 Every sound the game makes, except a turret's `fire_sound`, is a `sound` effect on one of
 these actions in `actions.json`, so a mod can change, add or silence it there.
@@ -205,6 +242,7 @@ what else is known about the action. Only the fields that apply are there:
 | `damage_type` | `hit`, `crit`   | a `ComponentDamageType` (contact damage is `Melee`)      |
 | `source`      | `hit`, `crit`, `impact`, `explode` | who is credited (a shot's shooter)     |
 | `source`      | `death`         | the killer, when known                                   |
+| `source`      | `swallow`       | the black hole                                           |
 | `projectile`  | `hit`, `crit`   | the shot that did it, when a shot did                    |
 | `target`      | `impact`        | what the projectile hit                                  |
 | `radius`      | `explode`       | the blast's reach in px                                  |

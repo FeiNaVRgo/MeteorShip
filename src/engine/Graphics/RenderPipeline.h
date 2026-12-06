@@ -103,6 +103,12 @@ namespace ms::engine::graphics {
         [[nodiscard]] sf::Shader* normalEncoder() const { return normalShader; }
         [[nodiscard]] const sf::View& camera() const { return cameraView; }
 
+        // A copy of what has been drawn into the scene so far, for a shader that draws over
+        // the scene while reading what lies under it (a black hole's lens bending the stars
+        // behind it). Each call takes a new copy; it stays valid until the next call but
+        // one, or present().
+        [[nodiscard]] const sf::Texture& snapshotScene();
+
         // One point light for this frame, in world coordinates (LightingSystem calls it
         // for every Light in view). intensity 1 doubles the brightness at its centre.
         void addLight(sf::Vector2f position, float radius, sf::Color color, float intensity);
@@ -170,6 +176,7 @@ namespace ms::engine::graphics {
         bool fullResolutionLights = false;
         sf::View cameraView;
         DebugView view = DebugView::Final;
+        std::size_t nextSnapshot = 0; // which of postTargets snapshotScene copies into
 
         sf::VertexArray lightBatch{sf::PrimitiveType::Triangles};
         std::vector<ShaderEffect> screenEffects;

@@ -25,6 +25,8 @@
 //   invulnerable_end  subject can be hurt again
 //   pickup_expiring   subject is a pickup about to vanish (it blinks by default)
 //   return, despawn   subject is an enemy left far behind: brought back, or removed
+//   swallow     subject crossed a black hole's horizon (details.source is the hole, whose
+//               own "swallow" effects come first); then it dies or is removed
 // For the player's ship the defaults are looked up as "player_<action>" first.
 // Lua can trigger any name, so mods can add their own actions, and listen to any with
 // effects.on(action, fn); those listeners run after the JSON effects.

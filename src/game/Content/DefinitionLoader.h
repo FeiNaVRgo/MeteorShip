@@ -1,12 +1,13 @@
 #ifndef METEORSHIP_DEFINITION_LOADER_H
 #define METEORSHIP_DEFINITION_LOADER_H
 
-// Reads the spell, turret, enemy and obstacle definitions from
-// assets/entities/<kind>/*.json, the chunk generators from assets/chunks/*.json, the
-// structures from assets/structures/*.json and the player ship file. A broken
-// definition is logged and skipped; the rest load.
+// Reads the spell, turret and enemy definitions from assets/entities/<kind>/*.json, the
+// chunk generators from assets/chunks/*.json, the structures from assets/structures/*.json
+// and the player ship file, and runs the body kinds' scripts. A broken definition is
+// logged and skipped; the rest load.
 
 #include <filesystem>
+#include <string>
 #include <vector>
 
 #include "game/Content/Definitions.h"
@@ -30,7 +31,10 @@ namespace ms::content {
         [[nodiscard]] std::vector<TurretDefinition> loadTurrets() const;
         [[nodiscard]] std::vector<EnemyDefinition> loadEnemies() const;
         [[nodiscard]] std::vector<ChunkGeneratorDefinition> loadChunkGenerators() const;
-        [[nodiscard]] std::vector<ObstacleDefinition> loadObstacles() const;
+        // Runs every script in scripts/lua/bodies (body kinds, defined with bodies.define;
+        // see Scripting/Bodies.h), each once, and returns every kind defined by then, by
+        // id. A script that fails is logged and skipped.
+        [[nodiscard]] std::vector<std::string> loadBodies() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 
         // Throws std::runtime_error naming the file and field when it is missing or wrong.

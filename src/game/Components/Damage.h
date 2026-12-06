@@ -27,7 +27,8 @@ namespace ms::components {
         Radioactive,
         Curse,
         Holy,
-        Bite
+        Bite,
+        Gravity // a black hole swallowing it
     };
 
     struct DamageAmount {

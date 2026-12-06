@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "engine/Components/Obstacle.h"
+#include "engine/Components/Immovable.h"
 #include "game/Components/Player.h"
 #include "engine/Components/Rigidbody.h"
 #include "engine/Components/Transform.h"
@@ -30,19 +30,19 @@ namespace ms::systems {
         const bool firstIsPlayer = ecs.hasComponent<components::Player>(first);
         const bool secondIsPlayer = ecs.hasComponent<components::Player>(second);
 
-        // The ship isn't pushed around by enemies, but an obstacle (a rock) moves for
-        // nobody: against one, the other side gives way, the ship too. Two obstacles
-        // push each other apart.
-        const bool firstIsObstacle = ecs.hasComponent<engine::components::Obstacle>(first);
-        const bool secondIsObstacle = ecs.hasComponent<engine::components::Obstacle>(second);
-        const bool againstObstacle = firstIsObstacle != secondIsObstacle;
-        const auto inverseMassOf = [againstObstacle](const bool hasBody, const bool isPlayer, const bool isObstacle) {
+        // The ship isn't pushed around by enemies, but something Immovable (a rock) moves
+        // for nobody: against one, the other side gives way, the ship too. Two immovable
+        // things push each other apart.
+        const bool firstIsImmovable = ecs.hasComponent<engine::components::Immovable>(first);
+        const bool secondIsImmovable = ecs.hasComponent<engine::components::Immovable>(second);
+        const bool againstImmovable = firstIsImmovable != secondIsImmovable;
+        const auto inverseMassOf = [againstImmovable](const bool hasBody, const bool isPlayer, const bool isImmovable) {
             if (!hasBody) return 0.f;
-            if (againstObstacle) return isObstacle ? 0.f : 1.f;
+            if (againstImmovable) return isImmovable ? 0.f : 1.f;
             return isPlayer ? 0.f : 1.f;
         };
-        const float firstInverseMass = inverseMassOf(firstHasBody, firstIsPlayer, firstIsObstacle);
-        const float secondInverseMass = inverseMassOf(secondHasBody, secondIsPlayer, secondIsObstacle);
+        const float firstInverseMass = inverseMassOf(firstHasBody, firstIsPlayer, firstIsImmovable);
+        const float secondInverseMass = inverseMassOf(secondHasBody, secondIsPlayer, secondIsImmovable);
         const float inverseMassSum = firstInverseMass + secondInverseMass;
         if (inverseMassSum == 0.f) {
             return false;

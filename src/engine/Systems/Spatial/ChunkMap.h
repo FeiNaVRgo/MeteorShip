@@ -39,17 +39,17 @@ namespace ms::engine::systems {
     // A common entity kept as what it takes to make it again, instead of whole: a few
     // dozen bytes instead of every component (see ChunkRecipes).
     struct EntityRecipe {
-        enum class Kind : std::uint8_t { Enemy, Scrap, Obstacle };
+        enum class Kind : std::uint8_t { Enemy, Scrap, Body };
         Kind kind = Kind::Enemy;
-        std::string id;          // Enemy, Obstacle: its definition
+        std::string id;          // Enemy: its definition; Body: its kind
         int value = 0;           // Scrap: what it is worth
         sf::Vector2f position;
         float rotation = 0.f;    // degrees
         sf::Vector2f velocity;   // px/s
-        float health = 0.f;      // Enemy, Obstacle: what it had left
+        float health = 0.f;      // Enemy, Body: what it had left
         float spin = 0.f;        // degrees per second
-        float scale = 1.f;       // Obstacle: its size
-        std::uint64_t seed = 0;  // Obstacle: its outline
+        float scale = 1.f;       // Body: its size
+        std::uint64_t seed = 0;  // Body: what its kind made it from
     };
 
     // Which entities an unloading chunk keeps as recipes, and how to make them again.
