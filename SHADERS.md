@@ -38,6 +38,22 @@ F2 cycles the screen through the final image, the scene, the glow, the bloom, th
 light buffer and the normals. F3 saves all of them as PNGs to the save folder's
 `screenshots/`.
 
+## Which GPU draws
+
+A laptop with two GPUs starts every program on the integrated one. So before its window
+opens, the game asks the kernel which GPUs there are (`/sys/class/drm`) and, when there is a
+second one beside the one the system started on (NVIDIA or AMD before Intel), sends OpenGL to
+it: with NVIDIA's driver by setting `__NV_PRIME_RENDER_OFFLOAD=1` and
+`__GLX_VENDOR_LIBRARY_NAME=nvidia`, with Mesa's (AMD, Intel, nouveau) by setting
+`DRI_PRIME=pci-<its PCI address>`. If the player set any of those themselves, they are left
+as they are. `game.log` says what was chosen and the GPU OpenGL draws on (`OpenGL draws on ...`).
+
+Settings → DRAWING (`graphics.gpu` in `settings.json`) is `"fastest"` (the default) or
+`"system"`, which leaves it to the system, to save battery. It applies on the next start.
+On Windows the game asks the NVIDIA and AMD drivers for the faster GPU instead (it exports
+`NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance`); the drivers' own
+settings decide there.
+
 ## The look (`assets/effects/look.json`)
 
 The game's art direction. Every key is optional.

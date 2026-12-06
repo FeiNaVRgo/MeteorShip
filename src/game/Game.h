@@ -5,6 +5,7 @@
 // backend) and the scenes, and runs the main loop.
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
@@ -32,6 +33,9 @@ namespace ms {
     class Game {
         engine::utility::SaveDirs saveDirs;
         engine::utility::Settings settings;
+        // which GPU draws, chosen before the window (and with it OpenGL) exists; the line
+        // preferGpu returned, logged once the log is open
+        std::string gpuChoice;
         // The Lua state must stay declared above everything that stores Lua objects
         // (worlds and their projectiles, event handlers, assets, BT nodes). Members are
         // destroyed in reverse order, so those are gone before the state closes.
@@ -57,6 +61,7 @@ namespace ms {
         engine::ui::FpsOverlay fps;
         std::vector<boost::signals2::scoped_connection> windowConnections;
         bool closeRequested = false;
+        std::string renderer;
 
         void initGraphics();
         void subscribeToWindowEvents();
@@ -96,6 +101,8 @@ namespace ms {
         void startPostEffects();
         engine::audio::AudioManager& getAudio() { return audio; }
         engine::utility::Settings& getSettings() { return settings; }
+        // the GPU OpenGL draws on, as its driver names it (GL_RENDERER)
+        [[nodiscard]] const std::string& getRenderer() const { return renderer; }
         // folders under the save directory; all paths are empty if none could be made
         [[nodiscard]] const engine::utility::SaveDirs& getSaveDirs() const { return saveDirs; }
         engine::EventBus& getEvents() { return events; }

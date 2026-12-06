@@ -12,6 +12,14 @@
         #define NOMINMAX
     #endif
     #include <windows.h>
+
+// A laptop's graphics drivers draw a program on its discrete GPU when the program
+// exports these (NVIDIA Optimus, AMD PowerXpress). Linux has nothing like them; there the
+// game picks the GPU itself before opening its window (engine/Graphics/GpuChoice.h).
+extern "C" {
+    __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
 #endif
 
 int main()

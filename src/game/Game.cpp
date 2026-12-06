@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <stdexcept>
+#include <string>
 
 #include "game/LuaBindings/lua_bindings.h"
 #include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
@@ -17,6 +18,7 @@
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
+#include "engine/Graphics/GpuChoice.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
@@ -60,6 +62,8 @@ namespace ms {
     Game::Game()
         : saveDirs(engine::utility::config_save_dir("MeteorShip").value_or({})),
           settings(saveDirs.settings / "settings.json"),
+          // before the window: OpenGL settles on a GPU when its first context is made
+          gpuChoice(engine::graphics::preferGpu(settings->graphics.gpu != "system")),
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
           sceneManager(worldBox.getWorlds()),
@@ -67,6 +71,7 @@ namespace ms {
         // if no save folder could be made, log next to the working directory instead
         engine::logging::open(saveDirs.logs.empty() ? std::filesystem::path("game.log") : saveDirs.logs / "game.log");
         engine::logging::info("MeteorShip starting, data folder {}", engine::utility::dataRoot().string());
+        engine::logging::info("GPU: {}", gpuChoice);
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
         collisionDetector.useBackend(settings->collision.backend);
 
@@ -107,6 +112,12 @@ namespace ms {
         (void)mainWindow.setActive(true);
         // necessary for the Nuklear UI to work
         if (!gladLoadGL()) throw std::runtime_error("Failed to load OpenGL functions (gladLoadGL)");
+        const auto text = [](const GLenum name) {
+            const auto* value = reinterpret_cast<const char*>(glGetString(name));
+            return std::string(value ? value : "unknown");
+        };
+        renderer = text(GL_RENDERER);
+        engine::logging::info("OpenGL draws on {} ({}, OpenGL {})", renderer, text(GL_VENDOR), text(GL_VERSION));
         glViewport(0, 0, static_cast<GLsizei>(mainWindow.getSize().x), static_cast<GLsizei>(mainWindow.getSize().y));
         ctx = nk_sfml_init(&mainWindow);
         nk_sfml_font_stash_begin(&atlas);

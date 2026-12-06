@@ -13,7 +13,9 @@
 
 namespace ms::scene_logic::scenes {
     SceneSettings::SceneSettings(Game& game, std::string name)
-        : SceneBase(game, std::move(name)) {
+        : SceneBase(game, std::move(name)),
+          // anything but "system" picked the fastest GPU (Game's constructor)
+          startedWith(game.getSettings()->graphics.gpu == "system" ? "system" : "fastest") {
         const auto buttonStyle = menuButtonSkin();
         ui.root = std::make_unique<engine::ui::UINode>();
 
@@ -31,11 +33,28 @@ namespace ms::scene_logic::scenes {
                                                                      : "CPU"};
         for (const auto& device : detector.getAvailableDeviceNames()) collisionOptions.push_back(device);
 
+        // which GPU draws (graphics.gpu): read when the game starts, so a change shows on the next start
+        auto& drawingLabel = ui.root->add(engine::ui::widgets::LabelWidget{
+                                              .text = "DRAWING",
+                                              .align = NK_TEXT_LEFT
+                                          }, {120.f, 28.f});
+        drawingLabel.below(title, 28.f, -110.f);
+        drawingDropdown = &ui.root->add(engine::ui::widgets::DropdownWidget{
+                         .options = {"FASTEST GPU", "SYSTEM DEFAULT"},
+                         .selected = game.getSettings()->graphics.gpu == "system" ? 1 : 0,
+                         .onSelectionChanged = [this](const int selected) {
+                             this->game.getSettings()->graphics.gpu = selected == 1 ? "system" : "fastest";
+                             showRenderer();
+                         },
+                         .itemHeight = 24
+                     }, {240.f, 28.f});
+        drawingDropdown->rightOf(drawingLabel, 8.f);
+
         auto& gpuLabel = ui.root->add(engine::ui::widgets::LabelWidget{
                                           .text = "COLLISION",
                                           .align = NK_TEXT_LEFT
                                       }, {120.f, 28.f});
-        gpuLabel.below(title, 28.f, -110.f);
+        gpuLabel.belowLeft(drawingLabel, 12.f);
 
         auto& gpuDropdown = ui.root->add(engine::ui::widgets::DropdownWidget{
                                             .options = std::move(collisionOptions),
@@ -76,21 +95,40 @@ namespace ms::scene_logic::scenes {
                      }, {240.f, 28.f})
             .rightOf(volumeLabel, 8.f);
 
+        rendererNote = &ui.root->add(engine::ui::widgets::LabelWidget{.text = "", .align = NK_TEXT_LEFT}, {480.f, 28.f});
+        rendererNote->belowLeft(volumeLabel, 12.f);
+        showRenderer();
+
         ui.root->add(engine::ui::widgets::ButtonWidget{
                          .text = "GRAPHICS",
                          .onClick = goTo("graphics_settings"),
                          .style = buttonStyle
-                     }, {180.f, 44.f}).alignToParent(engine::ui::Alignment::Center, {0.f, 14.f});
+                     }, {180.f, 44.f}).alignToParent(engine::ui::Alignment::Center, {0.f, 64.f});
 
         ui.root->add(engine::ui::widgets::ButtonWidget{
                          .text = "BACK",
                          .onClick = goTo("main_menu"),
                          .style = buttonStyle
-                     }, {180.f, 52.f}).alignToParent(engine::ui::Alignment::Center, {0.f, 80.f});
+                     }, {180.f, 52.f}).alignToParent(engine::ui::Alignment::Center, {0.f, 130.f});
     }
 
     void SceneSettings::init() {
         showActiveCollisionBackend();
+        // the graphics page's DEFAULTS may have changed it meanwhile
+        if (auto* dropdown = drawingDropdown ? drawingDropdown->getWidget<engine::ui::widgets::DropdownWidget>() : nullptr) {
+            dropdown->selected = game.getSettings()->graphics.gpu == "system" ? 1 : 0;
+        }
+        showRenderer();
+    }
+
+    void SceneSettings::showRenderer() {
+        if (!rendererNote) return;
+        auto* note = rendererNote->getWidget<engine::ui::widgets::LabelWidget>();
+        if (!note) return;
+        note->text = "NOW: " + game.getRenderer();
+        // the window is drawn on the GPU it started with
+        const std::string chosen = game.getSettings()->graphics.gpu == "system" ? "system" : "fastest";
+        if (chosen != startedWith) note->text += " (CHANGES ON RESTART)";
     }
 
     void SceneSettings::showActiveCollisionBackend() {
