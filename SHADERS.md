@@ -41,18 +41,26 @@ light buffer and the normals. F3 saves all of them as PNGs to the save folder's
 ## Which GPU draws
 
 A laptop with two GPUs starts every program on the integrated one. So before its window
-opens, the game asks the kernel which GPUs there are (`/sys/class/drm`) and, when there is a
-second one beside the one the system started on (NVIDIA or AMD before Intel), sends OpenGL to
-it: with NVIDIA's driver by setting `__NV_PRIME_RENDER_OFFLOAD=1` and
-`__GLX_VENDOR_LIBRARY_NAME=nvidia`, with Mesa's (AMD, Intel, nouveau) by setting
-`DRI_PRIME=pci-<its PCI address>`. If the player set any of those themselves, they are left
-as they are. `game.log` says what was chosen and the GPU OpenGL draws on (`OpenGL draws on ...`).
+opens, the game asks the kernel which GPUs there are (`/sys/class/drm`), puts them in order,
+fastest first (a card of its own, NVIDIA or AMD, before one built into the processor; the one
+the system started on first among equals), and sends OpenGL to the fastest:
 
-Settings → DRAWING (`graphics.gpu` in `settings.json`) is `"fastest"` (the default) or
-`"system"`, which leaves it to the system, to save battery. It applies on the next start.
-On Windows the game asks the NVIDIA and AMD drivers for the faster GPU instead (it exports
-`NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance`); the drivers' own
-settings decide there.
+| the GPU | how |
+|---|---|
+| the one the system started on | nothing to change |
+| another, with NVIDIA's driver | `__NV_PRIME_RENDER_OFFLOAD=1`, `__GLX_VENDOR_LIBRARY_NAME=nvidia` |
+| another, with Mesa's (AMD, Intel, nouveau) | `DRI_PRIME=pci-<its PCI address>`, `__GLX_VENDOR_LIBRARY_NAME=mesa` |
+
+If the player set any of those variables themselves, they are left as they are. `game.log`
+says what was chosen (`GPU: drawing on ...`) and the GPU OpenGL draws on (`OpenGL draws on ...`).
+
+Settings → DRAWING lists the GPUs by name, fastest first, with the fastest picked. Names come
+from NVIDIA's driver for its cards and from the PCI id list (`/usr/share/hwdata/pci.ids`, as
+`lspci` uses) for the rest. Picking another one saves its PCI address as `graphics.gpu` in
+`settings.json` (`"fastest"`, the default, follows whatever is fastest on the machine); it
+applies on the next start. On Windows the game asks the NVIDIA and AMD drivers for the faster
+GPU instead (it exports `NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance`), and
+the drivers' own settings decide there.
 
 ## The look (`assets/effects/look.json`)
 

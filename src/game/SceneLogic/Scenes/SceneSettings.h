@@ -5,8 +5,6 @@
 #ifndef METEORSHIP_SCENESETTINGS_H
 #define METEORSHIP_SCENESETTINGS_H
 
-#include <string>
-
 #include "game/SceneLogic/Scenes/SceneBase.h"
 
 namespace ms::scene_logic::scenes {
@@ -18,8 +16,6 @@ namespace ms::scene_logic::scenes {
         // the DRAWING dropdown and the line saying which GPU draws, owned by ui.root
         engine::ui::UINode* drawingDropdown = nullptr;
         engine::ui::UINode* rendererNote = nullptr;
-        // graphics.gpu as the game started with it, which decided the GPU in use
-        std::string startedWith;
         void showRenderer();
 
     public:

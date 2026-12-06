@@ -44,8 +44,8 @@ namespace ms::engine::utility {
             double normal_strength = 1.0;
             // shockwaves, chromatic flashes and other full-screen effects from actions
             bool screen_effects = true;
-            // which GPU draws, read at start (engine/Graphics/GpuChoice.h): "fastest" draws
-            // on a laptop's discrete GPU, "system" on whichever the system starts it on
+            // which GPU draws, read at start (engine/Graphics/GpuChoice.h): "fastest", or the
+            // PCI address of one picked on Settings -> DRAWING ("0000:01:00.0")
             std::string gpu = "fastest";
         } graphics;
 

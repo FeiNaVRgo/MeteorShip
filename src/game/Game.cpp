@@ -18,7 +18,6 @@
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
-#include "engine/Graphics/GpuChoice.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
@@ -63,7 +62,7 @@ namespace ms {
         : saveDirs(engine::utility::config_save_dir("MeteorShip").value_or({})),
           settings(saveDirs.settings / "settings.json"),
           // before the window: OpenGL settles on a GPU when its first context is made
-          gpuChoice(engine::graphics::preferGpu(settings->graphics.gpu != "system")),
+          gpuSetup(engine::graphics::chooseGpu(settings->graphics.gpu)),
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
           sceneManager(worldBox.getWorlds()),
@@ -71,7 +70,7 @@ namespace ms {
         // if no save folder could be made, log next to the working directory instead
         engine::logging::open(saveDirs.logs.empty() ? std::filesystem::path("game.log") : saveDirs.logs / "game.log");
         engine::logging::info("MeteorShip starting, data folder {}", engine::utility::dataRoot().string());
-        engine::logging::info("GPU: {}", gpuChoice);
+        engine::logging::info("GPU: {}", gpuSetup.summary);
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
         collisionDetector.useBackend(settings->collision.backend);
 

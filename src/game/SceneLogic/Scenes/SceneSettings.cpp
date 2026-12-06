@@ -5,17 +5,29 @@
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 
 #include "game/Game.h"
+#include "engine/Graphics/GpuChoice.h"
 #include "engine/Systems/Physics/OpenCLCollisionDetector.h"
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace ms::scene_logic::scenes {
+    namespace {
+        // wide enough for a GPU's full name ("NVIDIA GeForce RTX 3060 Laptop GPU")
+        constexpr float ControlWidth = 320.f;
+
+        // the dropdown's line for graphics.gpu: its GPU, else the fastest (the first)
+        int drawingIndex(const Game& game, const std::string& setting) {
+            const auto& gpus = game.getGpuSetup().gpus;
+            const auto* gpu = engine::graphics::resolveGpu(gpus, setting);
+            return gpu ? static_cast<int>(gpu - gpus.data()) : 0;
+        }
+    }
+
     SceneSettings::SceneSettings(Game& game, std::string name)
-        : SceneBase(game, std::move(name)),
-          // anything but "system" picked the fastest GPU (Game's constructor)
-          startedWith(game.getSettings()->graphics.gpu == "system" ? "system" : "fastest") {
+        : SceneBase(game, std::move(name)) {
         const auto buttonStyle = menuButtonSkin();
         ui.root = std::make_unique<engine::ui::UINode>();
 
@@ -33,21 +45,30 @@ namespace ms::scene_logic::scenes {
                                                                      : "CPU"};
         for (const auto& device : detector.getAvailableDeviceNames()) collisionOptions.push_back(device);
 
-        // which GPU draws (graphics.gpu): read when the game starts, so a change shows on the next start
+        // which GPU draws (graphics.gpu), fastest first and picked unless the player picks
+        // another; read when the game starts, so a change shows on the next start
+        std::vector<std::string> drawingOptions;
+        for (const auto& gpu : game.getGpuSetup().gpus) drawingOptions.push_back(gpu.name);
+        // nothing to choose from (not Linux, or the kernel lists none): the one drawing now
+        if (drawingOptions.empty()) drawingOptions.push_back(game.getRenderer().substr(0, game.getRenderer().find('/')));
         auto& drawingLabel = ui.root->add(engine::ui::widgets::LabelWidget{
                                               .text = "DRAWING",
                                               .align = NK_TEXT_LEFT
                                           }, {120.f, 28.f});
-        drawingLabel.below(title, 28.f, -110.f);
+        drawingLabel.below(title, 28.f, -150.f);
         drawingDropdown = &ui.root->add(engine::ui::widgets::DropdownWidget{
-                         .options = {"FASTEST GPU", "SYSTEM DEFAULT"},
-                         .selected = game.getSettings()->graphics.gpu == "system" ? 1 : 0,
+                         .options = std::move(drawingOptions),
+                         .selected = drawingIndex(game, game.getSettings()->graphics.gpu),
                          .onSelectionChanged = [this](const int selected) {
-                             this->game.getSettings()->graphics.gpu = selected == 1 ? "system" : "fastest";
+                             const auto& gpus = this->game.getGpuSetup().gpus;
+                             if (selected < 0 || static_cast<std::size_t>(selected) >= gpus.size()) return;
+                             // the fastest is kept as "fastest", so another machine picks its own
+                             this->game.getSettings()->graphics.gpu =
+                                 selected == 0 ? "fastest" : gpus[static_cast<std::size_t>(selected)].pciAddress;
                              showRenderer();
                          },
                          .itemHeight = 24
-                     }, {240.f, 28.f});
+                     }, {ControlWidth, 28.f});
         drawingDropdown->rightOf(drawingLabel, 8.f);
 
         auto& gpuLabel = ui.root->add(engine::ui::widgets::LabelWidget{
@@ -72,7 +93,7 @@ namespace ms::scene_logic::scenes {
                                                 showActiveCollisionBackend();
                                             },
                                             .itemHeight = 24
-                                        }, {240.f, 28.f});
+                                        }, {ControlWidth, 28.f});
         collisionDropdown = &gpuDropdown;
         gpuDropdown.rightOf(gpuLabel, 8.f);
 
@@ -92,10 +113,11 @@ namespace ms::scene_logic::scenes {
                              this->game.getAudio().setMasterVolume(volume);
                              this->game.getAudio().play("pickup", 1.f, 0.f);
                          }
-                     }, {240.f, 28.f})
+                     }, {ControlWidth, 28.f})
             .rightOf(volumeLabel, 8.f);
 
-        rendererNote = &ui.root->add(engine::ui::widgets::LabelWidget{.text = "", .align = NK_TEXT_LEFT}, {480.f, 28.f});
+        rendererNote = &ui.root->add(engine::ui::widgets::LabelWidget{.text = "", .align = NK_TEXT_LEFT},
+                                     {120.f + 8.f + ControlWidth, 28.f});
         rendererNote->belowLeft(volumeLabel, 12.f);
         showRenderer();
 
@@ -116,7 +138,7 @@ namespace ms::scene_logic::scenes {
         showActiveCollisionBackend();
         // the graphics page's DEFAULTS may have changed it meanwhile
         if (auto* dropdown = drawingDropdown ? drawingDropdown->getWidget<engine::ui::widgets::DropdownWidget>() : nullptr) {
-            dropdown->selected = game.getSettings()->graphics.gpu == "system" ? 1 : 0;
+            dropdown->selected = drawingIndex(game, game.getSettings()->graphics.gpu);
         }
         showRenderer();
     }
@@ -125,10 +147,13 @@ namespace ms::scene_logic::scenes {
         if (!rendererNote) return;
         auto* note = rendererNote->getWidget<engine::ui::widgets::LabelWidget>();
         if (!note) return;
-        note->text = "NOW: " + game.getRenderer();
-        // the window is drawn on the GPU it started with
-        const std::string chosen = game.getSettings()->graphics.gpu == "system" ? "system" : "fastest";
-        if (chosen != startedWith) note->text += " (CHANGES ON RESTART)";
+        // "NVIDIA GeForce RTX 3060 Laptop GPU/PCIe/SSE2": the name is what comes before the bus
+        const std::string& renderer = game.getRenderer();
+        note->text = "NOW: " + renderer.substr(0, renderer.find('/'));
+        // the window is drawn on the GPU picked at start; another one takes a restart
+        const auto& setup = game.getGpuSetup();
+        const auto* wanted = engine::graphics::resolveGpu(setup.gpus, game.getSettings()->graphics.gpu);
+        if (wanted && !setup.chosen.empty() && wanted->pciAddress != setup.chosen) note->text += " (RESTART TO SWITCH)";
     }
 
     void SceneSettings::showActiveCollisionBackend() {

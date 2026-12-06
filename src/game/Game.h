@@ -16,6 +16,7 @@
 #include "game/Content/ActionTable.h"
 #include "game/Content/Look.h"
 #include "engine/Events/EventBus.h"
+#include "engine/Graphics/GpuChoice.h"
 #include "engine/Graphics/RenderPipeline.h"
 #include "game/SceneLogic/SceneManager.h"
 #include "engine/Scripting/ScriptManager.h"
@@ -33,9 +34,9 @@ namespace ms {
     class Game {
         engine::utility::SaveDirs saveDirs;
         engine::utility::Settings settings;
-        // which GPU draws, chosen before the window (and with it OpenGL) exists; the line
-        // preferGpu returned, logged once the log is open
-        std::string gpuChoice;
+        // which GPU draws, chosen before the window (and with it OpenGL) exists; its
+        // summary is logged once the log is open
+        engine::graphics::GpuSetup gpuSetup;
         // The Lua state must stay declared above everything that stores Lua objects
         // (worlds and their projectiles, event handlers, assets, BT nodes). Members are
         // destroyed in reverse order, so those are gone before the state closes.
@@ -103,6 +104,8 @@ namespace ms {
         engine::utility::Settings& getSettings() { return settings; }
         // the GPU OpenGL draws on, as its driver names it (GL_RENDERER)
         [[nodiscard]] const std::string& getRenderer() const { return renderer; }
+        // the GPUs OpenGL could draw on, fastest first, and the one picked at start
+        [[nodiscard]] const engine::graphics::GpuSetup& getGpuSetup() const { return gpuSetup; }
         // folders under the save directory; all paths are empty if none could be made
         [[nodiscard]] const engine::utility::SaveDirs& getSaveDirs() const { return saveDirs; }
         engine::EventBus& getEvents() { return events; }
