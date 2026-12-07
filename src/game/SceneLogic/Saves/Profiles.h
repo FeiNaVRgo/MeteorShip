@@ -10,6 +10,9 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "game/SceneLogic/Saves/SaveData.h"
 
@@ -17,11 +20,19 @@ namespace ms::scene_logic::saves {
     // "2026-12-07 15:40", local time (UTC when the time zone can't be read)
     [[nodiscard]] std::string nowText();
 
+    // something a save file has just unlocked, for a run to announce
+    struct UnlockNews {
+        int profile = -1;
+        std::string kind; // "pilot", "turret", "spell"
+        std::string id;
+    };
+
     class Profiles {
         std::filesystem::path root;    // the saves folder
         std::filesystem::path backups; // where deleted save files go
         std::array<std::optional<ProfileData>, ProfileCount> profiles;
         int selectedIndex = -1;
+        std::vector<UnlockNews> news;
 
         [[nodiscard]] std::filesystem::path folderOf(int index) const;
         [[nodiscard]] static bool validIndex(int index) { return index >= 0 && index < ProfileCount; }
@@ -57,6 +68,12 @@ namespace ms::scene_logic::saves {
         bool saveRun(int index, int slot, const RunSave& run);
         // the slot emptied: its run file gone, the profile saved
         void eraseRun(int index, int slot);
+
+        // Unlocks it in that save file and writes the file; true when it was locked until now,
+        // and then it is also news (takeNews) for the run to announce.
+        bool unlock(int index, std::string_view kind, std::string_view id);
+        // what was unlocked since the last call, oldest first
+        [[nodiscard]] std::vector<UnlockNews> takeNews() { return std::exchange(news, {}); }
     };
 }
 

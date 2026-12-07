@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
@@ -38,7 +39,7 @@ namespace ms::scene_logic::scenes {
 
         inventory::Inventory inventory;
         ui::InventoryPanel inventoryPanel{inventory};
-        Catalog catalog;
+        const Catalog& catalog; // the game's
         EntityFactory factory;
         // the inventory with nothing in it, put back at the start of every run before the
         // pilot's kit goes in, so purchases and pickups don't carry over into the next one
@@ -61,8 +62,14 @@ namespace ms::scene_logic::scenes {
         float timeCounted = 0.f;    // of stats.timeSurvived, what is in the save file's play time
         WaveSpawner waves;
         int scrap = 0; // dropped by enemies, spent in the shop
-        // what loot may drop this run; empty: everything (the save file's unlocks go here)
+        // what loot may drop and the shop may offer: what the save file has unlocked
         LootAvailability lootAvailable;
+        // "Unlocked: ..." news on screen, newest last
+        struct Toast {
+            std::string text;
+            float timeLeft = 0.f;
+        };
+        std::vector<Toast> toasts;
         float scrapFraction = 0.f; // what the pilot's scrap_gain added beyond whole pieces, so far
 
         // the shop between waves: it opens when a wave is cleared and holds the
@@ -127,6 +134,18 @@ namespace ms::scene_logic::scenes {
         void countPlayTime();
         // the ship was lost: the save file's records, and the slot's run is gone
         void recordRunLost();
+
+        // ---- unlocks (saves/Unlocks.h, unlocks.rule) ----
+        // whether loot and the shop may give it: open from the start, or unlocked
+        [[nodiscard]] bool isAvailable(LootDrop::Kind kind, std::string_view id) const;
+        // runs the unlock rules for this run's save file; what they unlock is announced
+        void checkUnlocks();
+        // the save file's news as toasts, with the "unlock" action
+        void announceUnlocks();
+        // notes in the save file that the player had it (the collection shows it as found)
+        void markFound(std::string_view kind, std::string_view id);
+        void markFound(const inventory::Spell& spell);
+        void markFound(const inventory::Turret& turret);
         // where a roll of loot happens: the wave, how far out `position` is, and whether it
         // was dropped by something in space (a chunk's) rather than by a wave
         [[nodiscard]] LootContext lootContext(sf::Vector2f position, bool inSpace) const;

@@ -9,5 +9,6 @@
   "stats": {
     "mana_drain": 20
   },
-  "spawn": { "tiers": [3, 4, 5, 6], "weights": [0.5, 1, 1, 1] }
+  "spawn": { "tiers": [3, 4, 5, 6], "weights": [0.5, 1, 1, 1] },
+  "locked": "Clear 20 waves in all"
 }

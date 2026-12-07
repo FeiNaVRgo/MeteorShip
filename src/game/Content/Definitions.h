@@ -58,6 +58,9 @@ namespace ms::content {
         static constexpr int DefaultPrice = 25;
         int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
         SpawnTiers spawn;              // "spawn"
+        // "locked": how a save file unlocks it (shown in the collection); empty: open from
+        // the start. Until unlocked it never drops and isn't sold.
+        std::string locked;
     };
 
     struct TurretDefinition {
@@ -69,6 +72,7 @@ namespace ms::content {
         static constexpr int DefaultPrice = 80;
         int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
         SpawnTiers spawn;              // "spawn"
+        std::string locked;            // "locked", as for spells
     };
 
     // One line of a loot table: what it gives when it is picked, and how often against the

@@ -12,6 +12,7 @@
 #include "engine/Utility/FileIO.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/SaveState/Serialization.h"
+#include "game/SceneLogic/Saves/Unlocks.h"
 
 namespace ms::scene_logic::saves {
     namespace savestate = engine::utility::savestate;
@@ -144,6 +145,15 @@ namespace ms::scene_logic::saves {
         profile->slots[static_cast<std::size_t>(slot)] = run.summary;
         profile->lastPlayed = run.summary.savedAt;
         return save(index);
+    }
+
+    bool Profiles::unlock(const int index, const std::string_view kind, const std::string_view id) {
+        auto* profile = get(index);
+        if (!profile || !saves::unlock(*profile, kind, id)) return false;
+        engine::logging::info("Save file {} unlocked {} '{}'", index + 1, kind, id);
+        news.push_back({.profile = index, .kind = std::string(kind), .id = std::string(id)});
+        (void)save(index);
+        return true;
     }
 
     void Profiles::eraseRun(const int index, const int slot) {

@@ -12,5 +12,6 @@
   "stats": {
     "mana_drain": 10
   },
-  "spawn": { "tiers": [3, 4, 5, 6], "weights": [0.5, 1, 1, 1] }
+  "spawn": { "tiers": [3, 4, 5, 6], "weights": [0.5, 1, 1, 1] },
+  "locked": "Clear wave 8"
 }

@@ -14,6 +14,10 @@
 #include "engine/Utility/Reflection.h"
 #include "engine/nuklear_config.h"
 #include "game/Game.h"
+#include "game/SceneLogic/Catalog.h"
+#include "game/SceneLogic/Saves/Profiles.h"
+#include "game/SceneLogic/Saves/Unlocks.h"
+#include "game/Scripting/Unlocks.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
@@ -25,18 +29,16 @@ namespace ms::scene_logic::scenes {
         const nk_color HeadingColor = nk_rgb(120, 150, 200);
         const nk_color BetterColor = nk_rgb(110, 220, 120);
         const nk_color WorseColor = nk_rgb(230, 110, 100);
+        const nk_color LockedColor = nk_rgb(230, 180, 90);
 
-        // "pulse_turret" -> "Pulse turret": until the menus can reach the catalog's names
-        std::string readable(const std::string& id) {
-            std::string text = id;
-            std::ranges::replace(text, '_', ' ');
-            if (!text.empty() && text.front() >= 'a' && text.front() <= 'z') text.front() = static_cast<char>(text.front() - 'a' + 'A');
-            return text;
-        }
-
-        std::string list(const std::vector<std::string>& ids) {
+        // the items' names, as the catalog has them
+        std::string list(const Catalog& catalog, const std::vector<std::string>& ids, const bool turrets) {
             std::string text;
-            for (const auto& id : ids) text += (text.empty() ? "" : ", ") + readable(id);
+            for (const auto& id : ids) {
+                const auto* turret = turrets ? catalog.findTurret(id) : nullptr;
+                const auto* spell = turrets ? nullptr : catalog.findSpell(id);
+                text += (text.empty() ? "" : ", ") + (turret ? turret->getName() : spell ? spell->getName() : id);
+            }
             return text;
         }
 
@@ -65,17 +67,27 @@ namespace ms::scene_logic::scenes {
         }
     }
 
-    ScenePilotSelect::ScenePilotSelect(Game& game, std::string name) : SceneBase(game, std::move(name)) {}
-
-    ScenePilotSelect::Card ScenePilotSelect::makeCard(scripting::PilotInfo pilot) const {
-        Card card;
+    PilotLook pilotLook(const engine::utility::AssetManager& assets, const scripting::PilotInfo& pilot) {
         auto [sprite, tint] = shipLook(pilot.ship);
         if (!pilot.portrait.empty()) {
             sprite = pilot.portrait;
             tint = sf::Color::White;
         }
-        if (const auto* found = game.getAssetManager().findSprite(sprite)) card.image = found->createInstance();
+        PilotLook look{.image = std::nullopt, .tint = tint};
+        if (const auto* found = assets.findSprite(sprite)) look.image = found->createInstance();
+        return look;
+    }
+
+    ScenePilotSelect::ScenePilotSelect(Game& game, std::string name) : SceneBase(game, std::move(name)) {}
+
+    ScenePilotSelect::Card ScenePilotSelect::makeCard(scripting::PilotInfo pilot) const {
+        Card card;
+        auto [image, tint] = pilotLook(game.getAssetManager(), pilot);
+        card.image = std::move(image);
         card.tint = tint;
+        // locked in the save file this run goes into (a run without one has every pilot)
+        const auto* profile = game.getProfiles().get(game.getRunSetup().profile);
+        card.locked = !saves::isAvailable(profile, saves::PilotKind, pilot.id, pilot.locked);
 
         const auto& ship = pilot.shipStats;
         const auto& run = pilot.stats;
@@ -98,8 +110,9 @@ namespace ms::scene_logic::scenes {
         if (!pilot.turrets && !pilot.spells) {
             card.kit = "Standard kit";
         } else {
-            const auto turrets = list(pilot.turrets.value_or(std::vector<std::string>{}));
-            const auto spells = list(pilot.spells.value_or(std::vector<std::string>{}));
+            const auto& catalog = game.getCatalog();
+            const auto turrets = list(catalog, pilot.turrets.value_or(std::vector<std::string>{}), true);
+            const auto spells = list(catalog, pilot.spells.value_or(std::vector<std::string>{}), false);
             card.kit = turrets.empty() && spells.empty() ? "Nothing"
                      : spells.empty()                    ? turrets
                      : turrets.empty()                   ? spells
@@ -113,6 +126,10 @@ namespace ms::scene_logic::scenes {
         chosen.reset();
         backPressed = false;
         cards.clear();
+        // what the save file has earned by now is unlocked before the cards say otherwise
+        if (game.getProfiles().get(game.getRunSetup().profile)) {
+            (void)scripting::checkUnlocks(game.getScripts().state(), game.getProfiles(), game.getRunSetup().profile);
+        }
         for (auto& pilot : scripting::listPilots(game.getScripts().state())) cards.push_back(makeCard(std::move(pilot)));
     }
 
@@ -145,8 +162,9 @@ namespace ms::scene_logic::scenes {
             engine::ui::weightedRow(ctx, 64.f, {0.36f, 0.28f, 0.36f},
                 [&] { nk_spacing(ctx, 1); },
                 [&] {
+                    // a locked pilot's ship is a dark shape
                     nk_image_color(ctx, engine::ui::subImage(card.image->sprite),
-                                   nk_rgba(card.tint.r, card.tint.g, card.tint.b, card.tint.a));
+                                   card.locked ? nk_rgba(40, 40, 48, 255) : nk_rgba(card.tint.r, card.tint.g, card.tint.b, card.tint.a));
                 },
                 [&] { nk_spacing(ctx, 1); });
         }
@@ -166,7 +184,12 @@ namespace ms::scene_logic::scenes {
         nk_label_colored_wrap(ctx, card.kit.c_str(), TextColor);
 
         nk_layout_row_dynamic(ctx, 36.f, 1);
-        if (engine::ui::button(ctx, "FLY", &skin)) chosen = pilot.id;
+        if (card.locked) {
+            // what it takes, in place of the button
+            nk_label_colored_wrap(ctx, ("LOCKED: " + pilot.locked).c_str(), LockedColor);
+        } else if (engine::ui::button(ctx, "FLY", &skin)) {
+            chosen = pilot.id;
+        }
         nk_group_end(ctx);
     }
 

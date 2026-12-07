@@ -27,6 +27,8 @@ namespace ms::scene_logic {
             }
             catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
             catalog.loot.addSpell(definition.id, definition.type, definition.spawn);
+            catalog.playerSpells.push_back(definition.id);
+            if (!definition.locked.empty()) catalog.lockedHints.insert_or_assign("spell:" + definition.id, definition.locked);
             // only the starter kit is in the inventory from the start; the rest is found or bought
             if (definition.starting) catalog.startingSpells.push_back(definition.id);
         }
@@ -52,6 +54,8 @@ namespace ms::scene_logic {
             }
             catalog.shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
             catalog.loot.addTurret(definition.id, definition.spawn);
+            catalog.playerTurrets.push_back(definition.id);
+            if (!definition.locked.empty()) catalog.lockedHints.insert_or_assign("turret:" + definition.id, definition.locked);
             if (definition.starting) catalog.startingTurrets.push_back(definition.id);
         }
         for (auto& table : loader.loadLootTables()) catalog.loot.addTable(std::move(table));
@@ -73,6 +77,7 @@ namespace ms::scene_logic {
         // and scripts/lua/pilots, once
         (void)loader.loadBodies();
         (void)loader.loadPilots();
+        loader.loadUnlockRules();
         catalog.structures = loader.loadStructures();
         return catalog;
     }
@@ -141,6 +146,13 @@ namespace ms::scene_logic {
         loot.forEachTable([&](const content::LootTableDefinition& table) {
             for (const auto& entry : table.entries) check(table.id, entry);
         });
+    }
+
+    std::string_view Catalog::lockedHint(const LootDrop::Kind kind, const std::string_view id) const {
+        if (kind == LootDrop::Kind::Scrap) return {};
+        const auto key = std::string(kind == LootDrop::Kind::Spell ? "spell:" : "turret:") + std::string(id);
+        const auto found = lockedHints.find(key);
+        return found == lockedHints.end() ? std::string_view{} : std::string_view(found->second);
     }
 
     const inventory::Spell* Catalog::findSpell(const std::string_view id) const { return find(spells, id); }

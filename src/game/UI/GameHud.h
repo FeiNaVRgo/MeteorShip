@@ -147,6 +147,8 @@ namespace ms::ui {
         void drawStatus(nk_context* ctx, sf::Vector2u window, const StatusView& view) const;
         // the pilot's abilities and their cooldowns, just above the status bar
         void drawAbilities(nk_context* ctx, sf::Vector2u window, std::span<const AbilityReading> abilities) const;
+        // news for the player ("UNLOCKED spell: Arc Lance"), top centre, one line each
+        void drawNews(nk_context* ctx, sf::Vector2u window, std::span<const std::string> lines) const;
         // F1: numbers for chasing performance problems
         void drawDebug(nk_context* ctx, sf::Vector2u window, const DebugView& view) const;
         // F1: the chunk tags, behind every other window

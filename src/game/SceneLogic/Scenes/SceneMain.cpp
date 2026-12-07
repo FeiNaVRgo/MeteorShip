@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <exception>
+#include <format>
 #include <memory>
 #include <sstream>
 #include <utility>
@@ -35,6 +36,8 @@
 #include "game/Game.h"
 #include "game/Scripting/Bodies.h"
 #include "game/Scripting/Pilots.h"
+#include "game/Scripting/Unlocks.h"
+#include "game/SceneLogic/Saves/Unlocks.h"
 #include "game/Graphics/OffscreenIndicators.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Drawing/DrawingSystem.h"
@@ -70,7 +73,7 @@ namespace ms::scene_logic::scenes {
 
     SceneMain::SceneMain(Game& game, std::string name)
         : SceneBase(game, std::move(name)),
-          catalog(Catalog::load(content::DefinitionLoader{game.getScripts(), game.getAssetManager()})),
+          catalog(game.getCatalog()),
           factory(game, world, catalog),
           waves(game, *world, catalog, factory),
           hud(menuButtonSkin()) {
@@ -83,6 +86,11 @@ namespace ms::scene_logic::scenes {
             throwItem(source, releasedAt);
         });
         shop.setCatalog(catalog.getShopItems());
+        // locked things (in this run's save file) never drop and aren't sold
+        lootAvailable = [this](const LootDrop::Kind kind, const std::string_view id) { return isAvailable(kind, id); };
+        shop.setAvailable([this](const ShopItemKind kind, const std::string& id) {
+            return isAvailable(kind == ShopItemKind::Turret ? LootDrop::Kind::Turret : LootDrop::Kind::Spell, id);
+        });
         // what the shop offers comes from the "shop" loot table, when there is one
         if (catalog.getLoot().hasTable("shop")) {
             shop.setPicker([this](const std::size_t count) { return pickShopOffers(count); });
@@ -175,6 +183,7 @@ namespace ms::scene_logic::scenes {
         listen<engine::Event::PlayerDied>([this](const engine::Event::PlayerDied&) { enterGameOver(); });
         listen<engine::Event::WaveStarted>([this](const engine::Event::WaveStarted& e) {
             runPilotHook(engine::ecs::NullEntity, e.wave, false);
+            checkUnlocks();
         });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             using Key = sf::Keyboard::Key;
@@ -283,6 +292,58 @@ namespace ms::scene_logic::scenes {
             }
             // the slot holds the run from its first moment: Continue starts it over
             saveRun();
+        }
+        // what the ship starts with counts as found
+        markFound(saves::PilotKind, pilotId);
+        const auto kit = inventory.saveLoadout();
+        for (const auto& spell : kit.spells) {
+            if (spell) markFound(*spell);
+        }
+        for (const auto& turret : kit.turrets) {
+            if (turret) markFound(*turret);
+        }
+        toasts.clear();
+        checkUnlocks();
+    }
+
+    bool SceneMain::isAvailable(const LootDrop::Kind kind, const std::string_view id) const {
+        return saves::isAvailable(profile(), kind == LootDrop::Kind::Turret ? saves::TurretKind : saves::SpellKind, id,
+                                  catalog.lockedHint(kind, id));
+    }
+
+    void SceneMain::checkUnlocks() {
+        if (runProfile < 0) return;
+        (void)scripting::checkUnlocks(game.getScripts().state(), game.getProfiles(), runProfile);
+    }
+
+    void SceneMain::announceUnlocks() {
+        for (const auto& [index, kind, id] : game.getProfiles().takeNews()) {
+            if (index != runProfile) continue;
+            std::string name = id;
+            if (kind == saves::SpellKind) {
+                if (const auto* spell = catalog.findSpell(id)) name = spell->getName();
+            } else if (kind == saves::TurretKind) {
+                if (const auto* turret = catalog.findTurret(id)) name = turret->getName();
+            } else if (const auto pilot = scripting::readPilot(game.getScripts().state(), id)) {
+                name = pilot->name;
+            }
+            constexpr float ToastSeconds = 5.f;
+            toasts.push_back({.text = std::format("UNLOCKED {}: {}", kind, name), .timeLeft = ToastSeconds});
+            systems::triggerAction(*world, "unlock", engine::ecs::NullEntity);
+        }
+    }
+
+    void SceneMain::markFound(const std::string_view kind, const std::string_view id) {
+        if (auto* saveFile = profile(); saveFile && !id.empty()) (void)saves::markFound(*saveFile, kind, id);
+    }
+
+    void SceneMain::markFound(const inventory::Spell& spell) { markFound(saves::SpellKind, spell.getId()); }
+
+    void SceneMain::markFound(const inventory::Turret& turret) {
+        markFound(saves::TurretKind, turret.getId());
+        // its spells came with it
+        for (const auto& spell : turret.getSpells()) {
+            if (spell) markFound(*spell);
         }
     }
 
@@ -464,6 +525,9 @@ namespace ms::scene_logic::scenes {
         ++saveFile->counters["deaths"];
         auto& bestWave = saveFile->counters["best_wave." + pilotId];
         bestWave = std::max(bestWave, wave);
+        // a rule may wait for a lost run (or the records it set)
+        checkUnlocks();
+        announceUnlocks();
         // the run is over: the slot is free again (and the save file is written)
         game.getProfiles().eraseRun(runProfile, runSlot);
         runProfile = runSlot = -1;
@@ -601,6 +665,9 @@ namespace ms::scene_logic::scenes {
         // "Main menu" switched scenes: this scene is torn down, draw nothing more
         if (game.getSceneManager().getCurrentScene() != this) return;
         runShopAction();
+        announceUnlocks();
+        for (auto& toast : toasts) toast.timeLeft -= elapsedTime;
+        std::erase_if(toasts, [](const Toast& toast) { return toast.timeLeft <= 0.f; });
         debugOverlay.addFrame(elapsedTime);
 
         if (state == State::Playing) {
@@ -643,6 +710,11 @@ namespace ms::scene_logic::scenes {
         // shop's offers are in
         if (director.betweenWaves() && director.waveNumber() > savedWave) {
             savedWave = director.waveNumber();
+            if (auto* saveFile = profile()) {
+                ++saveFile->counters["waves_cleared"];
+                saveFile->bestWave = std::max(saveFile->bestWave, savedWave);
+            }
+            checkUnlocks();
             saveRun();
         }
         waves.update(deltaTime, shopOpen, player);
@@ -672,8 +744,12 @@ namespace ms::scene_logic::scenes {
             if (definition && position) factory.dropLoot(*definition, *position, lootContext(*position, inSpace));
             // the pilot's on_kill, while the enemy is still there to look at
             if (event.killer == player && player != engine::ecs::NullEntity) {
-                if (auto* saveFile = profile()) ++saveFile->counters["kills." + enemyId];
+                if (auto* saveFile = profile()) {
+                    ++saveFile->counters["kills." + enemyId];
+                    ++saveFile->counters["kills"];
+                }
                 runPilotHook(event.entity, 0, true);
+                checkUnlocks();
             }
         }
         // a body's kind may leave something behind (a rock its scrap and smaller rocks)
@@ -710,6 +786,8 @@ namespace ms::scene_logic::scenes {
         } else {
             return false;
         }
+        if (pickup.spell) markFound(*pickup.spell);
+        if (pickup.turret) markFound(*pickup.turret);
         inventoryPanel.showMessage("Picked up " + name + ".");
         systems::triggerAction(*world, "pickup", player);
         engine::logging::info("Picked up {}", name);
@@ -775,11 +853,15 @@ namespace ms::scene_logic::scenes {
     bool SceneMain::deliver(const ShopItem& item) {
         if (item.kind == ShopItemKind::Spell) {
             const auto* spell = catalog.findSpell(item.id);
-            return spell && inventory.storeSpell(*spell);
+            if (!spell || !inventory.storeSpell(*spell)) return false;
+            markFound(*spell);
+            return true;
         }
         // a turret comes with its usual spells loaded
         const auto* turret = catalog.findTurret(item.id);
-        return turret && inventory.storeTurret(*turret);
+        if (!turret || !inventory.storeTurret(*turret)) return false;
+        markFound(*turret);
+        return true;
     }
 
     void SceneMain::runShopAction() {
@@ -913,6 +995,11 @@ namespace ms::scene_logic::scenes {
                                            .active = ability.active});
             }
             hud.drawAbilities(ctx, window, abilityReadings);
+        }
+        if (!toasts.empty()) {
+            std::vector<std::string> lines;
+            for (const auto& toast : toasts) lines.push_back(toast.text);
+            hud.drawNews(ctx, window, lines);
         }
         if (world->debugDraw) debugOverlay.draw(ctx, hud, *world, game.getMainWindow());
         // "Press E to pick up ..." over the item the ship is next to (under the shop)

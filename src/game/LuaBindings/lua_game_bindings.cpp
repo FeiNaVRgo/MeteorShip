@@ -1,6 +1,7 @@
 #include "game/LuaBindings/lua_game_bindings.h"
 #include "engine/LuaBindings/sol_optional_compat.h"
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -12,6 +13,8 @@
 #include "engine/Graphics/RenderPipeline.h"
 #include "game/LuaBindings/lua_effects_bindings.h"
 #include "game/LuaBindings/lua_pilot_bindings.h"
+#include "game/LuaBindings/lua_save_bindings.h"
+#include "game/Scripting/Unlocks.h"
 #include "game/SceneLogic/SceneManager.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
 #include "engine/Utility/AssetManager.h"
@@ -26,6 +29,7 @@ namespace ms::scripting {
         lua_event_bind(lua);
         lua_world_bind(lua);
         lua_pilot_bind(lua);   // pilots.define and what a pilot's functions get
+        lua_save_bind(lua);    // unlocks.rule and SaveFile
 
         lua.new_usertype<scene_logic::scenes::SceneBase>("Scene", sol::no_constructor,
             "name", sol::property(&scene_logic::scenes::SceneBase::getName),
@@ -87,6 +91,13 @@ namespace ms::scripting {
 
         lua.new_usertype<Game>("Game", sol::no_constructor,
             "run_setup", sol::property([](Game& game) { return &game.getRunSetup(); }),
+            // the save file the run (or the menus) are in; nil without one
+            "profile", sol::property([](Game& game) -> std::optional<SaveFileRef> {
+                auto& profiles = game.getProfiles();
+                const int index = game.getRunSetup().profile >= 0 ? game.getRunSetup().profile : profiles.selected();
+                if (!profiles.get(index)) return std::nullopt;
+                return SaveFileRef{.profiles = &profiles, .index = index};
+            }),
             "render", sol::property([](Game& game) { return &game.getRenderPipeline().settings; }),
             "main_window", sol::property(&Game::getMainWindow),
             "event_handler", sol::property(&Game::getEvents),

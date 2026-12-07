@@ -68,6 +68,9 @@
   "shop_buy": [
     { "sound": "pickup", "volume": 0.8 }
   ],
+  "unlock": [
+    { "sound": "wave", "volume": 0.7 }
+  ],
   "shop_repair": [
     { "sound": "pickup", "volume": 0.8 }
   ],

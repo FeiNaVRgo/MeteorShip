@@ -41,6 +41,7 @@ pilots.define("vex", {
     name = "Vex",
     description = "Fast, fragile, and never where you aimed. Kills bring the next Blink closer.",
     ship = "interceptor",
+    locked = "Clear wave 5", -- scripts/lua/unlocks/unlocks.lua says when
     stats = { hull = 0.75, speed = 1.2, handling = 1.25, fire_rate = 1.1 },
     loadout = { turrets = { "repeater" }, spells = { "keen_edge", "ricochet_shard" } },
     abilities = {
@@ -70,6 +71,7 @@ pilots.define("bastion", {
     name = "Bastion",
     description = "Heavy plating: no single hit takes more than " .. HIT_CAP .. ". Bulwark shrugs off everything for a while.",
     ship = "bulwark",
+    locked = "Destroy 3 gunships",
     stats = { hull = 1.4, speed = 0.85, handling = 0.8, damage = 1.15, pickup_range = 1.2 },
     loadout = { turrets = { "scatter_cannon" }, spells = { "heavy_payload", "mend" } },
     abilities = {

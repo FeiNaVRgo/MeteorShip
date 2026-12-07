@@ -10,6 +10,9 @@
 #include "game/LuaBindings/lua_bindings.h"
 #include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
 #include "game/SceneLogic/Scenes/SceneMain.h"
+#include "game/Content/DefinitionLoader.h"
+#include "game/SceneLogic/Catalog.h"
+#include "game/SceneLogic/Scenes/SceneCollection.h"
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 #include "game/SceneLogic/Scenes/SceneRunSlots.h"
@@ -92,12 +95,16 @@ namespace ms {
         audio.loadSounds(engine::utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
+        // the definitions (which draw turret sprites, so after the assets) and the save files
+        catalog = std::make_unique<scene_logic::Catalog>(
+            scene_logic::Catalog::load(content::DefinitionLoader{scripts, assetManager}));
         profiles.load();
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
         sceneManager.addScene<scene_logic::scenes::SceneMainMenu>(*this, "main_menu");
         sceneManager.addScene<scene_logic::scenes::ScenePilotSelect>(*this, "pilot_select");
         sceneManager.addScene<scene_logic::scenes::SceneSaveFiles>(*this, "save_files");
         sceneManager.addScene<scene_logic::scenes::SceneRunSlots>(*this, "run_slots");
+        sceneManager.addScene<scene_logic::scenes::SceneCollection>(*this, "collection");
         sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
         sceneManager.addScene<scene_logic::scenes::SceneGraphicsSettings>(*this, "graphics_settings");
         sceneManager.changeScene("main_menu");

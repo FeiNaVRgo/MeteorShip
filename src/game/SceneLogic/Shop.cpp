@@ -23,7 +23,9 @@ namespace ms::scene_logic {
                 const bool offered = std::ranges::any_of(offers, [&](const ShopOffer& offer) {
                     return offer.item.kind == kind && offer.item.id == id;
                 });
-                if (item != catalog.end() && !offered && offers.size() < OfferCount) offers.push_back({*item, false});
+                if (item != catalog.end() && !offered && offerable(*item) && offers.size() < OfferCount) {
+                    offers.push_back({*item, false});
+                }
             }
             if (!offers.empty()) return;
         }
@@ -32,8 +34,9 @@ namespace ms::scene_logic {
         std::iota(order.begin(), order.end(), std::size_t{0});
         std::ranges::shuffle(order, random);
         offers.clear();
-        for (std::size_t i = 0; i < std::min(OfferCount, order.size()); ++i) {
-            offers.push_back({catalog[order[i]], false});
+        for (const std::size_t index : order) {
+            if (offers.size() >= OfferCount) break;
+            if (offerable(catalog[index])) offers.push_back({catalog[index], false});
         }
     }
 

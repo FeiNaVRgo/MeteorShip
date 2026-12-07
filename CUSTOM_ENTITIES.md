@@ -543,7 +543,9 @@ pilots.define("vex", {
 ```
 
 Everything but the id is optional, and `pilots.define` raises an error naming the pilot for
-anything it can't use (a stat it doesn't know, an ability without `use`).
+anything it can't use (a stat it doesn't know, an ability without `use`). `locked = "Clear
+wave 5"` keeps the pilot locked in each save file until an unlock rule says otherwise (see
+Unlocks).
 
 **stats** multiply the ship's (1 = no change, 1.2 = 20% more):
 
@@ -625,9 +627,57 @@ changed on a body after `make` (a body kind with `keep_whole` is made again from
 and seed), shots in flight, and pickups a script made with its own `on_collect`.
 
 A spell, turret or enemy whose definition is gone when a run is carried on is left out
-(logged). From Lua, `game.run_setup` says what the next run is (`pilot`, `profile` and
+(logged). What the save file has unlocked and found is kept in `profile.json` too (see Unlocks).
+From Lua, `game.run_setup` says what the next run is (`pilot`, `profile` and
 `slot`, numbered from 1 like the files, 0 for a run that isn't saved, and `resume`); set it
 and change to the `"main"` scene to start or carry on a run.
+
+## Unlocks
+
+Each save file unlocks things as it goes. A pilot, turret or spell is **locked** when its
+definition has a `"locked"` hint (`locked = "..."` in `pilots.define`, `"locked": "..."` in a
+spell or turret file): the text says how to unlock it, and the collection shows it. Until the
+save file unlocks it, it never drops, the shop never offers it, and a locked pilot can't be
+flown (the pilot select shows the hint in place of FLY). Things without a hint are open from
+the start. A run without a save file (one started from Lua) has everything. Starting kits
+(a pilot's `loadout`, `"starting"` items) are given whatever their locks.
+
+When it is unlocked is up to Lua: **unlock rules**, in any file in `scripts/lua/unlocks/`
+(`scripts/lua/unlocks/unlocks.lua` has the shipped ones):
+
+```lua
+unlocks.rule("pilot", "vex", function(save) return save.best_wave >= 5 end)
+unlocks.rule("spell", "seeker_missile", function(save) return save:counter("kills.gunship") >= 10 end)
+```
+
+The game runs the rules of what a save file hasn't unlocked yet when a run starts, when the
+ship kills an enemy, when a wave starts or is cleared, when the run is lost, and when the
+pilot select or the collection opens; one that returns true unlocks its thing for good, and
+the run shows "UNLOCKED spell: Seeker Missile" (and triggers the `"unlock"` action, a sound
+in `actions.json`). A rule that fails is logged once and counts as not yet. A rule defined
+again (F5) replaces the old one.
+
+A rule's `save` (and `game.profile`, the save file of the run or the menus, nil without one)
+is a **SaveFile**:
+
+| field or method                 | what                                                         |
+|---------------------------------|--------------------------------------------------------------|
+| `name`                          | the save file's name                                         |
+| `best_score`, `best_wave`       | best over every run (`best_wave`: most waves cleared in one) |
+| `runs_started`, `runs_lost`, `play_time` | so far (play time in seconds)                       |
+| `save:counter(name)`            | a counter, 0 when it was never counted: `kills`, `kills.<enemy>`, `waves_cleared`, `deaths`, `runs.<pilot>`, `best_wave.<pilot>`, or one a script keeps |
+| `save:add(name [, amount])`     | adds to a counter (1 by default) and returns it; kept with the save file |
+| `save:unlock(kind, id)`         | unlocks it now (true when it was locked until now): `kind` is `"pilot"`, `"turret"` or `"spell"` |
+| `save:has_unlocked(kind, id)`   | whether the save file has unlocked it                        |
+| `save:has_found(kind, id)`      | whether the player has had it in a run (picked up, bought, in the kit, flown) |
+
+So a script can unlock things its own way, a boss's `on_death` for instance:
+`if game.profile then game.profile:unlock("turret", "sweeper") end`.
+
+**The collection** (COLLECTION on a save file's run slots) lists every pilot, turret and
+spell, a tab each, with how many are unlocked: locked ones as `???` (hover for the hint),
+unlocked ones by name, marked found once the player has had them. Hovering a spell or turret
+shows its card, a pilot its description.
 
 ## Lights and effects
 

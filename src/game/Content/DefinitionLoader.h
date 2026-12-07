@@ -44,6 +44,8 @@ namespace ms::content {
         // Scripting/Pilots.h) the same way, and returns every pilot defined by then, in the
         // order they were first defined.
         [[nodiscard]] std::vector<std::string> loadPilots() const;
+        // Runs every script in scripts/lua/unlocks (unlock rules, unlocks.rule) the same way.
+        void loadUnlockRules() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 
         // Throws std::runtime_error naming the file and field when it is missing or wrong.

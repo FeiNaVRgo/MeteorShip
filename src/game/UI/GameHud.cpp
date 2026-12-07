@@ -104,6 +104,19 @@ namespace ms::ui {
         });
     }
 
+    void GameHud::drawNews(nk_context* ctx, const sf::Vector2u window, const std::span<const std::string> lines) const {
+        if (lines.empty()) return;
+        constexpr float LineHeight = 22.f;
+        const auto& style = ctx->style.window;
+        const float height = static_cast<float>(lines.size()) * (LineHeight + style.spacing.y) + style.padding.y * 2.f + 4.f;
+        const engine::ui::Panel<engine::ui::place::TopCenter> panel{
+            .name = "News", .size = {420.f, height}, .placement = {.gap = 70.f}, .style = engine::ui::PanelStyle::overlay(170)};
+        panel.draw(ctx, window, [&] {
+            nk_layout_row_dynamic(ctx, LineHeight, 1);
+            for (const auto& line : lines) nk_label_colored(ctx, line.c_str(), NK_TEXT_CENTERED, nk_rgb(255, 215, 110));
+        });
+    }
+
     void GameHud::drawDebug(nk_context* ctx, const sf::Vector2u window, const DebugView& view) const {
         std::vector<std::string> lines{
             std::format("Frame  {:.2f} ms ({:.0f} fps)", view.frame * 1000.f, view.frame > 0.f ? 1.f / view.frame : 0.f),

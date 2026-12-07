@@ -467,6 +467,7 @@ namespace ms::content {
                 .starting = definition.get("starting", false),
                 .price = shopPrice(definition, SpellDefinition::DefaultPrice),
                 .spawn = spawnTiers(definition),
+                .locked = definition.get<std::string>("locked", {}),
             };
         });
     }
@@ -537,6 +538,7 @@ namespace ms::content {
                 .starting = definition.get("starting", false),
                 .price = shopPrice(definition, TurretDefinition::DefaultPrice),
                 .spawn = spawnTiers(definition),
+                .locked = definition.get<std::string>("locked", {}),
             };
         });
     }
@@ -827,6 +829,8 @@ namespace ms::content {
         }
         return ids;
     }
+
+    void DefinitionLoader::loadUnlockRules() const { runScriptFolder(scripts, "scripts/lua/unlocks"); }
 
     std::vector<std::string> DefinitionLoader::loadBodies() const {
         runScriptFolder(scripts, "scripts/lua/bodies");

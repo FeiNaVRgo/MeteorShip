@@ -35,12 +35,16 @@ namespace ms::scene_logic {
         // SceneMain). The shop offers those it sells; when it sells none of them, it picks
         // evenly from its catalog instead.
         using Picker = std::function<std::vector<std::pair<ShopItemKind, std::string>>(std::size_t count)>;
+        // whether an item may be offered (not locked in the save file)
+        using Available = std::function<bool(ShopItemKind kind, const std::string& id)>;
 
     private:
         std::vector<ShopItem> catalog;
         std::vector<ShopOffer> offers;
         int rerolls = 0;
         Picker picker;
+        Available available;
+        [[nodiscard]] bool offerable(const ShopItem& item) const { return !available || available(item.kind, item.id); }
 
         void rollOffers(engine::utility::Random::Engine& random);
 
@@ -55,6 +59,8 @@ namespace ms::scene_logic {
         void setCatalog(std::vector<ShopItem> items);
         // how offers are picked; without one, evenly from the whole catalog
         void setPicker(Picker offerPicker) { picker = std::move(offerPicker); }
+        // what may be offered; without it, everything in the catalog
+        void setAvailable(Available offerable) { available = std::move(offerable); }
         [[nodiscard]] bool empty() const { return catalog.empty(); }
 
         // a new visit: fresh offers, and the reroll price starts over

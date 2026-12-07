@@ -26,7 +26,7 @@ namespace ms::scene_logic::scenes {
         continued.reset();
         abandoned.reset();
         confirming.reset();
-        renamed = backPressed = false;
+        renamed = backPressed = collectionPressed = false;
         auto& profiles = game.getProfiles();
         // nothing chosen on the list: the save file the last run was in, if any
         if (profiles.selected() < 0) profiles.select(game.getRunSetup().profile);
@@ -45,6 +45,10 @@ namespace ms::scene_logic::scenes {
         // nothing opened (or it went away): back to the list
         if (!profile || std::exchange(backPressed, false)) {
             scenes.changeScene("save_files");
+            return;
+        }
+        if (std::exchange(collectionPressed, false)) {
+            scenes.changeScene("collection");
             return;
         }
         if (std::exchange(renamed, false)) {
@@ -137,7 +141,9 @@ namespace ms::scene_logic::scenes {
                 }
                 engine::ui::spacer(ctx, 6.f);
             }
-            engine::ui::weightedRow(ctx, 40.f, {0.35f, 0.3f, 0.35f},
+            engine::ui::weightedRow(ctx, 40.f, {0.15f, 0.33f, 0.04f, 0.33f, 0.15f},
+                [&] { nk_spacing(ctx, 1); },
+                [&] { if (engine::ui::button(ctx, "COLLECTION", &skin)) collectionPressed = true; },
                 [&] { nk_spacing(ctx, 1); },
                 [&] { if (engine::ui::button(ctx, "BACK", &skin)) backPressed = true; },
                 [&] { nk_spacing(ctx, 1); });

@@ -31,6 +31,10 @@
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/SceneManager.h"
 
+namespace ms::scene_logic {
+    class Catalog;
+}
+
 namespace ms {
     class Game {
         // Members are made top to bottom and destroyed bottom to top; the comments say
@@ -62,6 +66,10 @@ namespace ms {
         // the look's post effects running in the render pipeline
         std::vector<int> postEffectIds;
         engine::audio::AudioManager audio;
+        // every spell, turret, enemy, loot table...: loaded once, when the game starts
+        // (before the scenes, which keep references to it, and after the Lua state and
+        // the assets, which it holds things from)
+        std::unique_ptr<scene_logic::Catalog> catalog;
         // the five save files and their run slots
         scene_logic::saves::Profiles profiles;
         // what the menus chose for the next run (save file, slot, pilot)
@@ -104,6 +112,7 @@ namespace ms {
         scene_logic::SceneManager& getSceneManager() { return sceneManager; }
         scene_logic::RunSetup& getRunSetup() { return runSetup; }
         scene_logic::saves::Profiles& getProfiles() { return profiles; }
+        [[nodiscard]] const scene_logic::Catalog& getCatalog() const { return *catalog; }
         // the current scene's world; nullptr when there is no scene
         [[nodiscard]] std::shared_ptr<engine::World> getCurrentWorld() const {
             auto* currentScene = sceneManager.getCurrentScene();
