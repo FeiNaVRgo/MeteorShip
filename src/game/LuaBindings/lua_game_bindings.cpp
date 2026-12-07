@@ -11,6 +11,7 @@
 #include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Graphics/RenderPipeline.h"
 #include "game/LuaBindings/lua_effects_bindings.h"
+#include "game/LuaBindings/lua_pilot_bindings.h"
 #include "game/SceneLogic/SceneManager.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
 #include "engine/Utility/AssetManager.h"
@@ -24,6 +25,7 @@ namespace ms::scripting {
         lua_ecs_bind(lua, game);
         lua_event_bind(lua);
         lua_world_bind(lua);
+        lua_pilot_bind(lua);   // pilots.define and what a pilot's functions get
 
         lua.new_usertype<scene_logic::scenes::SceneBase>("Scene", sol::no_constructor,
             "name", sol::property(&scene_logic::scenes::SceneBase::getName),

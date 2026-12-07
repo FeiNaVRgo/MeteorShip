@@ -11,6 +11,7 @@
 #include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
+#include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
 
@@ -90,6 +91,7 @@ namespace ms {
 
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
         sceneManager.addScene<scene_logic::scenes::SceneMainMenu>(*this, "main_menu");
+        sceneManager.addScene<scene_logic::scenes::ScenePilotSelect>(*this, "pilot_select");
         sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
         sceneManager.addScene<scene_logic::scenes::SceneGraphicsSettings>(*this, "graphics_settings");
         sceneManager.changeScene("main_menu");

@@ -6,6 +6,7 @@
 // generators and the structures, plus what the shop can offer. Body kinds live in Lua
 // (bodies.kinds); loading the catalog runs their scripts.
 
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,11 +28,24 @@ namespace ms::scene_logic {
         std::vector<content::ChunkGeneratorDefinition> chunkGenerators;
         std::vector<content::StructureDefinition> structures;
         std::vector<ShopItem> shopItems;
+        // what the definition files mark "starting", in file order: the kit of a pilot
+        // without a loadout of its own
+        std::vector<std::string> startingTurrets;
+        std::vector<std::string> startingSpells;
+        std::set<std::string, std::less<>> enemyOnly; // spell and turret ids
 
     public:
-        // Loads every definition. Spells and turrets that aren't enemy_only also go into
-        // `starting`: spells into free slots, turrets onto the mounts in file order.
-        static Catalog load(const content::DefinitionLoader& loader, inventory::Inventory& starting);
+        // Loads every definition, and runs the body kinds' and the pilots' scripts.
+        static Catalog load(const content::DefinitionLoader& loader);
+
+        // Puts a starting kit into an empty inventory: the turrets, each with the spells its
+        // file gives it, onto the mounts in order, and the spells into free slots. Ids it
+        // doesn't know, enemy_only items and what doesn't fit are logged and left out.
+        void equip(inventory::Inventory& inventory, const std::vector<std::string>& turrets,
+                   const std::vector<std::string>& spells) const;
+        // the kit the definition files mark "starting"
+        [[nodiscard]] const std::vector<std::string>& getStartingTurrets() const { return startingTurrets; }
+        [[nodiscard]] const std::vector<std::string>& getStartingSpells() const { return startingSpells; }
 
         [[nodiscard]] const inventory::Spell* findSpell(std::string_view id) const;
         [[nodiscard]] const inventory::Turret* findTurret(std::string_view id) const;

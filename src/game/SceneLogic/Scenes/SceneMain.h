@@ -39,9 +39,11 @@ namespace ms::scene_logic::scenes {
         ui::InventoryPanel inventoryPanel{inventory};
         Catalog catalog;
         EntityFactory factory;
-        // the inventory as loaded, put back at the start of every run so purchases
-        // and pickups don't carry over into the next one
-        inventory::Inventory::Loadout startingLoadout;
+        // the inventory with nothing in it, put back at the start of every run before the
+        // pilot's kit goes in, so purchases and pickups don't carry over into the next one
+        inventory::Inventory::Loadout emptyLoadout;
+        // who flies this run (pilots.define); empty when there are no pilots at all
+        std::string pilotId;
 
         // the run; init() starts all of it over
         engine::utility::FixedTimestep<engine::utility::SimulationStep> simulation;
@@ -52,6 +54,7 @@ namespace ms::scene_logic::scenes {
         bool newBestScore = false;
         WaveSpawner waves;
         int scrap = 0; // dropped by enemies, spent in the shop
+        float scrapFraction = 0.f; // what the pilot's scrap_gain added beyond whole pieces, so far
 
         // the shop between waves: it opens when a wave is cleared and holds the
         // next wave back until it is closed
@@ -72,8 +75,9 @@ namespace ms::scene_logic::scenes {
         ui::DebugOverlay debugOverlay;
         // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
-        // reused every frame by drawEnemyIndicators
+        // reused every frame by drawEnemyIndicators and drawUI
         std::vector<sf::Vector2f> indicatorPositions;
+        std::vector<ui::AbilityReading> abilityReadings;
 
         // the world's systems, in the order they run; the world keeps them
         void registerSystems();
@@ -90,7 +94,14 @@ namespace ms::scene_logic::scenes {
         [[nodiscard]] components::PickupReach* playerReach() const;
         [[nodiscard]] ui::HullReading playerHull() const;
 
+        // the pilot the menus chose (RunSetup), else the first one; its id, empty without any
+        [[nodiscard]] std::string choosePilot() const;
+        // the pilot's kit (or the "starting" items) into the emptied inventory
+        void equipPilot();
+        // the pilot's ship, with the pilot's stats and parts on it
         void createPlayer();
+        // the pilot's on_kill / on_wave_started (components::PilotHooks), if it has one
+        void runPilotHook(engine::ecs::Entity victim, int wave, bool kill);
         // moves the world camera towards the ship; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
         // one fixed simulation step: systems, the events they raised, then the waves

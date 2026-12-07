@@ -29,17 +29,17 @@ namespace ms::inventory {
         return targetMode;
     }
 
-    bool Turret::updateCooldown(const float elapsedTime) {
-        castDelayRemaining = std::max(0.f, castDelayRemaining - elapsedTime);
+    bool Turret::updateCooldown(const float cooldownTime, const float manaTime) {
+        castDelayRemaining = std::max(0.f, castDelayRemaining - cooldownTime);
         bool recharged = false;
         if (rechargeRemaining > 0.f) {
-            rechargeRemaining = std::max(0.f, rechargeRemaining - elapsedTime);
+            rechargeRemaining = std::max(0.f, rechargeRemaining - cooldownTime);
             if (rechargeRemaining == 0.f) {
                 resetDeck();
                 recharged = true;
             }
         }
-        mana = std::min(stats.manaMax, mana + stats.manaChargeSpeed * elapsedTime);
+        mana = std::min(stats.manaMax, mana + stats.manaChargeSpeed * manaTime);
         return recharged;
     }
 

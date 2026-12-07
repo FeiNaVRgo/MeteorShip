@@ -98,7 +98,10 @@ namespace ms::scene_logic {
         attachLook(player, ship.light, ship.effects);
         if (ship.resistances) ecs.addComponent<components::Resistances>(player, *ship.resistances);
         if (ship.onDamage) ecs.addComponent<components::OnDamage>(player, components::OnDamage{ship.onDamage});
-        if (auto* drawable = ecs.tryGetComponent<engine::components::Drawable>(player)) drawable->glow = ship.glow;
+        if (auto* drawable = ecs.tryGetComponent<engine::components::Drawable>(player)) {
+            drawable->glow = ship.glow;
+            if (ship.color && drawable->sprite) drawable->sprite->sprite.setColor(*ship.color);
+        }
         systems::triggerAction(*world, "spawn", player, position);
         return player;
     }

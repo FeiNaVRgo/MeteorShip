@@ -27,6 +27,7 @@
 #include "game/BTNodes/BehaviorTreeRegistry.h"
 #include "game/Content/ActionTable.h"
 #include "game/Content/Look.h"
+#include "game/SceneLogic/RunSetup.h"
 #include "game/SceneLogic/SceneManager.h"
 
 namespace ms {
@@ -60,6 +61,8 @@ namespace ms {
         // the look's post effects running in the render pipeline
         std::vector<int> postEffectIds;
         engine::audio::AudioManager audio;
+        // what the menus chose for the next run (the pilot)
+        scene_logic::RunSetup runSetup;
         scene_logic::SceneManager sceneManager;
         engine::systems::OpenCLCollisionDetector collisionDetector;
         bt_nodes::BehaviorTreeRegistry behaviorTrees;
@@ -96,6 +99,7 @@ namespace ms {
 
         sf::RenderWindow& getMainWindow() { return mainWindow; }
         scene_logic::SceneManager& getSceneManager() { return sceneManager; }
+        scene_logic::RunSetup& getRunSetup() { return runSetup; }
         // the current scene's world; nullptr when there is no scene
         [[nodiscard]] std::shared_ptr<engine::World> getCurrentWorld() const {
             auto* currentScene = sceneManager.getCurrentScene();

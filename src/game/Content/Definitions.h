@@ -82,7 +82,8 @@ namespace ms::content {
         std::optional<components::Resistances> resistances; // "resistances": damage multipliers by type
     };
 
-    // assets/ships/player_ship.json
+    // assets/ships/<id>.json: a ship a pilot can fly ("ship" in pilots.define;
+    // player_ship when it names none)
     struct ShipDefinition {
         std::string sprite = "JetFighter-Var3-Spritesheet";
         // "thrust", "reverse_thrust", "turn_rate", "max_speed", and "controller": a Lua
@@ -97,6 +98,7 @@ namespace ms::content {
         std::optional<engine::components::Light> light; // "light": a light it carries
         std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
         float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
+        std::optional<sf::Color> color;         // "color": a tint over its sprite
         std::optional<components::Resistances> resistances; // "resistances": damage multipliers by type
         // "behavior": { "on_damage": ... } from "script": shields, a second life...
         std::function<void(components::DamageContext&)> onDamage;

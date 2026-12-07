@@ -48,10 +48,16 @@ namespace ms::systems {
         // one entity per mounted turret, with the turret's icon as its sprite
         void synchronizeTurretEntities();
         void updateTurretSprite(engine::ecs::Entity entity, const sf::Sprite* icon);
+        // how fast the ship's turrets cool down and fill with mana (its pilot's
+        // fire_rate and mana_recharge; 1 without a pilot)
+        struct Rates {
+            float cooldown = 1.f;
+            float mana = 1.f;
+        };
         // Places, aims and maybe fires one mounted turret. Looks the ship's components up
         // itself: a Lua target function may add entities, which moves components.
         std::optional<ShotRequest> updateTurret(engine::ecs::Entity player, std::size_t mountIndex, sf::Vector2f mouseTarget,
-                                                float elapsedTime, bool firing);
+                                                float elapsedTime, bool firing, Rates rates);
         // what the turret aims at: the mouse, its target function's pick, or the nearest enemy
         [[nodiscard]] std::optional<sf::Vector2f> aimPoint(const inventory::Turret& turret, engine::ecs::Entity player,
                                                            sf::Vector2f mountPosition, sf::Vector2f mouseTarget) const;

@@ -20,13 +20,17 @@
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
 #include "engine/Utility/Random.h"
+#include "engine/Utility/Reflection.h"
 #include "engine/nuklear_config.h"
+#include "game/Components/Abilities.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/Health.h"
+#include "game/Components/PilotStats.h"
 #include "game/Components/Pickup.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Game.h"
 #include "game/Scripting/Bodies.h"
+#include "game/Scripting/Pilots.h"
 #include "game/Graphics/OffscreenIndicators.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Drawing/DrawingSystem.h"
@@ -38,6 +42,7 @@
 #include "game/Systems/Physics/HitResponseSystem.h"
 #include "game/Systems/Physics/HitSystem.h"
 #include "game/Systems/Pickup/PickupSystem.h"
+#include "game/Systems/Player/AbilitySystem.h"
 #include "game/Systems/Player/PlayerSystem.h"
 #include "game/Systems/Player/TurretSystem.h"
 #include "game/Systems/Projectiles/ProjectileSystem.h"
@@ -48,7 +53,10 @@
 
 namespace ms::scene_logic::scenes {
     namespace {
-        constexpr auto shipConfigPath = "assets/ships/player_ship.json";
+        // assets/ships/<id>.json
+        std::filesystem::path shipPath(const std::string_view id) {
+            return engine::utility::dataPath("assets/ships/" + std::string(id) + ".json");
+        }
     }
 
     template<typename E, typename Handler>
@@ -58,7 +66,7 @@ namespace ms::scene_logic::scenes {
 
     SceneMain::SceneMain(Game& game, std::string name)
         : SceneBase(game, std::move(name)),
-          catalog(Catalog::load(content::DefinitionLoader{game.getScripts(), game.getAssetManager()}, inventory)),
+          catalog(Catalog::load(content::DefinitionLoader{game.getScripts(), game.getAssetManager()})),
           factory(game, world, catalog),
           bestScore(game.getSaveDirs().saves),
           waves(game, *world, catalog, factory),
@@ -72,7 +80,7 @@ namespace ms::scene_logic::scenes {
             throwItem(source, releasedAt);
         });
         shop.setCatalog(catalog.getShopItems());
-        startingLoadout = inventory.saveLoadout();
+        emptyLoadout = inventory.saveLoadout();
     }
 
     void SceneMain::registerSystems() {
@@ -80,6 +88,8 @@ namespace ms::scene_logic::scenes {
         world->registerSystem<systems::ChunkSystem>(game.getScripts(), catalog.getChunkGenerators(),
                                                     catalog.getStructures());
         world->registerSystem<systems::PlayerSystem>();
+        // the pilot's abilities, right after its flying (a dash adds to this step's speed)
+        world->registerSystem<systems::AbilitySystem>();
         world->registerSystem<systems::ProjectileSystem>();
         // after the ship and the shots have steered, so the pull comes on top
         world->registerSystem<systems::GravitySystem>();
@@ -134,6 +144,9 @@ namespace ms::scene_logic::scenes {
         listen<engine::Event::RemoveEntity>([this](const engine::Event::RemoveEntity& e) { world->getECS().destroyEntity(e.entity); });
         listen<engine::Event::EntityDied>([this](const engine::Event::EntityDied& e) { onEntityDied(e); });
         listen<engine::Event::PlayerDied>([this](const engine::Event::PlayerDied&) { enterGameOver(); });
+        listen<engine::Event::WaveStarted>([this](const engine::Event::WaveStarted& e) {
+            runPilotHook(engine::ecs::NullEntity, e.wave, false);
+        });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             using Key = sf::Keyboard::Key;
             switch (key.code) {
@@ -180,6 +193,7 @@ namespace ms::scene_logic::scenes {
         stats = {};
         newBestScore = false;
         scrap = 0;
+        scrapFraction = 0.f;
         shopOpen = false;
         shopWave = 0;
         shopMessage.clear();
@@ -192,7 +206,8 @@ namespace ms::scene_logic::scenes {
         engine::utility::random().reseed(seed);
         engine::logging::info("Run seed {}{}", seed, fixedSeed != 0 ? " (fixed in settings.json)" : "");
 
-        inventory.restoreLoadout(startingLoadout);
+        pilotId = choosePilot();
+        equipPilot();
         inventoryPanel.setBlocker(std::nullopt);
         bestScore.load();
         subscribe();
@@ -206,12 +221,57 @@ namespace ms::scene_logic::scenes {
         waves.start();
     }
 
+    std::string SceneMain::choosePilot() const {
+        const sol::state_view lua(game.getScripts().state());
+        const auto& wanted = game.getRunSetup().pilot;
+        if (!wanted.empty() && scripting::pilotTable(lua, wanted)) return wanted;
+        const auto pilots = scripting::listPilots(lua);
+        if (pilots.empty()) {
+            engine::logging::writeOnce<engine::logging::Level::Warn>(
+                "no pilots", "No pilots are defined (scripts/lua/pilots); the ship flies without one");
+            return {};
+        }
+        if (!wanted.empty()) engine::logging::warn("No pilot '{}'; {} flies instead", wanted, pilots.front().id);
+        return pilots.front().id;
+    }
+
+    void SceneMain::equipPilot() {
+        inventory.restoreLoadout(emptyLoadout);
+        const auto pilot = scripting::readPilot(game.getScripts().state(), pilotId);
+        catalog.equip(inventory, pilot && pilot->turrets ? *pilot->turrets : catalog.getStartingTurrets(),
+                      pilot && pilot->spells ? *pilot->spells : catalog.getStartingSpells());
+    }
+
     void SceneMain::createPlayer() {
         // handling and health come from the ship file, read every run so they can be
-        // tuned without rebuilding
-        const auto ship = content::DefinitionLoader{game.getScripts(), game.getAssetManager()}.loadShip(
-            engine::utility::dataPath(shipConfigPath), inventory::DefaultTurretMountCount);
+        // tuned without rebuilding; then the pilot's stats change them
+        const content::DefinitionLoader loader{game.getScripts(), game.getAssetManager()};
+        const auto pilot = scripting::readPilot(game.getScripts().state(), pilotId);
+        const std::string shipId = pilot ? pilot->ship : std::string(scripting::DefaultShip);
+        content::ShipDefinition ship;
+        try {
+            ship = loader.loadShip(shipPath(shipId), inventory::DefaultTurretMountCount);
+        } catch (const std::exception& error) {
+            if (shipId == scripting::DefaultShip) throw; // no ship at all: nothing to fly
+            engine::logging::error("{}; {} flies the {} instead", error.what(), pilot->name, scripting::DefaultShip);
+            ship = loader.loadShip(shipPath(scripting::DefaultShip), inventory::DefaultTurretMountCount);
+        }
+        if (pilot) scripting::applyPilotStats(ship, pilot->shipStats);
         player = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
+        if (pilot) {
+            engine::logging::info("{} flies the {}", pilot->name, shipId);
+            scripting::attachPilot(*world, game.getScripts().state(), player, pilotId);
+        }
+    }
+
+    void SceneMain::runPilotHook(const engine::ecs::Entity victim, const int wave, const bool kill) {
+        const auto* hooks = world->getECS().tryGetComponent<components::PilotHooks>(player);
+        if (!hooks || state == State::GameOver) return;
+        // a copy: the hook may change the ship's components
+        const auto hook = kill ? hooks->onKill : hooks->onWaveStarted;
+        if (!hook) return;
+        components::PilotContext context{.world = *world, .ship = player, .victim = victim, .wave = wave};
+        hook(context);
     }
 
     void SceneMain::destroy() {
@@ -322,6 +382,8 @@ namespace ms::scene_logic::scenes {
             ++stats.kills;
             const auto* definition = catalog.findEnemy(enemy->definitionId);
             if (definition && position) factory.dropLoot(*definition, *position);
+            // the pilot's on_kill, while the enemy is still there to look at
+            if (event.killer == player && player != engine::ecs::NullEntity) runPilotHook(event.entity, 0, true);
         }
         // a body's kind may leave something behind (a rock its scrap and smaller rocks)
         scripting::bodyDied(*world, game.getScripts(), event.entity, event.killer);
@@ -331,7 +393,12 @@ namespace ms::scene_logic::scenes {
 
     bool SceneMain::collectPickup(const components::Pickup& pickup) {
         if (pickup.scrap > 0) {
-            scrap += pickup.scrap;
+            // the pilot's scrap_gain; what it adds beyond whole pieces is kept for the next one
+            const auto* pilot = world->getECS().tryGetComponent<components::PilotStats>(player);
+            scrapFraction += static_cast<float>(pickup.scrap) * (pilot ? std::max(0.f, pilot->scrapGain) : 1.f);
+            const int gained = static_cast<int>(scrapFraction);
+            scrapFraction -= static_cast<float>(gained);
+            scrap += gained;
             systems::triggerAction(*world, "pickup_scrap", player);
             return true;
         }
@@ -541,6 +608,17 @@ namespace ms::scene_logic::scenes {
         const auto hull = playerHull();
         hud.drawStatus(ctx, window, {.hull = hull, .stats = stats, .waves = waves.getDirector(),
                                      .bestScore = bestScore.get(), .scrap = scrap, .shopOpen = shopOpen});
+        if (const auto* abilities = world->getECS().tryGetComponent<components::Abilities>(player); abilities && hull.present && !hull.dead) {
+            abilityReadings.clear();
+            for (const auto& ability : abilities->list) {
+                abilityReadings.push_back({.name = ability.name,
+                                           .key = std::string(engine::utility::enumIdentifier(ability.key)),
+                                           .readiness = ability.readiness(),
+                                           .remaining = ability.remaining,
+                                           .active = ability.active});
+            }
+            hud.drawAbilities(ctx, window, abilityReadings);
+        }
         if (world->debugDraw) debugOverlay.draw(ctx, hud, *world, game.getMainWindow());
         // "Press E to pick up ..." over the item the ship is next to (under the shop)
         drawPickupPrompt(ctx, window);

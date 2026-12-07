@@ -11,9 +11,12 @@
 
 namespace ms::ui {
     namespace {
-        // bottom centre, above the inventory's status line
+        // bottom centre, above the inventory's status line; the abilities sit just above it
+        constexpr float StatusGap = 40.f;
+        constexpr sf::Vector2f StatusSize{300.f, 74.f};
+        constexpr float AbilityRowHeight = 18.f;
         const engine::ui::Panel<engine::ui::place::BottomCenter> statusPanel{
-            .name = "HUD", .size = {300.f, 74.f}, .placement = {.gap = 40.f}, .style = engine::ui::PanelStyle::overlay(110)};
+            .name = "HUD", .size = StatusSize, .placement = {.gap = StatusGap}, .style = engine::ui::PanelStyle::overlay(110)};
 
         // the menu stays above the full-screen inventory window, so it gets the clicks
         const engine::ui::Panel<engine::ui::place::Center, engine::ui::focus::Always> pausePanel{
@@ -68,6 +71,36 @@ namespace ms::ui {
             engine::ui::labelRow(ctx, 18.f, {{waveText(view.waves, view.shopOpen)},
                                  {std::format("Scrap {}", view.scrap), NK_TEXT_CENTERED},
                                  {formatTime(view.stats.timeSurvived), NK_TEXT_RIGHT}});
+        });
+    }
+
+    void GameHud::drawAbilities(nk_context* ctx, const sf::Vector2u window,
+                                const std::span<const AbilityReading> abilities) const {
+        if (abilities.empty()) return;
+        const auto& style = ctx->style.window;
+        const float height = static_cast<float>(abilities.size()) * (AbilityRowHeight + style.spacing.y) +
+                             style.padding.y * 2.f + 4.f;
+        const engine::ui::Panel<engine::ui::place::BottomCenter> panel{
+            .name = "Abilities", .size = {StatusSize.x, height}, .placement = {.gap = StatusGap + StatusSize.y + 6.f},
+            .style = engine::ui::PanelStyle::overlay(110)};
+        engine::ui::StyleScope barColor(ctx);
+        barColor.item(&ctx->style.progress.cursor_normal, nk_style_item_color(nk_rgb(110, 170, 255)));
+        panel.draw(ctx, window, [&] {
+            for (const auto& ability : abilities) {
+                const std::string name = ability.key.empty() ? ability.name : std::format("[{}] {}", ability.key, ability.name);
+                engine::ui::weightedRow(ctx, AbilityRowHeight, {0.55f, 0.45f},
+                    [&] { nk_label(ctx, name.c_str(), NK_TEXT_LEFT); },
+                    [&] {
+                        if (ability.active > 0.f) {
+                            nk_label_colored(ctx, std::format("ACTIVE {:.1f}s", ability.active).c_str(), NK_TEXT_RIGHT,
+                                             nk_rgb(255, 210, 90));
+                        } else if (ability.remaining > 0.f) {
+                            nk_prog(ctx, static_cast<nk_size>(ability.readiness * 100.f), 100, nk_false);
+                        } else {
+                            nk_label_colored(ctx, "READY", NK_TEXT_RIGHT, nk_rgb(110, 220, 120));
+                        }
+                    });
+            }
         });
     }
 

@@ -13,65 +13,90 @@ namespace ms::scene_logic {
             const auto found = map.find(id);
             return found == map.end() ? nullptr : &found->second;
         }
+    }
 
-        // the turret's spells by id, one per slot; ids it doesn't know are logged
-        void mountTurret(inventory::Inventory& inventory, const std::size_t mount,
-                         const content::TurretDefinition& definition, const Catalog& catalog) {
-            if (!inventory.setTurret(mount, definition.turret)) {
-                engine::logging::warn("Failed to mount turret '{}'", definition.id);
-                return;
+    Catalog Catalog::load(const content::DefinitionLoader& loader) {
+        Catalog catalog;
+        for (auto& definition : loader.loadSpells()) {
+            catalog.spells.emplace(definition.id, definition.spell);
+            if (definition.enemyOnly) {
+                catalog.enemyOnly.insert(definition.id);
+                continue;
             }
+            catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
+            // only the starter kit is in the inventory from the start; the rest is found or bought
+            if (definition.starting) catalog.startingSpells.push_back(definition.id);
+        }
+
+        for (const auto& definition : loader.loadTurrets()) {
+            // every turret, loaded with its spells, can be handed to enemies, bought or mounted
+            inventory::Turret armed = definition.turret;
             for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
                 const auto* spell = catalog.findSpell(definition.spells[slot]);
                 if (!spell) {
                     engine::logging::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
-                    continue;
-                }
-                if (slot >= inventory.turretCapacity(mount) ||
-                    !inventory.setSpell({inventory::SlotCollection::TurretSpell, slot, mount}, *spell)) {
+                } else if (!armed.setSpell(slot, *spell)) {
                     engine::logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
-                    return;
+                    break;
                 }
-            }
-        }
-    }
-
-    Catalog Catalog::load(const content::DefinitionLoader& loader, inventory::Inventory& starting) {
-        Catalog catalog;
-        for (auto& definition : loader.loadSpells()) {
-            catalog.spells.emplace(definition.id, definition.spell);
-            if (definition.enemyOnly) continue;
-            catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
-            // only the starter kit is in the inventory from the start; the rest is found or bought
-            if (definition.starting && !starting.storeSpell(std::move(definition.spell))) {
-                engine::logging::warn("Spell inventory is full; '{}' was not added", definition.id);
-            }
-        }
-
-        std::size_t mount = 0;
-        for (const auto& definition : loader.loadTurrets()) {
-            // every turret, loaded with its spells, can be handed to enemies or bought
-            inventory::Turret armed = definition.turret;
-            for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
-                if (const auto* spell = catalog.findSpell(definition.spells[slot])) armed.setSpell(slot, *spell);
             }
             catalog.turrets.insert_or_assign(definition.id, std::move(armed));
 
-            if (definition.enemyOnly) continue;
-            catalog.shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
-            if (!definition.starting) continue;
-            if (mount < starting.turretMountCount()) {
-                mountTurret(starting, mount++, definition, catalog);
-            } else if (engine::logging::once("more turrets than mounts")) {
-                engine::logging::warn("More turrets than player mounts; '{}' and later turrets are not mounted", definition.id);
+            if (definition.enemyOnly) {
+                catalog.enemyOnly.insert(definition.id);
+                continue;
             }
+            catalog.shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
+            if (definition.starting) catalog.startingTurrets.push_back(definition.id);
         }
         catalog.enemies = loader.loadEnemies();
         catalog.chunkGenerators = loader.loadChunkGenerators();
-        // the body kinds are defined in Lua; this runs scripts/lua/bodies, once
+        // the body kinds and the pilots are defined in Lua; this runs scripts/lua/bodies
+        // and scripts/lua/pilots, once
         (void)loader.loadBodies();
+        (void)loader.loadPilots();
         catalog.structures = loader.loadStructures();
         return catalog;
+    }
+
+    void Catalog::equip(inventory::Inventory& inventory, const std::vector<std::string>& turrets,
+                        const std::vector<std::string>& spells) const {
+        const auto playerMay = [this](const std::string& id, const std::string_view kind) {
+            if (!enemyOnly.contains(id)) return true;
+            engine::logging::writeOnce<engine::logging::Level::Warn>(
+                "kit enemy only " + id, "The {} '{}' is enemy_only; it isn't put in the starting kit", kind, id);
+            return false;
+        };
+        std::size_t mount = 0;
+        for (const auto& id : turrets) {
+            const auto* turret = findTurret(id);
+            if (!turret) {
+                engine::logging::writeOnce<engine::logging::Level::Warn>("kit turret " + id,
+                                                                          "The starting kit names unknown turret '{}'", id);
+                continue;
+            }
+            if (!playerMay(id, "turret")) continue;
+            if (mount >= inventory.turretMountCount()) {
+                engine::logging::writeOnce<engine::logging::Level::Warn>(
+                    "kit mounts", "The starting kit has more turrets than the ship has mounts; '{}' and later are left out", id);
+                break;
+            }
+            if (!inventory.setTurret(mount++, *turret)) engine::logging::warn("Failed to mount turret '{}'", id);
+        }
+        for (const auto& id : spells) {
+            const auto* spell = findSpell(id);
+            if (!spell) {
+                engine::logging::writeOnce<engine::logging::Level::Warn>("kit spell " + id,
+                                                                          "The starting kit names unknown spell '{}'", id);
+                continue;
+            }
+            if (!playerMay(id, "spell")) continue;
+            if (!inventory.storeSpell(*spell)) {
+                engine::logging::writeOnce<engine::logging::Level::Warn>(
+                    "kit spells", "Spell inventory is full; '{}' and later starting spells are left out", id);
+                break;
+            }
+        }
     }
 
     const inventory::Spell* Catalog::findSpell(const std::string_view id) const { return find(spells, id); }

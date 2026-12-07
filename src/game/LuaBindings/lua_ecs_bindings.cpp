@@ -1,6 +1,7 @@
 // lua_ecs_bind: see lua_game_bindings.h
 #include "game/LuaBindings/lua_game_bindings.h"
 #include "game/LuaBindings/lua_component_access.h"
+#include "game/LuaBindings/lua_pilot_bindings.h"
 
 #include <algorithm>
 #include <optional>
@@ -86,5 +87,6 @@ namespace ms::scripting {
         lua_drawable_access_bind(lua, ecsType);
         lua_actor_access_bind(lua, ecsType);
         lua_stats_access_bind(lua, ecsType);
+        lua_pilot_access_bind(lua, ecsType);   // pilot_stats, abilities
     }
 }

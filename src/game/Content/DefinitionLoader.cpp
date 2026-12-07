@@ -610,6 +610,7 @@ namespace ms::content {
         result.light = optionalLight(ship);
         if (result.light && result.light->radius <= 0.f) result.light.reset();
         result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
+        if (ship.has("color")) result.color = parseColor(ship, "color", sf::Color::White);
         result.resistances = optionalResistances(ship);
         if (ship.has("pickups")) {
             const auto pickups = ship.child("pickups");
@@ -668,24 +669,44 @@ namespace ms::content {
         });
     }
 
+    namespace {
+        // runs every .lua file in the folder (relative to the data folder), in name order,
+        // each once; a script that fails is logged and skipped
+        void runScriptFolder(engine::scripting::ScriptManager& scripts, const std::string_view folder) {
+            const auto directory = engine::utility::dataPath(folder);
+            std::vector<std::filesystem::path> files;
+            if (std::filesystem::is_directory(directory)) {
+                for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+                    if (entry.is_regular_file() && entry.path().extension() == ".lua") files.push_back(entry.path());
+                }
+            }
+            std::ranges::sort(files);
+            for (const auto& file : files) {
+                const std::string path = std::string(folder) + "/" + file.filename().string();
+                try {
+                    (void)scripts.load(path);
+                } catch (const std::exception& error) {
+                    engine::logging::error("Skipping {}: {}", path, error.what());
+                }
+            }
+        }
+    }
+
+    std::vector<std::string> DefinitionLoader::loadPilots() const {
+        runScriptFolder(scripts, "scripts/lua/pilots");
+        std::vector<std::string> ids;
+        const sol::optional<sol::table> order = scripts.state()["pilots"]["order"];
+        if (order) {
+            for (std::size_t index = 1; index <= order->size(); ++index) {
+                const sol::object id = (*order)[index];
+                if (id.get_type() == sol::type::string) ids.push_back(id.as<std::string>());
+            }
+        }
+        return ids;
+    }
+
     std::vector<std::string> DefinitionLoader::loadBodies() const {
-        constexpr std::string_view folder = "scripts/lua/bodies";
-        const auto directory = engine::utility::dataPath(folder);
-        std::vector<std::filesystem::path> files;
-        if (std::filesystem::is_directory(directory)) {
-            for (const auto& entry : std::filesystem::directory_iterator(directory)) {
-                if (entry.is_regular_file() && entry.path().extension() == ".lua") files.push_back(entry.path());
-            }
-        }
-        std::ranges::sort(files);
-        for (const auto& file : files) {
-            const std::string path = std::string(folder) + "/" + file.filename().string();
-            try {
-                (void)scripts.load(path);
-            } catch (const std::exception& error) {
-                engine::logging::error("Skipping {}: {}", path, error.what());
-            }
-        }
+        runScriptFolder(scripts, "scripts/lua/bodies");
         std::vector<std::string> ids;
         const sol::optional<sol::table> kinds = scripts.state()["bodies"]["kinds"];
         if (kinds) {

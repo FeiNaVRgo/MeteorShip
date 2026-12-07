@@ -6,6 +6,7 @@
 #include <SFML/Window/Mouse.hpp>
 
 #include "engine/Components/Drawable.h"
+#include "game/Components/PilotStats.h"
 #include "game/Components/Player.h"
 #include "engine/Components/Transform.h"
 #include "game/Components/TurretMountLayout.h"
@@ -39,8 +40,12 @@ namespace ms::systems {
         for (const auto player : ships) {
             const auto* layout = ecs.tryGetComponent<components::TurretMountLayout>(player);
             const auto mounts = layout ? std::min(layout->topLeftOffsets.size(), inventory.turretMountCount()) : 0;
+            // its pilot's fire rate and mana recharge, read once: aiming may run Lua
+            const auto* pilot = ecs.tryGetComponent<components::PilotStats>(player);
+            const Rates rates{.cooldown = pilot ? std::max(0.f, pilot->fireRate) : 1.f,
+                              .mana = pilot ? std::max(0.f, pilot->manaRecharge) : 1.f};
             for (std::size_t index = 0; index < mounts; ++index) {
-                if (auto shot = updateTurret(player, index, mouseTarget, elapsedTime, firing)) shots.push_back(*shot);
+                if (auto shot = updateTurret(player, index, mouseTarget, elapsedTime, firing, rates)) shots.push_back(*shot);
             }
         }
 
@@ -118,11 +123,11 @@ namespace ms::systems {
 
     std::optional<TurretSystem::ShotRequest> TurretSystem::updateTurret(
         const engine::ecs::Entity player, const std::size_t mountIndex, const sf::Vector2f mouseTarget,
-        const float elapsedTime, const bool firing) {
+        const float elapsedTime, const bool firing, const Rates rates) {
         auto& ecs = getWorld().getECS();
         auto* turret = inventory.turretAt(mountIndex);
         if (!turret || mountIndex >= turretEntities.size() || !turretEntities[mountIndex]) return std::nullopt;
-        if (turret->updateCooldown(elapsedTime)) {
+        if (turret->updateCooldown(elapsedTime * rates.cooldown, elapsedTime * rates.mana)) {
             // on the turret itself, with its own effects first
             ms::systems::triggerAction(getWorld(), "recharge", *turretEntities[mountIndex], std::nullopt,
                                        {.effects = turret->getEffects()});

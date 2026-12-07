@@ -395,8 +395,9 @@ An enemy can shoot: list turret ids in `turrets` (for example `["scout_blaster"]
 shooter's own side, even after the shooter dies. Spells and turrets marked
 `"enemy_only": true` are kept out of the player's inventory, mounts and shop.
 
-A run starts with only the spells and turrets marked `"starting": true` (the starter kit:
-`pulse_bolt`, `knockback_modifier`, `pulse_turret`). Everything else is bought in the shop,
+A run starts with only the pilot's kit: its `loadout` (see Pilots), or for a pilot without
+one, the spells and turrets marked `"starting": true` (the starter kit: `pulse_bolt`,
+`knockback_modifier`, `pulse_turret`). Everything else is bought in the shop,
 and spells can also be found as enemy loot. So a new spell shows up in play through its
 `price` or a place in some enemy's `loot`, and a new turret through its `price`: `loot` only
 drops spells, and a turret id there is logged as an unknown spell.
@@ -485,13 +486,15 @@ end, { magnetic = true })
 random spells and turrets (bought turrets come with their usual `spells`), a hull repair and
 a reroll, and the next wave waits until **NEXT WAVE** is pressed. A spell or turret costs its
 `price` in scrap (default 25 for spells, 80 for turrets); `"price": -1` keeps it out of the
-shop. Bought items and pickups only last for the run: Restart puts the starting inventory back.
+shop. Bought items and pickups only last for the run: Restart puts the pilot's kit back.
 
 ## Flying the ship
 
-`assets/ships/player_ship.json` sets the built-in handling: `thrust` and `reverse_thrust`
-(W / S), `turn_rate` (A / D, degrees per second) and `max_speed`. To fly it your own way,
-name a Lua function as its `controller`, from the file's `script`:
+Each ship is a file in `assets/ships/`, named after its id (`player_ship.json`,
+`interceptor.json`, `bulwark.json`); a pilot picks which one it flies (see Pilots below).
+A ship file sets the built-in handling: `thrust` and `reverse_thrust` (W / S), `turn_rate`
+(A / D, degrees per second) and `max_speed`, and `"color": [r, g, b]` tints its sprite. To
+fly it your own way, name a Lua function as its `controller`, from the file's `script`:
 
 ```json
 "script": "scripts/lua/ships/player.lua",
@@ -512,6 +515,83 @@ Shift.
 A controller that fails is switched off until F5, and the built-in handling flies the ship
 meanwhile. A ship file whose `script`, `controller` or `lua` effect is broken still loads
 without that part (the error is in the log), so a typo never leaves you without a ship.
+
+## Pilots
+
+A run starts with choosing a pilot (PLAY -> the pilot select screen). A pilot picks the
+ship, makes it better or worse at things, can bring abilities on keys, hooks that react to
+the run, its own controller and its own starting kit. Pilots are defined in Lua, in any file
+in `scripts/lua/pilots/` (they all run when the game starts, in name order, and again on
+F5); the select screen shows them in the order they were first defined.
+`scripts/lua/pilots/pilots.lua` has three to start from:
+
+```lua
+pilots.define("vex", {
+    name = "Vex",                         -- the id without one
+    description = "Fast, fragile, and never where you aimed.",
+    ship = "interceptor",                 -- assets/ships/interceptor.json (player_ship without one)
+    portrait = "Some-Sprite",             -- the card's picture; the ship's sprite without one
+    stats = { hull = 0.75, speed = 1.2, handling = 1.25, fire_rate = 1.1 },
+    loadout = { turrets = { "repeater" }, spells = { "keen_edge", "ricochet_shard" } },
+    abilities = {
+        { name = "Blink", key = "LShift", cooldown = 2.5, use = function(context) ... end },
+    },
+    on_kill = function(context) ... end,
+})
+```
+
+Everything but the id is optional, and `pilots.define` raises an error naming the pilot for
+anything it can't use (a stat it doesn't know, an ability without `use`).
+
+**stats** multiply the ship's (1 = no change, 1.2 = 20% more):
+
+| stat            | what it changes                                                          |
+|-----------------|--------------------------------------------------------------------------|
+| `hull`          | the ship's health                                                        |
+| `speed`         | thrust, reverse thrust and top speed                                     |
+| `handling`      | how fast it turns                                                        |
+| `pickup_range`  | how far it picks things up, pulls them in, and reaches with E            |
+| `damage`        | what its shots, blasts and ramming deal                                  |
+| `fire_rate`     | how fast its turrets' cast delay and recharge run out                    |
+| `mana_recharge` | how fast its turrets' mana fills up                                      |
+| `scrap_gain`    | scrap per piece picked up (fractions add up over the run)                |
+
+The first four are applied once, when the ship is made. The last four stay on the ship as
+its `pilot_stats` and can change during the run: `ecs:get_pilot_stats(ship).fire_rate = 2`.
+
+**loadout** is the kit the run starts with: turret ids (each with the spells its own file
+gives it, onto the mounts in order) and spell ids (into free slots). Without a `loadout` the
+pilot gets what the spell and turret files mark `"starting": true`; with one, only what it
+lists (an empty `loadout = {}` starts with nothing). Unknown and `enemy_only` ids are logged
+and left out.
+
+**abilities** each go on a key: `key` is a key name as in `sf.Keyboard.Key` (`"LShift"`,
+`"Space"`, `"Q"`; also `sf.Keyboard.Key.Q`). Without one, the abilities take Left Shift,
+Space, Q and R in list order. Pressing the key runs `use(context)` once, if the ability is
+ready, then it waits `cooldown` seconds. With a `duration`, `on_end(context)` runs that many
+seconds later (for effects that last: a shield, a burst of fire rate), and the ability can't
+be used again before then. `use` returning `false` means it wasn't used after all (nothing
+to use it on), so it doesn't go on cooldown. Each use triggers the `"ability"` action on the
+ship, for a sound or a flash in `actions.json`. The HUD shows each ability above the hull bar.
+
+The `AbilityContext` has `world`, `ecs`, `entity` (the ship), `name`, `position` and
+`forward()` (the way the nose points), and `cooldown` and `duration`, which `use` may change
+for this one use. `ecs:get_abilities(ship)` reaches them during the run, by name:
+`names()`, `has(name)`, `is_ready(name)`, `remaining(name)` / `set_remaining(name, s)`,
+`cooldown(name)` / `set_cooldown(name, s)` and `active(name)` (seconds until its `on_end`).
+
+**Hooks** react to the run; each gets a `PilotContext` (`world`, `ecs`, `ship`, and `victim`
+or `wave` where they apply):
+
+| hook              | when                                                                     |
+|-------------------|--------------------------------------------------------------------------|
+| `on_start`        | the ship was made, at the start of a run                                 |
+| `on_kill`         | the ship killed an enemy (`victim`, still there to look at)              |
+| `on_wave_started` | a wave began (`wave`)                                                    |
+| `on_damage`       | like a ship's `on_damage` (a `DamageContext`; return the amount to take), after the ship file's own |
+| `controller`      | flies the ship in place of the ship file's controller (a `ShipContext`, see Flying the ship) |
+
+A hook or ability that fails is logged once and the run carries on.
 
 ## Lights and effects
 

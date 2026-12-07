@@ -157,7 +157,10 @@ namespace ms::inventory {
         void setTargetMode(TurretTargetMode mode) { targetMode = mode; }
         TurretTargetMode toggleTargetMode();
         // counts the cooldowns down; true on the call that finished a recharge
-        bool updateCooldown(float elapsedTime);
+        bool updateCooldown(float elapsedTime) { return updateCooldown(elapsedTime, elapsedTime); }
+        // the same, with cast delay and recharge counted down by cooldownTime and mana
+        // filled for manaTime (a pilot who fires faster: more cooldown time per step)
+        bool updateCooldown(float cooldownTime, float manaTime);
         bool readyToShoot() const {
             return castDelayRemaining <= 0.f && rechargeRemaining <= 0.f;
         }

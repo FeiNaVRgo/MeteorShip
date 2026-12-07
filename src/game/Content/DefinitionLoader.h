@@ -3,7 +3,7 @@
 
 // Reads the spell, turret and enemy definitions from assets/entities/<kind>/*.json, the
 // chunk generators from assets/chunks/*.json, the structures from assets/structures/*.json
-// and the player ship file, and runs the body kinds' scripts. A broken definition is
+// and the ship files, and runs the body kinds' and pilots' scripts. A broken definition is
 // logged and skipped; the rest load. A turret without an "icon" gets a sprite drawn from
 // its stats by draw_turret in scripts/lua/turrets/look.lua.
 
@@ -37,6 +37,10 @@ namespace ms::content {
         // see Scripting/Bodies.h), each once, and returns every kind defined by then, by
         // id. A script that fails is logged and skipped.
         [[nodiscard]] std::vector<std::string> loadBodies() const;
+        // Runs every script in scripts/lua/pilots (pilots, defined with pilots.define; see
+        // Scripting/Pilots.h) the same way, and returns every pilot defined by then, in the
+        // order they were first defined.
+        [[nodiscard]] std::vector<std::string> loadPilots() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 
         // Throws std::runtime_error naming the file and field when it is missing or wrong.

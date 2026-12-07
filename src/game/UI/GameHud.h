@@ -47,6 +47,15 @@ namespace ms::ui {
         bool shopOpen = false;
     };
 
+    // one of the pilot's abilities, as its row above the status bar shows it
+    struct AbilityReading {
+        std::string name;
+        std::string key;        // "LShift"; empty when it has none
+        float readiness = 1.f;  // 1 when ready, 0 right after a use
+        float remaining = 0.f;  // seconds until it is ready
+        float active = 0.f;     // seconds it still runs (its duration); 0 when it isn't running
+    };
+
     // one system's smoothed update time
     struct SystemTime {
         std::string_view name; // its class name without "System"
@@ -136,6 +145,8 @@ namespace ms::ui {
 
         // hull, score and wave, bottom centre
         void drawStatus(nk_context* ctx, sf::Vector2u window, const StatusView& view) const;
+        // the pilot's abilities and their cooldowns, just above the status bar
+        void drawAbilities(nk_context* ctx, sf::Vector2u window, std::span<const AbilityReading> abilities) const;
         // F1: numbers for chasing performance problems
         void drawDebug(nk_context* ctx, sf::Vector2u window, const DebugView& view) const;
         // F1: the chunk tags, behind every other window

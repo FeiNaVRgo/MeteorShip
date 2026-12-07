@@ -25,7 +25,8 @@ namespace ms::scene_logic::scenes {
         auto& subtitle = ui.root->add(engine::ui::widgets::LabelWidget{.text = "A SPACE SHOOTER", .align = NK_TEXT_CENTERED},
                                       {400.f, 28.f}).below(title, 5.f);
 
-        auto& play = menuButton("PLAY", goTo("main")).below(subtitle, 24.f);
+        // a run starts with choosing who flies
+        auto& play = menuButton("PLAY", goTo("pilot_select")).below(subtitle, 24.f);
         auto& settings = menuButton("SETTINGS", goTo("settings")).below(play, buttonGap);
         // closes after the current frame, like Escape and the window's close button
         menuButton("EXIT", [this] { this->game.requestClose(); }).below(settings, buttonGap);

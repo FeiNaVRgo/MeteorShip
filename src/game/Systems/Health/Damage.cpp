@@ -4,6 +4,7 @@
 
 #include "game/Components/Damage.h"
 #include "game/Components/Health.h"
+#include "game/Components/PilotStats.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Queries.h"
@@ -18,8 +19,10 @@ namespace ms::systems {
         if (!before || before->dead || before->invulnerableFor > 0.f) return false;
         const auto credited = responsibleFor(ecs, damage.source);
 
-        // its resistances to this type ("resistances": 0 = immune, 0.5 = half...)
+        // what the pilot of whoever dealt it adds ("stats": damage)
         float amount = damage.amount;
+        if (const auto* pilot = ecs.tryGetComponent<components::PilotStats>(credited)) amount *= std::max(0.f, pilot->damage);
+        // its resistances to this type ("resistances": 0 = immune, 0.5 = half...)
         if (const auto* resistances = ecs.tryGetComponent<components::Resistances>(target)) {
             amount *= std::max(0.f, resistances->factorFor(damage.type));
         }
