@@ -1,6 +1,7 @@
 #include "game/Content/DefinitionLoader.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -134,6 +136,60 @@ namespace ms::content {
         std::optional<sf::Sprite> optionalIcon(const engine::utility::AssetManager& assets, const Reader& definition) {
             if (!definition.has("icon")) return std::nullopt;
             return spriteAsset(assets, definition, "icon").sprite;
+        }
+
+        // draws a sprite from a turret's stats for turrets without an "icon"
+        constexpr std::string_view TurretLookScript = "scripts/lua/turrets/look.lua";
+
+        // a float stat as the number its JSON wrote: 0.45f would reach Lua as 0.4499999881,
+        // and a look's "under 0.45" would then go the other way
+        double asWritten(const float value) {
+            char text[32];
+            const auto written = std::to_chars(text, text + sizeof text, value);
+            double result = value;
+            (void)std::from_chars(text, written.ptr, result);
+            return result;
+        }
+
+        // The sprite the look script's draw_turret(id, stats) returns for this turret, added
+        // as "Turret-<id>". nullopt (and logged) when the script is missing or fails; the
+        // turret then has no icon. Each turret is tried, so one bad one doesn't stop the rest.
+        std::optional<sf::Sprite> drawnTurretIcon(engine::scripting::ScriptManager& scripts,
+                                                  engine::utility::AssetManager& assets, const std::string& id,
+                                                  const inventory::TurretStats& stats) {
+            const std::string what = "draw_turret for turret '" + id + "'";
+            try {
+                const auto draw = scripts.function(std::string(TurretLookScript), "draw_turret");
+                auto* function = draw.get();
+                if (function == nullptr) {
+                    engine::logging::writeOnce<engine::logging::Level::Error>(
+                        "draw_turret missing", "{} does not define draw_turret; turrets without an icon have none",
+                        TurretLookScript);
+                    return std::nullopt;
+                }
+                const sol::table table = scripts.state().create_table_with(
+                    "shuffle", stats.shuffle,
+                    "spells_per_cast", stats.spellsPerCast,
+                    "cast_delay", asWritten(stats.castDelay),
+                    "recharge_time", asWritten(stats.rechargeTime),
+                    "mana_max", asWritten(stats.manaMax),
+                    "mana_charge_speed", asWritten(stats.manaChargeSpeed),
+                    "capacity", stats.capacity,
+                    "spread", asWritten(stats.spread),
+                    "speed_multiplier", asWritten(stats.speedMultiplier));
+                const sol::protected_function_result result = (*function)(id, table);
+                if (!engine::scripting::checkLuaResult(result, what)) return std::nullopt;
+                const auto answer = result.get<sol::object>();
+                if (!answer.is<sf::Image>()) {
+                    engine::logging::error("Lua {} must return an sf.Image", what);
+                    return std::nullopt;
+                }
+                return assets.addSprite("Turret-" + id, answer.as<sf::Image&>()).sprite;
+            } catch (const std::exception& error) {
+                engine::logging::writeOnce<engine::logging::Level::Error>(
+                    "turret look " + id, "Lua {} failed: {}", what, error.what());
+                return std::nullopt;
+            }
         }
 
         // runs the definition's "script" (if any) so its functions can be found
@@ -402,7 +458,10 @@ namespace ms::content {
                 .spread = statsReader.get("spread", defaults.spread),
                 .speedMultiplier = statsReader.get("speed_multiplier", defaults.speedMultiplier),
             };
-            inventory::Turret turret{definition.required<std::string>("name"), optionalIcon(assets, definition), stats};
+            const auto id = definition.required<std::string>("id");
+            auto icon = definition.has("icon") ? optionalIcon(assets, definition)
+                                               : drawnTurretIcon(scripts, assets, id, stats);
+            inventory::Turret turret{definition.required<std::string>("name"), std::move(icon), stats};
             turret.setDescription(definition.get<std::string>("description", {}));
             turret.setTargetMode(definition.get("target_mode", inventory::TurretTargetMode::Automatic));
             turret.setEffects(optionalEffects(scripts, definition));
@@ -441,7 +500,7 @@ namespace ms::content {
                 });
             }
             return TurretDefinition{
-                .id = definition.required<std::string>("id"),
+                .id = id,
                 .turret = std::move(turret),
                 .spells = definition.get<std::vector<std::string>>("spells", {}),
                 .enemyOnly = definition.get("enemy_only", false),

@@ -3,7 +3,6 @@
   "name": "Sapper Dropper",
   "description": "Leaves mines behind.",
   "enemy_only": true,
-  "icon": "Explosion",
   "fire_sound": "pickup",
   "fire_volume": 0.25,
   "stats": {

@@ -5,6 +5,7 @@
 #include <string>
 
 #include <sol/sol.hpp>
+#include <SFML/Graphics/Image.hpp>
 
 #include "game/Game.h"
 #include "engine/Graphics/AnimatedSprite.h"
@@ -42,6 +43,12 @@ namespace ms::scripting {
                 const auto it = assets.spriteMap.find(name);
                 if (it == assets.spriteMap.end()) throw std::runtime_error("unknown animated sprite asset: " + name);
                 return it->second;
+            },
+            // add_sprite(name, image [, normal_map = true]): an sf.Image as a sprite named
+            // `name`, for an "icon" or "sprite" in a definition loaded after it
+            "add_sprite", [](engine::utility::AssetManager& assets, const std::string& name, const sf::Image& image,
+                             const sol::optional<bool> normalMap) {
+                (void)assets.addSprite(name, image, normalMap.value_or(true));
             });
 
         // live post-processing knobs, e.g. game.render.bloom_intensity = 1.5 in the console

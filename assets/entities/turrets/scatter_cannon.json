@@ -2,7 +2,6 @@
   "id": "scatter_cannon",
   "name": "Scatter Cannon",
   "description": "Blasts a wide spray of ember darts.",
-  "icon": "Explosion",
   "price": 90,
   "fire_sound": "shoot",
   "fire_volume": 0.5,

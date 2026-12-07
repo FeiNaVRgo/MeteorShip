@@ -2,7 +2,6 @@
   "id": "mine_rack",
   "name": "Mine Rack",
   "description": "Lays drift mines where you aim. Manual aim by default.",
-  "icon": "Explosion",
   "price": 80,
   "target_mode": "manual",
   "fire_sound": "pickup",

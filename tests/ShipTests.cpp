@@ -15,7 +15,7 @@ namespace {
     // a ship fixture, loaded the way SceneMain does (one turret mount)
     content::ShipDefinition loadShip(engine::scripting::ScriptManager& scripts, const std::string& name) {
         engine::utility::initDataRoot();
-        const engine::utility::AssetManager assets; // ships name their sprite; nothing is looked up
+        engine::utility::AssetManager assets; // ships name their sprite; nothing is looked up
         return content::DefinitionLoader{scripts, assets}.loadShip(
             engine::utility::dataPath("tests/data/ships/" + name + ".json"), 1);
     }

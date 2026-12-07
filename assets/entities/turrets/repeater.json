@@ -2,7 +2,6 @@
   "id": "repeater",
   "name": "Repeater",
   "description": "Fires a rapid stream of ember darts.",
-  "icon": "Flame-projectile",
   "price": 70,
   "fire_sound": "shoot",
   "fire_volume": 0.25,

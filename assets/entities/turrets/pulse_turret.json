@@ -3,7 +3,6 @@
   "name": "Pulse Turret",
   "description": "The starter turret: a huge mana pool and room for ten spells.",
   "starting": true,
-  "icon": "JetFighter-Var3-Spritesheet",
   "price": 80,
   "script": "scripts/lua/turrets/pulse_turret.lua",
   "on_fire": "pulse_turret_on_fire",

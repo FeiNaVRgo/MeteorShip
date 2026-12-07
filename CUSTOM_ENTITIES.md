@@ -33,6 +33,16 @@ return steering
 local steering = require("common.steering")
 ```
 
+Scripts can draw sprites too. `sf.Image(width, height)` is a transparent picture with
+`width`, `height`, `get_pixel(x, y)` and `set_pixel(x, y, color)`; pixels outside it read as
+transparent and writes to them are left out. `game.asset_manager:add_sprite(name, image)` makes
+it a one-frame sprite named `name`, lit with a normal map made from its shape (pass `false` as
+a third argument for none). Anything that looks a sprite up by name after that finds it. A
+definition's `icon` or `sprite` is looked up when the definition loads, at game start, so add
+the sprite from that definition's own `script`, which runs first. A name already used by a
+sprite or texture from a file is an error; adding the same name again replaces the earlier
+drawing.
+
 F5 reloads every script. Each one runs again into a fresh environment, event handlers it
 registered are replaced, and spells, turrets and behavior nodes pick up the new functions. If a
 script fails to reload, the error is logged and its old version stays active. F5 reloads Lua
@@ -229,6 +239,17 @@ ordered array of spell IDs), and optional `script` / `on_fire`. Turret stats are
 each shot leaves at a random angle up to that far either side of the aim. The `on_fire` Lua function
 receives `(world, owner_entity, origin, aim_angle_radians)` before the turret fires its deck.
 Returning `false` skips the built-in deck shot; return `true` to allow it.
+
+A turret's `icon` is also the sprite drawn on the ship's mount. A turret without an `icon`
+gets one drawn from its stats when the game starts, the way Noita's wands show theirs, by
+`draw_turret(id, stats)` in `scripts/lua/turrets/look.lua`. It is added as the sprite
+`Turret-<id>`, and changes to the script show after a restart. Barrel count is
+`spells_per_cast`, barrel length is `capacity`, barrel thickness is `cast_delay`, and a gem in
+the housing means no shuffle (a dice face means shuffle). A flared muzzle means spread (a sight
+bead means none), cooling fins mean a slow `recharge_time`, the mana cell's length and colour
+show `mana_max` and `mana_charge_speed`, and copper rails mean a `speed_multiplier` above 1. The
+housing's shape and material and the gem's colour come from the turret's id. Give a turret an
+`icon` to use a hand-drawn sprite instead.
 
 A turret's `spread` throws each shot a random angle either side. To shape it instead, name
 a `spread_function` from its `script`. It runs for every shot with a `SpreadContext`:

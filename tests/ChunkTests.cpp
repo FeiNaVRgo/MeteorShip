@@ -331,7 +331,7 @@ TEST(chunk_generators_are_picked_by_weight_where_they_fit) {
 TEST(shipped_chunk_generators_load) {
     engine::utility::initDataRoot();
     engine::scripting::ScriptManager scripts;
-    const engine::utility::AssetManager assets;
+    engine::utility::AssetManager assets;
     const auto generators = content::DefinitionLoader{scripts, assets}.loadChunkGenerators();
     std::set<std::string> ids;
     for (const auto& generator : generators) ids.insert(generator.id);

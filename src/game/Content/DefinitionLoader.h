@@ -4,7 +4,8 @@
 // Reads the spell, turret and enemy definitions from assets/entities/<kind>/*.json, the
 // chunk generators from assets/chunks/*.json, the structures from assets/structures/*.json
 // and the player ship file, and runs the body kinds' scripts. A broken definition is
-// logged and skipped; the rest load.
+// logged and skipped; the rest load. A turret without an "icon" gets a sprite drawn from
+// its stats by draw_turret in scripts/lua/turrets/look.lua.
 
 #include <filesystem>
 #include <string>
@@ -21,10 +22,11 @@ namespace ms::engine::utility {
 namespace ms::content {
     class DefinitionLoader {
         engine::scripting::ScriptManager& scripts;
-        const engine::utility::AssetManager& assets;
+        // not const: turrets add the sprites drawn for them
+        engine::utility::AssetManager& assets;
 
     public:
-        DefinitionLoader(engine::scripting::ScriptManager& scripts, const engine::utility::AssetManager& assets)
+        DefinitionLoader(engine::scripting::ScriptManager& scripts, engine::utility::AssetManager& assets)
             : scripts(scripts), assets(assets) {}
 
         [[nodiscard]] std::vector<SpellDefinition> loadSpells() const;

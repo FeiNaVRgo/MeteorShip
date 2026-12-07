@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <unordered_map>
+#include <unordered_set>
 
 #include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Texture.hpp>
@@ -25,6 +26,9 @@
 #include "engine/Graphics/ShaderUniforms.h"
 #include "engine/Utility/StringMap.h"
 
+namespace sf {
+    class Image;
+}
 namespace ms::engine::utility::json {
     class Reader;
 }
@@ -46,6 +50,8 @@ namespace ms::engine::utility {
         const sf::Texture* normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
                                         const sf::Texture& sheet, const utility::json::Reader& sprite);
         const sf::Texture& textureFor(const std::string& sheetName, const std::filesystem::path& file);
+        // the sprites made by addSprite, which may be made again
+        std::unordered_set<std::string, StringHash, std::equal_to<>> drawnSprites;
 
     public:
         StringMap<sf::Shader> shaderMap;
@@ -61,6 +67,15 @@ namespace ms::engine::utility {
         // Recompiles every shader under assets/shaders (F5). A shader that now fails
         // keeps its old version; pointers from findShader stay valid.
         void reloadShaders();
+
+        // Makes the one-frame sprite `name` from an image drawn in memory (it is its own
+        // texture, of the same name), with a normal map made from its shape unless
+        // `normalMap` is false. Making one again replaces it inside the same objects, so
+        // sprites copied from it before show the new pixels; one whose size changed keeps
+        // its old frame until it is set again. Throws std::runtime_error when the name is
+        // already a sprite or texture loaded from a file, or the image is empty.
+        const graphics::AnimatedSprite& addSprite(const std::string& name, const sf::Image& image,
+                                                  bool normalMap = true);
 
         [[nodiscard]] const graphics::AnimatedSprite* findSprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture* findTexture(std::string_view name) const;

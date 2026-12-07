@@ -2,7 +2,6 @@
   "id": "sweeper",
   "name": "Sweeper",
   "description": "Sweeps arc lances from side to side across its spread.",
-  "icon": "Frost-projectile",
   "price": 100,
   "script": "scripts/lua/turrets/arsenal.lua",
   "spread_function": "sweep",

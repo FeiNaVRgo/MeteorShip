@@ -115,7 +115,7 @@ TEST(shipped_bodies_and_structures_load) {
     scripts.state().new_usertype<components::GravityWell>("GravityWell", sol::constructors<sol::types<>>(),
         "strength", &components::GravityWell::strength, "radius", &components::GravityWell::radius,
         "reach", &components::GravityWell::reach, "falloff", &components::GravityWell::falloff);
-    const engine::utility::AssetManager assets;
+    engine::utility::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     const auto kinds = loader.loadBodies();
     const std::set<std::string> ids(kinds.begin(), kinds.end());

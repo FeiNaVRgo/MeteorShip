@@ -274,6 +274,34 @@ namespace ms::engine::utility {
         }
     }
 
+    const graphics::AnimatedSprite& AssetManager::addSprite(const std::string& name, const sf::Image& image,
+                                                            const bool normalMap) {
+        const auto size = image.getSize();
+        if (size.x == 0 || size.y == 0) throw std::runtime_error("sprite '" + name + "' has an empty image");
+        if (!drawnSprites.contains(name) && (spriteMap.contains(name) || textureMap.contains(name))) {
+            throw std::runtime_error("'" + name + "' is already a sprite or texture from a file; pick another name");
+        }
+        drawnSprites.insert(name);
+
+        auto& texture = textureMap[name];
+        if (!texture.loadFromImage(image)) throw std::runtime_error("failed to make a texture for sprite '" + name + "'");
+        const sf::Texture* normals = nullptr;
+        if (normalMap) {
+            auto& made = normalMapMap[name];
+            if (!made.loadFromImage(makeNormalMap(image))) {
+                throw std::runtime_error("failed to make a normal map for sprite '" + name + "'");
+            }
+            normals = &made;
+        }
+        graphics::AnimatedSprite sprite(texture, sf::IntRect({0, 0}, sf::Vector2i(size)), 1, std::nullopt);
+        sprite.normalMap = normals;
+        if (const auto found = spriteMap.find(name); found != spriteMap.end()) {
+            found->second = std::move(sprite);
+            return found->second;
+        }
+        return spriteMap.emplace(name, std::move(sprite)).first->second;
+    }
+
     const graphics::AnimatedSprite* AssetManager::findSprite(const std::string_view name) const {
         return find(spriteMap, name);
     }

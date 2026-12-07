@@ -2,7 +2,6 @@
   "id": "launcher",
   "name": "Launcher",
   "description": "Fires seeker missiles at the weakest enemy on screen.",
-  "icon": "Missile-projectile",
   "price": 110,
   "script": "scripts/lua/turrets/arsenal.lua",
   "target": "target_weakest",
