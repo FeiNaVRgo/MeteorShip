@@ -80,8 +80,7 @@ namespace ms::scripting {
             "asset_manager", sol::property(&Game::getAssetManager),
             "scene_manager", sol::property(&Game::getSceneManager),
             "world", sol::property(&Game::getCurrentWorld),
-            "request_close", &Game::requestClose,
-            "update", &Game::update);
+            "request_close", &Game::requestClose);
 
         auto componentTypes = lua.create_named_table("components");
         componentTypes["BehaviorTree"] = lua.get<sol::object>("BehaviorTree");

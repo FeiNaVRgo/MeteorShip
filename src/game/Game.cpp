@@ -1,33 +1,34 @@
 #include "game/Game.h"
 
-#include "engine/nuklear_config.h"
-
-#define NK_SFML_GL3_IMPLEMENTATION
-#include "engine/nuklear_sfml_gl3.h"
-
-#include <glad/glad.h>
-
 #include <algorithm>
+#include <exception>
 #include <filesystem>
-#include <stdexcept>
-#include <string>
 
+#include "engine/Utility/DataPath.h"
+#include "engine/Utility/Log.h"
+#include "engine/Utility/Math.h"
 #include "game/LuaBindings/lua_bindings.h"
 #include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Math.h"
 
 namespace ms {
     namespace {
-        // Nuklear's vertex and index buffers for one frame of UI
-        constexpr int maxVertexBuffer = 512 * 1024;
-        constexpr int maxElementBuffer = 128 * 1024;
+        // behind the starfield, and the window's clear colour in the menus
+        constexpr sf::Color backgroundColor{0, 0, 0};
         const sf::ContextSettings contextSettings(24, 8, 4, 3, 3);
+
+        // The save folders, with game.log opened in them, so whatever the members after
+        // them log (settings, GPU choice, OpenGL, collision backend) lands in the file.
+        engine::utility::SaveDirs openSaveDirsAndLog() {
+            auto dirs = engine::utility::config_save_dir("MeteorShip").value_or({});
+            // if no save folder could be made, log next to the working directory instead
+            engine::logging::open(dirs.logs.empty() ? std::filesystem::path("game.log") : dirs.logs / "game.log");
+            engine::logging::info("MeteorShip starting, data folder {}", engine::utility::dataRoot().string());
+            return dirs;
+        }
 
         // the window size from the settings, kept between 640x360 and the desktop size
         sf::Vector2u windowSize(const engine::utility::SettingsData::Window& window) {
@@ -59,36 +60,31 @@ namespace ms {
     }
 
     Game::Game()
-        : saveDirs(engine::utility::config_save_dir("MeteorShip").value_or({})),
+        : saveDirs(openSaveDirsAndLog()),
           settings(saveDirs.settings / "settings.json"),
-          // before the window: OpenGL settles on a GPU when its first context is made
           gpuSetup(engine::graphics::chooseGpu(settings->graphics.gpu)),
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
+          openGl(engine::graphics::loadOpenGl(mainWindow)),
+          ui(mainWindow),
           sceneManager(worldBox.getWorlds()),
           behaviorTrees(*this) {
-        // if no save folder could be made, log next to the working directory instead
-        engine::logging::open(saveDirs.logs.empty() ? std::filesystem::path("game.log") : saveDirs.logs / "game.log");
-        engine::logging::info("MeteorShip starting, data folder {}", engine::utility::dataRoot().string());
         engine::logging::info("GPU: {}", gpuSetup.summary);
+        engine::logging::info("OpenGL draws on {} ({}, OpenGL {})", openGl.renderer, openGl.vendor, openGl.version);
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
         collisionDetector.useBackend(settings->collision.backend);
 
         scripting::lua_bind(scripts.state(), *this);
-        behaviorTrees.getGlobalBlackboard()->set("game_ptr", this);
 #ifndef NDEBUG
         // node models for Groot (debug builds only), in the cache folder
         if (!saveDirs.cache.empty()) behaviorTrees.writeNodeModels(saveDirs.cache / "models.xml");
 #endif
 
-        initGraphics();
         subscribeToWindowEvents();
 
         assetManager.loadAssets();
         renderPipeline.init(assetManager);
-        actions = content::loadActionTable(engine::utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
-        look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
-        applyGraphicsSettings();
+        loadEffects();
         audio.loadSounds(engine::utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
@@ -107,22 +103,6 @@ namespace ms {
         engine::logging::info("MeteorShip shut down");
     }
 
-    void Game::initGraphics() {
-        (void)mainWindow.setActive(true);
-        // necessary for the Nuklear UI to work
-        if (!gladLoadGL()) throw std::runtime_error("Failed to load OpenGL functions (gladLoadGL)");
-        const auto text = [](const GLenum name) {
-            const auto* value = reinterpret_cast<const char*>(glGetString(name));
-            return std::string(value ? value : "unknown");
-        };
-        renderer = text(GL_RENDERER);
-        engine::logging::info("OpenGL draws on {} ({}, OpenGL {})", renderer, text(GL_VENDOR), text(GL_VERSION));
-        glViewport(0, 0, static_cast<GLsizei>(mainWindow.getSize().x), static_cast<GLsizei>(mainWindow.getSize().y));
-        ctx = nk_sfml_init(&mainWindow);
-        nk_sfml_font_stash_begin(&atlas);
-        nk_sfml_font_stash_end();
-    }
-
     void Game::subscribeToWindowEvents() {
         windowConnections.emplace_back(events.subscribe<sf::Event::Closed>([this](const auto&) { requestClose(); }));
         windowConnections.emplace_back(events.subscribe<sf::Event::Resized>([this](const sf::Event::Resized& event) {
@@ -133,6 +113,12 @@ namespace ms {
             settings->window.width = static_cast<int>(event.size.x);
             settings->window.height = static_cast<int>(event.size.y);
         }));
+    }
+
+    void Game::loadEffects() {
+        actions = content::loadActionTable(engine::utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
+        look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
+        applyGraphicsSettings();
     }
 
     void Game::applyGraphicsSettings() {
@@ -151,9 +137,7 @@ namespace ms {
     }
 
     void Game::reloadEffects() {
-        actions = content::loadActionTable(engine::utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
-        look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
-        applyGraphicsSettings();
+        loadEffects();
         startPostEffects();
         engine::logging::info("Reloaded actions.json and look.json");
     }
@@ -168,32 +152,6 @@ namespace ms {
         }
     }
 
-    void Game::update(const sf::Time& elapsed) const {
-        sceneManager.updateCurrentScene(elapsed.asSeconds());
-    }
-
-    void Game::handleEvents() {
-        nk_input_begin(ctx);
-        while (auto event = mainWindow.pollEvent()) {
-            if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-                if (key->code == sf::Keyboard::Key::F5) {
-                    reloadScripts();
-                    continue;
-                }
-                if (key->code == sf::Keyboard::Key::F12 ||
-                    (engine::ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
-                    console.toggle();
-                    continue;
-                }
-            }
-            if (!consoleTakes(*event)) events.publish(*event);
-            nk_sfml_handle_event(&*event);
-        }
-        nk_input_end(ctx);
-
-        if (const auto world = getCurrentWorld()) world->getEventDispatcher().drainInto(events);
-    }
-
     void Game::reloadScripts() {
         engine::logging::info("Reloading Lua scripts (F5)");
         behaviorTrees.forgetTrees();
@@ -204,54 +162,75 @@ namespace ms {
         reloadEffects();
     }
 
-    void Game::run() {
-        try {
-            runLoop();
-        } catch (const std::exception& error) {
-            engine::logging::error("Unhandled exception, the game is closing: {}", error.what());
-        } catch (...) {
-            engine::logging::error("Unhandled non-standard exception, the game is closing");
+    bool Game::handleGlobalKey(const sf::Event& event) {
+        const auto* key = event.getIf<sf::Event::KeyPressed>();
+        if (!key) return false;
+        if (key->code == sf::Keyboard::Key::F5) {
+            reloadScripts();
+            return true;
         }
+        if (key->code == sf::Keyboard::Key::F12 ||
+            (engine::ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
+            console.toggle();
+            return true;
+        }
+        return false;
+    }
+
+    void Game::handleEvents() {
+        ui.beginInput();
+        while (auto event = mainWindow.pollEvent()) {
+            if (handleGlobalKey(*event)) continue;
+            if (!consoleTakes(*event)) events.publish(*event);
+            ui.handle(*event);
+        }
+        ui.endInput();
+
+        if (const auto world = getCurrentWorld()) world->getEventDispatcher().drainInto(events);
     }
 
     void Game::frame(const sf::Time elapsed) {
         fps.addFrame(elapsed);
         (void)mainWindow.setActive(true);
-        mainWindow.clear(BackgroundColor);
+        mainWindow.clear(backgroundColor);
 
-        update(elapsed);
+        sceneManager.updateCurrentScene(elapsed.asSeconds());
 
         // the UI is built after the simulation step, so it shows this frame's state; its
         // input was already gathered in handleEvents (L9)
+        auto* ctx = ui.context();
         const auto window = mainWindow.getSize();
         if (auto* scene = sceneManager.getCurrentScene()) scene->drawUI(ctx);
         console.draw(ctx, window, scripts.state());
         fps.draw(ctx, window);
+        ui.render();
 
-        // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
-        // can't save those (they only cover the old attribute stack), so instead we
-        // let Nuklear draw and then tell SFML to re-apply all of its own GL state.
-        nk_sfml_render(NK_ANTI_ALIASING_ON, maxVertexBuffer, maxElementBuffer);
-        mainWindow.resetGLStates();
         mainWindow.display();
     }
 
-    void Game::runLoop() {
+    void Game::run() {
         try {
-            (void)scripts.load("scripts/lua/main.lua");
-        } catch (const std::exception& error) {
-            engine::logging::error("{}", error.what());
-        }
+            try {
+                (void)scripts.load("scripts/lua/main.lua");
+            } catch (const std::exception& error) {
+                // a broken main.lua is logged; the game runs without it
+                engine::logging::error("{}", error.what());
+            }
 
-        sf::Clock clock;
-        while (mainWindow.isOpen()) {
-            const sf::Time elapsed = clock.restart();
-            handleEvents();
-            if (closeRequested) break;
-            frame(elapsed);
+            sf::Clock clock;
+            while (mainWindow.isOpen()) {
+                const sf::Time elapsed = clock.restart();
+                handleEvents();
+                if (closeRequested) break;
+                frame(elapsed);
+            }
+        } catch (const std::exception& error) {
+            engine::logging::error("Unhandled exception, the game is closing: {}", error.what());
+        } catch (...) {
+            engine::logging::error("Unhandled non-standard exception, the game is closing");
         }
-        (void)mainWindow.setActive(true);
-        nk_sfml_shutdown();
-        mainWindow.close();
+        // Gone from the screen at once. The window itself, and the OpenGL context the
+        // UI and the render pipeline free their resources in, close with the Game.
+        mainWindow.setVisible(false);
     }
 } // ms

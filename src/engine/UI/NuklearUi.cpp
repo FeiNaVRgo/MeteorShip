@@ -1,0 +1,49 @@
+#include "engine/UI/NuklearUi.h"
+
+#include "engine/nuklear_config.h"
+
+// the one translation unit that compiles the backend's implementation
+#define NK_SFML_GL3_IMPLEMENTATION
+#include "engine/nuklear_sfml_gl3.h"
+
+#include <SFML/Graphics/RenderWindow.hpp>
+
+namespace ms::engine::ui {
+    namespace {
+        // Nuklear's vertex and index buffers for one frame of UI
+        constexpr int maxVertexBuffer = 512 * 1024;
+        constexpr int maxElementBuffer = 128 * 1024;
+    }
+
+    NuklearUi::NuklearUi(sf::RenderWindow& target) : window(target) {
+        (void)window.setActive(true);
+        ctx = nk_sfml_init(&window);
+        // no fonts added between the two: Nuklear bakes its default one
+        nk_font_atlas* atlas = nullptr;
+        nk_sfml_font_stash_begin(&atlas);
+        nk_sfml_font_stash_end();
+    }
+
+    NuklearUi::~NuklearUi() {
+        // its shader, buffers and font texture live in the window's context
+        (void)window.setActive(true);
+        nk_sfml_shutdown();
+    }
+
+    void NuklearUi::beginInput() { nk_input_begin(ctx); }
+
+    void NuklearUi::handle(const sf::Event& event) {
+        // the backend takes a non-const pointer but only reads the event
+        nk_sfml_handle_event(const_cast<sf::Event*>(&event));
+    }
+
+    void NuklearUi::endInput() { nk_input_end(ctx); }
+
+    void NuklearUi::render() {
+        // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
+        // can't save those (they only cover the old attribute stack), so instead we
+        // let Nuklear draw and then tell SFML to re-apply all of its own GL state.
+        nk_sfml_render(NK_ANTI_ALIASING_ON, maxVertexBuffer, maxElementBuffer);
+        window.resetGLStates();
+    }
+}
