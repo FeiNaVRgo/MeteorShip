@@ -536,3 +536,50 @@ TEST(a_loaded_chunk_takes_what_lands_in_it_into_its_keeping) {
     CHECK(ecs.hasComponent<engine::components::Transform>(piece));
     CHECK((ecs.getComponent<engine::components::ChunkMember>(piece).home == ChunkCoord{1, 0}));
 }
+
+TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
+    engine::ecs::ECS ecs;
+    engine::systems::ChunkMap chunks{engine::systems::ChunkGrid(Size)};
+    chunks.reset(5, {0, 0});
+    int made = 0;
+    chunks.setRecipes(kindRecipes(ecs, made)); // in memory only Kind entities are recipes
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    const auto filledAround = filler.filled.size();
+    // further on: the first chunks are saved, their entities put away whole
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    const auto stored = chunks.storedEntityCount();
+    CHECK(stored == filledAround);
+
+    // on disk everything is a recipe, whole ones included
+    const engine::systems::ChunkMap::Describe everything =
+        [](engine::ecs::ECS& entities, const engine::ecs::Entity entity) -> std::optional<engine::systems::EntityRecipe> {
+            const auto* transform = entities.tryGetComponent<engine::components::Transform>(entity);
+            if (!transform) return std::nullopt;
+            return engine::systems::EntityRecipe{.kind = engine::systems::EntityRecipe::Kind::Scrap, .value = 3,
+                                                 .position = transform->getPosition()};
+        };
+    std::size_t skipped = 99;
+    const auto records = chunks.exportChunks(ecs, everything, &skipped);
+    CHECK(skipped == 0);
+    CHECK(records.size() == filler.filled.size());
+    for (const auto& record : records) CHECK(record.recipes.size() == 1);
+    // and the map is as it was: still put away whole
+    CHECK(chunks.storedEntityCount() == stored);
+
+    // a run read back: those chunks come from their recipes, the rest are generated
+    engine::ecs::ECS other;
+    engine::systems::ChunkMap again{engine::systems::ChunkGrid(Size)};
+    int remade = 0;
+    again.setRecipes(kindRecipes(other, remade));
+    again.importChunks(5, {0, 0}, records);
+    CHECK(again.savedCount() == records.size());
+    Filler fresh{other, again};
+    again.update(other, viewAt(0, 0), std::ref(fresh), 100);
+    CHECK(fresh.filled.empty());
+    CHECK(static_cast<std::size_t>(remade) == filledAround);
+    const auto back = aliveIn(other, again, {0, 0});
+    CHECK(back.size() == 1 && other.getComponent<Kind>(back[0]).value == 3);
+    again.update(other, viewAt(-20, 0), std::ref(fresh), 100);
+    CHECK(fresh.filled.size() == filledAround);
+}

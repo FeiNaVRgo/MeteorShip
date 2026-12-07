@@ -3,6 +3,7 @@
 
 // A run: the ship, the waves, the shop between them, and game over.
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,10 +15,10 @@
 #include "engine/Utility/Timing.h"
 #include "game/Graphics/Starfield.h"
 #include "game/Inventory/Inventory.h"
-#include "game/SceneLogic/BestScore.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/EntityFactory.h"
 #include "game/SceneLogic/RunStats.h"
+#include "game/SceneLogic/Saves/SaveData.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
 #include "game/SceneLogic/Shop.h"
 #include "game/SceneLogic/WaveSpawner.h"
@@ -50,8 +51,14 @@ namespace ms::scene_logic::scenes {
         State state = State::Playing;
         engine::ecs::Entity player = engine::ecs::NullEntity; // the ship, while there is one
         RunStats stats;
-        BestScore bestScore;
+        int bestScore = 0; // the save file's, or this session's for a run that isn't saved
         bool newBestScore = false;
+        // where this run is saved (RunSetup when it started); -1 when it isn't
+        int runProfile = -1;
+        int runSlot = -1;
+        std::uint64_t runSeed = 0;
+        int savedWave = 0;          // the last wave the run was saved after
+        float timeCounted = 0.f;    // of stats.timeSurvived, what is in the save file's play time
         WaveSpawner waves;
         int scrap = 0; // dropped by enemies, spent in the shop
         float scrapFraction = 0.f; // what the pilot's scrap_gain added beyond whole pieces, so far
@@ -98,8 +105,26 @@ namespace ms::scene_logic::scenes {
         [[nodiscard]] std::string choosePilot() const;
         // the pilot's kit (or the "starting" items) into the emptied inventory
         void equipPilot();
-        // the pilot's ship, with the pilot's stats and parts on it
-        void createPlayer();
+        // the pilot's ship, with the pilot's stats and parts on it; runStarts: a new run,
+        // so the pilot's on_start runs (not for a saved run carried on)
+        void createPlayer(bool runStarts);
+
+        // ---- saving (saves::Profiles) ----
+        // the save file this run is kept in; nullptr for a run that isn't saved
+        [[nodiscard]] saves::ProfileData* profile() const;
+        // everything about the run, the whole world included, as a run file holds it
+        [[nodiscard]] saves::RunSave captureRun();
+        // writes the run into its slot (with the play time so far); nothing for a run that isn't saved
+        void saveRun();
+        // carries on with a saved run in the freshly cleared world: what init() hasn't
+        // already set up from it (the ship, the chunks, the waves, the shop, the counters)
+        void restoreRun(const saves::RunSave& run);
+        // the ship as it was saved: where it was, its hull, its pilot's stats and abilities
+        void restoreShip(const saves::ShipSave& saved);
+        // adds the play time since the last call to the save file (not written yet)
+        void countPlayTime();
+        // the ship was lost: the save file's records, and the slot's run is gone
+        void recordRunLost();
         // the pilot's on_kill / on_wave_started (components::PilotHooks), if it has one
         void runPilotHook(engine::ecs::Entity victim, int wave, bool kill);
         // moves the world camera towards the ship; snap jumps straight there

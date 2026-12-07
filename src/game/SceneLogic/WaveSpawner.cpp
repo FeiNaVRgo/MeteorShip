@@ -29,22 +29,34 @@ namespace ms::scene_logic {
         }
     }
 
+    WavePlan WaveSpawner::readPlan() const {
+        if (catalog.getEnemies().empty()) {
+            engine::logging::warn("No enemy definitions loaded; the main scene starts without enemies");
+            return {};
+        }
+        try {
+            auto plan = loadWavePlan(engine::utility::dataPath(waveFilePath));
+            if (plan.waves.empty()) engine::logging::warn("{} has no waves", waveFilePath);
+            return plan;
+        } catch (const std::exception& error) {
+            engine::logging::error("{}; using a single endless wave instead", error.what());
+            return fallbackWavePlan(catalog.getEnemies().front().id);
+        }
+    }
+
     void WaveSpawner::start() {
         requests.clear();
         spawnFunctions.clear();
         announcedWave = 0;
-        if (catalog.getEnemies().empty()) {
-            engine::logging::warn("No enemy definitions loaded; the main scene starts without enemies");
-            director.reset({});
-            return;
-        }
-        try {
-            director.reset(loadWavePlan(engine::utility::dataPath(waveFilePath)));
-            if (director.empty()) engine::logging::warn("{} has no waves", waveFilePath);
-        } catch (const std::exception& error) {
-            engine::logging::error("{}; using a single endless wave instead", error.what());
-            director.reset(fallbackWavePlan(catalog.getEnemies().front().id));
-        }
+        director.reset(readPlan());
+    }
+
+    void WaveSpawner::resume(const WaveDirector::Progress& progress) {
+        requests.clear();
+        spawnFunctions.clear();
+        director.resume(readPlan(), progress);
+        // the wave it is at was announced before the run was saved
+        announcedWave = director.waveNumber();
     }
 
     void WaveSpawner::update(const float deltaTime, const bool holdBack, const engine::ecs::Entity ship) {

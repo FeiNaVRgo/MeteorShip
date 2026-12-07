@@ -75,7 +75,18 @@ namespace ms::scripting {
             "sun_height", &engine::graphics::RenderPipeline::Settings::sunHeight,
             "screen_effects", &engine::graphics::RenderPipeline::Settings::screenEffects);
 
+        // what the next run is (the menus set it; a script can too, then change to "main"):
+        // save file and slot numbered from 1 like their files, 0 for a run that isn't saved
+        lua.new_usertype<scene_logic::RunSetup>("RunSetup", sol::no_constructor,
+            "pilot", &scene_logic::RunSetup::pilot,
+            "profile", sol::property([](const scene_logic::RunSetup& setup) { return setup.profile + 1; },
+                                     [](scene_logic::RunSetup& setup, const int number) { setup.profile = number - 1; }),
+            "slot", sol::property([](const scene_logic::RunSetup& setup) { return setup.slot + 1; },
+                                  [](scene_logic::RunSetup& setup, const int number) { setup.slot = number - 1; }),
+            "resume", &scene_logic::RunSetup::resume);
+
         lua.new_usertype<Game>("Game", sol::no_constructor,
+            "run_setup", sol::property([](Game& game) { return &game.getRunSetup(); }),
             "render", sol::property([](Game& game) { return &game.getRenderPipeline().settings; }),
             "main_window", sol::property(&Game::getMainWindow),
             "event_handler", sol::property(&Game::getEvents),

@@ -91,6 +91,20 @@ namespace ms::scene_logic {
         return center + sf::Vector2f(half.x, 0.f);
     }
 
+    void WaveDirector::resume(WavePlan newPlan, const Progress& progress) {
+        reset(std::move(newPlan));
+        if (plan.waves.empty()) return;
+        waveIndex = progress.waveIndex;
+        loop = std::max(0, progress.loop);
+        if (waveIndex >= plan.waves.size()) {
+            waveIndex = 0;
+            ++loop;
+        }
+        wavesStarted = std::max(0, progress.wavesStarted);
+        inPause = true;
+        pauseLeft = std::max(0.f, progress.pauseLeft);
+    }
+
     void WaveDirector::reset(WavePlan newPlan) {
         plan = std::move(newPlan);
         waveIndex = 0;

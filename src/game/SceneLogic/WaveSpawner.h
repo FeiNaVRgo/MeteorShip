@@ -43,6 +43,8 @@ namespace ms::scene_logic {
 
         // ship: the player's, for the enemies to face and the spawn functions to see
         void spawnRequested(engine::ecs::Entity ship);
+        // the wave file, or one endless wave of the first enemy when it can't be read (logged)
+        [[nodiscard]] WavePlan readPlan() const;
         // where a Lua spawn function puts this enemy; nullopt (logged once) when it can't say
         std::optional<sf::Vector2f> luaSpawnPosition(const SpawnRequest& request, engine::ecs::Entity ship);
 
@@ -53,6 +55,9 @@ namespace ms::scene_logic {
         // back to the first wave. The wave file is read every time, so edits show up on
         // Restart; one endless wave of the first enemy when it can't be read.
         void start();
+        // A saved run: the wave file read as start() reads it, then picked up between waves
+        // where the run was (the next wave isn't announced again).
+        void resume(const WaveDirector::Progress& progress);
         // One simulation step. holdBack (the shop is open) keeps the next wave from
         // starting; ship is the player's ship, or NullEntity.
         void update(float deltaTime, bool holdBack, engine::ecs::Entity ship);

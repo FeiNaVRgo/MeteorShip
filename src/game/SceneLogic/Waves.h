@@ -92,8 +92,21 @@ namespace ms::scene_logic {
         [[nodiscard]] bool everythingSpawned() const;
 
     public:
+        // Where the run is between two waves, as a saved run keeps it.
+        struct Progress {
+            std::size_t waveIndex = 0; // the next wave in the plan
+            int loop = 0;              // times round the plan
+            int wavesStarted = 0;      // waveNumber()
+            float pauseLeft = 0.f;     // seconds until the next wave starts
+        };
+
         // starts over from the first wave, with its pause
         void reset(WavePlan newPlan);
+        // Picks up a saved run between two waves: the pause before the next one. A wave
+        // index past the plan (a wave file that got shorter) starts the plan's next round.
+        void resume(WavePlan newPlan, const Progress& progress);
+        // where the run is now; meant for between waves (a wave under way starts over)
+        [[nodiscard]] Progress progress() const { return {waveIndex, loop, wavesStarted, pauseLeft}; }
 
         // Advances the timers by one step. enemiesAlive is the number of enemies in
         // the world right now; a wave ends once all of it has spawned and none is left.

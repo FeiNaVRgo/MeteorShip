@@ -166,7 +166,8 @@ namespace ms::scripting {
         ship.pickups.interactRadius *= stats.pickupRange;
     }
 
-    void attachPilot(engine::World& world, sol::state_view lua, const engine::ecs::Entity ship, const std::string_view id) {
+    void attachPilot(engine::World& world, sol::state_view lua, const engine::ecs::Entity ship, const std::string_view id,
+                     const bool runStarts) {
         const auto table = pilotTable(lua, id);
         const auto info = readPilot(lua, id);
         if (!table || !info) return;
@@ -232,7 +233,7 @@ namespace ms::scripting {
             }
         }
 
-        if (const auto onStart = hook(*table, "on_start")) {
+        if (const auto onStart = hook(*table, "on_start"); onStart && runStarts) {
             components::PilotContext context{.world = world, .ship = ship};
             (void)engine::scripting::checkLuaResult(call(*onStart, context), where + " on_start");
         }

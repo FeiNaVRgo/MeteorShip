@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -37,9 +38,15 @@ namespace ms::engine::systems {
     };
 
     // A common entity kept as what it takes to make it again, instead of whole: a few
-    // dozen bytes instead of every component (see ChunkRecipes).
+    // dozen bytes instead of every component (see ChunkRecipes). Also what a saved run
+    // keeps of every entity (ChunkMap::exportChunks).
     struct EntityRecipe {
-        enum class Kind : std::uint8_t { Enemy, Scrap, Body };
+        enum class Kind : std::uint8_t {
+            Enemy,
+            Scrap,
+            Body,
+            Item, // something lying in space to pick up; `data` says what (the game's to read)
+        };
         Kind kind = Kind::Enemy;
         std::string id;          // Enemy: its definition; Body: its kind
         int value = 0;           // Scrap: what it is worth
@@ -50,6 +57,16 @@ namespace ms::engine::systems {
         float spin = 0.f;        // degrees per second
         float scale = 1.f;       // Body: its size
         std::uint64_t seed = 0;  // Body: what its kind made it from
+        float life = std::numeric_limits<float>::infinity(); // Scrap, Item: seconds until it vanishes
+        std::string data;        // Item: what it holds, written and read by the game
+    };
+
+    // A filled chunk as a saved run keeps it: the generator that filled it and everything
+    // in it as recipes (ChunkMap::exportChunks / importChunks).
+    struct ChunkRecord {
+        ChunkCoord coord;
+        std::string generator;
+        std::vector<EntityRecipe> recipes;
     };
 
     // Which entities an unloading chunk keeps as recipes, and how to make them again.
@@ -148,6 +165,19 @@ namespace ms::engine::systems {
         void reset(std::uint64_t seed, ChunkCoord origin);
         // which entities unloading chunks keep as recipes (see ChunkRecipes); kept by reset()
         void setRecipes(ChunkRecipes chunkRecipes) { recipes = std::move(chunkRecipes); }
+
+        // For writing a run to disk: every chunk that was filled, with everything in it as
+        // a recipe from `describe` (nullopt leaves an entity out). That is the live entities
+        // in the keeping of the filled chunks, and the saved chunks' entries; the ones kept
+        // whole are put back for a moment to be described, then put away again. Changes
+        // nothing else. `skipped` counts what describe left out.
+        using Describe = std::function<std::optional<EntityRecipe>(ecs::ECS&, ecs::Entity)>;
+        [[nodiscard]] std::vector<ChunkRecord> exportChunks(ecs::ECS& ecs, const Describe& describe,
+                                                            std::size_t* skipped = nullptr);
+        // A run read back from disk: reset(seed, origin), then every record becomes a saved
+        // chunk, so it is filled from its recipes (ChunkRecipes::make) when it loads instead
+        // of generated. Chunks with no record are generated as usual.
+        void importChunks(std::uint64_t seed, ChunkCoord origin, std::vector<ChunkRecord> records);
 
         [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
         [[nodiscard]] const ChunkRings& getRings() const { return rings; }

@@ -28,6 +28,18 @@ namespace ms::scene_logic {
         rollOffers(random);
     }
 
+    void Shop::restore(const std::vector<ShopOffer>& saved, const int rerollCount) {
+        offers.clear();
+        for (const auto& [item, sold] : saved) {
+            const auto found = std::ranges::find_if(catalog, [&](const ShopItem& known) {
+                return known.kind == item.kind && known.id == item.id;
+            });
+            // today's name and price, in case the file changed since
+            if (found != catalog.end()) offers.push_back({*found, sold});
+        }
+        rerolls = std::max(0, rerollCount);
+    }
+
     bool Shop::canBuy(const std::size_t index, const int scrap) const {
         return index < offers.size() && !offers[index].sold && scrap >= offers[index].item.price;
     }

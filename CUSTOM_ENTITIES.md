@@ -585,13 +585,47 @@ or `wave` where they apply):
 
 | hook              | when                                                                     |
 |-------------------|--------------------------------------------------------------------------|
-| `on_start`        | the ship was made, at the start of a run                                 |
+| `on_start`        | the ship was made, at the start of a run (not when a saved run is carried on) |
 | `on_kill`         | the ship killed an enemy (`victim`, still there to look at)              |
 | `on_wave_started` | a wave began (`wave`)                                                    |
 | `on_damage`       | like a ship's `on_damage` (a `DamageContext`; return the amount to take), after the ship file's own |
 | `controller`      | flies the ship in place of the ship file's controller (a `ShipContext`, see Flying the ship) |
 
 A hook or ability that fails is logged once and the run carries on.
+
+## Save files
+
+PLAY opens the five save files; each has three run slots. An empty slot starts a new run
+(choosing a pilot first), a filled one carries on where it was last saved or is abandoned.
+Files are under the game's save folder (`~/.local/share/MeteorShip/saves` on Linux):
+
+```
+saves/profile_<1..5>/profile.json   the save file: name, records, counters, the slots' cards
+saves/profile_<1..5>/run_<1..3>.json  a run in progress
+```
+
+A deleted save file is moved into the `backups` folder next to `saves`, not removed.
+
+**When a run is saved:** as it starts, when a wave is cleared (the shop opens), and when
+the shop is closed. Quitting mid-wave and carrying on later starts from the last of those.
+When the ship is lost the slot is emptied, and the save file keeps the run's records
+(`bestScore`, `bestWave`, `runsLost`, and counters such as `kills.<enemy>`,
+`runs.<pilot>`, `best_wave.<pilot>`, `deaths`).
+
+**What is saved:** the whole world, as every chunk filled so far and everything in it as a
+recipe (like an unloaded chunk, see Chunks): enemies with the health they had left, bodies
+with their health, scale and seed, scrap and items lying in space (with the time they had
+left), plus the ship (where it was, its hull, its pilot's `pilot_stats` and abilities'
+cooldowns), the inventory (spells with the uses they had left, turrets with their slots,
+aim and mana), the waves, the shop's offers and the run's random stream. Things a recipe
+can't hold start over: a behavior tree halfway through, `ecs:state` tables, what a script
+changed on a body after `make` (a body kind with `keep_whole` is made again from its kind
+and seed), shots in flight, and pickups a script made with its own `on_collect`.
+
+A spell, turret or enemy whose definition is gone when a run is carried on is left out
+(logged). From Lua, `game.run_setup` says what the next run is (`pilot`, `profile` and
+`slot`, numbered from 1 like the files, 0 for a run that isn't saved, and `resume`); set it
+and change to the `"main"` scene to start or carry on a run.
 
 ## Lights and effects
 
@@ -961,7 +995,7 @@ bodies.define("beacon", {
 | `radius` | px at scale 1 that it reaches (default 32), for which chunks a structure's piece covers |
 | `on_death(body)` | when its health runs out, before its `death` effects; `body.killer` is who did it (nil when unknown) |
 | `effects` | its own effects by action, as an enemy's JSON `"effects"` but written as Lua tables; they replace `actions.json`'s for it |
-| `keep_whole` | saved with its chunk as it is, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows) |
+| `keep_whole` | saved with its chunk as it is, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows); a saved run on disk still makes it again from its kind and seed (see Save files) |
 
 Anything else in the table is the kind's own (the shipped black holes keep `gravity(scale)` and
 `resize(ecs, entity, radius)` there). `bodies.kinds[id]` is the kind, `kind.id` its name.

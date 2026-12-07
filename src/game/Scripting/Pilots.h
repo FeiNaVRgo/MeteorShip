@@ -81,9 +81,11 @@ namespace ms::scripting {
 
     // Puts the pilot onto a ship made with applyPilotStats: PilotStats, its abilities
     // (Abilities), its on_kill / on_wave_started (PilotHooks), its on_damage (after the
-    // ship's own) and its controller (in place of the ship's); then runs its on_start.
-    // Nothing happens when there is no pilot with that id.
-    void attachPilot(engine::World& world, sol::state_view lua, engine::ecs::Entity ship, std::string_view id);
+    // ship's own) and its controller (in place of the ship's); then runs its on_start
+    // when runStarts (a new run, not a saved one carried on). Nothing happens when there
+    // is no pilot with that id.
+    void attachPilot(engine::World& world, sol::state_view lua, engine::ecs::Entity ship, std::string_view id,
+                     bool runStarts = true);
 }
 
 #endif //METEORSHIP_PILOTS_H

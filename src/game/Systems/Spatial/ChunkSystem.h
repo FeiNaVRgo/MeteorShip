@@ -2,6 +2,7 @@
 #define METEORSHIP_CHUNKSYSTEM_H
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -78,6 +79,8 @@ namespace ms::systems {
         const std::vector<content::StructureDefinition>& structures;
         std::unordered_map<std::string, engine::scripting::LuaFunctionRef> functions; // by generator id
         std::unordered_map<std::string, engine::scripting::LuaFunctionRef> plans;     // by structure id
+        // makes an Item recipe's pickup again (the game knows what its `data` means)
+        std::function<engine::ecs::Entity(const engine::systems::EntityRecipe&)> makeItem;
         engine::systems::ChunkMap::Generate generateHook;
         engine::systems::SectorMap::Plan planHook;
         bool recipesSet = false;
@@ -86,14 +89,17 @@ namespace ms::systems {
         void generate(engine::systems::ChunkCoord coord, engine::systems::Chunk& chunk);
         // one of a structure's pieces, in the keeping of the chunk being generated
         void spawnPiece(const engine::systems::StructurePiece& piece);
-        // an enemy or lying scrap made again from its recipe, in a random stream of its own
+        // an enemy, a body, scrap or (a saved run's) item made again from its recipe, in a
+        // random stream of its own
         engine::ecs::Entity make(const engine::systems::EntityRecipe& recipe, engine::systems::ChunkCoord coord, std::size_t index);
         engine::scripting::LuaFunctionRef* functionOf(const content::ChunkGeneratorDefinition& generator);
         engine::scripting::LuaFunctionRef* planOf(const content::StructureDefinition& structure);
 
     public:
+        // makeItem: the pickup an Item recipe (a saved run's) holds, or NullEntity
         ChunkSystem(engine::scripting::ScriptManager& scripts, const std::vector<content::ChunkGeneratorDefinition>& generators,
-                    const std::vector<content::StructureDefinition>& structures);
+                    const std::vector<content::StructureDefinition>& structures,
+                    std::function<engine::ecs::Entity(const engine::systems::EntityRecipe&)> makeItem = {});
 
         void update(float) override;
 

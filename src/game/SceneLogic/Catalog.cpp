@@ -18,6 +18,8 @@ namespace ms::scene_logic {
     Catalog Catalog::load(const content::DefinitionLoader& loader) {
         Catalog catalog;
         for (auto& definition : loader.loadSpells()) {
+            // every copy knows what it is, so a saved run can name it
+            definition.spell.setId(definition.id);
             catalog.spells.emplace(definition.id, definition.spell);
             if (definition.enemyOnly) {
                 catalog.enemyOnly.insert(definition.id);
@@ -31,6 +33,7 @@ namespace ms::scene_logic {
         for (const auto& definition : loader.loadTurrets()) {
             // every turret, loaded with its spells, can be handed to enemies, bought or mounted
             inventory::Turret armed = definition.turret;
+            armed.setId(definition.id);
             for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
                 const auto* spell = catalog.findSpell(definition.spells[slot]);
                 if (!spell) {

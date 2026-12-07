@@ -12,6 +12,8 @@
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/ScenePilotSelect.h"
+#include "game/SceneLogic/Scenes/SceneRunSlots.h"
+#include "game/SceneLogic/Scenes/SceneSaveFiles.h"
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
 
@@ -68,6 +70,7 @@ namespace ms {
                      contextSettings),
           openGl(engine::graphics::loadOpenGl(mainWindow)),
           ui(mainWindow),
+          profiles(saveDirs.saves, saveDirs.backups),
           sceneManager(worldBox.getWorlds()),
           behaviorTrees(*this) {
         engine::logging::info("GPU: {}", gpuSetup.summary);
@@ -89,9 +92,12 @@ namespace ms {
         audio.loadSounds(engine::utility::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
+        profiles.load();
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
         sceneManager.addScene<scene_logic::scenes::SceneMainMenu>(*this, "main_menu");
         sceneManager.addScene<scene_logic::scenes::ScenePilotSelect>(*this, "pilot_select");
+        sceneManager.addScene<scene_logic::scenes::SceneSaveFiles>(*this, "save_files");
+        sceneManager.addScene<scene_logic::scenes::SceneRunSlots>(*this, "run_slots");
         sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
         sceneManager.addScene<scene_logic::scenes::SceneGraphicsSettings>(*this, "graphics_settings");
         sceneManager.changeScene("main_menu");

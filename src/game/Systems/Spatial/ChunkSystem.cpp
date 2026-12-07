@@ -51,8 +51,9 @@ namespace ms::systems {
 
     ChunkSystem::ChunkSystem(engine::scripting::ScriptManager& scripts,
                              const std::vector<content::ChunkGeneratorDefinition>& generators,
-                             const std::vector<content::StructureDefinition>& structures)
-        : scripts(scripts), generators(generators), structures(structures),
+                             const std::vector<content::StructureDefinition>& structures,
+                             std::function<engine::ecs::Entity(const engine::systems::EntityRecipe&)> makeItem)
+        : scripts(scripts), generators(generators), structures(structures), makeItem(std::move(makeItem)),
           generateHook([this](const engine::systems::ChunkCoord coord, engine::systems::Chunk& chunk) { generate(coord, chunk); }),
           planHook([this](const engine::systems::SectorCoord coord, engine::systems::Sector& sector) { planSector(coord, sector); }) {}
 
@@ -187,12 +188,16 @@ namespace ms::systems {
         switch (recipe.kind) {
             case engine::systems::EntityRecipe::Kind::Enemy: entity = world.spawnEnemy(recipe.id, recipe.position); break;
             case engine::systems::EntityRecipe::Kind::Scrap:
-                entity = world.spawnScrap(recipe.value, recipe.position, components::Pickup::Forever);
+                // lying until collected, or (a saved run's) what it had left
+                entity = world.spawnScrap(recipe.value, recipe.position, recipe.life);
                 break;
             case engine::systems::EntityRecipe::Kind::Body:
                 entity = world.spawnBody(recipe.id, recipe.position,
                                          {.scale = recipe.scale, .rotation = recipe.rotation,
                                           .velocity = recipe.velocity, .spin = recipe.spin, .seed = recipe.seed});
+                break;
+            case engine::systems::EntityRecipe::Kind::Item:
+                if (makeItem) entity = makeItem(recipe);
                 break;
         }
         if (!ecs.isEntityAlive(entity)) return engine::ecs::NullEntity;
@@ -204,7 +209,7 @@ namespace ms::systems {
             body->velocity = recipe.velocity;
             body->spin = recipe.spin;
         }
-        if (recipe.kind != engine::systems::EntityRecipe::Kind::Scrap) {
+        if (recipe.kind == engine::systems::EntityRecipe::Kind::Enemy || recipe.kind == engine::systems::EntityRecipe::Kind::Body) {
             if (auto* health = ecs.tryGetComponent<components::Health>(entity)) {
                 health->current = std::clamp(recipe.health, 0.f, health->max);
             }

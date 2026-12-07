@@ -109,4 +109,13 @@ namespace ms::inventory {
         resetDeck();
         return true;
     }
+
+    bool Turret::clearSpell(const std::size_t slot) {
+        if (slot >= spellOrder.size()) return false;
+        spellOrder[slot].reset();
+        resetDeck();
+        return true;
+    }
+
+    void Turret::setMana(const float value) { mana = std::clamp(value, 0.f, stats.manaMax); }
 }

@@ -34,7 +34,7 @@ namespace ms::engine::systems {
         }
 
         std::size_t recipeBytes(const EntityRecipe& recipe) {
-            return sizeof(ChunkSave::Entry) + recipe.id.capacity();
+            return sizeof(ChunkSave::Entry) + recipe.id.capacity() + recipe.data.capacity();
         }
 
         // frozen unless its chunk is active
@@ -66,6 +66,59 @@ namespace ms::engine::systems {
         groups.clear();
         groupIndex.clear();
         generating.reset();
+    }
+
+    std::vector<ChunkRecord> ChunkMap::exportChunks(ecs::ECS& ecs, const Describe& describe, std::size_t* skipped) {
+        std::vector<ChunkRecord> records;
+        std::size_t left = 0;
+        const auto add = [&](ChunkRecord& record, const ecs::Entity entity) {
+            if (auto recipe = describe ? describe(ecs, entity) : std::nullopt) {
+                record.recipes.push_back(std::move(*recipe));
+            } else {
+                ++left;
+            }
+        };
+        for (const auto& [coord, chunk] : chunks) {
+            // not filled yet: it is generated (or restored from its save, below) as usual
+            if (chunk.state == ChunkState::Queued) continue;
+            ChunkRecord record{.coord = coord, .generator = chunk.generator};
+            for (const auto entity : chunk.members) {
+                if (memberOf(ecs, entity, coord)) add(record, entity);
+            }
+            records.push_back(std::move(record));
+        }
+        for (auto& [coord, saved] : saves) {
+            ChunkRecord record{.coord = coord, .generator = saved.generator};
+            for (auto& entry : saved.entities) {
+                if (const auto* recipe = std::get_if<EntityRecipe>(&entry)) {
+                    record.recipes.push_back(*recipe);
+                    continue;
+                }
+                // put back for a moment, described, and put away again as it was
+                auto& stored = std::get<ecs::StoredEntity>(entry);
+                const auto entity = stored.entity;
+                if (!ecs.restoreEntity(stored)) continue; // destroyed while put away: nothing to keep
+                add(record, entity);
+                stored = ecs.storeEntity(entity);
+            }
+            records.push_back(std::move(record));
+        }
+        if (skipped) *skipped = left;
+        return records;
+    }
+
+    void ChunkMap::importChunks(const std::uint64_t seed, const ChunkCoord start, std::vector<ChunkRecord> records) {
+        reset(seed, start);
+        for (auto& record : records) {
+            ChunkSave saved{.generator = std::move(record.generator)};
+            for (auto& recipe : record.recipes) {
+                ++storedRecipes;
+                storedBytes += recipeBytes(recipe);
+                saved.entities.emplace_back(std::move(recipe));
+            }
+            // even with nothing in it: the save keeps the chunk from being generated again
+            saves.insert_or_assign(record.coord, std::move(saved));
+        }
     }
 
     std::uint64_t ChunkMap::seedOf(const ChunkCoord chunk) const {

@@ -123,6 +123,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Waves.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Pilots.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Profiles.cpp"
             "${DATA_PATH_SOURCE}"
     )
     target_link_libraries(MeteorShipTests PRIVATE MeteorShipEngine)

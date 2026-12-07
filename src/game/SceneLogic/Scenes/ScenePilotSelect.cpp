@@ -122,7 +122,8 @@ namespace ms::scene_logic::scenes {
             game.getRunSetup().pilot = *std::exchange(chosen, std::nullopt);
             game.getSceneManager().changeScene("main");
         } else if (std::exchange(backPressed, false)) {
-            game.getSceneManager().changeScene("main_menu");
+            // back to the run slots the run was going into, if it was going into one
+            game.getSceneManager().changeScene(game.getRunSetup().profile >= 0 ? "run_slots" : "main_menu");
         }
     }
 

@@ -316,6 +316,7 @@ namespace ms::inventory {
     }
 
     class Spell {
+        std::string id; // its definition's "id" (set by the Catalog); what a saved run keeps of it
         std::string name = "Unnamed";
         std::string description; // "description": a line for its card; empty = say what its kind does
         std::optional<sf::Sprite> icon;
@@ -338,6 +339,8 @@ namespace ms::inventory {
 
         template<typename Self>
         [[nodiscard]] auto& getProjectileType(this Self& self) { return self.type; }
+        [[nodiscard]] const std::string& getId() const { return id; }
+        void setId(std::string definitionId) { id = std::move(definitionId); }
         [[nodiscard]] const std::string& getName() const { return name; }
         [[nodiscard]] const std::string& getDescription() const { return description; }
         void setDescription(std::string text) { description = std::move(text); }

@@ -76,6 +76,7 @@ namespace ms::inventory {
         using SpellsOrder = std::vector<std::optional<Spell>>;
         using DeckOrder   = std::vector<std::size_t>;
 
+        std::string id;   // its definition's "id" (set by the Catalog); what a saved run keeps of it
         std::string name;
         std::string description; // "description": a line for its card
         std::optional<sf::Sprite> icon;
@@ -141,6 +142,8 @@ namespace ms::inventory {
         TurretIterator end() { return {&spellOrder, &deckOrder, deckOrder.size()}; }
         TurretIterator current() { return {&spellOrder, &deckOrder, deckCursor}; }
 
+        const std::string& getId() const { return id; }
+        void setId(std::string definitionId) { id = std::move(definitionId); }
         const std::string& getName() const { return name; }
         const std::string& getDescription() const { return description; }
         void setDescription(std::string text) { description = std::move(text); }
@@ -192,6 +195,10 @@ namespace ms::inventory {
         // puts a spell into a slot (for turrets that live outside the Inventory, such
         // as enemy weapons); false if the slot doesn't exist
         bool setSpell(std::size_t slot, Spell spell);
+        // empties a slot; false if the slot doesn't exist
+        bool clearSpell(std::size_t slot);
+        // its mana, kept between 0 and its most (a saved run's turret)
+        void setMana(float value);
 
     private:
         friend class Inventory;

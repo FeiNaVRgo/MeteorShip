@@ -54,6 +54,10 @@ namespace ms::scene_logic {
         bool buy(std::size_t index, int& scrap);
 
         [[nodiscard]] int rerollPrice() const { return FirstRerollPrice + rerolls * RerollPriceStep; }
+        [[nodiscard]] int getRerolls() const { return rerolls; }
+        // A saved run's visit: these offers, by kind and id, and that many rerolls so far.
+        // Offers whose item the catalog no longer has are left out.
+        void restore(const std::vector<ShopOffer>& saved, int rerollCount);
         // new offers in the same visit; false (nothing changes) if the scrap isn't enough
         bool reroll(int& scrap, engine::utility::Random::Engine& random);
     };

@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <sstream>
 #include <utility>
 
 #include "engine/Components/ChunkMember.h"
+#include "engine/Components/Rigidbody.h"
 #include "engine/Components/Transform.h"
 #include "engine/Graphics/FrameCapture.h"
 #include "engine/Systems/Behavior/BehaviorSystem.h"
@@ -21,6 +23,8 @@
 #include "engine/Utility/Math.h"
 #include "engine/Utility/Random.h"
 #include "engine/Utility/Reflection.h"
+#include "game/SceneLogic/Saves/Profiles.h"
+#include "game/SceneLogic/Saves/RunState.h"
 #include "engine/nuklear_config.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/Enemy.h"
@@ -68,7 +72,6 @@ namespace ms::scene_logic::scenes {
         : SceneBase(game, std::move(name)),
           catalog(Catalog::load(content::DefinitionLoader{game.getScripts(), game.getAssetManager()})),
           factory(game, world, catalog),
-          bestScore(game.getSaveDirs().saves),
           waves(game, *world, catalog, factory),
           hud(menuButtonSkin()) {
         registerSystems();
@@ -85,8 +88,23 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::registerSystems() {
         // first, so the chunks are generated, woken and frozen before anything moves
-        world->registerSystem<systems::ChunkSystem>(game.getScripts(), catalog.getChunkGenerators(),
-                                                    catalog.getStructures());
+        world->registerSystem<systems::ChunkSystem>(
+            game.getScripts(), catalog.getChunkGenerators(), catalog.getStructures(),
+            // a saved run's spells and turrets lying in space
+            [this](const engine::systems::EntityRecipe& recipe) -> engine::ecs::Entity {
+                const auto item = saves::readItemData(recipe.data);
+                if (!item) return engine::ecs::NullEntity;
+                if (item->spell) {
+                    if (auto spell = saves::loadSpell(catalog, *item->spell)) {
+                        return factory.spawnItem(std::move(*spell), recipe.position, recipe.velocity, recipe.life);
+                    }
+                } else if (item->turret) {
+                    if (auto turret = saves::loadTurret(catalog, *item->turret)) {
+                        return factory.spawnItem(std::move(*turret), recipe.position, recipe.velocity, recipe.life);
+                    }
+                }
+                return engine::ecs::NullEntity;
+            });
         world->registerSystem<systems::PlayerSystem>();
         // the pilot's abilities, right after its flying (a dash adds to this step's speed)
         world->registerSystem<systems::AbilitySystem>();
@@ -200,25 +218,244 @@ namespace ms::scene_logic::scenes {
         pendingAction = ui::RunMenuChoice::None;
         pendingShopAction.reset();
 
+        // the save file and slot the menus chose; a saved run to carry on with, if asked
+        auto& setup = game.getRunSetup();
+        auto& profiles = game.getProfiles();
+        runProfile = profiles.get(setup.profile) ? setup.profile : -1;
+        runSlot = runProfile >= 0 && setup.slot >= 0 && setup.slot < saves::SlotCount ? setup.slot : -1;
+        if (runSlot < 0) runProfile = -1;
+        std::optional<saves::RunSave> resumed;
+        if (setup.resume && runProfile >= 0) {
+            resumed = profiles.loadRun(runProfile, runSlot);
+            if (!resumed) engine::logging::warn("No saved run in slot {}; starting a new one", runSlot + 1);
+        }
+        // Restart (and the next run) start over
+        setup.resume = false;
+        if (const auto* saveFile = profile()) bestScore = std::max(bestScore, saveFile->bestScore);
+        timeCounted = 0.f;
+        savedWave = 0;
+
         // every run gets its own seed, logged so the run can be played again (L12)
         const std::uint64_t fixedSeed = game.getSettings()->gameplay.seed;
-        const std::uint64_t seed = fixedSeed != 0 ? fixedSeed : engine::utility::Random::freshSeed();
-        engine::utility::random().reseed(seed);
-        engine::logging::info("Run seed {}{}", seed, fixedSeed != 0 ? " (fixed in settings.json)" : "");
+        runSeed = resumed ? resumed->seed : fixedSeed != 0 ? fixedSeed : engine::utility::Random::freshSeed();
+        engine::utility::random().reseed(runSeed);
+        engine::logging::info("Run seed {}{}", runSeed,
+                              resumed ? " (carried on)" : fixedSeed != 0 ? " (fixed in settings.json)" : "");
 
+        if (resumed) setup.pilot = resumed->pilot;
         pilotId = choosePilot();
-        equipPilot();
+        if (resumed) {
+            inventory.restoreLoadout(emptyLoadout);
+            saves::loadInventory(catalog, *resumed, inventory);
+        } else {
+            equipPilot();
+        }
         inventoryPanel.setBlocker(std::nullopt);
-        bestScore.load();
         subscribe();
-        createPlayer();
-        // the chunks are seeded from the run seed and counted from where the ship starts
-        auto& chunks = world->getChunks();
-        chunks.reset(seed, chunks.getGrid().coordOf(playerPosition().value_or(sf::Vector2f{})));
+        createPlayer(!resumed);
+        if (resumed) {
+            restoreRun(*resumed);
+        } else {
+            // the chunks are seeded from the run seed and counted from where the ship starts
+            auto& chunks = world->getChunks();
+            chunks.reset(runSeed, chunks.getGrid().coordOf(playerPosition().value_or(sf::Vector2f{})));
+            waves.start();
+        }
         // start centred on the ship so enemies spawn around it and the first frame
         // doesn't swoop in from the old view
         updateCamera(0.f, true);
-        waves.start();
+
+        if (!resumed) {
+            if (auto* saveFile = profile()) {
+                ++saveFile->runsStarted;
+                ++saveFile->counters["runs." + pilotId];
+            }
+            // the slot holds the run from its first moment: Continue starts it over
+            saveRun();
+        }
+    }
+
+    saves::ProfileData* SceneMain::profile() const {
+        return runProfile >= 0 ? game.getProfiles().get(runProfile) : nullptr;
+    }
+
+    void SceneMain::countPlayTime() {
+        auto* saveFile = profile();
+        if (!saveFile) return;
+        saveFile->playTime += std::max(0.f, stats.timeSurvived - timeCounted);
+        timeCounted = stats.timeSurvived;
+    }
+
+    saves::RunSave SceneMain::captureRun() {
+        auto& ecs = world->getECS();
+        auto& chunks = world->getChunks();
+        saves::RunSave run;
+        const auto pilot = scripting::readPilot(game.getScripts().state(), pilotId);
+        const auto& director = waves.getDirector();
+        run.summary = {.pilot = pilotId,
+                       .pilotName = pilot ? pilot->name : pilotId,
+                       .wave = director.waveNumber(),
+                       .score = stats.score,
+                       .time = stats.timeSurvived,
+                       .savedAt = saves::nowText()};
+        run.pilot = pilotId;
+        run.seed = runSeed;
+        std::ostringstream randomState;
+        randomState << engine::utility::random().engine();
+        run.random = randomState.str();
+        run.originX = chunks.getOrigin().x;
+        run.originY = chunks.getOrigin().y;
+
+        run.score = stats.score;
+        run.kills = stats.kills;
+        run.time = stats.timeSurvived;
+        run.scrap = scrap;
+        run.scrapFraction = scrapFraction;
+
+        const auto progress = director.progress();
+        run.waveIndex = progress.waveIndex;
+        run.loop = progress.loop;
+        run.wavesStarted = progress.wavesStarted;
+        run.pauseLeft = progress.pauseLeft;
+
+        run.shopOpen = shopOpen;
+        run.shopWave = shopWave;
+        run.shopRerolls = shop.getRerolls();
+        for (const auto& [item, sold] : shop.getOffers()) {
+            run.shopOffers.push_back({.turret = item.kind == ShopItemKind::Turret, .id = item.id, .sold = sold});
+        }
+
+        if (const auto* transform = ecs.tryGetComponent<engine::components::Transform>(player)) {
+            run.ship.position = {transform->getPosition().x, transform->getPosition().y};
+            run.ship.rotation = transform->getRotation().asDegrees();
+        }
+        if (const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(player)) {
+            run.ship.velocity = {body->velocity.x, body->velocity.y};
+        }
+        if (const auto* health = playerHealth()) {
+            run.ship.health = health->current;
+            run.ship.invulnerable = health->invulnerableFor;
+        }
+        if (const auto* pilotStats = ecs.tryGetComponent<components::PilotStats>(player)) {
+            run.ship.damage = pilotStats->damage;
+            run.ship.fireRate = pilotStats->fireRate;
+            run.ship.manaRecharge = pilotStats->manaRecharge;
+            run.ship.scrapGain = pilotStats->scrapGain;
+        }
+        if (const auto* abilities = ecs.tryGetComponent<components::Abilities>(player)) {
+            for (const auto& ability : abilities->list) {
+                run.ship.abilities.push_back({.name = ability.name, .remaining = ability.remaining, .active = ability.active});
+            }
+        }
+        saves::saveInventory(inventory, run);
+
+        // the world: every chunk filled so far and everything in it, plus what lies in a
+        // filled chunk without being in its keeping (drops from wave enemies)
+        std::size_t skipped = 0;
+        auto records = chunks.exportChunks(ecs, &saves::describeForSave, &skipped);
+        std::vector<engine::ecs::Entity> loose;
+        ecs.view<engine::components::Transform>().each([&](const engine::ecs::Entity entity, const engine::components::Transform&) {
+            if (entity != player && !ecs.hasComponent<engine::components::ChunkMember>(entity)) loose.push_back(entity);
+        });
+        for (const auto entity : loose) {
+            auto recipe = saves::describeForSave(ecs, entity);
+            if (!recipe) continue; // shots, the turrets on the ship, effects
+            const auto coord = chunks.getGrid().coordOf(recipe->position);
+            const auto record = std::ranges::find(records, coord, &engine::systems::ChunkRecord::coord);
+            if (record == records.end()) {
+                ++skipped; // out where no chunk was filled yet: nothing to put it in
+                continue;
+            }
+            record->recipes.push_back(std::move(*recipe));
+        }
+        if (skipped > 0) engine::logging::info("Saving the run left out {} things it can't keep", skipped);
+        run.chunks = saves::toSave(records);
+        return run;
+    }
+
+    void SceneMain::saveRun() {
+        if (!profile()) return;
+        countPlayTime();
+        const auto run = captureRun();
+        if (game.getProfiles().saveRun(runProfile, runSlot, run)) {
+            engine::logging::info("Run saved in slot {} (wave {}, {} chunks)", runSlot + 1, run.summary.wave, run.chunks.size());
+        }
+    }
+
+    void SceneMain::restoreRun(const saves::RunSave& run) {
+        auto& chunks = world->getChunks();
+        // every chunk comes back from what was saved of it; the rest is generated as usual
+        chunks.importChunks(run.seed, {run.originX, run.originY}, saves::fromSave(run.chunks));
+        waves.resume({.waveIndex = static_cast<std::size_t>(run.waveIndex),
+                      .loop = run.loop,
+                      .wavesStarted = run.wavesStarted,
+                      .pauseLeft = run.pauseLeft});
+        savedWave = waves.getDirector().waveNumber();
+
+        stats = {.score = run.score, .kills = run.kills, .timeSurvived = run.time};
+        timeCounted = run.time;
+        scrap = run.scrap;
+        scrapFraction = run.scrapFraction;
+        shopWave = run.shopWave;
+        shopOpen = run.shopOpen && !shop.empty();
+        std::vector<ShopOffer> offers;
+        for (const auto& offer : run.shopOffers) {
+            offers.push_back({.item = {.kind = offer.turret ? ShopItemKind::Turret : ShopItemKind::Spell, .id = offer.id},
+                              .sold = offer.sold});
+        }
+        shop.restore(offers, run.shopRerolls);
+        restoreShip(run.ship);
+
+        // last: the run's random stream as it was, so what follows rolls on from there
+        std::istringstream randomState(run.random);
+        engine::utility::Random::Engine engine;
+        if (randomState >> engine) engine::utility::random().restore(engine, run.seed);
+        engine::logging::info("Carrying on the run in slot {}: wave {}, {} chunks", runSlot + 1, run.wavesStarted,
+                              run.chunks.size());
+    }
+
+    void SceneMain::restoreShip(const saves::ShipSave& saved) {
+        auto& ecs = world->getECS();
+        if (auto* transform = ecs.tryGetComponent<engine::components::Transform>(player)) {
+            transform->setPosition({saved.position.x, saved.position.y});
+            transform->setRotation(sf::degrees(saved.rotation));
+        }
+        if (auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(player)) {
+            body->velocity = {saved.velocity.x, saved.velocity.y};
+        }
+        if (auto* health = playerHealth()) {
+            health->current = std::clamp(saved.health, 1.f, health->max);
+            health->invulnerableFor = std::max(0.f, saved.invulnerable);
+        }
+        if (auto* pilotStats = ecs.tryGetComponent<components::PilotStats>(player)) {
+            *pilotStats = {.damage = saved.damage, .fireRate = saved.fireRate, .manaRecharge = saved.manaRecharge,
+                      .scrapGain = saved.scrapGain};
+        }
+        if (auto* abilities = ecs.tryGetComponent<components::Abilities>(player)) {
+            for (const auto& [name, remaining, active] : saved.abilities) {
+                if (auto* ability = abilities->find(name)) {
+                    ability->remaining = std::max(0.f, remaining);
+                    // a running ability still ends (its on_end undoes what its use did)
+                    ability->active = std::max(0.f, active);
+                }
+            }
+        }
+    }
+
+    void SceneMain::recordRunLost() {
+        auto* saveFile = profile();
+        if (!saveFile) return;
+        countPlayTime();
+        const int wave = waves.getDirector().waveNumber();
+        saveFile->bestScore = std::max(saveFile->bestScore, stats.score);
+        saveFile->bestWave = std::max(saveFile->bestWave, wave);
+        ++saveFile->runsLost;
+        ++saveFile->counters["deaths"];
+        auto& bestWave = saveFile->counters["best_wave." + pilotId];
+        bestWave = std::max(bestWave, wave);
+        // the run is over: the slot is free again (and the save file is written)
+        game.getProfiles().eraseRun(runProfile, runSlot);
+        runProfile = runSlot = -1;
     }
 
     std::string SceneMain::choosePilot() const {
@@ -242,7 +479,7 @@ namespace ms::scene_logic::scenes {
                       pilot && pilot->spells ? *pilot->spells : catalog.getStartingSpells());
     }
 
-    void SceneMain::createPlayer() {
+    void SceneMain::createPlayer(const bool runStarts) {
         // handling and health come from the ship file, read every run so they can be
         // tuned without rebuilding; then the pilot's stats change them
         const content::DefinitionLoader loader{game.getScripts(), game.getAssetManager()};
@@ -260,7 +497,7 @@ namespace ms::scene_logic::scenes {
         player = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
         if (pilot) {
             engine::logging::info("{} flies the {}", pilot->name, shipId);
-            scripting::attachPilot(*world, game.getScripts().state(), player, pilotId);
+            scripting::attachPilot(*world, game.getScripts().state(), player, pilotId, runStarts);
         }
     }
 
@@ -275,6 +512,12 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::destroy() {
+        // left mid-run (or the window closed): the slot keeps the run as it was last
+        // saved, and the save file the time played since
+        if (profile()) {
+            countPlayTime();
+            (void)game.getProfiles().save(runProfile);
+        }
         connections.clear();
         world->clear();
         // the run's entities are all gone, and so are their ecs:state tables
@@ -361,6 +604,12 @@ namespace ms::scene_logic::scenes {
         // a cleared wave opens the shop; the next wave waits until it is closed
         const auto& director = waves.getDirector();
         if (!shopOpen && !shop.empty() && director.betweenWaves() && director.waveNumber() > shopWave) openShop();
+        // a cleared wave is where the run is saved: nothing of the wave is left, and the
+        // shop's offers are in
+        if (director.betweenWaves() && director.waveNumber() > savedWave) {
+            savedWave = director.waveNumber();
+            saveRun();
+        }
         waves.update(deltaTime, shopOpen, player);
     }
 
@@ -380,10 +629,15 @@ namespace ms::scene_logic::scenes {
         if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(event.entity); enemy && state != State::GameOver) {
             stats.score += enemy->scoreValue;
             ++stats.kills;
-            const auto* definition = catalog.findEnemy(enemy->definitionId);
+            // copied: dropping loot adds entities, which may move the enemy's components
+            const std::string enemyId = enemy->definitionId;
+            const auto* definition = catalog.findEnemy(enemyId);
             if (definition && position) factory.dropLoot(*definition, *position);
             // the pilot's on_kill, while the enemy is still there to look at
-            if (event.killer == player && player != engine::ecs::NullEntity) runPilotHook(event.entity, 0, true);
+            if (event.killer == player && player != engine::ecs::NullEntity) {
+                if (auto* saveFile = profile()) ++saveFile->counters["kills." + enemyId];
+                runPilotHook(event.entity, 0, true);
+            }
         }
         // a body's kind may leave something behind (a rock its scrap and smaller rocks)
         scripting::bodyDied(*world, game.getScripts(), event.entity, event.killer);
@@ -457,7 +711,9 @@ namespace ms::scene_logic::scenes {
         simulation.reset();
         engine::logging::info("Player ship destroyed: score {}, {} kills, survived {}, wave {}", stats.score, stats.kills,
                               ui::formatTime(stats.timeSurvived), waves.getDirector().waveNumber());
-        newBestScore = bestScore.submit(stats.score);
+        newBestScore = stats.score > bestScore;
+        bestScore = std::max(bestScore, stats.score);
+        recordRunLost();
     }
 
     void SceneMain::setPaused(const bool paused) {
@@ -524,6 +780,8 @@ namespace ms::scene_logic::scenes {
                 break;
             case Kind::Close:
                 shopOpen = false;
+                // what was bought is kept, should the run be left before the next wave ends
+                saveRun();
                 break;
         }
     }
@@ -607,7 +865,7 @@ namespace ms::scene_logic::scenes {
 
         const auto hull = playerHull();
         hud.drawStatus(ctx, window, {.hull = hull, .stats = stats, .waves = waves.getDirector(),
-                                     .bestScore = bestScore.get(), .scrap = scrap, .shopOpen = shopOpen});
+                                     .bestScore = bestScore, .scrap = scrap, .shopOpen = shopOpen});
         if (const auto* abilities = world->getECS().tryGetComponent<components::Abilities>(player); abilities && hull.present && !hull.dead) {
             abilityReadings.clear();
             for (const auto& ability : abilities->list) {
@@ -636,7 +894,7 @@ namespace ms::scene_logic::scenes {
         if (!playing) {
             const auto choice = hud.drawRunMenu(ctx, window, {.gameOver = state == State::GameOver, .stats = stats,
                                                               .wave = waves.getDirector().waveNumber(),
-                                                              .bestScore = bestScore.get(), .newBestScore = newBestScore});
+                                                              .bestScore = bestScore, .newBestScore = newBestScore});
             if (choice != ui::RunMenuChoice::None) pendingAction = choice;
         }
     }

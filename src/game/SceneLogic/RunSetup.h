@@ -9,6 +9,13 @@ namespace ms::scene_logic {
     struct RunSetup {
         // the pilot's id (pilots.define); empty, or one that is gone: the first pilot
         std::string pilot;
+        // the save file and run slot the run is kept in (saves::Profiles); -1: a run that
+        // isn't saved (started from Lua, or without a save folder)
+        int profile = -1;
+        int slot = -1;
+        // carry on with the run saved in that slot instead of starting a new one (the main
+        // scene clears it once it has, so Restart starts over)
+        bool resume = false;
     };
 }
 
