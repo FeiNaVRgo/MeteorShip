@@ -61,6 +61,8 @@ namespace ms::scene_logic::scenes {
         float timeCounted = 0.f;    // of stats.timeSurvived, what is in the save file's play time
         WaveSpawner waves;
         int scrap = 0; // dropped by enemies, spent in the shop
+        // what loot may drop this run; empty: everything (the save file's unlocks go here)
+        LootAvailability lootAvailable;
         float scrapFraction = 0.f; // what the pilot's scrap_gain added beyond whole pieces, so far
 
         // the shop between waves: it opens when a wave is cleared and holds the
@@ -125,6 +127,11 @@ namespace ms::scene_logic::scenes {
         void countPlayTime();
         // the ship was lost: the save file's records, and the slot's run is gone
         void recordRunLost();
+        // where a roll of loot happens: the wave, how far out `position` is, and whether it
+        // was dropped by something in space (a chunk's) rather than by a wave
+        [[nodiscard]] LootContext lootContext(sf::Vector2f position, bool inSpace) const;
+        // the shop's offers: the "shop" loot table at the wave's tier, different items
+        [[nodiscard]] std::vector<std::pair<ShopItemKind, std::string>> pickShopOffers(std::size_t count) const;
         // the pilot's on_kill / on_wave_started (components::PilotHooks), if it has one
         void runPilotHook(engine::ecs::Entity victim, int wave, bool kill);
         // moves the world camera towards the ship; snap jumps straight there

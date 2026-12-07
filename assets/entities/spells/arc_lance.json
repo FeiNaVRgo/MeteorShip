@@ -25,5 +25,6 @@
     "piercing": true,
     "damage_every": 0.1,
     "damage_type": "electric"
-  }
+  },
+  "spawn": { "tiers": [2, 3, 4, 5], "weights": [1, 1, 1, 0.5] }
 }

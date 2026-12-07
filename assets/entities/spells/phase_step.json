@@ -10,5 +10,6 @@
   "stats": {
     "mana_drain": 40,
     "cast_delay": 0.2
-  }
+  },
+  "spawn": { "tiers": [3, 4, 5, 6], "weights": [0.5, 1, 1, 1] }
 }

@@ -8,5 +8,6 @@
   "stats": {
     "crit_chance_bonus": 35,
     "mana_drain": 6
-  }
+  },
+  "spawn": { "tiers": [1, 2, 3], "weights": [1, 1, 1] }
 }

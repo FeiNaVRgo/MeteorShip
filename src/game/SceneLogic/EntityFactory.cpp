@@ -191,18 +191,45 @@ namespace ms::scene_logic {
         if (effects) ecs.addComponent<components::ActionEffects>(entity, components::ActionEffects{effects});
     }
 
-    void EntityFactory::dropLoot(const content::EnemyDefinition& enemy, const sf::Vector2f position) {
+    void EntityFactory::dropLoot(const content::EnemyDefinition& enemy, const sf::Vector2f position,
+                                 const LootContext& context) {
         if (enemy.scrap > 0) spawnScrap(enemy.scrap, position);
-        auto& random = engine::utility::random();
-        if (enemy.loot.empty() || enemy.dropChance <= 0.f || !random.chance(enemy.dropChance)) return;
-        const auto& spellId = enemy.loot[random.integer<std::size_t>(0, enemy.loot.size() - 1)];
-        const auto* spell = catalog.findSpell(spellId);
-        if (!spell) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>("loot " + spellId, "Loot names unknown spell '{}'", spellId);
-            return;
-        }
+        if (enemy.lootTable.empty()) return;
+        // the enemy's own drop_chance, when it has one, in place of the table's
+        const auto drops = catalog.getLoot().roll(enemy.lootTable, context, engine::utility::random(), enemy.dropChance);
         // loot doesn't wait around forever
-        spawnItem(*spell, position, {}, components::Pickup{}.lifeLeft);
+        (void)spawnDrops(drops, position, components::Pickup{}.lifeLeft);
+    }
+
+    std::vector<engine::ecs::Entity> EntityFactory::spawnLoot(const std::string& table, const sf::Vector2f position,
+                                                              const LootContext& context, const float life) {
+        return spawnDrops(catalog.getLoot().roll(table, context, engine::utility::random()), position, life);
+    }
+
+    std::vector<engine::ecs::Entity> EntityFactory::spawnDrops(const std::vector<LootDrop>& drops, const sf::Vector2f position,
+                                                               const float life) {
+        std::vector<engine::ecs::Entity> made;
+        auto& random = engine::utility::random();
+        for (std::size_t index = 0; index < drops.size(); ++index) {
+            const auto& drop = drops[index];
+            // more than one: spread out a little, so each can be picked up on its own
+            const sf::Vector2f spot = drops.size() == 1 ? position
+                                    : position + sf::Vector2f(random.uniform(-28.f, 28.f), random.uniform(-28.f, 28.f));
+            engine::ecs::Entity entity = engine::ecs::NullEntity;
+            switch (drop.kind) {
+                case LootDrop::Kind::Spell:
+                    if (const auto* spell = catalog.findSpell(drop.id)) entity = spawnItem(*spell, spot, {}, life);
+                    break;
+                case LootDrop::Kind::Turret:
+                    if (const auto* turret = catalog.findTurret(drop.id)) entity = spawnItem(*turret, spot, {}, life);
+                    break;
+                case LootDrop::Kind::Scrap:
+                    if (drop.amount > 0) entity = spawnScrap(drop.amount, spot, life);
+                    break;
+            }
+            if (entity != engine::ecs::NullEntity) made.push_back(entity);
+        }
+        return made;
     }
 
     engine::ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,

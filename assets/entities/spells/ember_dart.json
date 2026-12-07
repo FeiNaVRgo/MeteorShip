@@ -14,5 +14,6 @@
     "cast_delay": -0.05,
     "damage_type": "fire",
     "spread_modification": -2
-  }
+  },
+  "spawn": { "tiers": [0, 1, 2], "weights": [1, 1, 0.5] }
 }

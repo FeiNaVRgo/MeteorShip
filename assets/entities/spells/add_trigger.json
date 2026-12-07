@@ -8,5 +8,6 @@
   "adds_trigger": "collision",
   "stats": {
     "mana_drain": 10
-  }
+  },
+  "spawn": { "tiers": [1, 2, 3, 4], "weights": [0.5, 1, 1, 0.5] }
 }

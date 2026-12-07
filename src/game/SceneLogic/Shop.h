@@ -1,13 +1,15 @@
 #ifndef METEORSHIP_SHOP_H
 #define METEORSHIP_SHOP_H
 
-// The shop between waves (F10): a few random spells and turrets, bought with the scrap
-// enemies drop. This class only keeps the offers and the prices; ui::GameHud draws the
+// The shop between waves (F10): a few spells and turrets (picked by the "shop" loot
+// table when there is one), bought with the scrap enemies drop. This class only keeps the offers and the prices; ui::GameHud draws the
 // panel and SceneMain hands out what was bought.
 
 #include <cstddef>
+#include <functional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "engine/Utility/Random.h"
@@ -28,9 +30,17 @@ namespace ms::scene_logic {
     };
 
     class Shop {
+    public:
+        // Picks up to `count` different items to offer, by kind and id (a loot table, see
+        // SceneMain). The shop offers those it sells; when it sells none of them, it picks
+        // evenly from its catalog instead.
+        using Picker = std::function<std::vector<std::pair<ShopItemKind, std::string>>(std::size_t count)>;
+
+    private:
         std::vector<ShopItem> catalog;
         std::vector<ShopOffer> offers;
         int rerolls = 0;
+        Picker picker;
 
         void rollOffers(engine::utility::Random::Engine& random);
 
@@ -43,6 +53,8 @@ namespace ms::scene_logic {
 
         // everything the shop can offer; items with a negative price are left out
         void setCatalog(std::vector<ShopItem> items);
+        // how offers are picked; without one, evenly from the whole catalog
+        void setPicker(Picker offerPicker) { picker = std::move(offerPicker); }
         [[nodiscard]] bool empty() const { return catalog.empty(); }
 
         // a new visit: fresh offers, and the reroll price starts over

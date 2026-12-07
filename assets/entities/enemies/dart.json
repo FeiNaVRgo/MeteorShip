@@ -15,10 +15,7 @@
     "on_contact": "explode_on_contact"
   },
   "drop_chance": 0.05,
-  "loot": [
-    "ember_dart",
-    "kindle"
-  ],
+  "loot": "raider",
   "health_bar": {
     "width": 18,
     "above": 16

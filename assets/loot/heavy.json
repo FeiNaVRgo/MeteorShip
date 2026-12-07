@@ -1,0 +1,10 @@
+{
+  "id": "heavy",
+  "chance": 0.35,
+  "entries": [
+    { "any": "spell", "weight": 4 },
+    { "any": "spell", "type": "multicast", "weight": 1 },
+    { "any": "turret", "weight": 0.4 },
+    { "scrap": [8, 16], "weight": 1 }
+  ]
+}

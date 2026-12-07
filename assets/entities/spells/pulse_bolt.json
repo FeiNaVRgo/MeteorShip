@@ -11,5 +11,6 @@
     "damage": 12,
     "speed": 500,
     "life_time": 5
-  }
+  },
+  "spawn": { "tiers": [0, 1], "weights": [1, 0.5] }
 }

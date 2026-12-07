@@ -3,7 +3,7 @@
 
 // Everything the definition files describe, by id: the spells, the turrets (with
 // their spells loaded, ready to hand to enemies or sell), the enemies, the chunk
-// generators and the structures, plus what the shop can offer. Body kinds live in Lua
+// generators, the structures and the loot tables, plus what the shop can offer. Body kinds live in Lua
 // (bodies.kinds); loading the catalog runs their scripts.
 
 #include <set>
@@ -13,6 +13,7 @@
 
 #include "game/Content/Definitions.h"
 #include "game/Inventory/Inventory.h"
+#include "game/SceneLogic/Loot.h"
 #include "game/SceneLogic/Shop.h"
 #include "engine/Utility/StringMap.h"
 
@@ -33,6 +34,11 @@ namespace ms::scene_logic {
         std::vector<std::string> startingTurrets;
         std::vector<std::string> startingSpells;
         std::set<std::string, std::less<>> enemyOnly; // spell and turret ids
+        // assets/loot, and the spells and turrets "any" lines pick from
+        LootTables loot;
+
+        // logs what the loot tables name that the player can't get
+        void checkLoot() const;
 
     public:
         // Loads every definition, and runs the body kinds' and the pilots' scripts.
@@ -59,6 +65,8 @@ namespace ms::scene_logic {
             return chunkGenerators;
         }
         [[nodiscard]] const std::vector<ShopItem>& getShopItems() const { return shopItems; }
+        // every loot table, enemies' "loot" lists among them (as "enemy:<id>")
+        [[nodiscard]] const LootTables& getLoot() const { return loot; }
     };
 }
 

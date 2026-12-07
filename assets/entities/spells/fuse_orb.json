@@ -14,5 +14,6 @@
     "mana_drain": 10,
     "trigger": "timer",
     "timer_life_time": 0.4
-  }
+  },
+  "spawn": { "tiers": [1, 2, 3], "weights": [0.5, 1, 1] }
 }

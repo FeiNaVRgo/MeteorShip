@@ -13,6 +13,20 @@ namespace ms::scene_logic {
     }
 
     void Shop::rollOffers(engine::utility::Random::Engine& random) {
+        offers.clear();
+        if (picker) {
+            // what the picker chose that the shop sells, each once
+            for (const auto& [kind, id] : picker(OfferCount)) {
+                const auto item = std::ranges::find_if(catalog, [&](const ShopItem& known) {
+                    return known.kind == kind && known.id == id;
+                });
+                const bool offered = std::ranges::any_of(offers, [&](const ShopOffer& offer) {
+                    return offer.item.kind == kind && offer.item.id == id;
+                });
+                if (item != catalog.end() && !offered && offers.size() < OfferCount) offers.push_back({*item, false});
+            }
+            if (!offers.empty()) return;
+        }
         // different items in every offer, as long as the catalog has enough
         std::vector<std::size_t> order(catalog.size());
         std::iota(order.begin(), order.end(), std::size_t{0});

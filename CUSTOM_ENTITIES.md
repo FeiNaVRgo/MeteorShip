@@ -397,10 +397,9 @@ shooter's own side, even after the shooter dies. Spells and turrets marked
 
 A run starts with only the pilot's kit: its `loadout` (see Pilots), or for a pilot without
 one, the spells and turrets marked `"starting": true` (the starter kit: `pulse_bolt`,
-`knockback_modifier`, `pulse_turret`). Everything else is bought in the shop,
-and spells can also be found as enemy loot. So a new spell shows up in play through its
-`price` or a place in some enemy's `loot`, and a new turret through its `price`: `loot` only
-drops spells, and a turret id there is logged as an unknown spell.
+`knockback_modifier`, `pulse_turret`). Everything else is found as loot or bought in the
+shop, and both pick by loot tier (see Loot tables): a new spell or turret shows up in play
+through its `spawn` tiers (or a loot table naming it) and its `price`.
 
 An enemy's behavior tree or Lua can also decide when and where it shoots. Set
 `"auto_fire": false` to stop the automatic firing above and leave all of it to the
@@ -447,8 +446,11 @@ the centre of the sprite before it turns, with the nose at negative `y`. The out
 cross itself. Leave either out and the sprite's rectangle is used. The player ship reads the
 same two keys from `player_ship.json`, and F1 draws them.
 
-Enemies can drop spells: `drop_chance` (0 to 1) is rolled on each kill, and on a hit one spell
-id from `loot` is dropped where the enemy died. Drops blink and vanish after 15 seconds.
+Enemies drop what their `loot` gives: the id of a loot table (see Loot tables), rolled on
+each kill where the enemy died, with the enemy's `drop_chance` (0 to 1) in place of the
+table's `chance` when it has one. The older form, a list of spell and turret ids, still
+works: on a `drop_chance` roll one of them, picked evenly, is dropped. Drops blink and vanish
+after 15 seconds; the enemy's `scrap` drops on every kill whatever its loot.
 
 Spells and turrets lying in space are picked up with **E**: when the ship is within
 `interact_radius` of one, a "Press E to pick up ..." prompt and the item's card show next to
@@ -657,6 +659,76 @@ waves and the shop (see [SHADERS.md](SHADERS.md)). To give one enemy its own dea
 list it in that enemy's `"effects": { "death": [...] }` (the list replaces the default, so
 copy the explosion and light too if you want them). The old `death_sound` field is no
 longer read. The master volume is the slider in Settings.
+
+## Loot tables
+
+What enemies, rocks, caches and the shop give comes from loot tables, one per file in
+`assets/loot/` (named after its `id`):
+
+```json
+{
+  "id": "heavy",
+  "chance": 0.35,
+  "rolls": 1,
+  "tier": "source",
+  "tier_offset": 0,
+  "entries": [
+    { "any": "spell", "weight": 4 },
+    { "any": "spell", "type": "multicast", "weight": 1 },
+    { "any": "turret", "weight": 0.4 },
+    { "spell": "arc_lance", "weight": 1 },
+    { "scrap": [8, 16], "weight": 1 },
+    { "nothing": true, "weight": 2 },
+    { "table": "raider", "weight": 1 }
+  ]
+}
+```
+
+A roll first takes `chance` (default 1) to drop anything at all, then picks `rolls` (default
+1) lines by `weight` (default 1). A line is exactly one of: a `"spell"` or `"turret"` by id,
+`"any": "spell"` (optionally of one `"type"`: projectile, static_projectile, modifier,
+material, other, multicast, utility) or `"any": "turret"`, `"scrap"` (an amount or
+`[least, most]`), `"nothing": true`, or another `"table"`'s roll.
+
+**Tiers.** "Any" lines work like Noita's spawn levels. A roll happens at a tier from 0 to 6,
+and every spell and turret says at which tiers it turns up and how often against the others
+there:
+
+```json
+"spawn": { "tiers": [2, 3, 4, 5], "weights": [1, 1, 1, 0.5] }
+```
+
+Without `spawn` it turns up at every tier, weight 1; `"spawn": false` (or no tiers) keeps it
+out of "any" lines and the shop's picks, though a table can still name it. When nothing
+fits the tier, the nearest tier below with something is used, then the nearest above.
+`enemy_only` spells and turrets never drop.
+
+A table's `tier` says where its tier comes from:
+
+| `tier`             | the tier                                                                 |
+|--------------------|--------------------------------------------------------------------------|
+| `"source"` (default) | what dropped it decides: a wave enemy and the shop the wave, a chunk's enemy, rock or cache how far it is from the start |
+| `"wave"`           | 0 for waves 1-2, 1 for waves 3-4, ... up to 6                             |
+| `"distance"`       | 0 for 0-1 chunks from the start, 1 for 2-3 chunks, ... up to 6            |
+| `"highest"`        | the higher of the two                                                     |
+| a number           | always that tier                                                          |
+
+`tier_offset` is added on top (a boss's `2` drops two tiers better), within 0 to 6.
+
+**Where tables are used.** An enemy's `loot` names one (see Enemies). The shop's offers come
+from the table `shop` at the wave's tier (three different items it sells; without a `shop`
+table, offers are picked evenly). Rocks name one as `loot` in their kind (see
+`scripts/lua/bodies/rocks.lua`). From Lua:
+
+- `world:spawn_loot(table, position [, { tier, life }])` rolls the table and leaves what it
+  gave around `position` (a list of the new entities). The tier is the one for how far out
+  `position` is, unless `tier` is given; the drops vanish after `life` seconds (15;
+  `math.huge` keeps them).
+- `chunk:spawn_loot(table, position)` in a chunk generator: the same, kept by the chunk and
+  lying until collected.
+
+What the tables name is checked when the game starts: an id that is no spell, turret or
+table, or names an `enemy_only` one, is logged, and that line never drops anything.
 
 ## Waves
 

@@ -126,6 +126,34 @@ namespace ms::content {
             return std::min(price, MaxAmount);
         }
 
+        // "spawn": the loot tiers a spell or turret turns up at, and how often (SpawnTiers)
+        SpawnTiers spawnTiers(const Reader& definition) {
+            SpawnTiers spawn;
+            const auto* value = definition.find("spawn");
+            if (!value) return spawn;
+            if (value->is_bool()) {
+                spawn.never = !value->as_bool();
+                return spawn;
+            }
+            const auto reader = definition.child("spawn");
+            spawn.tiers = reader.required<std::vector<int>>("tiers");
+            for (const int tier : spawn.tiers) {
+                if (tier < 0 || tier > MaxLootTier) {
+                    reader.fail("'spawn' tiers go from 0 to " + std::to_string(MaxLootTier));
+                }
+            }
+            // no tiers at all: it never turns up by itself
+            spawn.never = spawn.tiers.empty();
+            if (reader.has("weights")) {
+                spawn.weights = reader.required<std::vector<float>>("weights");
+                if (spawn.weights.size() != spawn.tiers.size()) reader.fail("'spawn' needs one weight per tier");
+                for (const float weight : spawn.weights) {
+                    if (weight < 0.f) reader.fail("'spawn' weights must not be negative");
+                }
+            }
+            return spawn;
+        }
+
         const engine::graphics::AnimatedSprite& spriteAsset(const engine::utility::AssetManager& assets, const Reader& definition,
                                                    const std::string_view key) {
             const auto name = definition.required<std::string>(key);
@@ -433,10 +461,12 @@ namespace ms::content {
             spell.setEffects(optionalEffects(scripts, definition));
             return SpellDefinition{
                 .id = definition.required<std::string>("id"),
+                .type = engine::utility::enumName(kind),
                 .spell = std::move(spell),
                 .enemyOnly = definition.get("enemy_only", false),
                 .starting = definition.get("starting", false),
                 .price = shopPrice(definition, SpellDefinition::DefaultPrice),
+                .spawn = spawnTiers(definition),
             };
         });
     }
@@ -506,6 +536,7 @@ namespace ms::content {
                 .enemyOnly = definition.get("enemy_only", false),
                 .starting = definition.get("starting", false),
                 .price = shopPrice(definition, TurretDefinition::DefaultPrice),
+                .spawn = spawnTiers(definition),
             };
         });
     }
@@ -529,8 +560,9 @@ namespace ms::content {
                 .fireRange = definition.nonNegative("fire_range", defaults.fireRange),
                 .autoFire = definition.get("auto_fire", defaults.autoFire),
                 .farDistance = definition.positive("far_distance", defaults.farDistance),
-                .dropChance = std::clamp(definition.get("drop_chance", defaults.dropChance), 0.f, 1.f),
-                .loot = definition.get<std::vector<std::string>>("loot", {}),
+                .dropChance = definition.optional<float>("drop_chance").transform([](const float chance) {
+                    return std::clamp(chance, 0.f, 1.f);
+                }),
                 .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
                 .collisionShape = shape_json::readCollisionShape(definition.object(), definition.where()),
                 .hitboxes = shape_json::readHitboxes(definition.object(), definition.where()),
@@ -539,6 +571,12 @@ namespace ms::content {
                 definition.fail("behavior tree XML does not exist: " + enemy.behaviorTree);
             }
             if (!assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
+            // "loot": a table's id, or a list of spell and turret ids
+            if (const auto* loot = definition.find("loot"); loot && loot->is_string()) {
+                enemy.lootTable = definition.required<std::string>("loot");
+            } else if (loot) {
+                enemy.loot = definition.required<std::vector<std::string>>("loot");
+            }
             enemy.light = optionalLight(definition);
             if (enemy.light && enemy.light->radius <= 0.f) enemy.light.reset();
             enemy.effects = optionalEffects(scripts, definition);
@@ -645,6 +683,91 @@ namespace ms::content {
             });
         }
         return result;
+    }
+
+    std::vector<LootTableDefinition> DefinitionLoader::loadLootTables() const {
+        return loadAll<LootTableDefinition>(engine::utility::dataPath("assets/loot"), [](const Reader& definition) {
+            LootTableDefinition table{
+                .id = definition.required<std::string>("id"),
+                .chance = std::clamp(definition.get("chance", 1.f), 0.f, 1.f),
+                .rolls = std::clamp(definition.get("rolls", 1), 0, 32),
+                .tierOffset = std::clamp(definition.get("tier_offset", 0), -MaxLootTier, MaxLootTier),
+            };
+            if (const auto* tier = definition.find("tier"); tier && tier->is_number()) {
+                table.tier = LootTier::Fixed;
+                table.fixedTier = std::clamp(definition.required<int>("tier"), 0, MaxLootTier);
+            } else if (tier) {
+                const auto mode = definition.required<std::string>("tier");
+                if (mode == "source") table.tier = LootTier::Source;
+                else if (mode == "wave") table.tier = LootTier::Wave;
+                else if (mode == "distance") table.tier = LootTier::Distance;
+                else if (mode == "highest") table.tier = LootTier::Highest;
+                else definition.fail("'tier' must be \"source\", \"wave\", \"distance\", \"highest\" or a number");
+            }
+
+            for (const auto& object : definition.required<std::vector<engine::utility::json::Object>>("entries")) {
+                const Reader line(object, definition.where());
+                LootEntry entry{.weight = line.nonNegative("weight", 1.f)};
+                int kinds = 0;
+                if (line.has("spell")) {
+                    ++kinds;
+                    entry.kind = LootEntry::Kind::Spell;
+                    entry.id = line.required<std::string>("spell");
+                }
+                if (line.has("turret")) {
+                    ++kinds;
+                    entry.kind = LootEntry::Kind::Turret;
+                    entry.id = line.required<std::string>("turret");
+                }
+                if (line.has("any")) {
+                    ++kinds;
+                    const auto what = line.required<std::string>("any");
+                    if (what == "spell") {
+                        entry.kind = LootEntry::Kind::AnySpell;
+                        entry.id = line.get<std::string>("type", {});
+                        if (!entry.id.empty() && !engine::utility::enumFromName<SpellKind>(entry.id)) {
+                            line.fail("unknown spell type '" + entry.id + "' (" + engine::utility::enumNameList<SpellKind>() + ")");
+                        }
+                    } else if (what == "turret") {
+                        entry.kind = LootEntry::Kind::AnyTurret;
+                    } else {
+                        line.fail("'any' must be \"spell\" or \"turret\"");
+                    }
+                }
+                if (line.has("scrap")) {
+                    ++kinds;
+                    entry.kind = LootEntry::Kind::Scrap;
+                    if (const auto* amount = line.find("scrap"); amount && amount->is_array()) {
+                        const auto range = line.required<std::vector<int>>("scrap");
+                        if (range.size() != 2) line.fail("'scrap' must be an amount or [least, most]");
+                        entry.scrapLeast = range[0];
+                        entry.scrapMost = range[1];
+                    } else {
+                        entry.scrapLeast = entry.scrapMost = line.required<int>("scrap");
+                    }
+                    if (entry.scrapLeast <= 0 || entry.scrapMost < entry.scrapLeast) {
+                        line.fail("'scrap' must be above 0, the most no less than the least");
+                    }
+                    entry.scrapMost = std::min(entry.scrapMost, MaxAmount);
+                }
+                if (line.has("nothing")) {
+                    ++kinds;
+                    entry.kind = LootEntry::Kind::Nothing;
+                }
+                if (line.has("table")) {
+                    ++kinds;
+                    entry.kind = LootEntry::Kind::Table;
+                    entry.id = line.required<std::string>("table");
+                    if (entry.id == table.id) line.fail("a table can't name itself");
+                }
+                if (kinds != 1) {
+                    line.fail("each entry is exactly one of \"spell\", \"turret\", \"any\", \"scrap\", \"nothing\" or \"table\"");
+                }
+                table.entries.push_back(std::move(entry));
+            }
+            if (table.entries.empty()) definition.fail("'entries' is empty");
+            return table;
+        });
     }
 
     std::vector<ChunkGeneratorDefinition> DefinitionLoader::loadChunkGenerators() const {

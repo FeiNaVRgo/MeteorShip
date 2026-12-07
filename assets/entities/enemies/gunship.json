@@ -24,13 +24,7 @@
     "explosion": 0.5
   },
   "drop_chance": 0.35,
-  "loot": [
-    "heavy_payload",
-    "fan_cast",
-    "arc_lance",
-    "seeker_missile",
-    "twin_cast"
-  ],
+  "loot": "heavy",
   "health_bar": {
     "width": 40,
     "height": 4,

@@ -19,5 +19,6 @@
     "mana_drain": 20,
     "cast_delay": 0.25,
     "damage_type": "explosion"
-  }
+  },
+  "spawn": { "tiers": [2, 3, 4], "weights": [1, 1, 0.5] }
 }

@@ -6,7 +6,9 @@
 #define METEORSHIP_WORLD_H
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 #include <functional>
 #include <utility>
 #include <SFML/Graphics/RenderWindow.hpp>
@@ -40,6 +42,10 @@ namespace ms::engine {
         // a body from its kind (components::Body)
         using BodySpawner = std::function<ecs::Entity(const std::string& kind, sf::Vector2f position,
                                                       const components::Placement& placement)>;
+        // what a loot table gives, lying around `position` for `life` seconds; `tier` in place
+        // of the one the table works out (the game's to say what tables and tiers are)
+        using LootSpawner = std::function<std::vector<ecs::Entity>(const std::string& table, sf::Vector2f position,
+                                                                   std::optional<int> tier, float life)>;
 
     private:
         // only handed back by getGame(): Game is game code, so the engine never looks inside it
@@ -59,6 +65,7 @@ namespace ms::engine {
         EnemySpawner enemySpawner;
         ScrapSpawner scrapSpawner;
         BodySpawner bodySpawner;
+        LootSpawner lootSpawner;
         utility::DebugStats debugStats;
     public:
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
@@ -115,6 +122,15 @@ namespace ms::engine {
         ecs::Entity spawnBody(const std::string& kind, const sf::Vector2f position,
                               const components::Placement& placement = {}) {
             return bodySpawner ? bodySpawner(kind, position, placement) : ecs::NullEntity;
+        }
+
+        // A loot table's roll lying around a position (Lua: world:spawn_loot,
+        // chunk:spawn_loot); nothing when the table is unknown, it rolled nothing, or no
+        // scene provided a spawner.
+        void setLootSpawner(LootSpawner spawner) { lootSpawner = std::move(spawner); }
+        std::vector<ecs::Entity> spawnLoot(const std::string& table, const sf::Vector2f position,
+                                           const std::optional<int> tier, const float life) {
+            return lootSpawner ? lootSpawner(table, position, tier, life) : std::vector<ecs::Entity>{};
         }
 
         void update(const float deltaTime) {

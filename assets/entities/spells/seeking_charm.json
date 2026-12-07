@@ -11,5 +11,6 @@
   },
   "stats": {
     "mana_drain": 5
-  }
+  },
+  "spawn": { "tiers": [2, 3, 4, 5], "weights": [0.5, 1, 1, 1] }
 }

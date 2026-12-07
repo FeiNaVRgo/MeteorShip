@@ -1,0 +1,8 @@
+{
+  "id": "shop",
+  "tier": "wave",
+  "entries": [
+    { "any": "spell", "weight": 3 },
+    { "any": "turret", "weight": 1 }
+  ]
+}

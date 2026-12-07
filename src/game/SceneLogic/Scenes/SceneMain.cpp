@@ -83,6 +83,10 @@ namespace ms::scene_logic::scenes {
             throwItem(source, releasedAt);
         });
         shop.setCatalog(catalog.getShopItems());
+        // what the shop offers comes from the "shop" loot table, when there is one
+        if (catalog.getLoot().hasTable("shop")) {
+            shop.setPicker([this](const std::size_t count) { return pickShopOffers(count); });
+        }
         emptyLoadout = inventory.saveLoadout();
     }
 
@@ -155,6 +159,13 @@ namespace ms::scene_logic::scenes {
         // chunk generators' caches, scripted rewards
         world->setScrapSpawner([this](const int value, const sf::Vector2f position, const float life) {
             return factory.spawnScrap(value, position, life);
+        });
+        // a loot table rolled from Lua (rocks, caches): what lies in space rolls by distance
+        world->setLootSpawner([this](const std::string& table, const sf::Vector2f position, const std::optional<int> tier,
+                                     const float life) {
+            auto context = lootContext(position, true);
+            context.tier = tier;
+            return factory.spawnLoot(table, position, context, life);
         });
     }
 
@@ -501,6 +512,30 @@ namespace ms::scene_logic::scenes {
         }
     }
 
+    LootContext SceneMain::lootContext(const sf::Vector2f position, const bool inSpace) const {
+        const auto& chunks = world->getChunks();
+        return {.wave = waves.getDirector().waveNumber(),
+                .distance = chunks.distanceFromOrigin(chunks.getGrid().coordOf(position)),
+                .inSpace = inSpace,
+                .tier = std::nullopt,
+                .available = &lootAvailable};
+    }
+
+    std::vector<std::pair<ShopItemKind, std::string>> SceneMain::pickShopOffers(const std::size_t count) const {
+        std::vector<std::pair<ShopItemKind, std::string>> picked;
+        const auto context = lootContext(playerPosition().value_or(sf::Vector2f{}), false);
+        auto& random = engine::utility::random();
+        // a few tries for every offer, since the table can give the same item twice
+        for (std::size_t attempt = 0; attempt < count * 8 && picked.size() < count; ++attempt) {
+            for (const auto& drop : catalog.getLoot().roll("shop", context, random)) {
+                if (drop.kind == LootDrop::Kind::Scrap) continue;
+                const std::pair item{drop.kind == LootDrop::Kind::Turret ? ShopItemKind::Turret : ShopItemKind::Spell, drop.id};
+                if (picked.size() < count && !std::ranges::contains(picked, item)) picked.push_back(item);
+            }
+        }
+        return picked;
+    }
+
     void SceneMain::runPilotHook(const engine::ecs::Entity victim, const int wave, const bool kill) {
         const auto* hooks = world->getECS().tryGetComponent<components::PilotHooks>(player);
         if (!hooks || state == State::GameOver) return;
@@ -632,7 +667,9 @@ namespace ms::scene_logic::scenes {
             // copied: dropping loot adds entities, which may move the enemy's components
             const std::string enemyId = enemy->definitionId;
             const auto* definition = catalog.findEnemy(enemyId);
-            if (definition && position) factory.dropLoot(*definition, *position);
+            // a chunk's enemy drops by how far out it was, a wave's by the wave
+            const bool inSpace = ecs.hasComponent<engine::components::ChunkMember>(event.entity);
+            if (definition && position) factory.dropLoot(*definition, *position, lootContext(*position, inSpace));
             // the pilot's on_kill, while the enemy is still there to look at
             if (event.killer == player && player != engine::ecs::NullEntity) {
                 if (auto* saveFile = profile()) ++saveFile->counters["kills." + enemyId];

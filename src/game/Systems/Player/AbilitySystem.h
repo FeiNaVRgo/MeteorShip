@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <vector>
 
+#include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Window/Keyboard.hpp>
 
 #include "engine/ECS/ECS.h"
@@ -17,9 +18,10 @@
 namespace ms::systems {
     // The pilot's abilities (components::Abilities): counts their cooldowns and durations
     // down, uses one when its key goes down while it is ready (and not still running),
-    // and calls its end when its duration runs out. Each use triggers the "ability" action on the ship and puts the
-    // ability on cooldown, unless its use function said it wasn't used. A destroyed ship
-    // uses nothing, and keys typed into the console don't count.
+    // and calls its end when its duration runs out. Each use triggers the "ability" action
+    // on the ship and puts the ability on cooldown, unless its use function said it wasn't
+    // used. A destroyed ship uses nothing, and keys typed into the console, or while the
+    // game window isn't in front, don't count.
     class AbilitySystem : public engine::ecs::System {
         struct Call {
             engine::ecs::Entity ship;
@@ -32,7 +34,8 @@ namespace ms::systems {
         void update(const float deltaTime) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
-            const bool typing = engine::ui::Console::isOpen();
+            // SFML reads the keyboard whichever window has it, so typing elsewhere would count
+            const bool typing = engine::ui::Console::isOpen() || !world.getMainWindow().hasFocus();
             // collected first: uses run Lua, which may add entities while the view walks
             calls.clear();
             ecs.view<components::Abilities>().each([&](const engine::ecs::Entity ship, components::Abilities& abilities) {

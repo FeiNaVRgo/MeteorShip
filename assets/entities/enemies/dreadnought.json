@@ -31,13 +31,7 @@
     "explosion": 0.6,
     "fire": 0.8
   },
-  "drop_chance": 1,
-  "loot": [
-    "seeking_charm",
-    "fan_cast",
-    "mend",
-    "leech_charm"
-  ],
+  "loot": "boss",
   "health_bar": {
     "width": 160,
     "height": 8,

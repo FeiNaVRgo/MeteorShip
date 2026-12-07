@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Sprite.hpp>
@@ -17,6 +18,7 @@
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
+#include "game/SceneLogic/Loot.h"
 
 namespace ms::engine {
     class World;
@@ -52,10 +54,15 @@ namespace ms::scene_logic {
         engine::ecs::Entity createEnemy(const content::EnemyDefinition& definition, sf::Vector2f position,
                                 float healthScale = 1.f, std::optional<sf::Vector2f> facing = std::nullopt);
 
-        // What a killed enemy leaves at `position`: its scrap, and with its drop chance
-        // one of its loot spells, lying in space for a while. A loot id that names no
-        // spell is logged once and nothing is dropped for it.
-        void dropLoot(const content::EnemyDefinition& enemy, sf::Vector2f position);
+        // What a killed enemy leaves at `position`: its scrap, and what its loot table gives
+        // (rolled in `context`, with the enemy's drop_chance in place of the table's when it
+        // has one), lying in space for a while.
+        void dropLoot(const content::EnemyDefinition& enemy, sf::Vector2f position, const LootContext& context);
+        // A table's roll, lying around `position`: spells and turrets to pick up with E,
+        // scrap to fly over. life: seconds until they vanish. Returns what it made.
+        std::vector<engine::ecs::Entity> spawnLoot(const std::string& table, sf::Vector2f position,
+                                                   const LootContext& context, float life);
+        std::vector<engine::ecs::Entity> spawnDrops(const std::vector<LootDrop>& drops, sf::Vector2f position, float life);
         // A spell or turret lying in space, as it is (uses left, a turret's spells), picked
         // up with E. velocity: thrown items glide out; life: seconds until it vanishes.
         engine::ecs::Entity spawnItem(inventory::Spell spell, sf::Vector2f position, sf::Vector2f velocity = {},

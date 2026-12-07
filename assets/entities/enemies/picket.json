@@ -155,13 +155,7 @@
       "h": 5.6
     }
   ],
-  "loot": [
-    "ember_dart",
-    "kindle",
-    "rime_shard",
-    "twin_cast",
-    "knockback_modifier"
-  ],
+  "loot": "raider",
   "parameters": {
     "speed": 110,
     "sight_range": 480,

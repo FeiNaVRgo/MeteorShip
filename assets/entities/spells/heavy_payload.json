@@ -10,5 +10,6 @@
     "speed": -200,
     "cast_delay": 0.15,
     "mana_drain": 5
-  }
+  },
+  "spawn": { "tiers": [2, 3, 4, 5], "weights": [1, 1, 1, 0.5] }
 }

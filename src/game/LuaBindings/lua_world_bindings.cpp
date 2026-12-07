@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include <tuple>
 
 #include <sol/sol.hpp>
@@ -210,6 +211,16 @@ namespace ms::scripting {
                 if (value <= 0) throw std::runtime_error("chunk:spawn_scrap: the value must be above 0");
                 return adopted(chunk, chunk.world->spawnScrap(value, position, components::Pickup::Forever));
             },
+            // chunk:spawn_loot(table, position) -> what the loot table gave (a list), lying
+            // until collected, rolled at the tier of the chunk's distance from the start
+            "spawn_loot", [adopted](const ChunkContext& chunk, const std::string& table, const sf::Vector2f& position) {
+                chunk.checkOpen("spawn_loot");
+                std::vector<engine::ecs::Entity> kept;
+                for (const auto entity : chunk.world->spawnLoot(table, position, std::nullopt, components::Pickup::Forever)) {
+                    if (const auto made = adopted(chunk, entity)) kept.push_back(*made);
+                }
+                return sol::as_table(kept);
+            },
             // chunk:spawn_body(kind, position [, options]) -> the chunk's new body, or nil (unknown kind)
             "spawn_body", [adopted](const ChunkContext& chunk, const std::string& kind, const sf::Vector2f& position,
                                     const sol::optional<sol::table> options) {
@@ -332,6 +343,19 @@ namespace ms::scripting {
                 if (value <= 0) throw std::runtime_error("spawn_scrap: the value must be above 0");
                 const auto scrap = world.spawnScrap(value, position, life.value_or(components::Pickup{}.lifeLeft));
                 return scrap == engine::ecs::NullEntity ? std::nullopt : std::optional(scrap);
+            },
+            // world:spawn_loot(table, position [, { tier, life }]) -> what the loot table gave
+            // (a list): by default rolled at the tier of how far out `position` is, gone after
+            // `life` seconds (15; math.huge keeps it until it is collected)
+            "spawn_loot", [](engine::World& world, const std::string& table, const sf::Vector2f& position,
+                             const sol::optional<sol::table> options) {
+                std::optional<int> tier;
+                float life = components::Pickup{}.lifeLeft;
+                if (options) {
+                    if (const sol::optional<int> chosen = (*options)["tier"]) tier = *chosen;
+                    life = options->get_or("life", life);
+                }
+                return sol::as_table(world.spawnLoot(table, position, tier, life));
             },
             "is_on_screen", [](engine::World& world, const sf::Vector2f& position, const sol::optional<float> margin) {
                 auto area = engine::utility::visibleArea(world.getCamera());

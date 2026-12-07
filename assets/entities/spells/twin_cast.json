@@ -10,5 +10,6 @@
   "spread_angle_degrees": 10,
   "stats": {
     "mana_drain": 5
-  }
+  },
+  "spawn": { "tiers": [1, 2, 3, 4], "weights": [1, 1, 1, 0.5] }
 }

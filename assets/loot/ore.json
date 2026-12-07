@@ -1,0 +1,8 @@
+{
+  "id": "ore",
+  "chance": 0.25,
+  "entries": [
+    { "any": "spell", "weight": 1 },
+    { "scrap": [4, 10], "weight": 3 }
+  ]
+}

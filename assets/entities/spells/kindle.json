@@ -9,5 +9,6 @@
     "damage": 3,
     "mana_drain": 4,
     "damage_type": "fire"
-  }
+  },
+  "spawn": { "tiers": [0, 1, 2], "weights": [1, 1, 0.5] }
 }

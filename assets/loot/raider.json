@@ -1,0 +1,10 @@
+{
+  "id": "raider",
+  "chance": 0.12,
+  "entries": [
+    { "any": "spell", "weight": 3 },
+    { "spell": "ember_dart", "weight": 1 },
+    { "spell": "kindle", "weight": 1 },
+    { "scrap": [2, 6], "weight": 2 }
+  ]
+}

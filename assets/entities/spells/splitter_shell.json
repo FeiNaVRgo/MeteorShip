@@ -12,5 +12,6 @@
     "life_time": 2,
     "mana_drain": 10,
     "trigger": "collision"
-  }
+  },
+  "spawn": { "tiers": [2, 3, 4], "weights": [1, 1, 0.5] }
 }

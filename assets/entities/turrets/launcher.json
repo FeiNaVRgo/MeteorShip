@@ -39,5 +39,6 @@
   "spells": [
     "seeker_missile",
     "seeker_missile"
-  ]
+  ],
+  "spawn": { "tiers": [2, 3, 4, 5], "weights": [0.5, 1, 1, 1] }
 }

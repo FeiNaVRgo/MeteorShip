@@ -1,0 +1,11 @@
+{
+  "id": "boss",
+  "rolls": 3,
+  "tier_offset": 2,
+  "entries": [
+    { "any": "spell", "weight": 3 },
+    { "any": "turret", "weight": 1 },
+    { "spell": "seeking_charm", "weight": 1 },
+    { "spell": "leech_charm", "weight": 1 }
+  ]
+}

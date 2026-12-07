@@ -36,5 +36,6 @@
     "ember_dart",
     "ember_dart",
     "ember_dart"
-  ]
+  ],
+  "spawn": { "tiers": [1, 2, 3, 4], "weights": [0.5, 1, 1, 0.5] }
 }

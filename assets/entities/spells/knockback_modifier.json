@@ -9,5 +9,6 @@
   "stats": {},
   "behavior": {
     "on_collision": "knockback_modifier_on_collision"
-  }
+  },
+  "spawn": { "tiers": [0, 1, 2], "weights": [1, 1, 0.5] }
 }

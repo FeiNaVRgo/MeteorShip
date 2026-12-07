@@ -12,6 +12,7 @@
 --   health     at scale 1, optional (without, it can't be destroyed). Grows with its
 --              area, so with its scale squared
 --   scrap      what it leaves when destroyed, at scale 1, also times its scale squared
+--   loot       a loot table (assets/loot) it rolls when destroyed, optional
 --   split      { into = a rock kind, count = 2, scale = 0.6, min_scale = 0.5 }: it
 --              breaks into `count` of `into` at `scale` times its own size, unless they
 --              would be smaller than `min_scale`
@@ -77,6 +78,8 @@ local function rock(settings)
         local position = body.position
         local scrap = math.floor((settings.scrap or 0) * body.scale * body.scale + 0.5)
         if scrap > 0 then world:spawn_scrap(scrap, position) end
+        -- a loot table's roll (assets/loot), better the further out the rock was
+        if settings.loot then world:spawn_loot(settings.loot, position) end
 
         local split = settings.split
         if not split then return end
@@ -131,6 +134,7 @@ bodies.define("ore_asteroid", rock {
     glow = 0.3,
     health = 50,
     scrap = 5,
+    loot = "ore",
     split = { into = "asteroid", count = 2, scale = 0.6, min_scale = 0.6 },
     effects = {
         death = {

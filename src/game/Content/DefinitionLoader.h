@@ -2,6 +2,7 @@
 #define METEORSHIP_DEFINITION_LOADER_H
 
 // Reads the spell, turret and enemy definitions from assets/entities/<kind>/*.json, the
+// loot tables from assets/loot/*.json, the
 // chunk generators from assets/chunks/*.json, the structures from assets/structures/*.json
 // and the ship files, and runs the body kinds' and pilots' scripts. A broken definition is
 // logged and skipped; the rest load. A turret without an "icon" gets a sprite drawn from
@@ -32,6 +33,8 @@ namespace ms::content {
         [[nodiscard]] std::vector<SpellDefinition> loadSpells() const;
         [[nodiscard]] std::vector<TurretDefinition> loadTurrets() const;
         [[nodiscard]] std::vector<EnemyDefinition> loadEnemies() const;
+        // assets/loot/*.json (CUSTOM_ENTITIES.md, Loot tables); ids they name are checked by the Catalog
+        [[nodiscard]] std::vector<LootTableDefinition> loadLootTables() const;
         [[nodiscard]] std::vector<ChunkGeneratorDefinition> loadChunkGenerators() const;
         // Runs every script in scripts/lua/bodies (body kinds, defined with bodies.define;
         // see Scripting/Bodies.h), each once, and returns every kind defined by then, by

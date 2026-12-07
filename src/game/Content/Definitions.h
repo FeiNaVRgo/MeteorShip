@@ -26,13 +26,38 @@
 #include "game/Inventory/Turret.h"
 
 namespace ms::content {
+    // Loot tiers go from 0 (the first waves, near the start) to this; see LootTables.
+    inline constexpr int MaxLootTier = 6;
+
+    // "spawn": { "tiers": [0, 1, 2], "weights": [1, 1, 0.5] } on a spell or turret: the loot
+    // tiers it turns up at when a table picks "any" spell or turret (and in the shop), and
+    // how often against the others there (Noita's spawn levels). Without "spawn": every
+    // tier, weight 1. "spawn": false: never picked that way (a table can still name it).
+    struct SpawnTiers {
+        std::vector<int> tiers;     // empty: every tier
+        std::vector<float> weights; // one per tier; empty: 1 for each
+        bool never = false;
+
+        // how often at that tier; 0 when it doesn't turn up there
+        [[nodiscard]] float weightAt(const int tier) const {
+            if (never) return 0.f;
+            if (tiers.empty()) return 1.f;
+            for (std::size_t i = 0; i < tiers.size(); ++i) {
+                if (tiers[i] == tier) return i < weights.size() ? weights[i] : 1.f;
+            }
+            return 0.f;
+        }
+    };
+
     struct SpellDefinition {
         std::string id;
+        std::string type = "projectile"; // "type": projectile, modifier, multicast...; loot tables can ask for one
         inventory::Spell spell;
         bool enemyOnly = false;        // "enemy_only": kept out of the player's inventory
         bool starting = false;         // "starting": in the inventory when a run starts
         static constexpr int DefaultPrice = 25;
         int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
+        SpawnTiers spawn;              // "spawn"
     };
 
     struct TurretDefinition {
@@ -43,6 +68,48 @@ namespace ms::content {
         bool starting = false;         // "starting": mounted when a run starts
         static constexpr int DefaultPrice = 80;
         int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
+        SpawnTiers spawn;              // "spawn"
+    };
+
+    // One line of a loot table: what it gives when it is picked, and how often against the
+    // table's other lines ("weight").
+    struct LootEntry {
+        enum class Kind {
+            Spell,     // "spell": that spell
+            Turret,    // "turret": that turret
+            Item,      // a spell or a turret by id (an enemy's old "loot" list)
+            AnySpell,  // "any": "spell", optionally of one "type": by the spells' spawn tiers
+            AnyTurret, // "any": "turret": by the turrets' spawn tiers
+            Scrap,     // "scrap": [least, most] (or one number)
+            Nothing,   // "nothing": true
+            Table,     // "table": what another table gives
+        };
+        Kind kind = Kind::Nothing;
+        std::string id;        // Spell, Turret, Item, Table; AnySpell: the spell "type" ("" for any)
+        int scrapLeast = 0;
+        int scrapMost = 0;
+        float weight = 1.f;
+    };
+
+    // Where a table's tier comes from ("tier" in its file).
+    enum class LootTier {
+        Source,   // "source" (default): what dropped it decides (a wave enemy the wave, a chunk's
+                  // things how far they are from the start)
+        Wave,     // "wave": how many waves in
+        Distance, // "distance": how far from the start
+        Highest,  // "highest": the higher of the two
+        Fixed,    // a number
+    };
+
+    // assets/loot/*.json: what something drops (CUSTOM_ENTITIES.md, Loot tables)
+    struct LootTableDefinition {
+        std::string id;
+        float chance = 1.f;    // "chance": that it drops anything at all
+        int rolls = 1;         // "rolls": lines picked when it does
+        LootTier tier = LootTier::Source;
+        int fixedTier = 0;     // "tier": a number
+        int tierOffset = 0;    // "tier_offset": added to the tier (a boss drops better)
+        std::vector<LootEntry> entries;
     };
 
     struct EnemyDefinition {
@@ -61,8 +128,12 @@ namespace ms::content {
         bool autoFire = true;          // "auto_fire": false leaves firing to the behavior tree / Lua
         float farDistance = 5.f;       // "far_distance", screens: left behind past this
         bool removeWhenFar = false;    // "when_far": "return" (default) or "remove"
-        float dropChance = 0.f;        // "drop_chance", 0..1
-        std::vector<std::string> loot; // spell ids, one is picked per drop
+        // "loot": a loot table's id, or a list of spell and turret ids (one picked per drop,
+        // Catalog makes it the table "enemy:<id>"); empty: drops no items
+        std::string lootTable;
+        std::vector<std::string> loot;
+        // "drop_chance", 0..1: that it drops anything; with a table, in place of the table's chance
+        std::optional<float> dropChance;
         int scrap = 5;                 // dropped on every kill, spent in the shop
         // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
         std::vector<sf::Vector2f> collisionShape;
