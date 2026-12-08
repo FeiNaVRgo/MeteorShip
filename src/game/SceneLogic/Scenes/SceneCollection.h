@@ -42,8 +42,6 @@ namespace ms::scene_logic::scenes {
         bool backPressed = false;
 
         [[nodiscard]] std::vector<Entry>& entries();
-        // the hovered entry and where its row is, for its card after the panel is drawn
-        void drawRows(nk_context* ctx, const Entry*& hovered, sf::FloatRect& hoveredRow);
 
     public:
         SceneCollection(Game& game, std::string name);
@@ -51,7 +49,7 @@ namespace ms::scene_logic::scenes {
         // reads the save file (running its unlock rules first) and the catalog again
         void init() override;
         void update(float elapsedTime) override;
-        void drawUI(nk_context* ctx) override;
+        void drawUI(ui::Ui& ui) override;
     };
 }
 

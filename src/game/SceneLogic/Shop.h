@@ -2,7 +2,7 @@
 #define METEORSHIP_SHOP_H
 
 // The shop between waves (F10): a few spells and turrets (picked by the "shop" loot
-// table when there is one), bought with the scrap enemies drop. This class only keeps the offers and the prices; ui::GameHud draws the
+// table when there is one), bought with the scrap enemies drop. This class only keeps the offers and the prices; ui::Ui draws the
 // panel and SceneMain hands out what was bought.
 
 #include <cstddef>

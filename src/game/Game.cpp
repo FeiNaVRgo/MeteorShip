@@ -4,6 +4,7 @@
 #include <exception>
 #include <filesystem>
 
+#include "engine/UI/Console.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
@@ -19,6 +20,7 @@
 #include "game/SceneLogic/Scenes/SceneSaveFiles.h"
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
+#include "game/UI/Ui.h"
 
 namespace ms {
     namespace {
@@ -72,7 +74,7 @@ namespace ms {
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
           openGl(engine::graphics::loadOpenGl(mainWindow)),
-          ui(mainWindow),
+          ui(std::make_unique<ui::Ui>(mainWindow)),
           profiles(saveDirs.saves, saveDirs.backups),
           sceneManager(worldBox.getWorlds()),
           behaviorTrees(*this) {
@@ -186,26 +188,26 @@ namespace ms {
         }
         if (key->code == sf::Keyboard::Key::F12 ||
             (engine::ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
-            console.toggle();
+            ui->toggleConsole();
             return true;
         }
         return false;
     }
 
     void Game::handleEvents() {
-        ui.beginInput();
+        ui->beginInput();
         while (auto event = mainWindow.pollEvent()) {
             if (handleGlobalKey(*event)) continue;
             if (!consoleTakes(*event)) events.publish(*event);
-            ui.handle(*event);
+            ui->handle(*event);
         }
-        ui.endInput();
+        ui->endInput();
 
         if (const auto world = getCurrentWorld()) world->getEventDispatcher().drainInto(events);
     }
 
     void Game::frame(const sf::Time elapsed) {
-        fps.addFrame(elapsed);
+        ui->beginFrame(elapsed.asSeconds());
         (void)mainWindow.setActive(true);
         mainWindow.clear(backgroundColor);
 
@@ -213,12 +215,8 @@ namespace ms {
 
         // the UI is built after the simulation step, so it shows this frame's state; its
         // input was already gathered in handleEvents (L9)
-        auto* ctx = ui.context();
-        const auto window = mainWindow.getSize();
-        if (auto* scene = sceneManager.getCurrentScene()) scene->drawUI(ctx);
-        console.draw(ctx, window, scripts.state());
-        fps.draw(ctx, window);
-        ui.render();
+        if (auto* scene = sceneManager.getCurrentScene()) scene->drawUI(*ui);
+        ui->endFrame(scripts.state());
 
         mainWindow.display();
     }

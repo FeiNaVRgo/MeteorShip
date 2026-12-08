@@ -2,7 +2,7 @@
 #define METEORSHIP_INVENTORY_H
 
 // The player's spells and turret mounts, and moving items between their slots.
-// This is only the model: ui::InventoryPanel draws it and turns drag and drop into
+// This is only the model: ui::Ui draws it (the loadout) and turns drag and drop into
 // moveItem calls. getVersion() changes with every edit, so views can tell when
 // to refresh without comparing contents.
 

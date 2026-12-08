@@ -16,7 +16,7 @@ namespace ms::scene_logic::scenes {
         // the save file's name while it is being edited
         std::array<char, 33> nameBuffer{};
         int nameLength = 0;
-        // pressed in drawUI, carried out in the next update (never while Nuklear draws)
+        // pressed in drawUI, carried out in the next update (never while the UI draws)
         std::optional<int> started;
         std::optional<int> continued;
         std::optional<int> abandoned;
@@ -31,7 +31,7 @@ namespace ms::scene_logic::scenes {
 
         void init() override;
         void update(float elapsedTime) override;
-        void drawUI(nk_context* ctx) override;
+        void drawUI(ui::Ui& ui) override;
     };
 }
 

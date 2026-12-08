@@ -17,17 +17,19 @@ namespace ms::engine::ui {
         seenErrors = logging::errorCount();
     }
 
-    void Console::drawErrorBadge(nk_context* ctx, const sf::Vector2u windowSize) const {
+    void Console::drawErrorBadge(nk_context* ctx, const sf::Vector2u windowSize, const ConsoleStyle& style) const {
         const auto errors = logging::errorCount();
         if (errors <= seenErrors) return;
         const auto text = std::format("{} new error{} - F12 to see", errors - seenErrors,
                                       errors - seenErrors == 1 ? "" : "s");
         const Panel<place::TopCenter> badge{
             .name = "ErrorBadge", .size = {220.f, 30.f}, .placement = {.gap = 8.f},
-            .style = {.background = nk_rgba(120, 20, 20, 200), .flags = NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR}};
+            .style = {.background = style.badgeBackground, .flags = NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR}};
+        StyleScope font(ctx);
+        if (style.font) font.font(style.font);
         badge.draw(ctx, windowSize, [&] {
             nk_layout_row_dynamic(ctx, 16.f, 1);
-            nk_label_colored(ctx, text.c_str(), NK_TEXT_CENTERED, nk_rgb(255, 230, 230));
+            nk_label_colored(ctx, text.c_str(), NK_TEXT_CENTERED, style.badgeText);
         });
     }
 
@@ -65,9 +67,9 @@ namespace ms::engine::ui {
         }
     }
 
-    void Console::draw(nk_context* ctx, const sf::Vector2u windowSize, sol::state& lua) {
+    void Console::draw(nk_context* ctx, const sf::Vector2u windowSize, sol::state& lua, const ConsoleStyle& style) {
         if (!openFlag) {
-            drawErrorBadge(ctx, windowSize);
+            drawErrorBadge(ctx, windowSize, style);
             return;
         }
         seenErrors = logging::errorCount();
@@ -96,7 +98,10 @@ namespace ms::engine::ui {
         // stays above the scene's own windows so clicks and keys land here
         const Panel<place::At, focus::Always> panel{
             .name = name, .size = {width, height}, .placement = {.position = {12.f, 12.f}},
-            .style = {.background = nk_rgba(8, 10, 14, 230), .flags = NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR}};
+            .style = {.background = style.background, .flags = NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR}};
+        StyleScope look(ctx);
+        if (style.font) look.font(style.font);
+        look.color(&ctx->style.window.border_color, style.border);
         panel.draw(ctx, windowSize, [&] {
             // as many of the newest log lines as fit above the input line
             const auto lines = logging::recentLines();
@@ -112,9 +117,9 @@ namespace ms::engine::ui {
                 }
                 const auto& line = lines[index];
                 const struct nk_color color =
-                    line.level == logging::Level::Error ? nk_rgb(255, 110, 100)
-                    : line.level == logging::Level::Warn ? nk_rgb(240, 200, 90)
-                    : nk_rgb(200, 205, 215);
+                    line.level == logging::Level::Error ? style.error
+                    : line.level == logging::Level::Warn ? style.warning
+                    : style.text;
                 nk_label_colored(ctx, line.text.c_str(), NK_TEXT_LEFT, color);
             }
 

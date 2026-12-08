@@ -18,9 +18,6 @@
 #include "engine/Graphics/RenderPipeline.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Systems/Physics/OpenCLCollisionDetector.h"
-#include "engine/UI/Console.h"
-#include "engine/UI/FpsOverlay.h"
-#include "engine/UI/NuklearUi.h"
 #include "engine/Utility/AssetManager.h"
 #include "engine/Utility/SaveState/SavePath.h"
 #include "engine/Utility/SaveState/Settings/Settings.h"
@@ -33,6 +30,10 @@
 
 namespace ms::scene_logic {
     class Catalog;
+}
+
+namespace ms::ui {
+    class Ui;
 }
 
 namespace ms {
@@ -54,7 +55,9 @@ namespace ms {
         sf::RenderWindow mainWindow;
         // OpenGL's functions, loaded from the window's context before anything draws
         engine::graphics::OpenGlInfo openGl;
-        engine::ui::NuklearUi ui;
+        // everything on screen that isn't the world: menus, HUD, console (made after
+        // OpenGL is loaded, gone before the window closes)
+        std::unique_ptr<ui::Ui> ui;
         engine::EventBus events;
         engine::utility::AssetManager assetManager;
         // owns render textures, so it must go before the window closes (declared after it)
@@ -77,8 +80,6 @@ namespace ms {
         scene_logic::SceneManager sceneManager;
         engine::systems::OpenCLCollisionDetector collisionDetector;
         bt_nodes::BehaviorTreeRegistry behaviorTrees;
-        engine::ui::Console console;
-        engine::ui::FpsOverlay fps;
         std::vector<boost::signals2::scoped_connection> windowConnections;
         bool closeRequested = false;
 
@@ -109,6 +110,8 @@ namespace ms {
         void requestClose() { closeRequested = true; }
 
         sf::RenderWindow& getMainWindow() { return mainWindow; }
+        // the one UI: scenes draw their screens with it
+        ui::Ui& getUi() { return *ui; }
         scene_logic::SceneManager& getSceneManager() { return sceneManager; }
         scene_logic::RunSetup& getRunSetup() { return runSetup; }
         scene_logic::saves::Profiles& getProfiles() { return profiles; }

@@ -1,113 +1,72 @@
 #include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
 
+#include <array>
 #include <utility>
+#include <vector>
 
 #include "game/Game.h"
+#include "game/UI/Ui.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
-        constexpr sf::Vector2f LabelSize{120.f, 28.f};
-        constexpr sf::Vector2f ControlSize{170.f, 28.f};
-        constexpr float RowGap = 12.f;
-        // horizontal shift of each column's labels from the title's centre
-        constexpr float LeftColumn = -249.f;
-        constexpr float RightColumn = 71.f;
+        using Graphics = engine::utility::SettingsData::Graphics;
+
+        // one row of the page: a checkbox for a bool setting, else a slider for a number
+        struct Control {
+            const char* label;
+            bool Graphics::* toggle = nullptr;
+            double Graphics::* value = nullptr;
+            float min = 0.f, max = 1.f, step = 0.05f;
+            int column = 0; // 0 effects, 1 lighting
+        };
+
+        const std::array<Control, 8> Controls{{
+            {.label = "BLOOM", .toggle = &Graphics::bloom},
+            {.label = "GLOW", .value = &Graphics::bloom_intensity, .max = 2.f},
+            {.label = "VIGNETTE", .value = &Graphics::vignette, .max = 0.6f},
+            {.label = "SCREEN FX", .toggle = &Graphics::screen_effects},
+            {.label = "LIGHTS", .toggle = &Graphics::lighting, .column = 1},
+            {.label = "AMBIENT", .value = &Graphics::ambient, .min = 0.4f, .max = 1.2f, .column = 1},
+            {.label = "NORMALS", .toggle = &Graphics::normal_maps, .column = 1},
+            {.label = "SURFACE", .value = &Graphics::normal_strength, .max = 2.f, .column = 1},
+        }};
     }
 
-    SceneGraphicsSettings::Graphics& SceneGraphicsSettings::graphics() const {
-        return game.getSettings()->graphics;
+    SceneGraphicsSettings::SceneGraphicsSettings(Game& game, std::string name) : SceneBase(game, std::move(name)) {}
+
+    SceneGraphicsSettings::Graphics& SceneGraphicsSettings::graphics() const { return game.getSettings()->graphics; }
+
+    void SceneGraphicsSettings::update(const float elapsedTime) {
+        SceneBase::update(elapsedTime);
+        if (std::exchange(backPressed, false)) game.getSceneManager().changeScene("settings");
     }
 
-    engine::ui::UINode& SceneGraphicsSettings::addCheckbox(const engine::ui::UINode& above, const std::string& text,
-                                                   bool Graphics::* field) {
-        auto& label = ui.root->add(engine::ui::widgets::LabelWidget{.text = text, .align = NK_TEXT_LEFT}, LabelSize);
-        label.belowLeft(above, RowGap);
-        auto& box = ui.root->add(engine::ui::widgets::CheckboxWidget{
-                                     .text = "",
-                                     .checked = graphics().*field,
-                                     .onChanged = [this, field](const bool on) {
-                                         graphics().*field = on;
-                                         game.applyGraphicsSettings();
-                                     }
-                                 }, ControlSize);
-        box.rightOf(label, 8.f);
-        refreshers.emplace_back([this, &box, field] {
-            if (auto* widget = box.getWidget<engine::ui::widgets::CheckboxWidget>()) widget->checked = graphics().*field;
-        });
-        return label;
-    }
-
-    engine::ui::UINode& SceneGraphicsSettings::addSlider(const engine::ui::UINode& above, const std::string& text,
-                                                 double Graphics::* field, const float min, const float max,
-                                                 const float step) {
-        auto& label = ui.root->add(engine::ui::widgets::LabelWidget{.text = text, .align = NK_TEXT_LEFT}, LabelSize);
-        label.belowLeft(above, RowGap);
-        auto& slider = ui.root->add(engine::ui::widgets::SliderWidget{
-                                        .value = static_cast<float>(graphics().*field),
-                                        .min = min,
-                                        .max = max,
-                                        .step = step,
-                                        .onChanged = [this, field](const float value) {
-                                            graphics().*field = value;
-                                            game.applyGraphicsSettings();
-                                        }
-                                    }, ControlSize);
-        slider.rightOf(label, 8.f);
-        refreshers.emplace_back([this, &slider, field] {
-            if (auto* widget = slider.getWidget<engine::ui::widgets::SliderWidget>()) {
-                widget->value = static_cast<float>(graphics().*field);
+    void SceneGraphicsSettings::drawUI(ui::Ui& ui) {
+        auto& saved = graphics();
+        std::vector<ui::GraphicsRow> rows;
+        for (const auto& control : Controls) {
+            ui::GraphicsRow row{.label = control.label, .toggle = control.toggle != nullptr, .column = control.column};
+            if (control.toggle) {
+                row.on = saved.*control.toggle;
+            } else {
+                row.value = static_cast<float>(saved.*control.value);
+                row.min = control.min;
+                row.max = control.max;
+                row.step = control.step;
             }
-        });
-        return label;
-    }
-
-    SceneGraphicsSettings::SceneGraphicsSettings(Game& game, std::string name)
-        : SceneBase(game, std::move(name)) {
-        const auto buttonStyle = menuButtonSkin();
-        ui.root = std::make_unique<engine::ui::UINode>();
-
-        auto& title = ui.root->add(engine::ui::widgets::LabelWidget{.text = "GRAPHICS", .align = NK_TEXT_CENTERED},
-                                   {400.f, 40.f});
-        title.alignToParent(engine::ui::Alignment::Center, {0.f, -170.f});
-
-        auto& effects = ui.root->add(engine::ui::widgets::LabelWidget{.text = "- EFFECTS -", .align = NK_TEXT_LEFT}, LabelSize);
-        effects.below(title, 16.f, LeftColumn);
-        const engine::ui::UINode* row = &effects;
-        row = &addCheckbox(*row, "BLOOM", &Graphics::bloom);
-        row = &addSlider(*row, "GLOW", &Graphics::bloom_intensity, 0.f, 2.f, 0.05f);
-        row = &addSlider(*row, "VIGNETTE", &Graphics::vignette, 0.f, 0.6f, 0.05f);
-        row = &addCheckbox(*row, "SCREEN FX", &Graphics::screen_effects);
-
-        auto& lighting = ui.root->add(engine::ui::widgets::LabelWidget{.text = "- LIGHTING -", .align = NK_TEXT_LEFT},
-                                      LabelSize);
-        lighting.below(title, 16.f, RightColumn);
-        row = &lighting;
-        row = &addCheckbox(*row, "LIGHTS", &Graphics::lighting);
-        row = &addSlider(*row, "AMBIENT", &Graphics::ambient, 0.4f, 1.2f, 0.05f);
-        row = &addCheckbox(*row, "NORMAL MAPS", &Graphics::normal_maps);
-        row = &addSlider(*row, "SURFACE", &Graphics::normal_strength, 0.f, 2.f, 0.05f);
-
-        ui.root->add(engine::ui::widgets::ButtonWidget{
-                         .text = "DEFAULTS",
-                         .onClick = [this] {
-                             graphics() = Graphics{};
-                             this->game.applyGraphicsSettings();
-                             refresh();
-                         },
-                         .style = buttonStyle
-                     }, {180.f, 48.f}).alignToParent(engine::ui::Alignment::Center, {-100.f, 130.f});
-        ui.root->add(engine::ui::widgets::ButtonWidget{
-                         .text = "BACK",
-                         .onClick = goTo("settings"),
-                         .style = buttonStyle
-                     }, {180.f, 48.f}).alignToParent(engine::ui::Alignment::Center, {100.f, 130.f});
-    }
-
-    void SceneGraphicsSettings::init() {
-        refresh();
-    }
-
-    void SceneGraphicsSettings::refresh() {
-        for (const auto& refresher : refreshers) refresher();
+            rows.push_back(std::move(row));
+        }
+        const auto choice = ui.graphicsSettings({.rows = rows});
+        if (choice.row && *choice.row < Controls.size()) {
+            const auto& control = Controls[*choice.row];
+            if (control.toggle) saved.*control.toggle = choice.on;
+            else saved.*control.value = choice.value;
+            game.applyGraphicsSettings();
+        }
+        if (choice.defaults) {
+            saved = Graphics{};
+            game.applyGraphicsSettings();
+        }
+        if (choice.back) backPressed = true;
     }
 }

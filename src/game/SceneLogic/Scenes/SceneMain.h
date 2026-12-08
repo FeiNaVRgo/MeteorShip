@@ -24,8 +24,7 @@
 #include "game/SceneLogic/Shop.h"
 #include "game/SceneLogic/WaveSpawner.h"
 #include "game/UI/DebugOverlay.h"
-#include "game/UI/GameHud.h"
-#include "game/UI/InventoryPanel.h"
+#include "game/UI/UiViews.h"
 
 namespace ms::components {
     struct Health;
@@ -38,7 +37,6 @@ namespace ms::scene_logic::scenes {
         enum class State { Playing, Paused, GameOver };
 
         inventory::Inventory inventory;
-        ui::InventoryPanel inventoryPanel{inventory};
         const Catalog& catalog; // the game's
         EntityFactory factory;
         // the inventory with nothing in it, put back at the start of every run before the
@@ -83,11 +81,14 @@ namespace ms::scene_logic::scenes {
         // so the scene is never torn down while Nuklear is still drawing it
         ui::RunMenuChoice pendingAction = ui::RunMenuChoice::None;
         std::optional<ui::ShopChoice> pendingShopAction;
+        // items dragged out of the loadout, to throw into space
+        std::vector<ui::ThrowRequest> pendingThrows;
+        // TAB: every slot, drag and drop (the game keeps running)
+        bool loadoutOpen = false;
 
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::scoped_connection> connections;
         graphics::Starfield starfield;
-        ui::GameHud hud;
         ui::DebugOverlay debugOverlay;
         // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
@@ -176,7 +177,7 @@ namespace ms::scene_logic::scenes {
         // arrows on the window edge pointing at enemies outside the view
         void drawEnemyIndicators();
         // "Press E to pick up ..." and the item's card, next to the item the ship can reach
-        void drawPickupPrompt(nk_context* ctx, sf::Vector2u window) const;
+        void drawPickupPrompt(ui::Ui& ui) const;
         // hands every queued world event to its listeners (removals, hits, deaths)
         void dispatchWorldEvents();
 
@@ -186,7 +187,7 @@ namespace ms::scene_logic::scenes {
         void init() override;
         void destroy() override;
         void update(float elapsedTime) override;
-        void drawUI(nk_context* ctx) override;
+        void drawUI(ui::Ui& ui) override;
     };
 }
 

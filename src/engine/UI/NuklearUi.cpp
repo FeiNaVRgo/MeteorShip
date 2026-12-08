@@ -15,12 +15,14 @@ namespace ms::engine::ui {
         constexpr int maxElementBuffer = 128 * 1024;
     }
 
-    NuklearUi::NuklearUi(sf::RenderWindow& target) : window(target) {
+    NuklearUi::NuklearUi(sf::RenderWindow& target, const FontSetup& addFonts) : window(target) {
         (void)window.setActive(true);
         ctx = nk_sfml_init(&window);
-        // no fonts added between the two: Nuklear bakes its default one
+        // whatever addFonts adds is baked between the two; with nothing added, Nuklear
+        // bakes its default font
         nk_font_atlas* atlas = nullptr;
         nk_sfml_font_stash_begin(&atlas);
+        if (addFonts) addFonts(*atlas);
         nk_sfml_font_stash_end();
     }
 
@@ -43,7 +45,7 @@ namespace ms::engine::ui {
         // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
         // can't save those (they only cover the old attribute stack), so instead we
         // let Nuklear draw and then tell SFML to re-apply all of its own GL state.
-        nk_sfml_render(NK_ANTI_ALIASING_ON, maxVertexBuffer, maxElementBuffer);
+        nk_sfml_render(antiAliasing ? NK_ANTI_ALIASING_ON : NK_ANTI_ALIASING_OFF, maxVertexBuffer, maxElementBuffer);
         window.resetGLStates();
     }
 }

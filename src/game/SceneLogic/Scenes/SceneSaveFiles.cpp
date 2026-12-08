@@ -2,19 +2,12 @@
 
 #include <format>
 #include <utility>
+#include <vector>
 
-#include "engine/UI/Nk.h"
-#include "engine/nuklear_config.h"
 #include "game/Game.h"
+#include "game/UI/Ui.h"
 
 namespace ms::scene_logic::scenes {
-    namespace {
-        const nk_color TitleColor = nk_rgb(235, 235, 240);
-        const nk_color TextColor = nk_rgb(185, 190, 200);
-        const nk_color FaintColor = nk_rgb(110, 115, 125);
-        const nk_color WarnColor = nk_rgb(230, 110, 100);
-    }
-
     std::string formatPlayTime(const float seconds) {
         const int minutes = static_cast<int>(seconds / 60.f);
         return minutes >= 60 ? std::format("{}h {:02}m", minutes / 60, minutes % 60) : std::format("{}m", minutes);
@@ -47,68 +40,31 @@ namespace ms::scene_logic::scenes {
         }
     }
 
-    void SceneSaveFiles::drawUI(nk_context* ctx) {
-        const auto window = game.getMainWindow().getSize();
-        const auto skin = menuButtonSkin();
+    void SceneSaveFiles::drawUI(ui::Ui& ui) {
+        using Kind = ui::SaveFilesChoice::Kind;
         const auto& profiles = game.getProfiles();
-        const engine::ui::Panel<engine::ui::place::Center> panel{
-            .name = "SaveFiles", .size = {560.f, 470.f}, .style = engine::ui::PanelStyle::dialog()};
-        panel.draw(ctx, window, [&] {
-            nk_layout_row_dynamic(ctx, 36.f, 1);
-            nk_label_colored(ctx, "SAVE FILES", NK_TEXT_CENTERED, TitleColor);
-            for (int index = 0; index < saves::ProfileCount; ++index) {
-                const auto& profile = profiles.at(index);
-                const bool asking = profile && confirming == index;
-                int runs = 0;
-                if (profile) {
-                    for (const auto& slot : profile->slots) runs += slot ? 1 : 0;
-                }
-                engine::ui::weightedRow(ctx, 22.f, {0.08f, 0.62f, 0.3f},
-                    [&] { nk_label_colored(ctx, std::format("{}", index + 1).c_str(), NK_TEXT_LEFT, FaintColor); },
-                    [&] {
-                        if (asking) {
-                            nk_label_colored(ctx, std::format("Delete {} and its runs?", profile->name).c_str(),
-                                             NK_TEXT_LEFT, WarnColor);
-                        } else {
-                            nk_label_colored(ctx, profile ? profile->name.c_str() : "Empty", NK_TEXT_LEFT,
-                                             profile ? TitleColor : FaintColor);
-                        }
-                    },
-                    [&] {
-                        const auto inUse = profile ? std::format("{} of {} runs", runs, saves::SlotCount) : std::string();
-                        nk_label_colored(ctx, inUse.c_str(), NK_TEXT_RIGHT, FaintColor);
-                    });
-                if (!profile) {
-                    engine::ui::weightedRow(ctx, 34.f, {0.08f, 0.62f, 0.3f},
-                        [&] { nk_spacing(ctx, 1); },
-                        [&] { nk_label_colored(ctx, "Start a new save file here.", NK_TEXT_LEFT, FaintColor); },
-                        [&] { if (engine::ui::button(ctx, "NEW", &skin)) created = index; });
-                    continue;
-                }
-                const auto details = std::format("Best {}  |  {} played", profile->bestScore, formatPlayTime(profile->playTime));
-                engine::ui::weightedRow(ctx, 34.f, {0.08f, 0.52f, 0.2f, 0.2f},
-                    [&] { nk_spacing(ctx, 1); },
-                    [&] { nk_label_colored(ctx, details.c_str(), NK_TEXT_LEFT, TextColor); },
-                    [&] {
-                        if (asking) {
-                            if (engine::ui::button(ctx, "YES", &skin)) erased = index;
-                        } else if (engine::ui::button(ctx, "OPEN", &skin)) {
-                            opened = index;
-                        }
-                    },
-                    [&] {
-                        if (asking) {
-                            if (engine::ui::button(ctx, "NO", &skin)) confirming.reset();
-                        } else if (engine::ui::button(ctx, "DELETE", &skin)) {
-                            confirming = index;
-                        }
-                    });
+        std::vector<ui::SaveFileRow> rows;
+        for (int index = 0; index < saves::ProfileCount; ++index) {
+            const auto& profile = profiles.at(index);
+            ui::SaveFileRow row{.exists = static_cast<bool>(profile)};
+            if (profile) {
+                row.name = profile->name;
+                for (const auto& slot : profile->slots) row.runs += slot ? 1 : 0;
+                row.bestScore = profile->bestScore;
+                row.playTime = formatPlayTime(profile->playTime);
+                row.confirming = confirming == index;
             }
-            engine::ui::spacer(ctx, 8.f);
-            engine::ui::weightedRow(ctx, 40.f, {0.35f, 0.3f, 0.35f},
-                [&] { nk_spacing(ctx, 1); },
-                [&] { if (engine::ui::button(ctx, "BACK", &skin)) backPressed = true; },
-                [&] { nk_spacing(ctx, 1); });
-        });
+            rows.push_back(std::move(row));
+        }
+        const auto choice = ui.saveFiles({.rows = rows, .slotCount = saves::SlotCount});
+        if (!choice) return;
+        switch (choice->kind) {
+            case Kind::Open: opened = choice->index; break;
+            case Kind::New: created = choice->index; break;
+            case Kind::Delete: confirming = choice->index; break;
+            case Kind::ConfirmDelete: erased = choice->index; break;
+            case Kind::CancelDelete: confirming.reset(); break;
+            case Kind::Back: backPressed = true; break;
+        }
     }
 }

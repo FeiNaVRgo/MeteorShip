@@ -40,12 +40,11 @@ namespace ms::scene_logic::scenes {
         };
 
         std::vector<Card> cards;
-        // pressed in drawUI, carried out in the next update (never while Nuklear draws)
+        // pressed in drawUI, carried out in the next update (never while the UI draws)
         std::optional<std::string> chosen;
         bool backPressed = false;
 
         [[nodiscard]] Card makeCard(scripting::PilotInfo pilot) const;
-        void drawCard(nk_context* ctx, const Card& card, const nk_style_button& skin);
 
     public:
         ScenePilotSelect(Game& game, std::string name);
@@ -53,7 +52,7 @@ namespace ms::scene_logic::scenes {
         // reads the pilots again, so F5 and new scripts show up
         void init() override;
         void update(float elapsedTime) override;
-        void drawUI(nk_context* ctx) override;
+        void drawUI(ui::Ui& ui) override;
     };
 }
 

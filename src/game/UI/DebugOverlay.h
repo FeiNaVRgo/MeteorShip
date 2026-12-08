@@ -3,13 +3,12 @@
 
 // The F1 overlay of the main scene: smoothed frame and system timings, what systems
 // report on themselves, counts read from the world, a tag on every chunk on screen and
-// the chunk map. This gathers them; ui::GameHud lays them out.
+// the chunk map. This gathers them; ui::Ui lays them out.
 
 #include <string_view>
 #include <vector>
 
 #include "engine/Utility/Math.h"
-#include "engine/nuklear_config.h"
 
 namespace sf {
     class RenderWindow;
@@ -20,7 +19,7 @@ namespace ms::engine {
 }
 
 namespace ms::ui {
-    class GameHud;
+    class Ui;
 
     class DebugOverlay {
         // smoothed, in seconds
@@ -35,7 +34,7 @@ namespace ms::ui {
         void addStep(engine::World& world);
 
         // the chunk tags (behind everything else), the numbers and the chunk map
-        void draw(nk_context* ctx, const GameHud& hud, engine::World& world, const sf::RenderWindow& window) const;
+        void draw(Ui& ui, engine::World& world, const sf::RenderWindow& window) const;
     };
 }
 

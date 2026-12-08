@@ -25,7 +25,7 @@ namespace ms::scene_logic::scenes {
         // reads the save files again
         void init() override;
         void update(float elapsedTime) override;
-        void drawUI(nk_context* ctx) override;
+        void drawUI(ui::Ui& ui) override;
     };
 
     // "1h 05m" or "12m"

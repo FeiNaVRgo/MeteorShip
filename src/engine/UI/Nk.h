@@ -1,22 +1,17 @@
 #ifndef METEORSHIP_NK_H
 #define METEORSHIP_NK_H
 
-// Small building blocks over Nuklear, so screens say what they show and not how
-// Nuklear wants its style stack and windows handled.
+// Small building blocks over Nuklear, so code says what it shows and not how Nuklear
+// wants its style stack and windows handled (the game's own UI is ui::Ui; the console
+// uses these directly).
 //
-//   ui::Panel<ui::place::Center, ui::focus::Always> menu{.name = "RunMenu", .size = {260.f, 220.f}};
-//   menu.draw(ctx, windowSize, [&] { ui::labelRow(ctx, 18.f, {{"Score"}, {"12", NK_TEXT_RIGHT}}); });
+//   Panel<place::Center, focus::Always> box{.name = "Box", .size = {260.f, 220.f}};
+//   box.draw(ctx, windowSize, [&] { nk_layout_row_dynamic(ctx, 18.f, 1); nk_label(ctx, "Hi", NK_TEXT_LEFT); });
 //
 // Where a panel sits (Placement) and when it is pulled to the front (Focus) are
 // strategies picked by template argument; any type with the same call shape works.
 
-#include <array>
 #include <concepts>
-#include <cstddef>
-#include <initializer_list>
-#include <optional>
-#include <string>
-#include <string_view>
 #include <utility>
 
 #include <SFML/Graphics/Rect.hpp>
@@ -33,12 +28,14 @@ namespace ms::engine::ui {
         int items = 0;
         int colors = 0;
         int floats = 0;
+        int fonts = 0;
 
     public:
         explicit StyleScope(nk_context* ctx) : ctx(ctx) {}
         StyleScope(const StyleScope&) = delete;
         StyleScope& operator=(const StyleScope&) = delete;
         ~StyleScope() {
+            while (fonts-- > 0) nk_style_pop_font(ctx);
             while (floats-- > 0) nk_style_pop_float(ctx);
             while (colors-- > 0) nk_style_pop_color(ctx);
             while (items-- > 0) nk_style_pop_style_item(ctx);
@@ -56,15 +53,12 @@ namespace ms::engine::ui {
             if (nk_style_push_float(ctx, target, value)) ++floats;
             return *this;
         }
+        StyleScope& font(const nk_user_font* value) {
+            if (nk_style_push_font(ctx, value)) ++fonts;
+            return *this;
+        }
         StyleScope& background(const nk_color value) {
             return item(&ctx->style.window.fixed_background, nk_style_item_color(value));
-        }
-        // a skinned button look for every button drawn while this scope lives
-        StyleScope& buttonSkin(const nk_style_button& skin) {
-            item(&ctx->style.button.normal, skin.normal);
-            item(&ctx->style.button.hover, skin.hover);
-            item(&ctx->style.button.active, skin.active);
-            return real(&ctx->style.button.border, 0.f);
         }
     };
 
@@ -79,65 +73,6 @@ namespace ms::engine::ui {
 
     inline struct nk_image subImage(const sf::Sprite& sprite) {
         return subImage(sprite.getTexture(), sprite.getTextureRect());
-    }
-
-    // a button, in the given skin when there is one
-    inline bool button(nk_context* ctx, const char* text, const nk_style_button* skin = nullptr) {
-        StyleScope style(ctx);
-        if (skin) style.buttonSkin(*skin);
-        return nk_button_label(ctx, text);
-    }
-
-    // a button when the action can be taken; otherwise a label saying why it can't
-    // (an empty reason means it can be taken)
-    inline bool buttonOr(nk_context* ctx, const std::string_view blockedReason, const std::string& text,
-                         const nk_style_button* skin = nullptr) {
-        if (!blockedReason.empty()) {
-            const std::string reason(blockedReason);
-            nk_label(ctx, reason.c_str(), NK_TEXT_CENTERED);
-            return false;
-        }
-        return button(ctx, text.c_str(), skin);
-    }
-
-    // ---- layout ----
-
-    struct Cell {
-        std::string text;
-        nk_flags align = NK_TEXT_LEFT;
-    };
-
-    // one row of labels, the width split evenly between them
-    inline void labelRow(nk_context* ctx, const float height, const std::initializer_list<Cell> cells) {
-        nk_layout_row_dynamic(ctx, height, static_cast<int>(cells.size()));
-        for (const auto& cell : cells) nk_label(ctx, cell.text.c_str(), cell.align);
-    }
-
-    // "name ........ value" rows, two columns
-    inline void keyValueRows(nk_context* ctx, const float height,
-                             const std::initializer_list<std::pair<std::string_view, std::string>> rows) {
-        nk_layout_row_dynamic(ctx, height, 2);
-        for (const auto& [key, value] : rows) {
-            const std::string name(key);
-            nk_label(ctx, name.c_str(), NK_TEXT_LEFT);
-            nk_label(ctx, value.c_str(), NK_TEXT_RIGHT);
-        }
-    }
-
-    inline void spacer(nk_context* ctx, const float height) {
-        nk_layout_row_dynamic(ctx, height, 1);
-        nk_spacing(ctx, 1);
-    }
-
-    // one row of cells with the given width fractions; each cell is something callable
-    // that draws one widget: weightedRow(ctx, 34.f, {0.6f, 0.4f}, drawName, drawButton)
-    template<std::invocable... Cells>
-    void weightedRow(nk_context* ctx, const float height, const std::array<float, sizeof...(Cells)>& widths,
-                     Cells&&... cells) {
-        nk_layout_row_begin(ctx, NK_DYNAMIC, height, static_cast<int>(sizeof...(Cells)));
-        std::size_t column = 0;
-        ((nk_layout_row_push(ctx, widths[column++]), std::forward<Cells>(cells)()), ...);
-        nk_layout_row_end(ctx);
     }
 
     // ---- placement strategies: where a panel of a given size goes in the window ----

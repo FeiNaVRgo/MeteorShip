@@ -14,7 +14,7 @@
 #include "engine/Utility/Log.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/Projectile.h"
-#include "game/UI/GameHud.h"
+#include "game/UI/Ui.h"
 
 namespace ms::ui {
     namespace {
@@ -105,8 +105,7 @@ namespace ms::ui {
         stepTime.add(step);
     }
 
-    void DebugOverlay::draw(nk_context* ctx, const GameHud& hud, engine::World& world, const sf::RenderWindow& window) const {
-        const auto size = window.getSize();
+    void DebugOverlay::draw(Ui& ui, engine::World& world, const sf::RenderWindow& window) const {
         auto& ecs = world.getECS();
         const auto& chunks = world.getChunks();
         std::vector<SystemTime> slowest;
@@ -114,8 +113,8 @@ namespace ms::ui {
         std::ranges::sort(slowest, std::ranges::greater{}, &SystemTime::seconds);
         if (slowest.size() > SlowestShown) slowest.resize(SlowestShown);
 
-        hud.drawChunkLabels(ctx, size, chunkLabels(world, window));
-        hud.drawDebug(ctx, size, {
+        const auto labels = chunkLabels(world, window);
+        ui.debugOverlay({
             .frame = frameTime.get(),
             .step = stepTime.get(),
             .slowestSystems = std::move(slowest),
@@ -137,7 +136,6 @@ namespace ms::ui {
             .structures = world.getSectors().structureCount(),
             .chunkSize = world.getSpatialIndex().grid().size(),
             .errors = engine::logging::errorCount(),
-        });
-        hud.drawChunkMap(ctx, size, chunkMapView(chunks));
+        }, labels, chunkMapView(chunks));
     }
 }

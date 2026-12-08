@@ -4,21 +4,13 @@
 #include <cstring>
 #include <format>
 #include <utility>
+#include <vector>
 
-#include "engine/UI/Nk.h"
-#include "engine/nuklear_config.h"
 #include "game/Game.h"
 #include "game/SceneLogic/Scenes/SceneSaveFiles.h"
-#include "game/UI/GameHud.h"
+#include "game/UI/Ui.h"
 
 namespace ms::scene_logic::scenes {
-    namespace {
-        const nk_color TitleColor = nk_rgb(235, 235, 240);
-        const nk_color TextColor = nk_rgb(185, 190, 200);
-        const nk_color FaintColor = nk_rgb(110, 115, 125);
-        const nk_color WarnColor = nk_rgb(230, 110, 100);
-    }
-
     SceneRunSlots::SceneRunSlots(Game& game, std::string name) : SceneBase(game, std::move(name)) {}
 
     void SceneRunSlots::init() {
@@ -73,80 +65,42 @@ namespace ms::scene_logic::scenes {
         }
     }
 
-    void SceneRunSlots::drawUI(nk_context* ctx) {
-        const auto window = game.getMainWindow().getSize();
-        const auto skin = menuButtonSkin();
+    void SceneRunSlots::drawUI(ui::Ui& ui) {
+        using Kind = ui::RunSlotsChoice::Kind;
         const auto* profile = game.getProfiles().get(game.getProfiles().selected());
         if (!profile) return;
-        const engine::ui::Panel<engine::ui::place::Center> panel{
-            .name = "RunSlots", .size = {560.f, 420.f}, .style = engine::ui::PanelStyle::dialog()};
-        panel.draw(ctx, window, [&] {
-            engine::ui::weightedRow(ctx, 32.f, {0.62f, 0.38f},
-                [&] {
-                    nk_edit_string(ctx, NK_EDIT_FIELD, nameBuffer.data(), &nameLength, static_cast<int>(nameBuffer.size()) - 1,
-                                   nk_filter_default);
-                },
-                [&] { if (engine::ui::button(ctx, "RENAME", &skin)) renamed = true; });
-            nk_layout_row_dynamic(ctx, 20.f, 1);
-            nk_label_colored(ctx,
-                             std::format("Best score {}  |  best wave {}  |  {} started, {} lost  |  {} played", profile->bestScore,
-                                         profile->bestWave, profile->runsStarted, profile->runsLost,
-                                         formatPlayTime(profile->playTime))
-                                 .c_str(),
-                             NK_TEXT_LEFT, TextColor);
-            engine::ui::spacer(ctx, 6.f);
-
-            for (int slot = 0; slot < saves::SlotCount; ++slot) {
-                const auto& summary = profile->slots[static_cast<std::size_t>(slot)];
-                const bool asking = summary && confirming == slot;
-                engine::ui::weightedRow(ctx, 22.f, {0.6f, 0.4f},
-                    [&] {
-                        if (!summary) {
-                            nk_label_colored(ctx, std::format("SLOT {}  -  empty", slot + 1).c_str(), NK_TEXT_LEFT, FaintColor);
-                        } else if (asking) {
-                            nk_label_colored(ctx, std::format("SLOT {}  -  abandon this run for good?", slot + 1).c_str(),
-                                             NK_TEXT_LEFT, WarnColor);
-                        } else {
-                            nk_label_colored(ctx, std::format("SLOT {}  -  {}", slot + 1, summary->pilotName).c_str(),
-                                             NK_TEXT_LEFT, TitleColor);
-                        }
-                    },
-                    [&] {
-                        const auto saved = summary ? "saved " + summary->savedAt : std::string();
-                        nk_label_colored(ctx, saved.c_str(), NK_TEXT_RIGHT, FaintColor);
-                    });
-                if (!summary) {
-                    engine::ui::weightedRow(ctx, 36.f, {0.7f, 0.3f},
-                        [&] { nk_spacing(ctx, 1); },
-                        [&] { if (engine::ui::button(ctx, "NEW RUN", &skin)) started = slot; });
-                } else {
-                    const auto details = std::format("Wave {}, score {}, {}", summary->wave, summary->score,
-                                                     ui::formatTime(summary->time));
-                    engine::ui::weightedRow(ctx, 36.f, {0.5f, 0.25f, 0.25f},
-                        [&] { nk_label_colored(ctx, details.c_str(), NK_TEXT_LEFT, TextColor); },
-                        [&] {
-                            if (asking) {
-                                if (engine::ui::button(ctx, "YES", &skin)) abandoned = slot;
-                            } else if (engine::ui::button(ctx, "CONTINUE", &skin)) {
-                                continued = slot;
-                            }
-                        },
-                        [&] {
-                            if (asking) {
-                                if (engine::ui::button(ctx, "NO", &skin)) confirming.reset();
-                            } else if (engine::ui::button(ctx, "ABANDON", &skin)) {
-                                confirming = slot;
-                            }
-                        });
-                }
-                engine::ui::spacer(ctx, 6.f);
+        std::vector<ui::RunSlotRow> rows;
+        for (int slot = 0; slot < saves::SlotCount; ++slot) {
+            const auto& summary = profile->slots[static_cast<std::size_t>(slot)];
+            ui::RunSlotRow row{.filled = summary.has_value()};
+            if (summary) {
+                row.pilot = summary->pilotName;
+                row.savedAt = summary->savedAt;
+                row.wave = summary->wave;
+                row.score = summary->score;
+                row.time = ui::formatTime(summary->time);
+                row.confirming = confirming == slot;
             }
-            engine::ui::weightedRow(ctx, 40.f, {0.15f, 0.33f, 0.04f, 0.33f, 0.15f},
-                [&] { nk_spacing(ctx, 1); },
-                [&] { if (engine::ui::button(ctx, "COLLECTION", &skin)) collectionPressed = true; },
-                [&] { nk_spacing(ctx, 1); },
-                [&] { if (engine::ui::button(ctx, "BACK", &skin)) backPressed = true; },
-                [&] { nk_spacing(ctx, 1); });
-        });
+            rows.push_back(std::move(row));
+        }
+        const auto summary = std::format("Best score {}  ·  best wave {}  ·  {} runs started, {} lost  ·  {} played",
+                                         profile->bestScore, profile->bestWave, profile->runsStarted, profile->runsLost,
+                                         formatPlayTime(profile->playTime));
+        const auto choice = ui.runSlots({.name = {.buffer = nameBuffer.data(),
+                                                  .capacity = static_cast<int>(nameBuffer.size()),
+                                                  .length = &nameLength},
+                                         .summary = summary,
+                                         .slots = rows});
+        if (!choice) return;
+        switch (choice->kind) {
+            case Kind::Rename: renamed = true; break;
+            case Kind::NewRun: started = choice->slot; break;
+            case Kind::Continue: continued = choice->slot; break;
+            case Kind::Abandon: confirming = choice->slot; break;
+            case Kind::ConfirmAbandon: abandoned = choice->slot; break;
+            case Kind::CancelAbandon: confirming.reset(); break;
+            case Kind::Collection: collectionPressed = true; break;
+            case Kind::Back: backPressed = true; break;
+        }
     }
 }

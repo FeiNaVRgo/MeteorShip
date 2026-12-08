@@ -4,9 +4,8 @@
 #include <format>
 #include <tuple>
 #include <utility>
+#include <vector>
 
-#include "engine/UI/Nk.h"
-#include "engine/nuklear_config.h"
 #include "game/Game.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/Spell.h"
@@ -17,18 +16,9 @@
 #include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 #include "game/Scripting/Pilots.h"
 #include "game/Scripting/Unlocks.h"
-#include "game/UI/ItemCard.h"
+#include "game/UI/Ui.h"
 
 namespace ms::scene_logic::scenes {
-    namespace {
-        constexpr float RowHeight = 36.f;
-        const nk_color TitleColor = nk_rgb(235, 235, 240);
-        const nk_color TextColor = nk_rgb(185, 190, 200);
-        const nk_color FaintColor = nk_rgb(110, 115, 125);
-        const nk_color FoundColor = nk_rgb(110, 220, 120);
-        const nk_color LockedColor = nk_rgb(230, 180, 90);
-    }
-
     SceneCollection::SceneCollection(Game& game, std::string name) : SceneBase(game, std::move(name)) {}
 
     std::vector<SceneCollection::Entry>& SceneCollection::entries() {
@@ -91,99 +81,37 @@ namespace ms::scene_logic::scenes {
         if (std::exchange(backPressed, false)) game.getSceneManager().changeScene("run_slots");
     }
 
-    void SceneCollection::drawRows(nk_context* ctx, const Entry*& hovered, sf::FloatRect& hoveredRow) {
-        for (const auto& entry : entries()) {
-            const bool locked = entry.state == State::Locked;
-            nk_layout_row_template_begin(ctx, RowHeight);
-            nk_layout_row_template_push_static(ctx, RowHeight);
-            nk_layout_row_template_push_dynamic(ctx);
-            nk_layout_row_template_push_static(ctx, 240.f);
-            nk_layout_row_template_end(ctx);
-
-            const auto first = nk_widget_bounds(ctx);
-            bool overRow = nk_widget_is_hovered(ctx);
-            if (locked) {
-                nk_label_colored(ctx, "?", NK_TEXT_CENTERED, FaintColor);
-            } else if (entry.icon) {
-                nk_image(ctx, engine::ui::subImage(*entry.icon));
-            } else if (entry.image) {
-                nk_image_color(ctx, engine::ui::subImage(entry.image->sprite),
-                               nk_rgba(entry.tint.r, entry.tint.g, entry.tint.b, entry.tint.a));
-            } else {
-                nk_spacing(ctx, 1);
-            }
-            overRow = overRow || nk_widget_is_hovered(ctx);
-            nk_label_colored(ctx, locked ? "???" : entry.name.c_str(), NK_TEXT_LEFT,
-                             locked ? FaintColor : entry.state == State::Found ? TitleColor : TextColor);
-            overRow = overRow || nk_widget_is_hovered(ctx);
-            const auto last = nk_widget_bounds(ctx);
-            if (locked) {
-                nk_label_colored(ctx, "locked", NK_TEXT_RIGHT, LockedColor);
-            } else if (entry.state == State::Found) {
-                nk_label_colored(ctx, "found", NK_TEXT_RIGHT, FoundColor);
-            } else {
-                nk_label_colored(ctx, "not found yet", NK_TEXT_RIGHT, FaintColor);
-            }
-            if (!overRow) continue;
-            // how to unlock it, or what a pilot is like, as a tooltip; a spell's or turret's card after the panel
-            if (locked || (!entry.spell && !entry.turret)) {
-                if (!entry.detail.empty()) {
-                    nk_tooltip(ctx, (locked ? "To unlock: " + entry.detail : entry.detail).c_str());
-                }
-            } else {
-                hovered = &entry;
-                hoveredRow = sf::FloatRect({first.x, first.y}, {last.x + last.w - first.x, first.h});
-            }
+    void SceneCollection::drawUI(ui::Ui& ui) {
+        using View = ui::CollectionEntryView;
+        const auto unlocked = [](const std::vector<Entry>& list) {
+            return std::ranges::count_if(list, [](const Entry& entry) { return entry.state != State::Locked; });
+        };
+        const auto& shown = entries();
+        std::vector<View> rows;
+        rows.reserve(shown.size());
+        for (const auto& entry : shown) {
+            rows.push_back({.name = entry.name,
+                            .detail = entry.detail,
+                            .state = entry.state == State::Locked     ? View::State::Locked
+                                     : entry.state == State::Found    ? View::State::Found
+                                                                      : View::State::Unlocked,
+                            .icon = entry.icon ? entry.icon : entry.image ? &entry.image->sprite : nullptr,
+                            .tint = entry.icon ? sf::Color::White : entry.tint,
+                            .spell = entry.spell,
+                            .turret = entry.turret});
         }
-    }
-
-    void SceneCollection::drawUI(nk_context* ctx) {
-        const auto window = game.getMainWindow().getSize();
-        const auto skin = menuButtonSkin();
-        const sf::Vector2f size{620.f, std::min(620.f, static_cast<float>(window.y) - 32.f)};
-        const engine::ui::Panel<engine::ui::place::Center> panel{.name = "Collection", .size = size,
-                                                                 .style = engine::ui::PanelStyle::dialog()};
-        const Entry* hovered = nullptr;
-        sf::FloatRect hoveredRow;
-        panel.draw(ctx, window, [&] {
-            nk_layout_row_dynamic(ctx, 30.f, 1);
-            nk_label_colored(ctx, title.c_str(), NK_TEXT_CENTERED, TitleColor);
-
-            // the tabs: how much of each is unlocked; the open one as a label
-            const auto count = [](const std::vector<Entry>& list) {
-                return std::ranges::count_if(list, [](const Entry& entry) { return entry.state != State::Locked; });
-            };
-            nk_layout_row_dynamic(ctx, 34.f, 3);
-            for (const auto [which, label, list] : {std::tuple{Tab::Pilots, "PILOTS", &pilots},
-                                                    std::tuple{Tab::Turrets, "TURRETS", &turrets},
-                                                    std::tuple{Tab::Spells, "SPELLS", &spells}}) {
-                const auto text = std::format("{} {}/{}", label, count(*list), list->size());
-                if (which == tab) {
-                    nk_label_colored(ctx, text.c_str(), NK_TEXT_CENTERED, TitleColor);
-                } else if (engine::ui::button(ctx, text.c_str(), &skin)) {
-                    tab = which;
-                }
-            }
-            const auto& shown = entries();
-            const auto found = std::ranges::count_if(shown, [](const Entry& entry) { return entry.state == State::Found; });
-            nk_layout_row_dynamic(ctx, 20.f, 1);
-            nk_label_colored(ctx, std::format("{} of {} unlocked, {} found", count(shown), shown.size(), found).c_str(),
-                             NK_TEXT_CENTERED, TextColor);
-
-            // the list scrolls; the tabs and BACK stay put
-            nk_layout_row_dynamic(ctx, size.y - 165.f, 1);
-            if (nk_group_begin(ctx, "CollectionList", NK_WINDOW_BORDER)) {
-                drawRows(ctx, hovered, hoveredRow);
-                nk_group_end(ctx);
-            }
-            engine::ui::weightedRow(ctx, 40.f, {0.35f, 0.3f, 0.35f},
-                [&] { nk_spacing(ctx, 1); },
-                [&] { if (engine::ui::button(ctx, "BACK", &skin)) backPressed = true; },
-                [&] { nk_spacing(ctx, 1); });
+        const auto found = std::ranges::count_if(shown, [](const Entry& entry) { return entry.state == State::Found; });
+        const auto choice = ui.collection({
+            .title = title,
+            .tabs = {std::format("PILOTS {}/{}", unlocked(pilots), pilots.size()),
+                     std::format("TURRETS {}/{}", unlocked(turrets), turrets.size()),
+                     std::format("SPELLS {}/{}", unlocked(spells), spells.size())},
+            .tab = static_cast<int>(tab),
+            .summary = std::format("{} of {} unlocked, {} found", unlocked(shown), shown.size(), found),
+            .entries = rows,
         });
-        if (!hovered) return;
-        const auto info = hovered->spell ? inventory::describe(*hovered->spell) : inventory::describe(*hovered->turret);
-        ui::drawItemCard(ctx, window, hoveredRow, {.info = info, .icon = hovered->icon, .turret = hovered->turret},
-                         {.windowName = "CollectionCard", .inFront = true});
+        if (!choice) return;
+        if (choice->kind == ui::CollectionChoice::Kind::Back) backPressed = true;
+        else tab = static_cast<Tab>(std::clamp(choice->tab, 0, 2));
     }
 }

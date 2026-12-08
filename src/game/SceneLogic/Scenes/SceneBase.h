@@ -6,27 +6,27 @@
 #include <string>
 
 #include "engine/ECS/World.h"
-#include "engine/UI/UI.h"
 
 namespace ms {
     class Game;
 }
 
-struct nk_context;
+namespace ms::ui {
+    class Ui;
+}
 
 namespace ms::scene_logic::scenes {
-    // A screen of the game with its own world and UI. The scene manager calls init()
-    // when it becomes current and destroy() when another one takes over.
+    // A screen of the game with its own world. The scene manager calls init() when it
+    // becomes current and destroy() when another one takes over. Its UI is drawn with the
+    // game's one ui::Ui (drawUI): the scene hands it what to show and gets back what was
+    // pressed, which it carries out in its next update.
     class SceneBase {
         std::string name;
 
     protected:
         Game& game;
         std::shared_ptr<engine::World> world;
-        engine::ui::UI ui;
 
-        // the red nine-slice look every menu button uses
-        [[nodiscard]] nk_style_button menuButtonSkin() const;
         // a button action that switches to another scene
         [[nodiscard]] std::function<void()> goTo(std::string scene) const;
 
@@ -38,8 +38,8 @@ namespace ms::scene_logic::scenes {
 
         [[nodiscard]] const std::string& getName() const { return name; }
         [[nodiscard]] std::shared_ptr<engine::World> getWorld() const { return world; }
-        // the scene's UI tree; scenes with their own panels (HUD, pause...) draw them on top
-        virtual void drawUI(nk_context* ctx);
+        // the scene's screens, every frame after its update
+        virtual void drawUI(ui::Ui&) {}
 
         virtual void init() {}
         virtual void destroy() {}

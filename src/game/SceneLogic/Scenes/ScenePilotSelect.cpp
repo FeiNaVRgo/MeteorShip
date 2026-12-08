@@ -6,31 +6,21 @@
 #include <exception>
 #include <format>
 #include <utility>
+#include <vector>
 
-#include "engine/UI/Nk.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Json.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Reflection.h"
-#include "engine/nuklear_config.h"
 #include "game/Game.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/Saves/Unlocks.h"
 #include "game/Scripting/Unlocks.h"
+#include "game/UI/Ui.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
-        constexpr float CardWidth = 250.f;
-        constexpr float CardHeight = 470.f;
-        constexpr float RowHeight = 18.f;
-        const nk_color TitleColor = nk_rgb(235, 235, 240);
-        const nk_color TextColor = nk_rgb(185, 190, 200);
-        const nk_color HeadingColor = nk_rgb(120, 150, 200);
-        const nk_color BetterColor = nk_rgb(110, 220, 120);
-        const nk_color WorseColor = nk_rgb(230, 110, 100);
-        const nk_color LockedColor = nk_rgb(230, 180, 90);
-
         // the items' names, as the catalog has them
         std::string list(const Catalog& catalog, const std::vector<std::string>& ids, const bool turrets) {
             std::string text;
@@ -144,88 +134,24 @@ namespace ms::scene_logic::scenes {
         }
     }
 
-    void ScenePilotSelect::drawCard(nk_context* ctx, const Card& card, const nk_style_button& skin) {
-        const auto& pilot = card.pilot;
-        if (!nk_group_begin(ctx, pilot.id.c_str(), NK_WINDOW_BORDER)) return;
-        const auto heading = [&](const char* text) {
-            nk_layout_row_dynamic(ctx, RowHeight, 1);
-            nk_label_colored(ctx, text, NK_TEXT_LEFT, HeadingColor);
-        };
-        const auto line = [&](const std::string& text, const nk_color color = TextColor) {
-            nk_layout_row_dynamic(ctx, RowHeight, 1);
-            nk_label_colored(ctx, text.c_str(), NK_TEXT_LEFT, color);
-        };
-
-        nk_layout_row_dynamic(ctx, 24.f, 1);
-        nk_label_colored(ctx, pilot.name.c_str(), NK_TEXT_CENTERED, TitleColor);
-        if (card.image) {
-            engine::ui::weightedRow(ctx, 64.f, {0.36f, 0.28f, 0.36f},
-                [&] { nk_spacing(ctx, 1); },
-                [&] {
-                    // a locked pilot's ship is a dark shape
-                    nk_image_color(ctx, engine::ui::subImage(card.image->sprite),
-                                   card.locked ? nk_rgba(40, 40, 48, 255) : nk_rgba(card.tint.r, card.tint.g, card.tint.b, card.tint.a));
-                },
-                [&] { nk_spacing(ctx, 1); });
+    void ScenePilotSelect::drawUI(ui::Ui& ui) {
+        std::vector<ui::PilotCardView> views;
+        views.reserve(cards.size());
+        for (const auto& card : cards) {
+            views.push_back({.id = card.pilot.id,
+                             .name = card.pilot.name,
+                             .description = card.pilot.description,
+                             .image = card.image ? &card.image->sprite : nullptr,
+                             .tint = card.tint,
+                             .stats = card.stats,
+                             .abilities = card.abilities,
+                             .kit = card.kit,
+                             .locked = card.locked,
+                             .lockedHint = card.pilot.locked});
         }
-        if (!pilot.description.empty()) {
-            nk_layout_row_dynamic(ctx, 3.f * RowHeight, 1);
-            nk_label_colored_wrap(ctx, pilot.description.c_str(), TextColor);
-        }
-
-        heading("STATS");
-        if (card.stats.empty()) line("Even all round");
-        for (const auto& [text, better] : card.stats) line(text, better ? BetterColor : WorseColor);
-        heading("ABILITIES");
-        if (card.abilities.empty()) line("None");
-        for (const auto& ability : card.abilities) line(ability);
-        heading("KIT");
-        nk_layout_row_dynamic(ctx, 2.f * RowHeight, 1);
-        nk_label_colored_wrap(ctx, card.kit.c_str(), TextColor);
-
-        nk_layout_row_dynamic(ctx, 36.f, 1);
-        if (card.locked) {
-            // what it takes, in place of the button
-            nk_label_colored_wrap(ctx, ("LOCKED: " + pilot.locked).c_str(), LockedColor);
-        } else if (engine::ui::button(ctx, "FLY", &skin)) {
-            chosen = pilot.id;
-        }
-        nk_group_end(ctx);
-    }
-
-    void ScenePilotSelect::drawUI(nk_context* ctx) {
-        const auto window = game.getMainWindow().getSize();
-        const auto skin = menuButtonSkin();
-        const float available = std::max(CardWidth, static_cast<float>(window.x) - 32.f);
-        const std::size_t perRow = std::clamp<std::size_t>(static_cast<std::size_t>(available / (CardWidth + 8.f)), 1,
-                                                           std::max<std::size_t>(cards.size(), 1));
-        const std::size_t rows = cards.empty() ? 1 : (cards.size() + perRow - 1) / perRow;
-        const sf::Vector2f wanted{static_cast<float>(perRow) * (CardWidth + 8.f) + 24.f,
-                                  110.f + static_cast<float>(rows) * (CardHeight + 8.f)};
-        const sf::Vector2f size{std::min(wanted.x, static_cast<float>(window.x) - 16.f),
-                                std::min(wanted.y, static_cast<float>(window.y) - 16.f)};
-
-        // scrolls when the cards don't fit the window
-        engine::ui::PanelStyle style = engine::ui::PanelStyle::dialog();
-        style.flags = NK_WINDOW_BORDER;
-        const engine::ui::Panel<engine::ui::place::Center> panel{.name = "PilotSelect", .size = size, .style = style};
-        panel.draw(ctx, window, [&] {
-            nk_layout_row_dynamic(ctx, 32.f, 1);
-            nk_label_colored(ctx, "CHOOSE YOUR PILOT", NK_TEXT_CENTERED, TitleColor);
-            if (cards.empty()) {
-                nk_layout_row_dynamic(ctx, 40.f, 1);
-                nk_label_colored(ctx, "No pilots are defined (scripts/lua/pilots).", NK_TEXT_CENTERED, WorseColor);
-            }
-            for (std::size_t first = 0; first < cards.size(); first += perRow) {
-                nk_layout_row_dynamic(ctx, CardHeight, static_cast<int>(perRow));
-                for (std::size_t index = first; index < std::min(first + perRow, cards.size()); ++index) {
-                    drawCard(ctx, cards[index], skin);
-                }
-            }
-            engine::ui::weightedRow(ctx, 40.f, {0.35f, 0.3f, 0.35f},
-                [&] { nk_spacing(ctx, 1); },
-                [&] { if (engine::ui::button(ctx, "BACK", &skin)) backPressed = true; },
-                [&] { nk_spacing(ctx, 1); });
-        });
+        const auto choice = ui.pilotSelect({.cards = views});
+        if (!choice) return;
+        if (choice->kind == ui::PilotSelectChoice::Kind::Fly) chosen = choice->pilot;
+        else backPressed = true;
     }
 }
