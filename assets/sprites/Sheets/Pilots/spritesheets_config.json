@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Pilot-Rook",
+    "width": 48,
+    "height": 48,
+    "number_of_sprites": 2,
+    "order_of_sprites": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    "frame_duration": 0.13,
+    "normal_map": false
+  },
+  {
+    "name": "Pilot-Vex",
+    "width": 48,
+    "height": 48,
+    "number_of_sprites": 2,
+    "order_of_sprites": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    "frame_duration": 0.13,
+    "normal_map": false
+  },
+  {
+    "name": "Pilot-Bastion",
+    "width": 48,
+    "height": 48,
+    "number_of_sprites": 2,
+    "order_of_sprites": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    "frame_duration": 0.13,
+    "normal_map": false
+  }
+]

@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include <SFML/Window/Event.hpp>
+
 #include "game/Game.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/Spell.h"
@@ -32,9 +34,16 @@ namespace ms::scene_logic::scenes {
 
     void SceneCollection::init() {
         backPressed = false;
+        info.reset();
         pilots.clear();
+        pilotCards.clear();
         turrets.clear();
         spells.clear();
+        escape = game.getEvents().subscribe<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
+            if (key.code != sf::Keyboard::Key::Escape) return;
+            if (info) info.reset();
+            else backPressed = true;
+        });
         auto& profiles = game.getProfiles();
         const int index = profiles.selected() >= 0 ? profiles.selected() : game.getRunSetup().profile;
         // what has been earned by now is unlocked before the list says otherwise
@@ -56,6 +65,7 @@ namespace ms::scene_logic::scenes {
                               .icon = nullptr,
                               .image = std::move(image),
                               .tint = tint});
+            pilotCards.push_back(makePilotCard(game, pilot, index));
         }
         const auto& catalog = game.getCatalog();
         for (const auto& id : catalog.getPlayerTurrets()) {
@@ -76,8 +86,11 @@ namespace ms::scene_logic::scenes {
         }
     }
 
+    void SceneCollection::destroy() { escape.disconnect(); }
+
     void SceneCollection::update(const float elapsedTime) {
         SceneBase::update(elapsedTime);
+        if (info && *info < pilotCards.size()) pilotCards[*info].animate(elapsedTime);
         if (std::exchange(backPressed, false)) game.getSceneManager().changeScene("run_slots");
     }
 
@@ -87,9 +100,16 @@ namespace ms::scene_logic::scenes {
             return std::ranges::count_if(list, [](const Entry& entry) { return entry.state != State::Locked; });
         };
         const auto& shown = entries();
+        // the unlocked pilots' files, for their INFO and the one that is open
+        std::vector<ui::PilotCardView> files;
+        if (tab == Tab::Pilots) {
+            files.reserve(pilotCards.size());
+            for (const auto& card : pilotCards) files.push_back(card.view());
+        }
         std::vector<View> rows;
         rows.reserve(shown.size());
         for (const auto& entry : shown) {
+            const auto row = rows.size();
             rows.push_back({.name = entry.name,
                             .detail = entry.detail,
                             .state = entry.state == State::Locked     ? View::State::Locked
@@ -98,7 +118,8 @@ namespace ms::scene_logic::scenes {
                             .icon = entry.icon ? entry.icon : entry.image ? &entry.image->sprite : nullptr,
                             .tint = entry.icon ? sf::Color::White : entry.tint,
                             .spell = entry.spell,
-                            .turret = entry.turret});
+                            .turret = entry.turret,
+                            .pilot = row < files.size() && entry.state != State::Locked ? &files[row] : nullptr});
         }
         const auto found = std::ranges::count_if(shown, [](const Entry& entry) { return entry.state == State::Found; });
         const auto choice = ui.collection({
@@ -109,9 +130,20 @@ namespace ms::scene_logic::scenes {
             .tab = static_cast<int>(tab),
             .summary = std::format("{} of {} unlocked, {} found", unlocked(shown), shown.size(), found),
             .entries = rows,
+            .info = info && *info < files.size() ? &files[*info] : nullptr,
         });
         if (!choice) return;
-        if (choice->kind == ui::CollectionChoice::Kind::Back) backPressed = true;
-        else tab = static_cast<Tab>(std::clamp(choice->tab, 0, 2));
+        using Kind = ui::CollectionChoice::Kind;
+        switch (choice->kind) {
+            case Kind::Back: backPressed = true; break;
+            case Kind::Tab:
+                tab = static_cast<Tab>(std::clamp(choice->tab, 0, 2));
+                info.reset();
+                break;
+            case Kind::Info:
+                if (tab == Tab::Pilots && choice->entry < pilotCards.size()) info = choice->entry;
+                break;
+            case Kind::CloseInfo: info.reset(); break;
+        }
     }
 }

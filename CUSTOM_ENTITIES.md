@@ -495,7 +495,8 @@ shop. Bought items and pickups only last for the run: Restart puts the pilot's k
 Each ship is a file in `assets/ships/`, named after its id (`player_ship.json`,
 `interceptor.json`, `bulwark.json`); a pilot picks which one it flies (see Pilots below).
 A ship file sets the built-in handling: `thrust` and `reverse_thrust` (W / S), `turn_rate`
-(A / D, degrees per second) and `max_speed`, and `"color": [r, g, b]` tints its sprite. To
+(A / D, degrees per second) and `max_speed`, and `"color": [r, g, b]` tints its sprite.
+`"name"` is what the pilot select screen calls it (its id, capitalised, without one). To
 fly it your own way, name a Lua function as its `controller`, from the file's `script`:
 
 ```json
@@ -532,7 +533,7 @@ pilots.define("vex", {
     name = "Vex",                         -- the id without one
     description = "Fast, fragile, and never where you aimed.",
     ship = "interceptor",                 -- assets/ships/interceptor.json (player_ship without one)
-    portrait = "Some-Sprite",             -- the card's picture; the ship's sprite without one
+    portrait = "Pilot-Vex",               -- a sprite; the ship's sprite without one
     stats = { hull = 0.75, speed = 1.2, handling = 1.25, fire_rate = 1.1 },
     loadout = { turrets = { "repeater" }, spells = { "keen_edge", "ricochet_shard" } },
     abilities = {
@@ -541,6 +542,12 @@ pilots.define("vex", {
     on_kill = function(context) ... end,
 })
 ```
+
+The portraits are 48x48 pixel art in `assets/sprites/Sheets/Pilots/`, two frames side by side
+(eyes open, then a blink); `spritesheets_config.json` there names each sprite and sets how
+often it blinks (`order_of_sprites`: many 0s, then a 1). Draw a new one at the same size,
+with the bust running off the bottom edge: the select screen stands it on the bottom of its
+panel, at the biggest whole-number scale that fits.
 
 Everything but the id is optional, and `pilots.define` raises an error naming the pilot for
 anything it can't use (a stat it doesn't know, an ability without `use`). `locked = "Clear

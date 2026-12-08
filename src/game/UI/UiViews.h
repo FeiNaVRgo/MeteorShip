@@ -239,26 +239,50 @@ namespace ms::ui {
         int slot = -1;
     };
 
+    // one of a pilot's stats against the standard: +40 for 1.4 times
+    struct PilotStatView {
+        std::string name; // "FIRE RATE"
+        int percent = 0;
+    };
+
+    struct PilotAbilityView {
+        std::string key;    // "LShift"; empty when it has none
+        std::string name;
+        std::string detail; // "12 s cooldown, lasts 4 s"
+    };
+
+    // a number of the pilot's ship as this pilot flies it
+    struct ShipNumberView {
+        std::string name;  // "HULL"
+        std::string value; // "168"
+    };
+
     struct PilotCardView {
         std::string id;
         std::string name;
         std::string description;
-        const sf::Sprite* image = nullptr; // its portrait, else its ship
-        sf::Color tint = sf::Color::White;
-        std::span<const std::pair<std::string, bool>> stats; // "+25% speed", and whether that is better
-        std::span<const std::string> abilities;              // "[LShift] Overdrive, 12 s"
+        const sf::Sprite* portrait = nullptr; // nullptr: it has none (its tile shows the ship)
+        const sf::Sprite* ship = nullptr;
+        sf::Color shipTint = sf::Color::White;
+        std::string shipName;
+        std::span<const ShipNumberView> shipNumbers;
+        std::span<const PilotStatView> stats; // every stat, 0 included
+        std::span<const PilotAbilityView> abilities;
         std::string kit;
         bool locked = false;
         std::string lockedHint;
     };
 
+    // Before a run: the pilots in a list on the left, the selected one's portrait, ship,
+    // record and stats on the right.
     struct PilotSelectView {
         std::span<const PilotCardView> cards;
+        std::size_t selected = 0;
     };
 
     struct PilotSelectChoice {
-        enum class Kind { Fly, Back } kind;
-        std::string pilot;
+        enum class Kind { Select, Start, Back } kind;
+        std::size_t card = 0; // Select: the one clicked
     };
 
     struct CollectionEntryView {
@@ -270,6 +294,7 @@ namespace ms::ui {
         sf::Color tint = sf::Color::White;
         const inventory::Spell* spell = nullptr;
         const inventory::Turret* turret = nullptr;
+        const PilotCardView* pilot = nullptr; // an unlocked pilot's whole file: its row gets INFO
     };
 
     struct CollectionView {
@@ -278,11 +303,13 @@ namespace ms::ui {
         int tab = 0;
         std::string summary;             // "25 of 25 unlocked, 3 found"
         std::span<const CollectionEntryView> entries;
+        const PilotCardView* info = nullptr; // a pilot's file, open over the list
     };
 
     struct CollectionChoice {
-        enum class Kind { Tab, Back } kind;
+        enum class Kind { Tab, Back, Info, CloseInfo } kind;
         int tab = 0;
+        std::size_t entry = 0; // Info: the row whose INFO was pressed
     };
 
     struct SettingsView {

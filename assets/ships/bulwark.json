@@ -1,4 +1,5 @@
 {
+  "name": "Bulwark",
   "sprite": "JetFighter-Var2-Spritesheet",
   "color": [175, 195, 235],
   "health": 120,

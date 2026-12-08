@@ -1,6 +1,7 @@
 #include "game/UI/UiDraw.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <utility>
 
@@ -144,20 +145,28 @@ namespace ms::ui::draw {
         }
     }
 
-    void sprite(nk_command_buffer* canvas, const struct nk_rect box, const sf::Sprite& sprite, const nk_color tint) {
+    struct nk_rect spriteRect(const struct nk_rect box, const sf::Sprite& sprite, const Fit fit) {
         const auto source = sprite.getTextureRect();
         const float width = static_cast<float>(std::abs(source.size.x));
         const float height = static_cast<float>(std::abs(source.size.y));
-        if (width <= 0.f || height <= 0.f) return;
-        const float fit = std::min(box.w / width, box.h / height);
+        if (width <= 0.f || height <= 0.f) return nk_rect(box.x, box.y, 0.f, 0.f);
+        const float room = std::min(box.w / width, box.h / height);
         // a whole-number scale keeps every pixel the same size; only a sprite bigger than
         // the box is shrunk by a fraction
-        const float scale = fit >= 1.f ? std::floor(fit) : fit;
+        float scale = room >= 1.f ? std::floor(room) : room;
+        if (fit.most > 0.f) scale = std::min(scale, fit.most);
         const float w = std::round(width * scale);
         const float h = std::round(height * scale);
+        const float y = fit.bottom ? box.y + box.h - h : box.y + (box.h - h) / 2.f;
+        return nk_rect(std::round(box.x + (box.w - w) / 2.f), std::round(y), w, h);
+    }
+
+    void sprite(nk_command_buffer* canvas, const struct nk_rect box, const sf::Sprite& sprite, const nk_color tint,
+                const Fit fit) {
+        const auto place = spriteRect(box, sprite, fit);
+        if (place.w <= 0.f || place.h <= 0.f) return;
         const auto image = engine::ui::subImage(sprite);
-        nk_draw_image(canvas, nk_rect(std::round(box.x + (box.w - w) / 2.f), std::round(box.y + (box.h - h) / 2.f), w, h),
-                      &image, tint);
+        nk_draw_image(canvas, place, &image, tint);
     }
 
     void text(nk_command_buffer* canvas, const Font& font, const float x, const float baseline, const std::string_view text,
@@ -208,6 +217,15 @@ namespace ms::ui::draw {
         }
         if (!line.empty()) lines.push_back(std::move(line));
         return lines;
+    }
+
+    std::string keyName(const std::string_view key) {
+        if (key == "LShift" || key == "RShift") return "SHIFT";
+        if (key == "LControl" || key == "RControl") return "CTRL";
+        if (key == "LAlt" || key == "RAlt") return "ALT";
+        std::string name(key);
+        for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return name;
     }
 
     float keycap(nk_command_buffer* canvas, const Font& font, const float x, const float centerY, const std::string_view key,

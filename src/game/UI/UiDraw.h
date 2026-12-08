@@ -81,9 +81,16 @@ namespace ms::ui::draw {
     void ticks(nk_command_buffer* canvas, struct nk_rect area, float fraction, nk_color on, nk_color off);
     // `count` cells side by side, lit up to `fraction` (the last one partly)
     void cells(nk_command_buffer* canvas, struct nk_rect area, float fraction, int count, nk_color on, nk_color off);
+    // where sprite() puts it in its box
+    struct Fit {
+        float most = 0.f;    // the largest scale; 0 for as big as fits
+        bool bottom = false; // standing on the box's bottom edge, else in its middle
+    };
     // the sprite centred in `box`, as big as fits at a whole-number scale (smaller ones
     // than the box never blur), tinted
-    void sprite(nk_command_buffer* canvas, struct nk_rect box, const sf::Sprite& sprite, nk_color tint = White);
+    void sprite(nk_command_buffer* canvas, struct nk_rect box, const sf::Sprite& sprite, nk_color tint = White, Fit fit = {});
+    // where sprite() draws it, and how big
+    [[nodiscard]] struct nk_rect spriteRect(struct nk_rect box, const sf::Sprite& sprite, Fit fit = {});
 
     // ---- text ----
     enum class Align { Left, Center, Right };
@@ -98,6 +105,8 @@ namespace ms::ui::draw {
                 Align align = Align::Left);
     // the text broken into lines no wider than `width`, at spaces
     [[nodiscard]] std::vector<std::string> wrap(const Font& font, std::string_view text, float width);
+    // a key's name as short as it can be shown: "LShift" -> "SHIFT"
+    [[nodiscard]] std::string keyName(std::string_view key);
     // a key's name in a small filled box ("SHIFT", "E"), its left end at x and centred on
     // centerY; returns how wide it is
     float keycap(nk_command_buffer* canvas, const Font& font, float x, float centerY, std::string_view key, nk_color fill,

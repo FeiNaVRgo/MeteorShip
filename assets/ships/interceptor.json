@@ -1,4 +1,5 @@
 {
+  "name": "Needle",
   "sprite": "JetFighter-Var1-Spritesheet",
   "color": [150, 225, 255],
   "health": 90,

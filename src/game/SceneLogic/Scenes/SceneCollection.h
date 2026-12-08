@@ -5,11 +5,13 @@
 #include <string>
 #include <vector>
 
+#include <boost/signals2/connection.hpp>
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Rect.hpp>
 
 #include "engine/Graphics/AnimatedSprite.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
+#include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 
 namespace ms::inventory {
     class Spell;
@@ -20,7 +22,8 @@ namespace ms::scene_logic::scenes {
     // A save file's collection (from its run slots): every pilot, turret and spell, on a
     // tab each. What the save file has unlocked shows by name, found (had in a run) or not
     // yet; what it hasn't shows as ??? with how to unlock it. Hovering a found spell or
-    // turret shows its card, a pilot its description.
+    // turret shows its card, a pilot its description; an unlocked pilot's INFO opens its
+    // whole file (portrait, ship, record, stats) over the list, until CLOSE or Escape.
     class SceneCollection : public SceneBase {
         enum class Tab { Pilots, Turrets, Spells };
         enum class State { Locked, Unlocked, Found };
@@ -38,8 +41,12 @@ namespace ms::scene_logic::scenes {
 
         Tab tab = Tab::Spells;
         std::vector<Entry> pilots, turrets, spells;
+        std::vector<PilotCard> pilotCards; // one for each of `pilots`, in the same order
+        std::optional<std::size_t> info;   // the pilot whose file is open
         std::string title;
         bool backPressed = false;
+        // Escape: closes the open file, else goes back (main.lua leaves this screen alone)
+        boost::signals2::scoped_connection escape;
 
         [[nodiscard]] std::vector<Entry>& entries();
 
@@ -48,6 +55,7 @@ namespace ms::scene_logic::scenes {
 
         // reads the save file (running its unlock rules first) and the catalog again
         void init() override;
+        void destroy() override;
         void update(float elapsedTime) override;
         void drawUI(ui::Ui& ui) override;
     };

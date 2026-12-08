@@ -1,12 +1,14 @@
 game.event_handler:on_key_pressed(function(event)
-    -- in the main scene Escape pauses instead (SceneMain handles that)
+    -- the main scene (pause) and the collection (close a pilot's file first) handle
+    -- Escape themselves
     if event.code == sf.Keyboard.Key.Escape then
         -- the run menus go back a step; the rest close the game
-        local back = { pilot_select = "run_slots", collection = "run_slots", run_slots = "save_files", save_files = "main_menu" }
+        local own = { main = true, collection = true }
+        local back = { pilot_select = "run_slots", run_slots = "save_files", save_files = "main_menu" }
         local scene = game.scene_manager.current_scene
         if scene ~= nil and back[scene.name] then
             game.scene_manager:change_scene(back[scene.name])
-        elseif scene == nil or scene.name ~= "main" then
+        elseif scene == nil or not own[scene.name] then
             game:request_close()
         end
     end

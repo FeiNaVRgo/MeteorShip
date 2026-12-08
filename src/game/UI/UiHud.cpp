@@ -27,16 +27,6 @@ namespace ms::ui {
         constexpr float MessageSeconds = 4.f;
         constexpr float ShopWidth = 340.f;
 
-        // a key's name as short as it can be shown: "LShift" -> "SHIFT"
-        std::string keyName(const std::string_view key) {
-            if (key == "LShift" || key == "RShift") return "SHIFT";
-            if (key == "LControl" || key == "RControl") return "CTRL";
-            if (key == "LAlt" || key == "RAlt") return "ALT";
-            std::string name(key);
-            for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            return name;
-        }
-
         std::string upper(std::string text) {
             for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
             return text;

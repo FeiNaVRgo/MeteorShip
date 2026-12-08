@@ -193,8 +193,18 @@ namespace ms::ui {
         // the hovered window's input is ours; false while another window is on top of it
         [[nodiscard]] bool hovering(struct nk_rect area) const;
 
-        // one pilot's card at `area`; true when its FLY was pressed (UiMenus.cpp)
-        bool pilotCard(const PilotCardView& card, struct nk_rect area, bool input);
+        // ---- the pilot screen's parts (UiMenus.cpp) ----
+        // a framed part of a screen with its title (and a note on the right) along the top
+        void section(struct nk_rect area, std::string_view title, std::string_view note = {});
+        // a pilot in the list; true when it was clicked
+        bool pilotTile(const PilotCardView& card, struct nk_rect area, bool selected, bool input);
+        void pilotPortrait(const PilotCardView& card, struct nk_rect area);
+        void pilotShip(const PilotCardView& card, struct nk_rect area);
+        void pilotRecord(const PilotCardView& card, struct nk_rect area);
+        void pilotStats(const PilotCardView& card, struct nk_rect area);
+        // a pilot's whole file over everything else: portrait, ship, record and stats;
+        // true when CLOSE or the dark around it was clicked
+        bool pilotFile(const PilotCardView& card);
 
         // ---- cards (UiHud.cpp) ----
         // an item's card at `position` (kept on screen), in front of the other windows
