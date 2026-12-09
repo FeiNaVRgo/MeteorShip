@@ -117,7 +117,7 @@ namespace ms::engine::systems {
                 const auto& secondTriangles = transformedTriangles[pair.secondShape];
                 for (const auto& firstTriangle : firstTriangles) {
                     for (const auto& secondTriangle : secondTriangles) {
-                        if (!firstTriangle.bounds.findIntersection(secondTriangle.bounds)) {
+                        if (!utility::overlaps(firstTriangle.bounds, secondTriangle.bounds)) {
                             continue;
                         }
                         trianglePairs.push_back({firstTriangle.vertices, secondTriangle.vertices});

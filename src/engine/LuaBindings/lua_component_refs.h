@@ -6,6 +6,7 @@
 // a pointer to it, so a script can never touch memory that moved or was freed. Kept out
 // of lua_game_bindings.h so the tests can bind components of their own.
 
+#include <algorithm>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -71,65 +72,146 @@ namespace ms::engine::scripting {
         return {[owner, pick]() -> Part* { return owner.valid() ? pick(owner.get()) : nullptr; }, std::move(what)};
     }
 
+    // Reading a field through a reference runs for every enemy's behavior tree every step,
+    // so it is written against the Lua C API: it makes no garbage beyond the value it
+    // hands back, and takes no registry references. (The sol::object version it replaced
+    // made three or four userdata per read and was most of what 20 enemies cost a step.)
     namespace detail {
         // Value types reached through a reference are handed to Lua as copies, so a script
         // can't keep a pointer into a component (ECS audit, ECS6). Writing ref.velocity = v
         // still works (it goes through __newindex), but ref.velocity.x = 5 changes only
-        // the copy. Method results are copied the same way.
-        inline sol::object copyIfValueType(sol::state_view lua, const sol::object& value) {
-            if (value.get_type() != sol::type::userdata) return value;
-            if (value.is<sf::Vector2f>()) return sol::make_object(lua, value.as<sf::Vector2f>());
-            if (value.is<sf::Vector2i>()) return sol::make_object(lua, value.as<sf::Vector2i>());
-            if (value.is<sf::Vector2u>()) return sol::make_object(lua, value.as<sf::Vector2u>());
-            if (value.is<sf::Vector3f>()) return sol::make_object(lua, value.as<sf::Vector3f>());
-            if (value.is<sf::FloatRect>()) return sol::make_object(lua, value.as<sf::FloatRect>());
-            if (value.is<sf::IntRect>()) return sol::make_object(lua, value.as<sf::IntRect>());
-            if (value.is<sf::Angle>()) return sol::make_object(lua, value.as<sf::Angle>());
-            if (value.is<sf::Color>()) return sol::make_object(lua, value.as<sf::Color>());
-            if (value.is<sf::Vertex>()) return sol::make_object(lua, value.as<sf::Vertex>());
-            if (value.is<sf::Sprite>()) return sol::make_object(lua, value.as<sf::Sprite>());
-            return value;
+        // the copy. Method results are copied the same way. A value sol pushed as a
+        // value (a property that returns one) is already Lua's own and isn't copied again.
+        template<typename V>
+        void replaceWithCopy(lua_State* L, const int index) {
+            const V* original = sol::stack::get<V*>(L, index);
+            sol::stack::push(L, V(*original));
+            lua_replace(L, index);
+        }
+
+        using CopyFunction = void (*)(lua_State*, int);
+        template<typename V>
+        inline constexpr CopyFunction copyOf = &replaceWithCopy<V>;
+
+        // copies[metatable] = &copyOf<V>, for the two metatables sol gives references to V
+        // (V& and const V&)
+        template<typename V>
+        void addReferenceMetatables(lua_State* L, const int copies) {
+            for (const std::string* name : {&sol::usertype_traits<V*>::metatable(), &sol::usertype_traits<const V*>::metatable()}) {
+                if (luaL_getmetatable(L, name->c_str()) != LUA_TTABLE) {
+                    lua_pop(L, 1);
+                    continue;
+                }
+                lua_pushlightuserdata(L, const_cast<CopyFunction*>(&copyOf<V>));
+                lua_rawset(L, copies);
+            }
+        }
+
+        // Pushes the table of copies, made the first time a reference is read in this Lua
+        // state. The bindings are all made before any script runs (Game: lua_bind, then the
+        // scripts), so every value type is bound by then.
+        inline void pushValueCopies(lua_State* L) {
+            static const char key = 0;
+            if (lua_rawgetp(L, LUA_REGISTRYINDEX, &key) == LUA_TTABLE) return;
+            lua_pop(L, 1);
+            lua_newtable(L);
+            const int copies = lua_gettop(L);
+            addReferenceMetatables<sf::Vector2f>(L, copies);
+            addReferenceMetatables<sf::Vector2i>(L, copies);
+            addReferenceMetatables<sf::Vector2u>(L, copies);
+            addReferenceMetatables<sf::Vector3f>(L, copies);
+            addReferenceMetatables<sf::FloatRect>(L, copies);
+            addReferenceMetatables<sf::IntRect>(L, copies);
+            addReferenceMetatables<sf::Angle>(L, copies);
+            addReferenceMetatables<sf::Color>(L, copies);
+            addReferenceMetatables<sf::Vertex>(L, copies);
+            addReferenceMetatables<sf::Sprite>(L, copies);
+            lua_pushvalue(L, copies);
+            lua_rawsetp(L, LUA_REGISTRYINDEX, &key);
+        }
+
+        // the value at `index` (an absolute index), replaced by a copy when it is a
+        // reference to one of the value types
+        inline void copyIfReference(lua_State* L, const int index) {
+            if (lua_type(L, index) != LUA_TUSERDATA || !lua_getmetatable(L, index)) return;
+            pushValueCopies(L);
+            lua_insert(L, -2);
+            lua_rawget(L, -2);
+            const auto* copy = static_cast<const CopyFunction*>(lua_touserdata(L, -1));
+            lua_pop(L, 2);
+            if (copy) (*copy)(L, index);
+        }
+
+        // Pushes a userdata that sol takes for a T& to `target`. There is one per type in
+        // each Lua state, pointed again on every use, so a read makes no garbage. It never
+        // reaches a script: it is only indexed, or handed to a C++ method as self, right
+        // after it was pointed (sol reads the pointer out of it before the method runs).
+        template<typename T>
+        void pushTarget(lua_State* L, T* target) {
+            static const char key = 0;
+            if (lua_rawgetp(L, LUA_REGISTRYINDEX, &key) == LUA_TUSERDATA) {
+                *static_cast<T**>(sol::detail::align_usertype_pointer(lua_touserdata(L, -1))) = target;
+                return;
+            }
+            lua_pop(L, 1);
+            sol::stack::push(L, target);
+            lua_pushvalue(L, -1);
+            lua_rawsetp(L, LUA_REGISTRYINDEX, &key);
+        }
+
+        // a method found on a reference's target, called on the live target. Upvalues: the
+        // reference, the method. Arguments: the reference (from ref:method(...)), the rest.
+        // Wrapped in sol's trampoline, which turns a stale reference's throw into a Lua error.
+        template<typename Ref>
+        int callOnTarget(lua_State* L) {
+            const int top = lua_gettop(L);
+            auto* target = &sol::stack::get<const Ref&>(L, lua_upvalueindex(1)).get();
+            lua_pushvalue(L, lua_upvalueindex(2));
+            pushTarget(L, target);
+            for (int index = 2; index <= top; ++index) lua_pushvalue(L, index);
+            lua_call(L, std::max(top, 1), LUA_MULTRET);
+            const int results = lua_gettop(L) - top;
+            for (int index = top + 1; index <= lua_gettop(L); ++index) copyIfReference(L, index);
+            return results;
+        }
+
+        // __index for a reference: the field of the live target (1: the reference, 2: the
+        // key). Reached only for keys the reference type doesn't have itself (is_valid...).
+        // A stale reference throws in get(), which sol's trampoline turns into a Lua error.
+        template<typename Ref>
+        int indexLive(lua_State* L) {
+            auto* target = &sol::stack::get<const Ref&>(L, 1).get();
+            pushTarget(L, target);
+            lua_pushvalue(L, 2);
+            lua_gettable(L, -2);
+            lua_remove(L, -2);
+            if (lua_type(L, -1) == LUA_TFUNCTION) {
+                lua_pushvalue(L, 1);
+                lua_insert(L, -2);
+                lua_pushcclosure(L, &sol::detail::static_trampoline<&callOnTarget<Ref>>, 2);
+                return 1;
+            }
+            copyIfReference(L, lua_gettop(L));
+            return 1;
+        }
+
+        // __newindex for a reference (1: the reference, 2: the key, 3: the value)
+        template<typename Ref>
+        int newIndexLive(lua_State* L) {
+            auto* target = &sol::stack::get<const Ref&>(L, 1).get();
+            pushTarget(L, target);
+            lua_pushvalue(L, 2);
+            lua_pushvalue(L, 3);
+            lua_settable(L, -3);
+            return 0;
         }
 
         // __index and __newindex for a reference (ComponentRef, PartRef): each access finds
         // the target again through ref.get(), reads or writes it, and copies value types.
         template<typename Ref>
         void bind_live_access(sol::usertype<Ref>& refType) {
-            refType[sol::meta_function::index] =
-                [](const Ref& ref, sol::object key, sol::this_state state) -> sol::object {
-                    sol::state_view view(state);
-                    sol::userdata target = sol::make_object(view, &ref.get()).template as<sol::userdata>();
-                    sol::object value = target[key];
-                    if (value.get_type() == sol::type::function) {
-                        // a method: call it on the live target instead of on the proxy
-                        auto method = value.as<sol::protected_function>();
-                        return sol::make_object(view,
-                            [ref, method](sol::variadic_args args, sol::this_state callState) mutable {
-                                std::vector<sol::object> rest;
-                                for (std::size_t index = 1; index < args.size(); ++index) {
-                                    rest.push_back(args.get<sol::object>(static_cast<int>(index)));
-                                }
-                                auto result = method(&ref.get(), sol::as_args(rest));
-                                if (!result.valid()) {
-                                    const sol::error error = result;
-                                    throw std::runtime_error(error.what());
-                                }
-                                sol::state_view callView(callState);
-                                sol::variadic_results values;
-                                for (auto&& item : result) {
-                                    values.push_back(copyIfValueType(callView, item.template get<sol::object>()));
-                                }
-                                return values;
-                            });
-                    }
-                    return copyIfValueType(view, value);
-                };
-            refType[sol::meta_function::new_index] =
-                [](const Ref& ref, sol::object key, sol::object value, sol::this_state state) {
-                    sol::state_view view(state);
-                    sol::userdata target = sol::make_object(view, &ref.get()).template as<sol::userdata>();
-                    target[key] = value;
-                };
+            refType[sol::meta_function::index] = &indexLive<Ref>;
+            refType[sol::meta_function::new_index] = &newIndexLive<Ref>;
         }
     }
 

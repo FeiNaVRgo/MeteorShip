@@ -47,6 +47,18 @@ namespace ms::engine::utility {
         return {center - size / 2.f, size};
     }
 
+    // a.findIntersection(b).has_value() for rectangles whose sizes aren't negative, without
+    // making the intersection: for the loops that test many pairs (collision, the quadtree)
+    [[nodiscard]] constexpr bool overlaps(const sf::FloatRect& a, const sf::FloatRect& b) {
+        const float left = a.position.x > b.position.x ? a.position.x : b.position.x;
+        const float top = a.position.y > b.position.y ? a.position.y : b.position.y;
+        const float aRight = a.position.x + a.size.x;
+        const float bRight = b.position.x + b.size.x;
+        const float aBottom = a.position.y + a.size.y;
+        const float bBottom = b.position.y + b.size.y;
+        return left < (aRight < bRight ? aRight : bRight) && top < (aBottom < bBottom ? aBottom : bBottom);
+    }
+
     // the smallest rectangle around every point; empty at the origin for no points
     template<std::ranges::input_range Points>
         requires std::convertible_to<std::ranges::range_value_t<Points>, sf::Vector2f>

@@ -12,6 +12,7 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/Utility/Math.h"
 
 namespace ms::engine::systems {
     struct EntityBounds {
@@ -129,7 +130,7 @@ namespace ms::engine::systems {
         // Like insert(), but skips the whole-tree remove() walk. Only valid when the
         // entity is not in the tree yet, e.g. right after reset().
         void insertNew(const ecs::Entity entity, const sf::FloatRect& bounds) {
-            if (nodes[0].bounds.findIntersection(bounds)) {
+            if (utility::overlaps(nodes[0].bounds, bounds)) {
                 insert({entity, bounds}, 0);
             }
         }
@@ -213,7 +214,7 @@ namespace ms::engine::systems {
             }
             const int firstChild = nodes[index].firstChild;
             for (int child = 0; child < 4; ++child) {
-                if (nodes[firstChild + child].bounds.findIntersection(entity.bounds)) {
+                if (utility::overlaps(nodes[firstChild + child].bounds, entity.bounds)) {
                     insert(entity, firstChild + child);
                 }
             }
@@ -233,7 +234,7 @@ namespace ms::engine::systems {
             toDistribute.swap(node.entities);
             for (const auto& entity : toDistribute) {
                 for (int child = 0; child < 4; ++child) {
-                    if (nodes[firstChild + child].bounds.findIntersection(entity.bounds)) {
+                    if (utility::overlaps(nodes[firstChild + child].bounds, entity.bounds)) {
                         insert(entity, firstChild + child);
                     }
                 }
@@ -287,9 +288,9 @@ namespace ms::engine::systems {
 
         void query(const sf::FloatRect& bounds, const std::size_t index, std::vector<ecs::Entity>& result) const {
             const auto& node = nodes[index];
-            if (!node.bounds.findIntersection(bounds)) return;
+            if (!utility::overlaps(node.bounds, bounds)) return;
             for (const auto& entry : node.entities) {
-                if (entry.bounds.findIntersection(bounds)) result.push_back(entry.entity);
+                if (utility::overlaps(entry.bounds, bounds)) result.push_back(entry.entity);
             }
             if (node.isLeaf()) return;
             for (int child = 0; child < 4; ++child) query(bounds, node.firstChild + child, result);
@@ -306,7 +307,7 @@ namespace ms::engine::systems {
         void queryCircle(const sf::FloatRect& box, const sf::Vector2f point, const float radius,
                          const std::size_t index, std::vector<ecs::Entity>& result) const {
             const auto& node = nodes[index];
-            if (!node.bounds.findIntersection(box)) return;
+            if (!utility::overlaps(node.bounds, box)) return;
             for (const auto& [entity, bounds] : node.entities) {
                 const sf::Vector2f closest{
                     std::clamp(point.x, bounds.position.x, bounds.position.x + bounds.size.x),

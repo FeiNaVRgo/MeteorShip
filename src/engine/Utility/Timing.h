@@ -28,7 +28,12 @@ namespace ms::engine::utility {
     // different simulation rate is a different type, not a runtime setting.
     //   FixedTimestep<1.f / 60.f> clock;
     //   clock.run(frameTime, [&](float dt) { simulate(dt); return keepGoing; });
-    template<float Step, float MaxFrameTime = 0.25f>
+    //
+    // The cap is what a frame may make up: 0.1 s is 6 steps of 1/60. When steps cost
+    // more than they cover (a busy fight in a debug build), every frame runs the most
+    // steps it may and the game runs slower than real time; a small cap keeps those
+    // frames short. With 0.25 s (15 steps) such a fight dropped to 4 fps.
+    template<float Step, float MaxFrameTime = 0.1f>
         requires(Step > 0.f && MaxFrameTime >= Step)
     class FixedTimestep {
         float accumulator = 0.f;

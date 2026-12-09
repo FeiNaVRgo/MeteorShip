@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <tuple>
 
 #include <SFML/Graphics/Color.hpp>
 #include <sol/sol.hpp>
@@ -43,7 +44,12 @@ namespace {
                 "color", &Paint::color,
                 "width", &Paint::width,
                 // a method handing back a reference into the component
-                "color_ref", [](Paint& paint) -> sf::Color& { return paint.color; });
+                "color_ref", [](Paint& paint) -> sf::Color& { return paint.color; },
+                // a method with arguments and two results
+                "widen", [](Paint& paint, const float by, const float times) {
+                    paint.width = (paint.width + by) * times;
+                    return std::make_tuple(paint.width, paint.color.r);
+                });
             lua.new_usertype<Brush>("Brush", sol::constructors<sol::types<>>(), "uses", &Brush::uses);
 
             auto ecsType = lua.new_usertype<engine::ecs::ECS>("ECS", sol::no_constructor,
@@ -126,4 +132,42 @@ TEST(lua_part_references_survive_pool_moves_and_go_stale_safely) {
     world.ecs.removeComponent<Brush>(entity);
     CHECK(!world.run("return head:is_valid()")->as<bool>());
     CHECK(!world.run("return head.width").has_value());
+}
+
+TEST(lua_references_to_different_entities_read_their_own_component) {
+    // every read of one component type goes through one shared target in the Lua state,
+    // pointed again for each read
+    LuaWorld world;
+    const auto first = world.ecs.createEntity();
+    const auto second = world.ecs.createEntity();
+    world.ecs.addComponent<Paint>(first, Paint{.width = 3.f});
+    world.ecs.addComponent<Paint>(second, Paint{.width = 4.f});
+    world.lua["a"] = first;
+    world.lua["b"] = second;
+    CHECK(world.number(R"(
+        local ra, rb = ecs:get_paint(a), ecs:get_paint(b)
+        local sum = 0
+        for i = 1, 10 do sum = sum + ra.width * 10 + rb.width end
+        rb.width = 6
+        return sum + ra.width * 1000 + rb.width * 100)") == 340.0 + 3000.0 + 600.0);
+    CHECK(world.ecs.getComponent<Paint>(first).width == 3.f);
+    CHECK(world.ecs.getComponent<Paint>(second).width == 6.f);
+}
+
+TEST(lua_methods_through_a_reference_get_their_arguments_and_results) {
+    LuaWorld world;
+    const auto entity = world.ecs.createEntity();
+    world.ecs.addComponent<Paint>(entity, Paint{.width = 2.f});
+    world.lua["e"] = entity;
+    CHECK(world.number(R"(
+        local width, red = ecs:get_paint(e):widen(1, 4)
+        return width * 10 + red)") == 121.0);
+    CHECK(world.ecs.getComponent<Paint>(entity).width == 12.f);
+    // a method kept past its component's removal raises an error instead of running
+    CHECK(world.run("late = ecs:get_paint(e); late_widen = late.widen").has_value());
+    world.ecs.removeComponent<Paint>(entity);
+    CHECK(!world.run("return late_widen(late, 1, 1)").has_value());
+    CHECK(!world.run("return late:widen(1, 1)").has_value());
+    CHECK(!world.run("return late.width").has_value());
+    CHECK(!world.run("late.width = 5").has_value());
 }
