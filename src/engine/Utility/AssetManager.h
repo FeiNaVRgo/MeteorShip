@@ -8,7 +8,8 @@
 // assets/shaders: name.frag (and optionally name.vert / name.geom) become one program "name".
 // Each sprite sheet gets a normal map for lighting: <sheet>_n.png next to it, the file a
 // sprite's "normal_map" names, or else one made from the sprite's shape ("normal_map":
-// false turns it off).
+// false turns it off). Each sprite texture and normal map also gets a RotSprite copy,
+// FineScale times bigger, that the pixel grid draws turned sprites from (fineTexture).
 
 #include <cstddef>
 #include <filesystem>
@@ -52,6 +53,11 @@ namespace ms::engine::utility {
         const sf::Texture& textureFor(const std::string& sheetName, const std::filesystem::path& file);
         // the sprites made by addSprite, which may be made again
         std::unordered_set<std::string, StringHash, std::equal_to<>> drawnSprites;
+        // fineTexture's copies, by the texture they were made from
+        std::unordered_map<const sf::Texture*, sf::Texture> fineMap;
+        // (Re)makes the fine copies of a sprite texture, whose pixels are `image`, and of
+        // its normal map, which follows the texture's choices so the two still line up.
+        void makeFine(const sf::Texture& texture, const sf::Image& image, const sf::Texture* normals);
 
     public:
         StringMap<sf::Shader> shaderMap;
@@ -76,6 +82,15 @@ namespace ms::engine::utility {
         // already a sprite or texture loaded from a file, or the image is empty.
         const graphics::AnimatedSprite& addSprite(const std::string& name, const sf::Image& image,
                                                   bool normalMap = true);
+
+        // how many times bigger fineTexture's copies are
+        static constexpr unsigned FineScale = 8;
+        // A sprite texture (or a sprite's normal map) blown up FineScale times with
+        // Scale2x, three times over: the first half of RotSprite. Diagonal edges come out
+        // smooth and one-pixel outlines stay whole, so reading it at one point per grid
+        // pixel (RenderPipeline.h) turns a sprite without breaking its lines. nullptr for
+        // textures that aren't a sprite's, or would be too big.
+        [[nodiscard]] const sf::Texture* fineTexture(const sf::Texture& texture) const;
 
         [[nodiscard]] const graphics::AnimatedSprite* findSprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture* findTexture(std::string_view name) const;

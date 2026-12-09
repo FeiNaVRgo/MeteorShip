@@ -7,6 +7,7 @@
 // settings.json on top; see Game::applyGraphicsSettings and SHADERS.md.
 
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 #include "game/Content/ActionTable.h"
@@ -23,6 +24,9 @@ namespace ms::content {
     struct Look {
         engine::graphics::RenderPipeline::Settings settings;
         std::vector<EffectSpec> post; // "post": screen effects that run all the time
+        // "sky": the shader that draws space behind the world (graphics/Starfield.h); without
+        // one, plain points
+        std::optional<EffectSpec> sky;
         PickupsLook pickups;
     };
 

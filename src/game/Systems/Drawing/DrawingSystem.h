@@ -26,13 +26,17 @@
 #include "engine/ECS/World.h"
 #include "engine/Graphics/DebugDraw.h"
 #include "engine/Graphics/RenderPipeline.h"
+#include "engine/Utility/AssetManager.h"
+#include "game/Game.h"
 #include "game/Systems/Drawing/GravityLensDrawing.h"
 #include "game/Systems/Queries.h"
 
 namespace ms::systems {
-    // Draws the gravity lenses (GravityLensDrawing.h), every Drawable (the background
-    // ones first), health bars over damaged enemies, and with F1 the bounding boxes,
-    // collision outlines, hitboxes and quadtree.
+    // Draws the gravity lenses (GravityLensDrawing.h) into space, then onto the pixel
+    // grid (RenderPipeline.h) every Drawable (the background ones first), health bars
+    // over damaged enemies, and with F1 the bounding boxes, collision outlines,
+    // hitboxes and quadtree. Sprites are drawn from their RotSprite copy when they
+    // have one (AssetManager::fineTexture), so they turn cleanly on the grid.
     class DrawingSystem : public engine::ecs::System {
         // The sprite's colour this frame, from its "tint" and "blink" effects
         // (actions.json: the hit flash, and the ship blinking while it can't be hurt).
@@ -94,22 +98,61 @@ namespace ms::systems {
             return {scale(color.r), scale(color.g), scale(color.b), color.a};
         }
 
+        // `sprite` read from `fine`, its RotSprite copy: the quad sf::Sprite draws, with
+        // texture coordinates FineScale times bigger
+        static void drawFine(sf::RenderTarget& target, const sf::Sprite& sprite, const sf::Texture& fine,
+                             sf::RenderStates states) {
+            constexpr float scale = static_cast<float>(engine::utility::AssetManager::FineScale);
+            const sf::FloatRect rect(sprite.getTextureRect());
+            const sf::Vector2f size{std::abs(rect.size.x), std::abs(rect.size.y)};
+            const float left = rect.position.x * scale;
+            const float top = rect.position.y * scale;
+            const float right = (rect.position.x + rect.size.x) * scale;
+            const float bottom = (rect.position.y + rect.size.y) * scale;
+            const sf::Color color = sprite.getColor();
+            const sf::Vertex quad[4] = {{{0.f, 0.f}, color, {left, top}},
+                                        {{0.f, size.y}, color, {left, bottom}},
+                                        {{size.x, 0.f}, color, {right, top}},
+                                        {size, color, {right, bottom}}};
+            states.transform *= sprite.getTransform();
+            states.texture = &fine;
+            target.draw(quad, 4, sf::PrimitiveType::TriangleStrip, states);
+        }
+
+        // the sprite, from its RotSprite copy when it has one
+        static void drawSprite(sf::RenderTarget& target, const sf::Sprite& sprite, const sf::Texture* fine,
+                               const sf::RenderStates& states) {
+            if (fine) {
+                drawFine(target, sprite, *fine, states);
+            } else {
+                target.draw(sprite, states);
+            }
+        }
+
         // Writes the sprite's normal map, turned with the entity, into the normal buffer.
-        static void drawNormals(engine::graphics::RenderPipeline& pipeline, const engine::components::Transform& transform,
+        // With RotSprite copies of both the sprite and its normal map, from those.
+        static void drawNormals(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
+                                const engine::components::Transform& transform,
                                 engine::graphics::AnimatedSprite& animated, const sf::RenderStates& placed) {
             auto* encoder = pipeline.normalEncoder();
             auto& sprite = animated.sprite;
             const sf::Texture& albedo = sprite.getTexture();
+            const sf::Texture* fineAlbedo = assets.fineTexture(albedo);
+            const sf::Texture* fineNormals = fineAlbedo ? assets.fineTexture(*animated.normalMap) : nullptr;
             const float angle = transform.getRotation().asRadians();
             const sf::Vector2f scale = transform.getScale();
             encoder->setUniform("source", sf::Shader::CurrentTexture);
-            encoder->setUniform("albedo", albedo);
+            encoder->setUniform("albedo", fineNormals ? *fineAlbedo : albedo);
             encoder->setUniform("rotation", sf::Vector2f(std::cos(angle), std::sin(angle)));
             encoder->setUniform("flip", sf::Vector2f(scale.x < 0.f ? -1.f : 1.f, scale.y < 0.f ? -1.f : 1.f));
             encoder->setUniform("depth", animated.normalDepth * std::clamp(pipeline.settings.normalStrength, 0.f, 2.f));
             sf::RenderStates states;
             states.transform = placed.transform;
             states.shader = encoder;
+            if (fineNormals) {
+                drawFine(pipeline.normals(), sprite, *fineNormals, states);
+                return;
+            }
             sprite.setTexture(*animated.normalMap, false);
             pipeline.normals().draw(sprite, states);
             sprite.setTexture(albedo, false);
@@ -120,9 +163,10 @@ namespace ms::systems {
         // emissive buffer, which is what blooms. An entity with ShaderEffects is drawn
         // (both times) through its current shader. Sprites that don't glow write their
         // normals for lighting.
-        static void drawEntities(engine::graphics::RenderPipeline& pipeline, engine::ecs::ECS& ecs, const bool background) {
+        static void drawEntities(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
+                                 engine::ecs::ECS& ecs, const bool background) {
             using engine::graphics::RenderPipeline;
-            auto& scene = pipeline.scene();
+            auto& scene = pipeline.objects();
             auto& emissive = pipeline.emissive();
             const float time = pipeline.time();
             const bool normals = pipeline.usingNormals();
@@ -169,10 +213,11 @@ namespace ms::systems {
                     const sf::Color normal = sprite.getColor();
                     const sf::Color color = tint(ecs, entity, drawable, normal);
                     if (color != normal) sprite.setColor(color);
-                    scene.draw(sprite, states);
+                    const sf::Texture* fine = assets.fineTexture(sprite.getTexture());
+                    drawSprite(scene, sprite, fine, states);
                     // light sources (anything that glows) aren't shaded
                     if (normals && glow <= 0.f && drawable.sprite->normalMap) {
-                        drawNormals(pipeline, transform, *drawable.sprite, states);
+                        drawNormals(pipeline, assets, transform, *drawable.sprite, states);
                     }
                     // a tint (the hit flash) makes it glow too, even if it doesn't otherwise
                     const float brightness = drawable.tintFor > 0.f
@@ -180,7 +225,7 @@ namespace ms::systems {
                         : glow;
                     if (brightness > 0.f) {
                         sprite.setColor(dimmed(color, brightness / RenderPipeline::GlowHeadroom));
-                        emissive.draw(sprite, glowStates);
+                        drawSprite(emissive, sprite, fine, glowStates);
                     }
                     sprite.setColor(normal);
                 });
@@ -247,14 +292,15 @@ namespace ms::systems {
         void render() override {
             auto& world = getWorld();
             auto& pipeline = world.getRenderPipeline();
-            auto& scene = pipeline.scene();
-            // gravity lenses bend the starfield behind them before anything lies on it,
-            // then big bodies go under everything else
+            const auto& assets = world.getGame().getAssetManager();
+            auto& objects = pipeline.objects();
+            // gravity lenses bend the starfield behind them (in space, before anything
+            // lies on it), then big bodies go under everything else
             drawGravityLenses(world);
-            drawEntities(pipeline, world.getECS(), true);
-            drawEntities(pipeline, world.getECS(), false);
-            drawHealthBars(scene, world.getECS());
-            if (world.debugDraw) drawDebug(scene, world);
+            drawEntities(pipeline, assets, world.getECS(), true);
+            drawEntities(pipeline, assets, world.getECS(), false);
+            drawHealthBars(objects, world.getECS());
+            if (world.debugDraw) drawDebug(objects, world);
         }
     };
 }

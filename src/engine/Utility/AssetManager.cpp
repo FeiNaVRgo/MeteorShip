@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,72 @@
 
 namespace ms::engine::utility {
     namespace {
+        // Scale2x three times over, as indices into the original image: the result's
+        // pixel i (8x the size, row by row) shows the original's pixel result[i]. Each
+        // pass splits every pixel in four and gives a corner the colour of the two
+        // neighbours beside it when those agree and the other two don't: a diagonal edge
+        // runs through that corner. Diagonals come out smooth instead of stair-stepped,
+        // and outlines one pixel wide stay joined. Edges repeat the border pixels.
+        std::vector<std::uint32_t> scale2xThrice(const sf::Image& image) {
+            const std::uint8_t* pixels = image.getPixelsPtr();
+            // what is compared: the colour, with every fully see-through pixel the same
+            const auto colorOf = [pixels](const std::uint32_t index) -> std::uint32_t {
+                const std::uint8_t* p = pixels + static_cast<std::size_t>(index) * 4;
+                if (p[3] == 0) return 0;
+                return static_cast<std::uint32_t>(p[0]) << 24 | static_cast<std::uint32_t>(p[1]) << 16 |
+                       static_cast<std::uint32_t>(p[2]) << 8 | p[3];
+            };
+            int width = static_cast<int>(image.getSize().x);
+            int height = static_cast<int>(image.getSize().y);
+            std::vector<std::uint32_t> current(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+            std::iota(current.begin(), current.end(), 0u);
+            for (int pass = 0; pass < 3; ++pass) {
+                std::vector<std::uint32_t> next(current.size() * 4);
+                const auto at = [&](const int x, const int y) {
+                    return current[static_cast<std::size_t>(std::clamp(y, 0, height - 1)) * static_cast<std::size_t>(width) +
+                                   static_cast<std::size_t>(std::clamp(x, 0, width - 1))];
+                };
+                const auto put = [&](const int x, const int y, const std::uint32_t index) {
+                    next[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 2 + static_cast<std::size_t>(x)] = index;
+                };
+                for (int y = 0; y < height; ++y) {
+                    for (int x = 0; x < width; ++x) {
+                        const std::uint32_t e = at(x, y);
+                        const std::uint32_t d = at(x - 1, y);
+                        const std::uint32_t f = at(x + 1, y);
+                        const std::uint32_t b = at(x, y - 1);
+                        const std::uint32_t h = at(x, y + 1);
+                        const std::uint32_t cb = colorOf(b), cd = colorOf(d), cf = colorOf(f), ch = colorOf(h);
+                        std::uint32_t e0 = e, e1 = e, e2 = e, e3 = e;
+                        if (cb != ch && cd != cf) {
+                            if (cd == cb) e0 = d;
+                            if (cb == cf) e1 = f;
+                            if (cd == ch) e2 = d;
+                            if (ch == cf) e3 = f;
+                        }
+                        put(2 * x, 2 * y, e0);
+                        put(2 * x + 1, 2 * y, e1);
+                        put(2 * x, 2 * y + 1, e2);
+                        put(2 * x + 1, 2 * y + 1, e3);
+                    }
+                }
+                width *= 2;
+                height *= 2;
+                current = std::move(next);
+            }
+            return current;
+        }
+
+        // `image` with its pixels picked by `fine` (scale2xThrice)
+        sf::Image fineCopy(const sf::Image& image, const std::vector<std::uint32_t>& fine, const sf::Vector2u fineSize) {
+            const std::uint8_t* pixels = image.getPixelsPtr();
+            std::vector<std::uint8_t> bytes(fine.size() * 4);
+            for (std::size_t i = 0; i < fine.size(); ++i) {
+                std::copy_n(pixels + static_cast<std::size_t>(fine[i]) * 4, 4, bytes.data() + i * 4);
+            }
+            return sf::Image(fineSize, bytes.data());
+        }
+
         // Box blur, `radius` pixels each way, edges clamped.
         std::vector<float> blurred(const std::vector<float>& values, const unsigned width, const unsigned height,
                                    const int radius) {
@@ -270,6 +337,10 @@ namespace ms::engine::utility {
                 sprite.get("frame_duration", 0.1f), sprite.get("loop", true));
             animated.normalMap = normalMapFor(sheetName, path.parent_path(), texture, sprite);
             animated.normalDepth = sprite.nonNegative("normal_depth", 1.f);
+            // once per sheet (its sprites share it), or again when this one brings the normal map
+            if (!fineMap.contains(&texture) || (animated.normalMap && !fineMap.contains(animated.normalMap))) {
+                makeFine(texture, texture.copyToImage(), animated.normalMap);
+            }
             spriteMap.try_emplace(name, std::move(animated));
         }
     }
@@ -293,6 +364,7 @@ namespace ms::engine::utility {
             }
             normals = &made;
         }
+        makeFine(texture, image, normals);
         graphics::AnimatedSprite sprite(texture, sf::IntRect({0, 0}, sf::Vector2i(size)), 1, std::nullopt);
         sprite.normalMap = normals;
         if (const auto found = spriteMap.find(name); found != spriteMap.end()) {
@@ -300,6 +372,35 @@ namespace ms::engine::utility {
             return found->second;
         }
         return spriteMap.emplace(name, std::move(sprite)).first->second;
+    }
+
+    void AssetManager::makeFine(const sf::Texture& texture, const sf::Image& image, const sf::Texture* normals) {
+        const sf::Vector2u size = image.getSize();
+        const sf::Vector2u fineSize = size * FineScale;
+        const auto drop = [&] {
+            fineMap.erase(&texture);
+            if (normals) fineMap.erase(normals);
+        };
+        if (size.x == 0 || size.y == 0 || std::max(fineSize.x, fineSize.y) > sf::Texture::getMaximumSize()) {
+            drop();
+            return;
+        }
+        const auto fine = scale2xThrice(image);
+        if (!fineMap[&texture].loadFromImage(fineCopy(image, fine, fineSize))) {
+            logging::warn("could not make the {}x{} RotSprite copy of a sprite; it turns without it", fineSize.x, fineSize.y);
+            drop();
+            return;
+        }
+        if (!normals) return;
+        const sf::Image normalImage = normals->copyToImage();
+        if (normalImage.getSize() != size || !fineMap[normals].loadFromImage(fineCopy(normalImage, fine, fineSize))) {
+            fineMap.erase(normals);
+        }
+    }
+
+    const sf::Texture* AssetManager::fineTexture(const sf::Texture& texture) const {
+        const auto found = fineMap.find(&texture);
+        return found == fineMap.end() ? nullptr : &found->second;
     }
 
     const graphics::AnimatedSprite* AssetManager::findSprite(const std::string_view name) const {

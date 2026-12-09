@@ -3,7 +3,10 @@
 
 // The world is drawn off screen and then combined onto the window:
 //
-//   scene    <- everything, as before (starfield, ships, bullets, effects)
+//   scene    <- space itself, at full resolution: the starfield and the lenses that
+//               bend it. Its alpha stays 0, which marks empty space
+//   objects  <- ships, bullets, rocks, effects, health bars: everything else, on the
+//               pixel grid (below), premultiplied, transparent where nothing is
 //   emissive <- a second copy of whatever glows (bullets, explosions, hit flashes),
 //               drawn additively, so it is also the bloom's input. It holds glow / 4
 //               (GlowHeadroom), so a tiny bullet can glow up to 4x brighter than its
@@ -17,8 +20,19 @@
 //               up again (dual-filter blur), which gives wide, soft glows cheaply. The
 //               tight levels weigh more than the wide ones, so small things get a
 //               visible halo and big explosions don't wash the screen out
-//   window   <- composite.frag: scene * (light + sun) + emissive + bloom, a light
-//               vignette, then every running screen effect (shockwave, ...) in turn
+//   window   <- composite.frag: (objects over scene) * (light + sun) + emissive +
+//               bloom, a light vignette, then every running screen effect
+//               (shockwave, ...) in turn
+//
+// The pixel grid: objects, emissive, normals, light and bloom are drawn at 1 /
+// Settings::pixelSize of the window's resolution, through pixelCamera(): the camera
+// with its centre snapped to the grid, so the grid's pixels stay put in the world.
+// The composite reads them one grid pixel at a time (nearest, never blended between
+// pixels), so a turned sprite is redrawn on the grid instead of showing turned
+// pixels (for sprites drawn at scale pixelSize; scaled-up ones still show bigger
+// pixels). It slides the grid by whatever the snapping left over, so the camera still
+// moves smoothly. Sprites give the grid their RotSprite copy
+// (AssetManager::fineTexture) to read from.
 //
 // Settings holds both the art direction (assets/effects/look.json) and the player's
 // choices (the graphics settings page, settings.json); Game::applyGraphicsSettings
@@ -82,6 +96,11 @@ namespace ms::engine::graphics {
             float sunHeight = 0.8f;        // 0 = grazing, higher = from overhead
 
             bool screenEffects = true;     // shockwaves, flashes, ... from actions and Lua
+
+            // How many screen pixels wide one grid pixel is (1..8). A sprite at scale
+            // pixelSize shows each of its pixels as exactly one grid pixel. 1 = the
+            // grid is the screen's own pixels.
+            int pixelSize = 1;
         };
 
         Settings settings;
@@ -89,12 +108,17 @@ namespace ms::engine::graphics {
         // looks up the post-processing shaders; call after the assets are loaded
         void init(utility::AssetManager& assets);
 
-        // Sizes the targets to `size`, clears them (the scene to settings.backgroundColor,
-        // the emissive buffer to black, the normals to flat, the lights) and gives them
-        // the camera. False when the window has no area (minimised); draw nothing then.
+        // Sizes the targets to `size` (the pixel grid's to a pixelSize-th of it), clears
+        // them (the scene to settings.backgroundColor, the objects and emissive buffer to
+        // transparent, the normals to flat, the lights), and gives the scene the camera
+        // and the rest pixelCamera(). False when the window has no area (minimised);
+        // draw nothing then.
         bool begin(sf::Vector2u size, const sf::View& camera);
 
+        // space itself, full resolution, through camera(); keep its alpha at 0
         [[nodiscard]] sf::RenderTarget& scene() { return sceneTarget; }
+        // everything that isn't space, on the pixel grid, through pixelCamera()
+        [[nodiscard]] sf::RenderTarget& objects() { return objectTarget; }
         [[nodiscard]] sf::RenderTarget& emissive() { return emissiveTarget; }
         // where sprites write their normals; only drawn into when usingNormals()
         [[nodiscard]] sf::RenderTarget& normals() { return normalTarget; }
@@ -102,6 +126,8 @@ namespace ms::engine::graphics {
         // draws a sprite's normal map into normals(), see normal_encode.frag
         [[nodiscard]] sf::Shader* normalEncoder() const { return normalShader; }
         [[nodiscard]] const sf::View& camera() const { return cameraView; }
+        // the camera snapped to the pixel grid and a grid pixel wider on each side
+        [[nodiscard]] const sf::View& pixelCamera() const { return gridView; }
 
         // A copy of what has been drawn into the scene so far, for a shader that draws over
         // the scene while reading what lies under it (a black hole's lens bending the stars
@@ -157,10 +183,12 @@ namespace ms::engine::graphics {
     private:
         static constexpr std::size_t BloomLevels = 5;
 
-        sf::RenderTexture sceneTarget;
+        sf::RenderTexture sceneTarget;   // full size
+        // the pixel grid: gridSize, through gridView
+        sf::RenderTexture objectTarget;
         sf::RenderTexture emissiveTarget;
-        sf::RenderTexture lightTarget;  // full size with normal maps, else half
-        sf::RenderTexture normalTarget; // full size
+        sf::RenderTexture lightTarget;  // the grid's size with normal maps, else half
+        sf::RenderTexture normalTarget;
         // bloomChain[i] is 1 / 2^(i+1) of the window size and holds the down pass;
         // upChain[i] is the same size and holds level i plus every smaller one, blurred
         std::array<sf::RenderTexture, BloomLevels> bloomChain;
@@ -173,8 +201,12 @@ namespace ms::engine::graphics {
         sf::Shader* lightShader = nullptr;
         sf::Shader* normalShader = nullptr;
         sf::Vector2u size{};
+        sf::Vector2u gridSize{};
         bool fullResolutionLights = false;
         sf::View cameraView;
+        sf::View gridView;
+        // screen uv (0..1, y up) -> uv on the grid's targets: uv * (x, y) + (z, w)
+        sf::Glsl::Vec4 gridMap{1.f, 1.f, 0.f, 0.f};
         DebugView view = DebugView::Final;
         std::size_t nextSnapshot = 0; // which of postTargets snapshotScene copies into
 
@@ -183,8 +215,10 @@ namespace ms::engine::graphics {
         int nextEffectId = 1;
         float clock = 0.f;
 
-        bool resize(sf::Vector2u newSize);
+        bool resize(sf::Vector2u newSize, sf::Vector2u newGridSize);
         bool resizeLights();
+        // the objects drawn over `target`, which shows camera(): the no-shader path
+        void drawObjectsOver(sf::RenderTarget& target);
         void drawLights();
         void blurEmissive();
         void runScreenEffects(sf::RenderTarget& window);

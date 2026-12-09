@@ -7,8 +7,11 @@
   "background_light": 0.0,
   "glow_strength": 0.5,
   "light_height": 0.45,
+  "pixel_size": 1,
 
   "sun": { "color": [255, 240, 220], "intensity": 0.35, "angle": 225, "height": 0.8 },
+
+  "sky": { "shader": "starry_sky", "uniforms": {} },
 
   "scrap": { "color": [255, 205, 70], "glow": 1.5 },
   "loot": { "glow": 1.5 },

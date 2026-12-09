@@ -3,7 +3,15 @@
 // (1 - exp(-x)) scaled by how much room the pixel has left below white, so bright
 // overlaps glow instead of clipping to flat white. The glow and light buffers hold
 // value / headroom (see RenderPipeline.h).
-uniform sampler2D scene;
+//
+// Space (scene) is full resolution. Everything else is on the pixel grid and is read
+// one grid pixel at a time, at that pixel's centre, so each art pixel comes out one
+// flat square whatever the sprite's angle; only the bloom and the lights on empty
+// space are read smoothly.
+uniform sampler2D scene;       // space, alpha 0
+uniform sampler2D objects;     // everything else on the grid, premultiplied
+uniform vec4 gridMap;          // screen uv -> grid uv: uv * xy + zw
+uniform vec2 gridSize;         // the grid's targets' size in pixels
 uniform sampler2D emissive;
 uniform sampler2D bloom;
 uniform sampler2D light;
@@ -29,13 +37,16 @@ uniform int view;       // 0 final, 1 scene, 2 emissive, 3 bloom, 4 light, 5 nor
 
 void main() {
     vec2 uv = gl_TexCoord[0].xy;
-    vec4 scenePixel = texture2D(scene, uv);
-    vec3 base = scenePixel.rgb;
-    float solid = scenePixel.a; // 0 = empty space, 1 = something was drawn here
-    vec3 glow = texture2D(emissive, uv).rgb * headroom;
-    vec3 blurred = texture2D(bloom, uv).rgb * headroom;
-    vec3 lightLevel = texture2D(light, uv).rgb * lightHeadroom;
-    vec4 encodedNormal = texture2D(normals, uv);
+    vec2 gridUv = uv * gridMap.xy + gridMap.zw;
+    vec2 cell = (floor(gridUv * gridSize) + 0.5) / gridSize; // this grid pixel's centre
+    vec4 object = texture2D(objects, cell);
+    vec3 base = object.rgb + texture2D(scene, uv).rgb * (1.0 - object.a);
+    float solid = object.a; // 0 = empty space, 1 = something was drawn here
+    vec3 glow = texture2D(emissive, cell).rgb * headroom;
+    vec3 blurred = texture2D(bloom, gridUv).rgb * headroom;
+    // objects take one light level per grid pixel; empty space a smooth one
+    vec3 lightLevel = texture2D(light, solid > 0.0 ? cell : gridUv).rgb * lightHeadroom;
+    vec4 encodedNormal = texture2D(normals, cell);
 
     if (view == 1) { gl_FragColor = vec4(base, 1.0); return; }
     if (view == 2) { gl_FragColor = vec4(1.0 - exp(-glow), 1.0); return; }

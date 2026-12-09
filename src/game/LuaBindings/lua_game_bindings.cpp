@@ -77,7 +77,8 @@ namespace ms::scripting {
             "sun_intensity", &engine::graphics::RenderPipeline::Settings::sunIntensity,
             "sun_angle", &engine::graphics::RenderPipeline::Settings::sunAngle,
             "sun_height", &engine::graphics::RenderPipeline::Settings::sunHeight,
-            "screen_effects", &engine::graphics::RenderPipeline::Settings::screenEffects);
+            "screen_effects", &engine::graphics::RenderPipeline::Settings::screenEffects,
+            "pixel_size", &engine::graphics::RenderPipeline::Settings::pixelSize);
 
         // what the next run is (the menus set it; a script can too, then change to "main"):
         // save file and slot numbered from 1 like their files, 0 for a run that isn't saved

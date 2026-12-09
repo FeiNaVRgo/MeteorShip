@@ -9,6 +9,7 @@ What you can change, and where:
 | what                                                           | where                                    |
 |----------------------------------------------------------------|------------------------------------------|
 | colours, sun, haze, background, always-on post effects        | `assets/effects/look.json`               |
+| the sky: galaxy band, nebulae, stars                           | look.json's `"sky"`, `assets/shaders/sky/starry_sky.frag` |
 | what happens on hits, deaths, shots, pickups, ...              | `assets/effects/actions.json`            |
 | one enemy's, ship's or spell's own effects, light, glow        | its JSON (`"effects"`, `"light"`, `"glow"`) |
 | a sprite sheet's normal map                                    | its `spritesheets_config.json`           |
@@ -20,10 +21,12 @@ What you can change, and where:
 
 `src/engine/Graphics/RenderPipeline.h` has the details. In short:
 
-1. The world is drawn into a **scene** buffer. Anything that glows (`glow` on a sprite:
-   bullets, explosions, loot, hit flashes) is drawn again into an **emissive** buffer.
-   Sprites that don't glow also write their **normals** (which way each pixel's surface
-   faces), turned with the entity.
+1. Space (the sky, and black holes' lenses bending it) is drawn into the **scene**
+   buffer, at full resolution. Everything else (ships, bullets, rocks, effects, health
+   bars) is drawn into the **objects** buffer, on the pixel grid (below). Anything that
+   glows (`glow` on a sprite: bullets, explosions, loot, hit flashes) is drawn again
+   into an **emissive** buffer. Sprites that don't glow also write their **normals**
+   (which way each pixel's surface faces), turned with the entity.
 2. Every `Light` in view is drawn into a **light** buffer as a soft circle, on top of the
    ambient level. With normal maps, a surface facing the light gets more of it.
 3. `composite.frag` combines them. Objects are multiplied by the light, plus the **sun**
@@ -37,6 +40,32 @@ What you can change, and where:
 F2 cycles the screen through the final image, the scene, the glow, the bloom, the
 light buffer and the normals. F3 saves all of them as PNGs to the save folder's
 `screenshots/`.
+
+## The pixel grid
+
+Pixels never turn. The objects, emissive, normal and light buffers are drawn at a
+`pixel_size`-th of the window's resolution (look.json, default 1: the screen's own
+pixels), and the composite reads them one grid pixel at a time, at its centre, never
+blending two. A turned sprite is redrawn onto the grid each frame instead of showing
+tilted squares.
+
+- **Draw sprites at the size they should appear, and keep their scale at
+  `pixel_size`.** With `pixel_size` 1, a sprite at scale 1 keeps every pixel and turns
+  cleanly. A sprite scaled up (loot at 2, the dreadnought at 3, explosions up to 7)
+  shows bigger pixels, and those still turn; anything at an uneven scale (the dart at
+  0.75) has pixels dropped or doubled. For a bigger enemy or boss, draw a bigger sprite.
+- **A coarser grid.** `pixel_size` 2 puts every art pixel on a 2x2 block, but then
+  sprites need scale 2: the player's ship (scale 1) loses every other row and column.
+- **RotSprite.** Every sprite texture and normal map gets a copy 8 times bigger, made
+  with Scale2x three times when it loads (`AssetManager::fineTexture`), and turned
+  sprites are read from that copy. Diagonal edges come out smooth and one-pixel
+  outlines stay whole instead of breaking up as the sprite turns.
+- **The grid stays put in the world.** It is drawn through the camera snapped to a
+  whole grid pixel, and the composite slides it by what the snapping took off, so the
+  camera still glides while things on the grid move in whole grid pixels.
+- **Space is not on the grid.** The sky and the lenses stay full resolution, and so do
+  bloom and the lights on empty space, which are soft anyway.
+- `game.render.pixel_size = 2` in the console tries the coarser grid live.
 
 ## Which GPU draws
 
@@ -74,6 +103,7 @@ The game's art direction. Every key is optional.
   "background_light": 0.0,
   "glow_strength": 0.5,
   "light_height": 0.45,
+  "pixel_size": 1,
   "sun": { "color": [255, 240, 220], "intensity": 0.35, "angle": 225, "height": 0.8 },
   "post": [
     { "screen": "grade", "uniforms": { "contrast": 1.05, "saturation": 1.1, "tint": [1.0, 0.98, 1.02] } }
@@ -81,13 +111,18 @@ The game's art direction. Every key is optional.
 }
 ```
 
-- `background_color`: empty space.
+- `background_color`: empty space, under the sky.
+- `sky`: the shader that draws space behind the world, `{ "shader": "starry_sky", "uniforms": { ... } }`;
+  see "The sky" below. Without it the game draws a few layers of plain points.
 - `ambient_color`: tints everything where no light reaches.
 - `scatter`: how much of each light's colour shows as haze on empty space.
 - `background_light`: 0-1, how much lights also brighten empty space itself.
 - `glow_strength`: how much the sharp glow copy adds on top of bloom.
 - `light_height`: how high above the plane point lights sit, in radii. Lower values
   make normal-mapped edges more dramatic.
+- `pixel_size`: 1-8, how many screen pixels wide one pixel of the pixel grid is (see
+  "The pixel grid" above). A sprite at this scale shows each of its pixels as one grid
+  pixel.
 - `sun`: a soft key light that gives sprites shape even with no lights near.
   - `angle` is where it comes from, in degrees: 0 right, 90 below, 225 top-left.
   - `height`: 0 grazes the surface, higher shines from overhead.
@@ -175,6 +210,53 @@ without a texture (scrap diamonds) have no `source` to sample.
 | `grade`        | screen (post) | `contrast` 1, `saturation` 1, `brightness` 0, `tint` (1,1,1) |
 | `black_hole`   | entity (material) | a black hole's picture, see below                         |
 | `gravitational_lens` | lens | bends the stars behind a black hole, see below                  |
+| `starry_sky`   | sky    | space behind the world, see below                                |
+
+### The sky
+
+`starry_sky` (look.json's `"sky"`, drawn by `src/game/Graphics/Starfield.h`) is deep, cold space:
+a far galaxy band crossing the sky with dark dust lanes, rare wisps of nebula, now and then
+another galaxy, and five layers of crisp pixel stars. Each layer sits at its own depth and
+scrolls slower than the camera (the nearest at 0.6 of its speed, the band at 0.03), so flying
+shows depth. Every run has its own seed, so its own part of the sky and its own angle for the band.
+
+It comes in two parts, so it costs little even on integrated GPUs:
+
+- The smooth light (band, dust, nebulae, galaxies) is drawn by the shader's stage 0 into a
+  texture a quarter of the screen's size, one quarter of it each frame (it moves slowly), and
+  added onto the scene stretched.
+- The stars are points and small squares the game makes from a hash of each cell of a layer's
+  grid (`Starfield::StarLayers`: depth, cell size, how many, how bright, the cross and the glow),
+  kept on the GPU in tiles. The shader's stage 1 shades them: whether each one shows (the band
+  packs them in, its dust hides them), its colour, its cross and how it breathes.
+
+Every layer moves in whole pixels, so the stars stay crisp. The sky leaves the scene's alpha at
+0, so the composite still lights it as empty space, and gravity lenses bend all of it. At
+1920x1080 it took about 0.3 ms a frame on an RTX 3060 and 2-3 ms on an Intel UHD 630.
+
+Its uniforms, all optional in look.json (colours are `[r, g, b]` 0-1):
+
+| uniform | default | what |
+|---|---|---|
+| `brightness` | 1 | all of it |
+| `bandAngle` | -1 | degrees the galaxy band crosses at; below 0, a new angle every run |
+| `bandWidth`, `bandBrightness` | 1, 1 | the band's width and brightness |
+| `bandCoreColor`, `bandEdgeColor` | (0.95,0.88,0.78), (0.55,0.68,1) | its pale middle and cold edges |
+| `dust` | 1 | how dark its dust lanes are (0: none) |
+| `nebula`, `nebulaBrightness` | 0.35, 1 | how much of the sky has nebulae (0..1), and how bright |
+| `nebulaColorA`, `B`, `C` | teal, violet, dusty rose | their colours; the third is rare |
+| `spaceColor` | (0.012,0.016,0.03) | the emptiest space |
+| `galaxies` | 0.2 | the chance of a far galaxy in each patch of sky |
+| `starDensity`, `starBrightness` | 1, 1 | how many stars, how bright |
+| `twinkle` | 0.3 | how much the bright ones breathe (0: still) |
+
+`#define DEBUG_MODE` at the top of the file shows its parts (press F5 after changing it):
+1 the band's light, 2 its dust, 3 the nebulae, 4 the star layers in one colour each (grey, blue,
+green, yellow, red from far to near), 5 a heat map of the smooth light's brightness.
+
+The functions near the top of the file come from the shader-art-coding skill's GLSL library
+(MIT). It is `#version 130` (the others are 120) for that library's integer hashes, which give
+the same sky on every GPU.
 
 ### Black holes
 

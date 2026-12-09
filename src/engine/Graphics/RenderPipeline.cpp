@@ -39,13 +39,22 @@ namespace ms::engine::graphics {
             return {1.f / textureSize.x, 1.f / textureSize.y};
         }
 
-        bool makeTarget(sf::RenderTexture& target, const sf::Vector2u targetSize, const char* name) {
+        // smooth = read with bilinear filtering; the pixel grid's own pixels are read whole
+        bool makeTarget(sf::RenderTexture& target, const sf::Vector2u targetSize, const char* name,
+                        const bool smooth = true) {
             if (!target.resize(targetSize)) {
                 logging::error("could not create the {} render target ({}x{})", name, targetSize.x, targetSize.y);
                 return false;
             }
-            target.setSmooth(true);
+            target.setSmooth(smooth);
             return true;
+        }
+
+        // the grid for a window `windowSize` wide: a pixelSize-th of it, plus a pixel on
+        // each side for the slide, rounded up to even so the grid's centre is a pixel edge
+        unsigned gridCells(const unsigned window, const unsigned pixelSize) {
+            const unsigned cells = (window + pixelSize - 1) / pixelSize + 2;
+            return cells + cells % 2;
         }
 
         std::uint8_t channel(const float value) {
@@ -71,11 +80,13 @@ namespace ms::engine::graphics {
         if (!normalShader) logging::warn("no normal_encode shader; normal maps are off");
     }
 
-    bool RenderPipeline::resize(const sf::Vector2u newSize) {
-        if (newSize == size) return true;
+    bool RenderPipeline::resize(const sf::Vector2u newSize, const sf::Vector2u newGridSize) {
+        if (newSize == size && newGridSize == gridSize) return true;
         size = {};
-        if (!makeTarget(sceneTarget, newSize, "scene") || !makeTarget(emissiveTarget, newSize, "emissive") ||
-            !makeTarget(normalTarget, newSize, "normal")) {
+        gridSize = {};
+        if (!makeTarget(sceneTarget, newSize, "scene") || !makeTarget(objectTarget, newGridSize, "objects", false) ||
+            !makeTarget(emissiveTarget, newGridSize, "emissive") ||
+            !makeTarget(normalTarget, newGridSize, "normal", false)) {
             return false;
         }
         for (auto& target : postTargets) {
@@ -88,16 +99,17 @@ namespace ms::engine::graphics {
             if (i < upChain.size() && !makeTarget(upChain[i], levelSize, "bloom")) return false;
         }
         size = newSize;
+        gridSize = newGridSize;
         fullResolutionLights = !usingNormals(); // forces resizeLights to make it
         return resizeLights();
     }
 
     bool RenderPipeline::resizeLights() {
-        // per-pixel normal shading needs every pixel; plain soft circles don't
+        // per-pixel normal shading needs every grid pixel; plain soft circles don't
         const bool full = usingNormals();
         if (full == fullResolutionLights && lightTarget.getSize().x > 0) return true;
         const sf::Vector2u lightSize =
-            full ? size : sf::Vector2u{std::max(1u, size.x / 2), std::max(1u, size.y / 2)};
+            full ? gridSize : sf::Vector2u{std::max(1u, gridSize.x / 2), std::max(1u, gridSize.y / 2)};
         if (!makeTarget(lightTarget, lightSize, "light")) return false;
         fullResolutionLights = full;
         return true;
@@ -105,15 +117,39 @@ namespace ms::engine::graphics {
 
     bool RenderPipeline::begin(const sf::Vector2u windowSize, const sf::View& camera) {
         lightBatch.clear();
-        if (windowSize.x == 0 || windowSize.y == 0 || !resize(windowSize) || !resizeLights()) return false;
+        if (windowSize.x == 0 || windowSize.y == 0) return false;
+        const unsigned pixelSize = static_cast<unsigned>(std::clamp(settings.pixelSize, 1, 8));
+        const sf::Vector2u cells{gridCells(windowSize.x, pixelSize), gridCells(windowSize.y, pixelSize)};
+        if (!resize(windowSize, cells) || !resizeLights()) return false;
         cameraView = camera;
+
+        // The grid: one of its pixels is pixelSize screen pixels, in world units. Its
+        // centre snaps to a whole grid pixel, so its pixels stay put in the world, and
+        // the composite slides it by what the snapping took off.
+        const sf::Vector2f viewSize = camera.getSize();
+        const float unit = viewSize.x / static_cast<float>(windowSize.x) * static_cast<float>(pixelSize);
+        const sf::Vector2f center = camera.getCenter();
+        const sf::Vector2f snapped{std::round(center.x / unit) * unit, std::round(center.y / unit) * unit};
+        const sf::Vector2f span{static_cast<float>(cells.x) * unit, static_cast<float>(cells.y) * unit};
+        gridView = sf::View(snapped, span);
+        // screen uv -> grid uv, both with y counted from the bottom (render textures are
+        // stored upside down): x from the left edges, y from the bottom edges
+        const float cameraLeft = center.x - viewSize.x / 2.f;
+        const float cameraBottom = center.y + viewSize.y / 2.f;
+        const float gridLeft = snapped.x - span.x / 2.f;
+        const float gridBottom = snapped.y + span.y / 2.f;
+        gridMap = {viewSize.x / span.x, viewSize.y / span.y, (cameraLeft - gridLeft) / span.x,
+                   (gridBottom - cameraBottom) / span.y};
+
         sceneTarget.setView(camera);
-        emissiveTarget.setView(camera);
-        normalTarget.setView(camera);
+        objectTarget.setView(gridView);
+        emissiveTarget.setView(gridView);
+        normalTarget.setView(gridView);
         // alpha 0 marks empty space: the composite lights objects fully and the
         // background only through Settings::backgroundLight and scatter
         const sf::Color background = settings.backgroundColor;
         sceneTarget.clear(sf::Color(background.r, background.g, background.b, 0));
+        objectTarget.clear(sf::Color::Transparent);
         emissiveTarget.clear(sf::Color::Transparent);
         // facing the camera, alpha 0 = no normal here
         normalTarget.clear(sf::Color(128, 128, 255, 0));
@@ -189,7 +225,7 @@ namespace ms::engine::graphics {
         const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
         lightTarget.clear(scaled(settings.ambientColor, ambient / LightHeadroom));
         if (settings.lighting && lightBatch.getVertexCount() > 0) {
-            lightTarget.setView(cameraView);
+            lightTarget.setView(gridView);
             lightShader->setUniform("normals", normalTarget.getTexture());
             lightShader->setUniform("resolution", sf::Vector2f(lightTarget.getSize()));
             lightShader->setUniform("normalStrength",
@@ -267,14 +303,31 @@ namespace ms::engine::graphics {
         blit(postTargets[current].getTexture(), window, nullptr, sf::BlendNone);
     }
 
+    void RenderPipeline::drawObjectsOver(sf::RenderTarget& target) {
+        // the grid laid over the camera's view, each grid pixel a square (not smoothed)
+        sf::Sprite grid(objectTarget.getTexture());
+        const sf::Vector2f span = gridView.getSize();
+        grid.setPosition(gridView.getCenter() - span / 2.f);
+        grid.setScale({span.x / static_cast<float>(gridSize.x), span.y / static_cast<float>(gridSize.y)});
+        sf::RenderStates states;
+        // the objects are premultiplied (drawn over transparent)
+        states.blendMode = sf::BlendMode(sf::BlendMode::Factor::One, sf::BlendMode::Factor::OneMinusSrcAlpha);
+        const sf::View previous = target.getView();
+        target.setView(cameraView);
+        target.draw(grid, states);
+        target.setView(previous);
+    }
+
     void RenderPipeline::present(sf::RenderTarget& window) {
         if (size.x == 0) return;
         sceneTarget.display();
+        objectTarget.display();
         emissiveTarget.display();
         normalTarget.display();
 
         if (!composite) {
             blit(sceneTarget.getTexture(), window, nullptr, sf::BlendNone);
+            drawObjectsOver(window);
             return;
         }
 
@@ -287,6 +340,9 @@ namespace ms::engine::graphics {
         const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
         const sf::Color tint = settings.ambientColor;
         composite->setUniform("scene", sf::Shader::CurrentTexture);
+        composite->setUniform("objects", objectTarget.getTexture());
+        composite->setUniform("gridMap", gridMap);
+        composite->setUniform("gridSize", sf::Vector2f(gridSize));
         composite->setUniform("emissive", emissiveTarget.getTexture());
         composite->setUniform("bloom", upChain.front().getTexture());
         composite->setUniform("light", lightTarget.getTexture());

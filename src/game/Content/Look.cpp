@@ -19,6 +19,7 @@ namespace ms::content {
             s.backgroundLight = look.nonNegative("background_light", s.backgroundLight);
             s.emissiveStrength = look.nonNegative("glow_strength", s.emissiveStrength);
             s.lightHeight = look.positive("light_height", s.lightHeight);
+            s.pixelSize = std::clamp(look.get("pixel_size", s.pixelSize), 1, 8);
             if (look.has("sun")) {
                 const auto sun = look.child("sun");
                 s.sunColor = parseColor(sun, "color", s.sunColor);
@@ -44,6 +45,12 @@ namespace ms::content {
                     if (effect.kind != EffectSpec::Kind::Screen) look.fail("'post' entries must be \"screen\" effects");
                     result.post.push_back(std::move(effect));
                 }
+            }
+            if (const auto* sky = look.find("sky")) {
+                if (!sky->is_object()) look.fail("'sky' must be a \"shader\" effect");
+                auto effect = parseEffect(Reader(sky->as_object(), look.where() + " (sky)"), {});
+                if (effect.kind != EffectSpec::Kind::Shader) look.fail("'sky' must be a \"shader\" effect");
+                result.sky = std::move(effect);
             }
         }
     }

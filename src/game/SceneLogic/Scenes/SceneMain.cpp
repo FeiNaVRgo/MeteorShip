@@ -926,7 +926,12 @@ namespace ms::scene_logic::scenes {
         // the world goes into the pipeline's targets and comes out post-processed;
         // the indicators (and later the UI) are drawn onto the window over it
         if (pipeline.begin(window.getSize(), world->getCamera())) {
-            starfield.draw(pipeline.scene(), world->getCamera());
+            // space: look.json's "sky" shader, or plain points without one
+            std::optional<engine::graphics::ShaderEffect> sky;
+            if (const auto& spec = game.getLook().sky) {
+                sky = systems::makeShaderEffect(game.getAssetManager(), spec->name, 0.f, spec->uniforms);
+            }
+            starfield.draw(pipeline.scene(), world->getCamera(), sky ? &*sky : nullptr, pipeline.time(), runSeed);
             world->getECS().render();
             pipeline.present(window);
             if (std::exchange(captureRequested, false)) {
