@@ -11,6 +11,34 @@
 #include "engine/UI/Nk.h"
 
 namespace ms::ui::draw {
+    nk_color scaled(const nk_color color, const float by) {
+        const auto channel = [by](const nk_byte value) {
+            return static_cast<nk_byte>(std::clamp(std::lround(static_cast<float>(value) * by), 0L, 255L));
+        };
+        return nk_color{channel(color.r), channel(color.g), channel(color.b), color.a};
+    }
+
+    nk_color faded(const nk_color color, const float by) {
+        return nk_color{color.r, color.g, color.b,
+                        static_cast<nk_byte>(std::clamp(std::lround(static_cast<float>(color.a) * by), 0L, 255L))};
+    }
+
+    std::uint32_t hash32(std::uint32_t n) {
+        n ^= n >> 16;
+        n *= 0x7feb352dU;
+        n ^= n >> 15;
+        n *= 0x846ca68bU;
+        n ^= n >> 16;
+        return n;
+    }
+
+    std::uint32_t fileNumber(const std::string_view id) {
+        // FNV-1a
+        std::uint32_t hash = 2166136261u;
+        for (const char letter : id) hash = (hash ^ static_cast<unsigned char>(letter)) * 16777619u;
+        return 1000u + hash % 9000u;
+    }
+
     Kind kindOf(const std::string_view cardKind) {
         if (cardKind == "Modifier") return Kind::Modifier;
         if (cardKind == "Multicast") return Kind::Multicast;

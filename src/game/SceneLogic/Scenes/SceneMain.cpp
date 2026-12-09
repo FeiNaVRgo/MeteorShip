@@ -10,10 +10,12 @@
 #include <utility>
 #include <vector>
 
+#include "engine/Components/Body.h"
 #include "engine/Components/ChunkMember.h"
 #include "engine/Components/Rigidbody.h"
 #include "engine/Components/Transform.h"
 #include "engine/Graphics/FrameCapture.h"
+#include "engine/Platform/Steam.h"
 #include "engine/Systems/Behavior/BehaviorSystem.h"
 #include "engine/Systems/Drawing/AnimationSystem.h"
 #include "engine/Systems/Drawing/LightingSystem.h"
@@ -28,6 +30,8 @@
 #include "engine/Utility/Reflection.h"
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/Saves/RunState.h"
+#include "game/SceneLogic/Saves/Stats.h"
+#include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 #include "engine/nuklear_config.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/Enemy.h"
@@ -36,6 +40,7 @@
 #include "game/Components/Pickup.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Game.h"
+#include "game/Scripting/Achievements.h"
 #include "game/Scripting/Bodies.h"
 #include "game/Scripting/Pilots.h"
 #include "game/Scripting/Unlocks.h"
@@ -78,7 +83,8 @@ namespace ms::scene_logic::scenes {
         : SceneBase(game, std::move(name)),
           catalog(game.getCatalog()),
           factory(game, world, catalog),
-          waves(game, *world, catalog, factory) {
+          waves(game, *world, catalog, factory),
+          icons(game) {
         registerSystems();
         installSpawners();
         shop.setCatalog(catalog.getShopItems());
@@ -177,6 +183,7 @@ namespace ms::scene_logic::scenes {
     void SceneMain::subscribe() {
         listen<engine::Event::RemoveEntity>([this](const engine::Event::RemoveEntity& e) { world->getECS().destroyEntity(e.entity); });
         listen<engine::Event::EntityDied>([this](const engine::Event::EntityDied& e) { onEntityDied(e); });
+        listen<engine::Event::EntityDamaged>([this](const engine::Event::EntityDamaged& e) { onEntityDamaged(e); });
         listen<engine::Event::PlayerDied>([this](const engine::Event::PlayerDied&) { enterGameOver(); });
         listen<engine::Event::WaveStarted>([this](const engine::Event::WaveStarted& e) {
             runPilotHook(engine::ecs::NullEntity, e.wave, false);
@@ -184,6 +191,12 @@ namespace ms::scene_logic::scenes {
         });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             using Key = sf::Keyboard::Key;
+            // the run report: Escape, Space or Enter show all of it at once
+            if (state == State::GameOver &&
+                (key.code == Key::Escape || key.code == Key::Space || key.code == Key::Enter)) {
+                reportSkipped = true;
+                return;
+            }
             switch (key.code) {
                 case Key::F1:
                     world->debugDraw = !world->debugDraw;
@@ -225,6 +238,20 @@ namespace ms::scene_logic::scenes {
         shopMessage.clear();
         pendingAction = ui::RunMenuChoice::None;
         pendingShopAction.reset();
+        runCounters.clear();
+        damageDealt = damageTaken = distanceFlown = 0.f;
+        lastShipPosition.reset();
+        lastHitBy.clear();
+        lostTo.clear();
+        fallen.clear();
+        reportTime = reportPrevious = tickCooldown = 0.f;
+        reportSkipped = false;
+        overlayWasOpen = false;
+        reportNumbers.clear();
+        reportKills.clear();
+        reportLostTo = {};
+        reportPortrait.reset();
+        icons.clear();
 
         // the save file and slot the menus chose; a saved run to carry on with, if asked
         auto& setup = game.getRunSetup();
@@ -275,10 +302,8 @@ namespace ms::scene_logic::scenes {
         updateCamera(0.f, true);
 
         if (!resumed) {
-            if (auto* saveFile = profile()) {
-                ++saveFile->runsStarted;
-                ++saveFile->counters["runs." + pilotId];
-            }
+            if (auto* saveFile = profile()) ++saveFile->runsStarted;
+            count(saves::counterKey(saves::counter::Runs, pilotId));
             // the slot holds the run from its first moment: Continue starts it over
             saveRun();
         }
@@ -303,6 +328,8 @@ namespace ms::scene_logic::scenes {
     void SceneMain::checkUnlocks() {
         if (runProfile < 0) return;
         (void)scripting::checkUnlocks(game.getScripts().state(), game.getProfiles(), runProfile);
+        // Steam's achievements go by the same save file (nothing runs without Steam)
+        (void)scripting::checkAchievements(game.getScripts().state(), game.getProfiles(), runProfile, game.getSteam());
     }
 
     void SceneMain::announceUnlocks() {
@@ -344,6 +371,10 @@ namespace ms::scene_logic::scenes {
         auto* saveFile = profile();
         if (!saveFile) return;
         saveFile->playTime += std::max(0.f, stats.timeSurvived - timeCounted);
+        // the pilot's flying time in whole seconds: those crossed since the last call
+        const auto whole = [](const float seconds) { return static_cast<int>(std::floor(std::max(0.f, seconds))); };
+        saves::addCounter(saveFile->counters, saves::counterKey(saves::counter::Time, pilotId),
+                          whole(stats.timeSurvived) - whole(timeCounted));
         timeCounted = stats.timeSurvived;
     }
 
@@ -372,6 +403,7 @@ namespace ms::scene_logic::scenes {
         run.time = stats.timeSurvived;
         run.scrap = scrap;
         run.scrapFraction = scrapFraction;
+        run.counters = runCounters;
 
         const auto progress = director.progress();
         run.waveIndex = progress.waveIndex;
@@ -457,6 +489,7 @@ namespace ms::scene_logic::scenes {
         timeCounted = run.time;
         scrap = run.scrap;
         scrapFraction = run.scrapFraction;
+        runCounters = run.counters;
         shopWave = run.shopWave;
         shopOpen = run.shopOpen && !shop.empty();
         std::vector<ShopOffer> offers;
@@ -507,19 +540,101 @@ namespace ms::scene_logic::scenes {
         auto* saveFile = profile();
         if (!saveFile) return;
         countPlayTime();
-        const int wave = waves.getDirector().waveNumber();
-        saveFile->bestScore = std::max(saveFile->bestScore, stats.score);
-        saveFile->bestWave = std::max(saveFile->bestWave, wave);
-        ++saveFile->runsLost;
-        ++saveFile->counters["deaths"];
-        auto& bestWave = saveFile->counters["best_wave." + pilotId];
-        bestWave = std::max(bestWave, wave);
+        const auto pilot = scripting::readPilot(game.getScripts().state(), pilotId);
+        saves::recordRunLost(*saveFile, {.pilot = pilotId,
+                                         .pilotName = pilot ? pilot->name : pilotId,
+                                         .wave = waves.getDirector().waveNumber(),
+                                         .score = stats.score,
+                                         .kills = stats.kills,
+                                         .time = stats.timeSurvived,
+                                         .scrap = saves::counterValue(runCounters, saves::counter::ScrapCollected),
+                                         .lostTo = lostTo,
+                                         .endedAt = saves::nowText()});
         // a rule may wait for a lost run (or the records it set)
         checkUnlocks();
         announceUnlocks();
         // the run is over: the slot is free again (and the save file is written)
         game.getProfiles().eraseRun(runProfile, runSlot);
         runProfile = runSlot = -1;
+    }
+
+    void SceneMain::count(const std::string_view key, const int amount) {
+        saves::addCounter(runCounters, key, amount);
+        if (auto* saveFile = profile()) saves::addCounter(saveFile->counters, key, amount);
+    }
+
+    std::string SceneMain::causeOf(const engine::ecs::Entity source) const {
+        if (source == engine::ecs::NullEntity) return std::string(saves::UnknownCause);
+        auto& ecs = world->getECS();
+        if (!ecs.isEntityAlive(source)) {
+            // destroyed by now: what it was, if it was an enemy destroyed lately
+            const auto found = std::ranges::find(fallen, source, &std::pair<engine::ecs::Entity, std::string>::first);
+            return found != fallen.end() ? found->second : std::string(saves::UnknownCause);
+        }
+        if (source == player) return std::string(saves::SelfCause);
+        if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(source)) return enemy->definitionId;
+        if (const auto* body = ecs.tryGetComponent<engine::components::Body>(source)) return body->kind;
+        return std::string(saves::UnknownCause);
+    }
+
+    void SceneMain::onEntityDamaged(const engine::Event::EntityDamaged& event) {
+        if (state == State::GameOver || player == engine::ecs::NullEntity) return;
+        const auto whole = [](float& pending) {
+            const int amount = static_cast<int>(pending);
+            pending -= static_cast<float>(amount);
+            return amount;
+        };
+        // a hit counts at most the target's whole health, so a script's ecs:damage(e, 1e9)
+        // isn't a billion (the target is still there: its removal comes after this event)
+        constexpr float MostPerHit = 1e6f;
+        float amount = std::clamp(event.amount, 0.f, MostPerHit);
+        if (const auto* health = world->getECS().tryGetComponent<components::Health>(event.entity)) {
+            amount = std::min(amount, health->max);
+        }
+        if (event.entity == player) {
+            lastHitBy = causeOf(event.source);
+            damageTaken += amount;
+            count(saves::counter::DamageTaken, whole(damageTaken));
+        } else if (event.source == player) {
+            damageDealt += amount;
+            count(saves::counter::DamageDealt, whole(damageDealt));
+        }
+    }
+
+    void SceneMain::countDistance() {
+        const auto position = playerPosition();
+        if (!position) return;
+        if (lastShipPosition) {
+            // a jump (an ability's blink, a run carried on) isn't flying
+            constexpr float MostPerStep = 200.f;
+            const float moved = (*position - *lastShipPosition).length();
+            if (moved < MostPerStep) distanceFlown += moved;
+            const int whole = static_cast<int>(distanceFlown);
+            distanceFlown -= static_cast<float>(whole);
+            count(saves::counter::Distance, whole);
+        }
+        lastShipPosition = position;
+    }
+
+    void SceneMain::buildReport() {
+        using Format = ui::StatNumber::Format;
+        namespace counter = saves::counter;
+        const auto pilot = scripting::readPilot(game.getScripts().state(), pilotId);
+        reportPilot = pilot ? pilot->name : pilotId;
+        reportPortrait.reset();
+        if (pilot) reportPortrait = pilotLook(game.getAssetManager(), *pilot).image;
+        const auto value = [this](const std::string_view key) { return static_cast<double>(saves::counterValue(runCounters, key)); };
+        reportNumbers = {
+            {.name = "TIME ADRIFT", .value = stats.timeSurvived, .format = Format::Time},
+            {.name = "WAVE REACHED", .value = static_cast<double>(waves.getDirector().waveNumber())},
+            {.name = "SCORE", .value = static_cast<double>(stats.score), .note = newBestScore ? "NEW BEST" : ""},
+            {.name = "SCRAP RECOVERED", .value = value(counter::ScrapCollected)},
+            {.name = "DAMAGE DEALT", .value = value(counter::DamageDealt)},
+            {.name = "DISTANCE FLOWN", .value = value(counter::Distance), .format = Format::Distance},
+        };
+        reportKills.clear();
+        for (const auto& [id, kills] : saves::countsOf(runCounters, counter::Kills)) reportKills.push_back(icons.tally(id, kills));
+        reportLostTo = icons.tally(lostTo, 1);
     }
 
     std::string SceneMain::choosePilot() const {
@@ -659,6 +774,10 @@ namespace ms::scene_logic::scenes {
             if (state == State::Playing) throwItem(source, releasedAt);
         }
         announceUnlocks();
+        // the Steam overlay opening pauses the run
+        const bool overlayOpen = game.getSteam().overlayOpen();
+        if (overlayOpen && !overlayWasOpen) setPaused(true);
+        overlayWasOpen = overlayOpen;
         for (auto& toast : toasts) toast.timeLeft -= elapsedTime;
         std::erase_if(toasts, [](const Toast& toast) { return toast.timeLeft <= 0.f; });
         debugOverlay.addFrame(elapsedTime);
@@ -670,6 +789,9 @@ namespace ms::scene_logic::scenes {
                 return state == State::Playing;
             });
         } else if (state == State::GameOver) {
+            reportPrevious = reportTime;
+            reportTime += elapsedTime;
+            tickCooldown -= elapsedTime;
             // the world is frozen, but explosions, flashes and shader effects still play
             // out and clean up after themselves
             simulation.run(elapsedTime, [this](const float deltaTime) {
@@ -696,6 +818,7 @@ namespace ms::scene_logic::scenes {
         if (state != State::Playing) return;
 
         stats.timeSurvived += deltaTime;
+        countDistance();
         // a cleared wave opens the shop; the next wave waits until it is closed
         const auto& director = waves.getDirector();
         if (!shopOpen && !shop.empty() && director.betweenWaves() && director.waveNumber() > shopWave) openShop();
@@ -703,10 +826,9 @@ namespace ms::scene_logic::scenes {
         // shop's offers are in
         if (director.betweenWaves() && director.waveNumber() > savedWave) {
             savedWave = director.waveNumber();
-            if (auto* saveFile = profile()) {
-                ++saveFile->counters["waves_cleared"];
-                saveFile->bestWave = std::max(saveFile->bestWave, savedWave);
-            }
+            count(saves::counter::WavesCleared);
+            count(saves::counterKey(saves::counter::WavesCleared, pilotId));
+            if (auto* saveFile = profile()) saveFile->bestWave = std::max(saveFile->bestWave, savedWave);
             checkUnlocks();
             saveRun();
         }
@@ -720,6 +842,11 @@ namespace ms::scene_logic::scenes {
         if (!ecs.isEntityAlive(event.entity)) return;
         // copied first: spawning drops and effects adds components
         const auto position = systems::positionOf(ecs, event.entity);
+        // the ship: what destroyed it (what last hit it, when the killer can't be named)
+        if (event.entity == player) {
+            lostTo = causeOf(event.killer);
+            if (lostTo == saves::UnknownCause && !lastHitBy.empty()) lostTo = lastHitBy;
+        }
         if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(event.entity)) {
             // its Lua on_death first, while everything about it can still be read
             components::runEnemyHook(*enemy, &components::EnemyHooks::onDeath,
@@ -731,19 +858,26 @@ namespace ms::scene_logic::scenes {
             ++stats.kills;
             // copied: dropping loot adds entities, which may move the enemy's components
             const std::string enemyId = enemy->definitionId;
+            // remembered a while, for the shots it fired that are still flying
+            constexpr std::size_t RememberFallen = 64;
+            fallen.emplace_back(event.entity, enemyId);
+            if (fallen.size() > RememberFallen) fallen.pop_front();
             const auto* definition = catalog.findEnemy(enemyId);
             // a chunk's enemy drops by how far out it was, a wave's by the wave
             const bool inSpace = ecs.hasComponent<engine::components::ChunkMember>(event.entity);
             if (definition && position) factory.dropLoot(*definition, *position, lootContext(*position, inSpace));
             // the pilot's on_kill, while the enemy is still there to look at
             if (event.killer == player && player != engine::ecs::NullEntity) {
-                if (auto* saveFile = profile()) {
-                    ++saveFile->counters["kills." + enemyId];
-                    ++saveFile->counters["kills"];
-                }
+                count(saves::counterKey(saves::counter::Kills, enemyId));
+                count(saves::counter::Kills);
                 runPilotHook(event.entity, 0, true);
                 checkUnlocks();
             }
+        }
+        // a body the ship broke up (a rock)
+        if (const auto* body = ecs.tryGetComponent<engine::components::Body>(event.entity);
+            body && event.killer == player && player != engine::ecs::NullEntity && state != State::GameOver) {
+            count(saves::counterKey(saves::counter::Destroyed, body->kind));
         }
         // a body's kind may leave something behind (a rock its scrap and smaller rocks)
         scripting::bodyDied(*world, game.getScripts(), event.entity, event.killer);
@@ -759,6 +893,7 @@ namespace ms::scene_logic::scenes {
             const int gained = static_cast<int>(scrapFraction);
             scrapFraction -= static_cast<float>(gained);
             scrap += gained;
+            count(saves::counter::ScrapCollected, gained);
             systems::triggerAction(*world, "pickup_scrap", player);
             return true;
         }
@@ -781,6 +916,7 @@ namespace ms::scene_logic::scenes {
         }
         if (pickup.spell) markFound(*pickup.spell);
         if (pickup.turret) markFound(*pickup.turret);
+        count(saves::counter::ItemsPickedUp);
         game.getUi().showMessage("Picked up " + name + ".");
         systems::triggerAction(*world, "pickup", player);
         engine::logging::info("Picked up {}", name);
@@ -821,6 +957,8 @@ namespace ms::scene_logic::scenes {
                               ui::formatTime(stats.timeSurvived), waves.getDirector().waveNumber());
         newBestScore = stats.score > bestScore;
         bestScore = std::max(bestScore, stats.score);
+        if (lostTo.empty()) lostTo = lastHitBy.empty() ? std::string(saves::UnknownCause) : lastHitBy;
+        buildReport();
         recordRunLost();
     }
 
@@ -874,6 +1012,8 @@ namespace ms::scene_logic::scenes {
                 shopMessage = "Bought " + item.name;
                 engine::logging::info("Bought {} for {} scrap", item.name, item.price);
                 shop.buy(action.offer, scrap);
+                count(saves::counter::ItemsBought);
+                count(saves::counter::ScrapSpent, item.price);
                 systems::triggerAction(*world, "shop_buy", engine::ecs::NullEntity);
                 break;
             }
@@ -882,14 +1022,22 @@ namespace ms::scene_logic::scenes {
                 if (!health || scrap < Shop::RepairPrice || health->dead || health->current >= health->max) return;
                 health->heal(health->max * Shop::RepairFraction);
                 scrap -= Shop::RepairPrice;
+                count(saves::counter::Repairs);
+                count(saves::counter::ScrapSpent, Shop::RepairPrice);
                 shopMessage = "Hull repaired";
                 // on the ship, so a repair can glow on it
                 systems::triggerAction(*world, "shop_repair", player);
                 break;
             }
-            case Kind::Reroll:
-                if (shop.reroll(scrap, engine::utility::random().engine())) shopMessage.clear();
+            case Kind::Reroll: {
+                const int price = shop.rerollPrice();
+                if (shop.reroll(scrap, engine::utility::random().engine())) {
+                    shopMessage.clear();
+                    count(saves::counter::Rerolls);
+                    count(saves::counter::ScrapSpent, price);
+                }
                 break;
+            }
             case Kind::Close:
                 shopOpen = false;
                 // what was bought is kept, should the run be left before the next wave ends
@@ -1057,8 +1205,26 @@ namespace ms::scene_logic::scenes {
             }
         }
 
-        if (!playing) {
-            const auto choice = ui.runMenu({.gameOver = state == State::GameOver, .stats = stats,
+        if (state == State::GameOver) {
+            const auto report = ui.runReport({.seconds = reportTime,
+                                              .previous = reportPrevious,
+                                              .showAll = reportSkipped,
+                                              .pilotId = pilotId,
+                                              .pilotName = reportPilot,
+                                              .portrait = reportPortrait ? &reportPortrait->sprite : nullptr,
+                                              .numbers = reportNumbers,
+                                              .kills = reportKills,
+                                              .lostTo = reportLostTo});
+            if (report.choice != ui::RunMenuChoice::None) pendingAction = report.choice;
+            if (report.skip) reportSkipped = true;
+            // a tick for every line and mark (not too many at once), a thud for the stamp
+            if (report.marks > 0 && tickCooldown <= 0.f) {
+                systems::triggerAction(*world, "report_tick", engine::ecs::NullEntity);
+                tickCooldown = 0.04f;
+            }
+            if (report.stamped) systems::triggerAction(*world, "report_stamp", engine::ecs::NullEntity);
+        } else if (!playing) {
+            const auto choice = ui.runMenu({.gameOver = false, .stats = stats,
                                             .wave = director.waveNumber(), .bestScore = bestScore, .newBestScore = newBestScore});
             if (choice != ui::RunMenuChoice::None) pendingAction = choice;
         }

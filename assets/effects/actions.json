@@ -71,6 +71,12 @@
   "unlock": [
     { "sound": "wave", "volume": 0.7 }
   ],
+  "report_tick": [
+    { "sound": "report_tick", "volume": 0.45 }
+  ],
+  "report_stamp": [
+    { "sound": "report_stamp", "volume": 0.9 }
+  ],
   "shop_repair": [
     { "sound": "pickup", "volume": 0.8 }
   ],

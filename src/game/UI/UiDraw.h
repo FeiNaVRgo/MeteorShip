@@ -8,9 +8,12 @@
 // bottom-right corners cut in steps, cyan for what the player can act on, pixel fonts.
 // Shapes are drawn without anti-aliasing and text on whole pixels, so it stays crisp.
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <SFML/Graphics/Color.hpp>
 
 #include "engine/nuklear_config.h"
 
@@ -45,6 +48,16 @@ namespace ms::ui::draw {
     inline constexpr nk_color Backing{3, 6, 10, 150};  // behind HUD text over the game
     inline constexpr nk_color Clear{0, 0, 0, 0};
     inline constexpr nk_color White{255, 255, 255, 255};
+
+    [[nodiscard]] inline nk_color rgba(const sf::Color color) { return nk_color{color.r, color.g, color.b, color.a}; }
+    // the colour `by` times as bright (alpha kept)
+    [[nodiscard]] nk_color scaled(nk_color color, float by);
+    // the colour with its alpha times `by`
+    [[nodiscard]] nk_color faded(nk_color color, float by);
+    // a well-mixed hash of n (for noise that is the same every frame)
+    [[nodiscard]] std::uint32_t hash32(std::uint32_t n);
+    // a file number from 1000 to 9999, the same every time for the same id (pilots, save files)
+    [[nodiscard]] std::uint32_t fileNumber(std::string_view id);
 
     // what a spell is, by its card's kind ("Projectile", "Modifier"...): its slot's colours
     enum class Kind { Projectile, Modifier, Multicast, Trigger, Utility, Turret };

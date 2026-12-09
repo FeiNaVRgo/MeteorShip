@@ -15,6 +15,9 @@ namespace ms::engine::utility {
 
     [[nodiscard]] const std::filesystem::path& dataRoot();
 
+    // the folder the running executable is in; empty when it can't be found
+    [[nodiscard]] std::filesystem::path executableFolder();
+
     // dataRoot() / relative. A leading "./" is ignored; an absolute path is returned as is.
     [[nodiscard]] std::filesystem::path dataPath(std::string_view relative);
 

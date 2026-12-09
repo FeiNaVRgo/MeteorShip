@@ -45,16 +45,6 @@ namespace ms::ui {
             nk_layout_row_template_end(ctx);
         }
 
-        nk_color rgba(const sf::Color color) { return nk_rgba(color.r, color.g, color.b, color.a); }
-
-        std::uint32_t hash32(std::uint32_t n) {
-            n ^= n >> 16;
-            n *= 0x7feb352dU;
-            n ^= n >> 15;
-            n *= 0x846ca68bU;
-            n ^= n >> 16;
-            return n;
-        }
 
         // the tube light over the pilot: it hums, and every few seconds it may stutter
         float tubeLight(const float time) {
@@ -67,19 +57,6 @@ namespace ms::ui {
             return 0.92f + 0.05f * std::sin(time * 1.7f);
         }
 
-        nk_color scaled(const nk_color color, const float by) {
-            const auto channel = [by](const nk_byte value) {
-                return static_cast<nk_byte>(std::clamp(std::lround(static_cast<float>(value) * by), 0L, 255L));
-            };
-            return nk_color{channel(color.r), channel(color.g), channel(color.b), color.a};
-        }
-
-        // a pilot's file number, the same every time: FNV-1a of its id
-        std::uint32_t fileNumber(const std::string_view id) {
-            std::uint32_t hash = 2166136261u;
-            for (const char letter : id) hash = (hash ^ static_cast<unsigned char>(letter)) * 16777619u;
-            return 1000u + hash % 9000u;
-        }
     }
 
     MainMenuChoice Ui::mainMenu() {
@@ -227,8 +204,9 @@ namespace ms::ui {
                 }
             }
             rule();
-            nk_layout_row_dynamic(ctx, ButtonHeight, 2);
+            nk_layout_row_dynamic(ctx, ButtonHeight, 3);
             if (button("COLLECTION", ButtonStyle::Secondary)) choice = RunSlotsChoice{Kind::Collection};
+            if (button("RECORD", ButtonStyle::Secondary)) choice = RunSlotsChoice{Kind::Record};
             if (button("BACK", ButtonStyle::Secondary)) choice = RunSlotsChoice{Kind::Back};
         }
         endPanel();

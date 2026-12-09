@@ -17,6 +17,7 @@
 --            ringColor, brightness, ring, spin, arms, twist, armStrength, turbulence,
 --            beaming, halo
 --   effects  its own effects by action; its "swallow" list is used for what it swallows
+--   name     what the stats screens call it, optional (its id, prettified, without)
 -- Each hole gets the seed its body was made with, so no two swirl alike. Things made at a
 -- scale grow with it: the horizon, the reach and the light (the strength at the horizon
 -- stays, so a bigger hole pulls harder at the same distance).
@@ -42,6 +43,10 @@ local function black_hole(settings)
         effects = settings.effects,
         -- a script may grow it (kind.resize), so it is saved as it is, not made again
         keep_whole = true,
+        -- the stats screens show it by its name (its id without one) as a ring of its light
+        name = settings.name,
+        icon = "hole",
+        icon_color = settings.light and settings.light.color or { 255, 170, 100 },
     }
 
     -- its pull at that scale, as a GravityWell: also for a structure laying out what

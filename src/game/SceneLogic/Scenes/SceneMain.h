@@ -4,6 +4,7 @@
 // A run: the ship, the waves, the shop between them, and game over.
 
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,6 +14,8 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/Events/Event.h"
+#include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Utility/Timing.h"
 #include "game/Graphics/Starfield.h"
 #include "game/Inventory/Inventory.h"
@@ -20,7 +23,9 @@
 #include "game/SceneLogic/EntityFactory.h"
 #include "game/SceneLogic/RunStats.h"
 #include "game/SceneLogic/Saves/SaveData.h"
+#include "game/SceneLogic/Saves/Stats.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
+#include "game/SceneLogic/Scenes/StatIcons.h"
 #include "game/SceneLogic/Shop.h"
 #include "game/SceneLogic/WaveSpawner.h"
 #include "game/UI/DebugOverlay.h"
@@ -69,6 +74,31 @@ namespace ms::scene_logic::scenes {
         };
         std::vector<Toast> toasts;
         float scrapFraction = 0.f; // what the pilot's scrap_gain added beyond whole pieces, so far
+
+        // ---- stats (saves/Stats.h) ----
+        saves::Counters runCounters; // this run's; the save file's go up at the same time
+        // what has been dealt, taken and flown but not counted yet (counters are whole numbers)
+        float damageDealt = 0.f;
+        float damageTaken = 0.f;
+        float distanceFlown = 0.f;
+        std::optional<sf::Vector2f> lastShipPosition;
+        std::string lastHitBy; // what last damaged the ship, as a cause (Stats.h)
+        std::string lostTo;    // what destroyed it
+        // enemies destroyed lately and what they were, for the shots still flying from them
+        std::deque<std::pair<engine::ecs::Entity, std::string>> fallen;
+        // the run report, once the ship is lost
+        float reportTime = 0.f;
+        float reportPrevious = 0.f;
+        bool reportSkipped = false;
+        float tickCooldown = 0.f;
+        StatIcons icons;
+        std::vector<ui::StatNumber> reportNumbers;
+        std::vector<ui::StatTally> reportKills;
+        ui::StatTally reportLostTo;
+        std::optional<engine::graphics::AnimatedSprite> reportPortrait;
+        std::string reportPilot; // the pilot's name
+        // the Steam overlay was open last frame (it pauses the run when it opens)
+        bool overlayWasOpen = false;
 
         // the shop between waves: it opens when a wave is cleared and holds the
         // next wave back until it is closed
@@ -135,6 +165,18 @@ namespace ms::scene_logic::scenes {
         void countPlayTime();
         // the ship was lost: the save file's records, and the slot's run is gone
         void recordRunLost();
+
+        // ---- stats (saves/Stats.h) ----
+        // adds to this run's counter and the save file's
+        void count(std::string_view key, int amount = 1);
+        // what an entity is, as a cause of death: an enemy's id, a body's kind, "self", "unknown"
+        [[nodiscard]] std::string causeOf(engine::ecs::Entity source) const;
+        // damage dealt by the ship, and taken by it (and by what)
+        void onEntityDamaged(const engine::Event::EntityDamaged& event);
+        // how far the ship moved since the last step
+        void countDistance();
+        // the run report's numbers, kills and cause, from this run's counters
+        void buildReport();
 
         // ---- unlocks (saves/Unlocks.h, unlocks.rule) ----
         // whether loot and the shop may give it: open from the start, or unlocked

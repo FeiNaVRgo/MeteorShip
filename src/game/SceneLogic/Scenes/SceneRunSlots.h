@@ -11,7 +11,8 @@ namespace ms::scene_logic::scenes {
     // One save file (the one SceneSaveFiles opened): its name, which can be changed, how it
     // has gone so far, and its three run slots. An empty slot starts a NEW RUN (choosing a
     // pilot first); a filled one can CONTINUE from where it was last saved, or be
-    // ABANDONED (after a second click to confirm). COLLECTION shows what it has unlocked.
+    // ABANDONED (after a second click to confirm). COLLECTION shows what it has unlocked,
+    // RECORD how its runs have gone (SceneRecord).
     class SceneRunSlots : public SceneBase {
         // the save file's name while it is being edited
         std::array<char, 33> nameBuffer{};
@@ -23,6 +24,7 @@ namespace ms::scene_logic::scenes {
         bool renamed = false;
         bool backPressed = false;
         bool collectionPressed = false;
+        bool recordPressed = false;
         // the slot whose ABANDON was clicked once; the second click abandons it
         std::optional<int> confirming;
 

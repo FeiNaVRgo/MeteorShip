@@ -36,6 +36,10 @@ namespace ms::ui {
     class Ui;
 }
 
+namespace ms::engine::platform {
+    class Steam;
+}
+
 namespace ms {
     class Game {
         // Members are made top to bottom and destroyed bottom to top; the comments say
@@ -44,6 +48,9 @@ namespace ms {
         // game.log is opened in its logs folder before anything else is made
         engine::utility::SaveDirs saveDirs;
         engine::utility::Settings settings;
+        // Steam, when the game runs with it (does nothing without); started before the
+        // window so its overlay can hook into OpenGL, shut down after the window is gone
+        std::unique_ptr<engine::platform::Steam> steam;
         // which GPU draws, chosen before the window: OpenGL settles on a GPU when its
         // first context is made
         engine::graphics::GpuSetup gpuSetup;
@@ -115,6 +122,8 @@ namespace ms {
         scene_logic::SceneManager& getSceneManager() { return sceneManager; }
         scene_logic::RunSetup& getRunSetup() { return runSetup; }
         scene_logic::saves::Profiles& getProfiles() { return profiles; }
+        // achievements, stats, rich presence, the overlay (all quiet without Steam)
+        engine::platform::Steam& getSteam() { return *steam; }
         [[nodiscard]] const scene_logic::Catalog& getCatalog() const { return *catalog; }
         // the current scene's world; nullptr when there is no scene
         [[nodiscard]] std::shared_ptr<engine::World> getCurrentWorld() const {

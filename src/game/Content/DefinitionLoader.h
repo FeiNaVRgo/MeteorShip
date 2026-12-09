@@ -46,6 +46,8 @@ namespace ms::content {
         [[nodiscard]] std::vector<std::string> loadPilots() const;
         // Runs every script in scripts/lua/unlocks (unlock rules, unlocks.rule) the same way.
         void loadUnlockRules() const;
+        // Runs every script in scripts/lua/achievements (Steam achievements, achievements.define).
+        void loadAchievements() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 
         // Throws std::runtime_error naming the file and field when it is missing or wrong.

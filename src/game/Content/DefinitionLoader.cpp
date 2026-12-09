@@ -19,6 +19,7 @@
 #include "game/Content/ActionTable.h"
 #include "game/Content/ShapeJson.h"
 #include "engine/ECS/World.h"
+#include "game/Scripting/AchievementRegistry.h"
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/ScriptManager.h"
@@ -831,6 +832,11 @@ namespace ms::content {
     }
 
     void DefinitionLoader::loadUnlockRules() const { runScriptFolder(scripts, "scripts/lua/unlocks"); }
+
+    void DefinitionLoader::loadAchievements() const {
+        scripting::installAchievementRegistry(scripts.state());
+        runScriptFolder(scripts, "scripts/lua/achievements");
+    }
 
     std::vector<std::string> DefinitionLoader::loadBodies() const {
         runScriptFolder(scripts, "scripts/lua/bodies");

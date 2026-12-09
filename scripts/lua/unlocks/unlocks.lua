@@ -9,9 +9,10 @@
 -- in such a turret): kits are given whatever their locks.
 --
 -- A rule gets the save file (SaveFile): best_score, best_wave (most waves cleared in one
--- run), runs_started, runs_lost, play_time, and save:counter(name) for "kills",
--- "kills.<enemy>", "waves_cleared", "deaths", "runs.<pilot>", "best_wave.<pilot>", or one
--- a script keeps with save:add(name). Any script can also call
+-- run), runs_started, runs_lost, play_time, and save:counter(name) for any of the game's
+-- counters (src/game/SceneLogic/Saves/Stats.h: "kills", "kills.<enemy>", "killed_by.<cause>",
+-- "waves_cleared", "deaths", "scrap_collected", "distance"...) or one a script keeps with
+-- save:add(name). Any script can also call
 -- game.profile:unlock(kind, id) itself, from a boss's on_death for instance.
 
 -- pilots

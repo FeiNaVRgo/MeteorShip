@@ -4,6 +4,7 @@
 #include <exception>
 #include <filesystem>
 
+#include "engine/Platform/Steam.h"
 #include "engine/UI/Console.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
@@ -14,6 +15,7 @@
 #include "game/Content/DefinitionLoader.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/Scenes/SceneCollection.h"
+#include "game/SceneLogic/Scenes/SceneRecord.h"
 #include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 #include "game/SceneLogic/Scenes/SceneRunSlots.h"
@@ -21,6 +23,11 @@
 #include "game/SceneLogic/Scenes/SceneSettings.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/UI/Ui.h"
+
+// the game's Steam app id, from CMake (METEORSHIP_STEAM_APP_ID); 0 while developing
+#ifndef METEORSHIP_STEAM_APP_ID
+#define METEORSHIP_STEAM_APP_ID 0
+#endif
 
 namespace ms {
     namespace {
@@ -30,6 +37,13 @@ namespace ms {
 
         // The save folders, with game.log opened in them, so whatever the members after
         // them log (settings, GPU choice, OpenGL, collision backend) lands in the file.
+        // Steam, if the game runs with it; METEORSHIP_STEAM_APP_ID comes from CMake (0 while developing)
+        std::unique_ptr<engine::platform::Steam> startSteam() {
+            auto steam = std::make_unique<engine::platform::Steam>();
+            (void)steam->start({.appId = METEORSHIP_STEAM_APP_ID, .folder = engine::utility::executableFolder()});
+            return steam;
+        }
+
         engine::utility::SaveDirs openSaveDirsAndLog() {
             auto dirs = engine::utility::config_save_dir("MeteorShip").value_or({});
             // if no save folder could be made, log next to the working directory instead
@@ -70,6 +84,7 @@ namespace ms {
     Game::Game()
         : saveDirs(openSaveDirsAndLog()),
           settings(saveDirs.settings / "settings.json"),
+          steam(startSteam()),
           gpuSetup(engine::graphics::chooseGpu(settings->graphics.gpu)),
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
@@ -107,6 +122,7 @@ namespace ms {
         sceneManager.addScene<scene_logic::scenes::SceneSaveFiles>(*this, "save_files");
         sceneManager.addScene<scene_logic::scenes::SceneRunSlots>(*this, "run_slots");
         sceneManager.addScene<scene_logic::scenes::SceneCollection>(*this, "collection");
+        sceneManager.addScene<scene_logic::scenes::SceneRecord>(*this, "record");
         sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
         sceneManager.addScene<scene_logic::scenes::SceneGraphicsSettings>(*this, "graphics_settings");
         sceneManager.changeScene("main_menu");
@@ -207,6 +223,7 @@ namespace ms {
     }
 
     void Game::frame(const sf::Time elapsed) {
+        steam->update(elapsed.asSeconds());
         ui->beginFrame(elapsed.asSeconds());
         (void)mainWindow.setActive(true);
         mainWindow.clear(backgroundColor);

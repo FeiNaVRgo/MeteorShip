@@ -34,6 +34,19 @@ namespace ms::scene_logic::saves {
         std::string savedAt;   // "2026-12-07 15:40", local time
     };
 
+    // A run that ended, as the save file's record (Stats.h) remembers it.
+    struct RunRecord {
+        std::string pilot;     // the pilot's id
+        std::string pilotName; // as it was called then
+        int wave = 0;          // the wave it ended in
+        int score = 0;
+        int kills = 0;
+        float time = 0.f;      // seconds survived
+        int scrap = 0;         // collected
+        std::string lostTo;    // what destroyed the ship: an enemy's id, a body's kind, "unknown"
+        std::string endedAt;   // "2026-12-09 21:40", local time
+    };
+
     // A save file: who it is, how it has gone so far, and its runs in progress.
     struct ProfileData {
         int version = 1;
@@ -45,9 +58,11 @@ namespace ms::scene_logic::saves {
         int bestWave = 0;
         int runsStarted = 0;
         int runsLost = 0;
-        // what has happened over every run, by name: "kills.<enemy>", "runs.<pilot>",
-        // "best_wave.<pilot>", "deaths"; read and added to by Lua later on
+        // what has happened over every run, by name ("kills.<enemy>", "killed_by.<cause>",
+        // "scrap_collected"...; Stats.h lists them); Lua reads and adds to them (SaveFile)
         std::map<std::string, int> counters;
+        // the last runs that ended, oldest first (at most HistoryLength, Stats.h)
+        std::vector<RunRecord> history;
         // pilots, turrets and spells this save has unlocked, and seen, by kind
         std::map<std::string, std::vector<std::string>> unlocked;
         std::map<std::string, std::vector<std::string>> discovered;
@@ -139,6 +154,8 @@ namespace ms::scene_logic::saves {
         float time = 0.f;
         int scrap = 0;
         float scrapFraction = 0.f;
+        // this run's counters, by the save file's names (Stats.h): its report at the end
+        std::map<std::string, int> counters;
 
         // the wave director between waves (WaveDirector::Progress)
         std::uint64_t waveIndex = 0;

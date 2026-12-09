@@ -17,6 +17,7 @@
 --              breaks into `count` of `into` at `scale` times its own size, unless they
 --              would be smaller than `min_scale`
 --   effects    its own effects by action, as in an enemy's JSON
+--   name       what the stats screens call it, optional (its id, prettified, without)
 
 -- `color` ({r, g, b}) `brightness` times as bright
 local function shade(color, brightness)
@@ -39,7 +40,9 @@ local function outline(radius, corners, roughness)
 end
 
 local function rock(settings)
-    local kind = { radius = settings.radius, effects = settings.effects }
+    -- the stats screens show it by its name (its id without one) as a rock in its colour
+    local kind = { radius = settings.radius, effects = settings.effects,
+                   name = settings.name, icon = "rock", icon_color = settings.color }
 
     function kind.make(body)
         local ecs, entity = body.ecs, body.entity

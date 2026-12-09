@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/Game.h"
+#include "game/SceneLogic/Saves/Stats.h"
 #include "game/SceneLogic/Scenes/SceneSaveFiles.h"
 #include "game/UI/Ui.h"
 
@@ -18,7 +19,7 @@ namespace ms::scene_logic::scenes {
         continued.reset();
         abandoned.reset();
         confirming.reset();
-        renamed = backPressed = collectionPressed = false;
+        renamed = backPressed = collectionPressed = recordPressed = false;
         auto& profiles = game.getProfiles();
         // nothing chosen on the list: the save file the last run was in, if any
         if (profiles.selected() < 0) profiles.select(game.getRunSetup().profile);
@@ -43,6 +44,10 @@ namespace ms::scene_logic::scenes {
             scenes.changeScene("collection");
             return;
         }
+        if (std::exchange(recordPressed, false)) {
+            scenes.changeScene("record");
+            return;
+        }
         if (std::exchange(renamed, false)) {
             std::string name(nameBuffer.data(), static_cast<std::size_t>(nameLength));
             if (!name.empty() && name != profile->name) {
@@ -51,6 +56,8 @@ namespace ms::scene_logic::scenes {
             }
         }
         if (const auto slot = std::exchange(abandoned, std::nullopt)) {
+            // given up: counted, and its slot emptied (which writes the save file)
+            if (profile->slots[static_cast<std::size_t>(*slot)]) saves::addCounter(profile->counters, saves::counter::RunsAbandoned);
             profiles.eraseRun(index, *slot);
             confirming.reset();
         }
@@ -100,6 +107,7 @@ namespace ms::scene_logic::scenes {
             case Kind::ConfirmAbandon: abandoned = choice->slot; break;
             case Kind::CancelAbandon: confirming.reset(); break;
             case Kind::Collection: collectionPressed = true; break;
+            case Kind::Record: recordPressed = true; break;
             case Kind::Back: backPressed = true; break;
         }
     }

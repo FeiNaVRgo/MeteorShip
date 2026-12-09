@@ -78,6 +78,7 @@ namespace ms::scene_logic {
         (void)loader.loadBodies();
         (void)loader.loadPilots();
         loader.loadUnlockRules();
+        loader.loadAchievements();
         catalog.structures = loader.loadStructures();
         return catalog;
     }

@@ -74,6 +74,8 @@ namespace ms::ui {
         std::optional<RunSlotsChoice> runSlots(const RunSlotsView& view);
         std::optional<PilotSelectChoice> pilotSelect(const PilotSelectView& view);
         std::optional<CollectionChoice> collection(const CollectionView& view);
+        // a save file's record (UiRecords.cpp)
+        RecordChoice record(const RecordView& view);
         SettingsChoice settings(const SettingsView& view);
         GraphicsChoice graphicsSettings(const GraphicsView& view);
 
@@ -89,6 +91,8 @@ namespace ms::ui {
         // where the shop goes, so the loadout keeps out of its clicks
         [[nodiscard]] sf::FloatRect shopBounds() const;
         RunMenuChoice runMenu(const RunMenuView& view);
+        // the ship was lost: the run tallied up, then RESTART / MAIN MENU (UiRecords.cpp)
+        RunReportResult runReport(const RunReportView& view);
         // a line under the HUD ("Moved Spark."), shown for a few seconds
         void showMessage(std::string message);
 
@@ -205,6 +209,16 @@ namespace ms::ui {
         // a pilot's whole file over everything else: portrait, ship, record and stats;
         // true when CLOSE or the dark around it was clicked
         bool pilotFile(const PilotCardView& card);
+
+        // ---- the stats screens' parts (UiRecords.cpp) ----
+        // an enemy kind or a cause of death in `box`; `dark` shows it as an unknown shape
+        void statIcon(const StatIcon& icon, struct nk_rect box, bool dark = false);
+        // `count` tally marks from (x, top), `height` tall, in groups of five (four strokes
+        // and one across them), wrapping onto new lines `lineGap` apart past `right`; returns
+        // how many fit before `bottom`
+        int tallyMarks(float x, float top, float right, float bottom, float height, float lineGap, int count, nk_color color);
+        // how many marks tallyMarks fits in that space
+        [[nodiscard]] static int tallyCapacity(float width, float height, float markHeight, float lineGap);
 
         // ---- cards (UiHud.cpp) ----
         // an item's card at `position` (kept on screen), in front of the other windows

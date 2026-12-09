@@ -85,6 +85,8 @@ target_link_libraries(MeteorShipEngine PUBLIC
         BT::behaviortree_cpp
         unofficial::lua::lua
         sol2::sol2
+        # dlopen, for the Steamworks library (engine/Platform/Steam.cpp)
+        ${CMAKE_DL_LIBS}
 )
 
 if(OpenCL_FOUND)
@@ -101,6 +103,14 @@ add_executable(${PROJECT_NAME}
         "${DATA_PATH_SOURCE}"
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipEngine)
+
+# Steam (engine/Platform/Steam.h, STEAM.md): nothing of it is needed to build. The game's
+# app id goes into the two files that start Steam only, so changing it rebuilds just them.
+# 0 while developing: Steam then takes the id from a steam_appid.txt in the working folder,
+# and a game started without Steam isn't handed over to Steam.
+set(METEORSHIP_STEAM_APP_ID 0 CACHE STRING "The game's Steam app id (0 while developing)")
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/main.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/game/Game.cpp"
+        APPEND PROPERTY COMPILE_DEFINITIONS "METEORSHIP_STEAM_APP_ID=${METEORSHIP_STEAM_APP_ID}")
 
 # ---- Unit tests (run with ctest, or the MeteorShipTests target in CLion) ----
 option(METEORSHIP_BUILD_TESTS "Build the unit tests" ON)
@@ -127,6 +137,8 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Loot.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Unlocks.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Unlocks.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Stats.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Achievements.cpp"
             "${DATA_PATH_SOURCE}"
     )
     target_link_libraries(MeteorShipTests PRIVATE MeteorShipEngine)

@@ -620,8 +620,7 @@ A deleted save file is moved into the `backups` folder next to `saves`, not remo
 **When a run is saved:** as it starts, when a wave is cleared (the shop opens), and when
 the shop is closed. Quitting mid-wave and carrying on later starts from the last of those.
 When the ship is lost the slot is emptied, and the save file keeps the run's records
-(`bestScore`, `bestWave`, `runsLost`, and counters such as `kills.<enemy>`,
-`runs.<pilot>`, `best_wave.<pilot>`, `deaths`).
+(`bestScore`, `bestWave`, `runsLost`, its counters and its line in the run history; see Stats).
 
 **What is saved:** the whole world, as every chunk filled so far and everything in it as a
 recipe (like an unloaded chunk, see Chunks): enemies with the health they had left, bodies
@@ -672,7 +671,7 @@ is a **SaveFile**:
 | `name`                          | the save file's name                                         |
 | `best_score`, `best_wave`       | best over every run (`best_wave`: most waves cleared in one) |
 | `runs_started`, `runs_lost`, `play_time` | so far (play time in seconds)                       |
-| `save:counter(name)`            | a counter, 0 when it was never counted: `kills`, `kills.<enemy>`, `waves_cleared`, `deaths`, `runs.<pilot>`, `best_wave.<pilot>`, or one a script keeps |
+| `save:counter(name)`            | a counter, 0 when it was never counted: any of the game's (see Stats: `kills`, `kills.<enemy>`, `killed_by.<cause>`, `waves_cleared`, `deaths`, `scrap_collected`...), or one a script keeps |
 | `save:add(name [, amount])`     | adds to a counter (1 by default) and returns it; kept with the save file |
 | `save:unlock(kind, id)`         | unlocks it now (true when it was locked until now): `kind` is `"pilot"`, `"turret"` or `"spell"` |
 | `save:has_unlocked(kind, id)`   | whether the save file has unlocked it                        |
@@ -685,6 +684,72 @@ So a script can unlock things its own way, a boss's `on_death` for instance:
 spell, a tab each, with how many are unlocked: locked ones as `???` (hover for the hint),
 unlocked ones by name, marked found once the player has had them. Hovering a spell or turret
 shows its card, a pilot its description.
+
+## Stats
+
+Every save file counts what happens in its runs, for its **RECORD** screen (RECORD on its run
+slots), the **run report** when a ship is lost, unlock rules and Steam achievements. The game
+keeps whole-number **counters** by name, twice: in the save file over all its runs, and in the
+run itself (saved with it), which the report shows. A name with an id after a dot counts one
+thing (`src/game/SceneLogic/Saves/Stats.h` is the list):
+
+| counter | what |
+|---|---|
+| `kills`, `kills.<enemy>` | enemies the ship destroyed, in all and by kind |
+| `destroyed.<body>` | bodies the ship broke up (rocks), by kind |
+| `deaths`, `deaths.<pilot>` | ships lost |
+| `killed_by.<cause>` | what destroyed them: an enemy's id, a body's kind (`black_hole`), `unknown` or `self` |
+| `runs.<pilot>`, `runs_abandoned` | runs started; runs given up from the run slots |
+| `waves_cleared`, `waves_cleared.<pilot>` | waves cleared |
+| `best_wave.<pilot>`, `best_score.<pilot>`, `best_kills`, `longest_run` | the best single runs (`longest_run` in seconds) |
+| `time.<pilot>` | seconds flown |
+| `scrap_collected`, `scrap_spent` | scrap picked up (after the pilot's `scrap_gain`) and spent |
+| `items_bought`, `rerolls`, `repairs`, `items_picked_up` | the shop, and items picked up in space |
+| `damage_dealt`, `damage_taken` | health the ship took from others, and lost (a hit counts at most the target's whole health) |
+| `distance` | how far the ship flew, in world pixels (the screens count one as a metre) |
+
+What destroyed the ship is what last damaged it: an enemy (or its shot, even once the enemy is
+gone), a body (a black hole's horizon), or `unknown`. The save file also keeps the **last 40
+runs** that ended (pilot, wave, score, kills, time, scrap, cause, date) for the RECORD's chart.
+
+The **run report** tallies the run line by line (time, wave, score, scrap, damage, distance),
+then scratches a mark for every kill, by kind, and stamps what destroyed the ship; a click,
+Space, Enter or Escape shows it all at once. Each line and mark triggers the `"report_tick"`
+action and the stamp `"report_stamp"` (sounds in `actions.json`). **RECORD** shows the save
+file's numbers with a mark on the wall for every ship lost, every enemy kind with its kills
+(those never killed as dark shapes), what destroyed the ships, the pilots, and the last runs
+as bars (hover one for its file).
+
+On the stats screens an enemy kind shows with its sprite and `"color"`, and a body kind by its
+`name` and `icon` (see Bodies). Scripts can keep counters of their own with `save:add(name)`.
+
+## Steam
+
+The game runs with Steam when Steam is there and without it otherwise; nothing of Steam is
+needed to build (STEAM.md says how to ship on Steam). Lua sees it as the `steam` table; every
+call does nothing (returns false or nil) without Steam:
+
+| call | what |
+|---|---|
+| `steam.available()` | whether the game runs with Steam |
+| `steam.user_name()`, `steam.status()` | the player's Steam name; why Steam isn't there, or who it runs as |
+| `steam.unlock(name)`, `steam.has_achievement(name)`, `steam.clear_achievement(name)` | achievements by their API names (clear: for testing) |
+| `steam.progress(name, current, most)` | Steam's "3 / 10" notice for an achievement that counts up |
+| `steam.set_stat(name, n)`, `steam.get_stat(name)`, `steam.add_stat(name [, n])` | Steam stats, whole numbers, by API name |
+| `steam.presence(key, text)`, `steam.clear_presence()` | rich presence; `"status"` shows in the friends list (`scripts/lua/main.lua` sets it) |
+| `steam.store()` | sends stats and achievements now (they go every few seconds anyway) |
+
+**Achievements** are Lua rules, in any file in `scripts/lua/achievements/`
+(`achievements.lua` has the shipped ones), checked like unlock rules (a run's start, kills,
+waves, a lost run) against the save file being played:
+
+```lua
+achievements.define("GUNSHIP_HUNTER", function(save) return save:counter("kills.gunship") >= 25 end)
+```
+
+The name is the achievement's API name on the Steamworks site, where its title, text and icons
+are set up; a rule whose achievement Steam already has isn't run again. Without Steam no rule
+runs. The Steam overlay opening (Shift+Tab) pauses the run.
 
 ## Lights and effects
 
@@ -1125,6 +1190,8 @@ bodies.define("beacon", {
 | `on_death(body)` | when its health runs out, before its `death` effects; `body.killer` is who did it (nil when unknown) |
 | `effects` | its own effects by action, as an enemy's JSON `"effects"` but written as Lua tables; they replace `actions.json`'s for it |
 | `keep_whole` | saved with its chunk as it is, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows); a saved run on disk still makes it again from its kind and seed (see Save files) |
+| `name` | what the stats screens call it (its id, prettified, without one) |
+| `icon`, `icon_color` | how the stats screens draw it: `"rock"`, `"hole"` or a sprite's name, in `{r, g, b}` (a dashed `?` without) |
 
 Anything else in the table is the kind's own (the shipped black holes keep `gravity(scale)` and
 `resize(ecs, entity, radius)` there). `bodies.kinds[id]` is the kind, `kind.id` its name.

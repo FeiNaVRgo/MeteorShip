@@ -15,29 +15,29 @@
 #endif
 
 namespace ms::engine::utility {
+    std::filesystem::path executableFolder() {
+#if defined(_WIN32)
+        std::wstring buffer(MAX_PATH, L'\0');
+        while (true) {
+            const DWORD length = GetModuleFileNameW(nullptr, buffer.data(),
+                                                    static_cast<DWORD>(buffer.size()));
+            if (length == 0) return {};
+            if (length < buffer.size()) {
+                buffer.resize(length);
+                break;
+            }
+            buffer.resize(buffer.size() * 2); // the path was cut off, try a bigger buffer
+        }
+        return std::filesystem::path(buffer).parent_path();
+#else
+        std::error_code error;
+        const auto exe = std::filesystem::read_symlink("/proc/self/exe", error);
+        return error ? std::filesystem::path{} : exe.parent_path();
+#endif
+    }
+
     namespace {
         std::filesystem::path root;
-
-        std::filesystem::path executableFolder() {
-#if defined(_WIN32)
-            std::wstring buffer(MAX_PATH, L'\0');
-            while (true) {
-                const DWORD length = GetModuleFileNameW(nullptr, buffer.data(),
-                                                        static_cast<DWORD>(buffer.size()));
-                if (length == 0) return {};
-                if (length < buffer.size()) {
-                    buffer.resize(length);
-                    break;
-                }
-                buffer.resize(buffer.size() * 2); // the path was cut off, try a bigger buffer
-            }
-            return std::filesystem::path(buffer).parent_path();
-#else
-            std::error_code error;
-            const auto exe = std::filesystem::read_symlink("/proc/self/exe", error);
-            return error ? std::filesystem::path{} : exe.parent_path();
-#endif
-        }
 
         bool looksLikeDataFolder(const std::filesystem::path& folder) {
             std::error_code error;
