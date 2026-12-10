@@ -11,10 +11,12 @@
 //
 // The screens are split over a few files by where they show: Ui.cpp (frames, fonts,
 // building blocks, console), UiHud.cpp (the run's HUD, cards, shop, pause), UiLoadout.cpp
-// (the TAB loadout and its mouse handling), UiMenus.cpp (the menus) and UiDebug.cpp (F1).
+// (the TAB loadout and its mouse handling), UiMenus.cpp (the menus), UiDebug.cpp (F1)
+// and UiScreens.cpp (screens made of an XML layout and a Lua script, UI_SCREENS.md).
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -26,6 +28,7 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
+#include <sol/forward.hpp>
 
 #include "engine/UI/Console.h"
 #include "engine/UI/NuklearUi.h"
@@ -38,15 +41,19 @@ namespace sf {
     class RenderWindow;
 }
 
-namespace sol {
-    class state;
-}
-
 namespace ms::inventory {
     struct ItemInfo;
 }
 
 namespace ms::ui {
+    class ScreenLibrary;
+    struct ScreenEvent;
+    struct ScreenPainter;
+
+    namespace layout {
+        struct Screen;
+    }
+
     class Ui final : public engine::ui::PointerCapture {
     public:
         explicit Ui(sf::RenderWindow& window);
@@ -67,17 +74,26 @@ namespace ms::ui {
         // F12
         void toggleConsole();
 
+        // ---- screens made of XML and Lua (UI_SCREENS.md) ----
+
+        // draws assets/screens/<name>.xml with `data` (the table its script made); what its
+        // controls sent this frame is added to `events`
+        void screen(std::string_view name, const sol::table& data, std::vector<ScreenEvent>& events);
+        // the layout as read last (nullptr when its file is missing or has never worked)
+        const layout::Screen* findScreen(std::string_view name);
+        // goes up whenever a layout file is read again (saved, or F5)
+        [[nodiscard]] std::uint64_t screensVersion() const;
+        // F5: every layout file read again
+        void reloadScreens();
+
         // ---- menus: each returns what was pressed this frame ----
 
-        MainMenuChoice mainMenu();
         std::optional<SaveFilesChoice> saveFiles(const SaveFilesView& view);
         std::optional<RunSlotsChoice> runSlots(const RunSlotsView& view);
         std::optional<PilotSelectChoice> pilotSelect(const PilotSelectView& view);
         std::optional<CollectionChoice> collection(const CollectionView& view);
         // a save file's record (UiRecords.cpp)
         RecordChoice record(const RecordView& view);
-        SettingsChoice settings(const SettingsView& view);
-        GraphicsChoice graphicsSettings(const GraphicsView& view);
 
         // ---- a run ----
 
@@ -104,6 +120,9 @@ namespace ms::ui {
         bool consumeInteraction() override;
 
     private:
+        // draws the XML screens with the building blocks below (UiScreens.cpp)
+        friend struct ScreenPainter;
+
         struct Fonts {
             draw::Font body;        // Pixelify Sans: sentences
             draw::Font small;       // Pixelify Sans, smaller: card text, hints
@@ -153,6 +172,8 @@ namespace ms::ui {
         nk_context* ctx = nullptr;
         sf::Texture ditherTexture;
         engine::ui::Console console;
+        // the XML screens' layouts, read again when their files are saved
+        std::unique_ptr<ScreenLibrary> screens;
         LoadoutState loadoutState;
         std::size_t shopOffers = 4; // rows the shop showed last, for its size
         std::string message;

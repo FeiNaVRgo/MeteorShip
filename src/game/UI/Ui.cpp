@@ -11,6 +11,7 @@
 #include "engine/UI/Nk.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
+#include "game/UI/ScreenLibrary.h"
 
 // Ui's frame, fonts, look and building blocks, and the console and frame rate on top.
 
@@ -40,7 +41,8 @@ namespace ms::ui {
     Ui::Ui(sf::RenderWindow& target)
         : window(target),
           nuklear(target, [this](nk_font_atlas& atlas) { addFonts(atlas); }),
-          ctx(nuklear.context()) {
+          ctx(nuklear.context()),
+          screens(std::make_unique<ScreenLibrary>()) {
         // only now is the atlas baked, with each font's ascent at its size
         for (const auto& [font, baked] : baking) {
             if (!baked) continue;
@@ -254,6 +256,8 @@ namespace ms::ui {
     void Ui::endInput() { nuklear.endInput(); }
 
     void Ui::beginFrame(const float seconds) {
+        // a layout file saved since is shown from this frame on
+        screens->poll(seconds);
         time += seconds;
         messageAge += seconds;
         fpsTime += seconds;

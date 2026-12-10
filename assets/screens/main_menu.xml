@@ -1,0 +1,14 @@
+<!-- The title screen. What its buttons do is in scripts/lua/ui/main_menu.lua; what each
+     element and attribute means is in UI_SCREENS.md. Saving this file shows the change in
+     the running game. -->
+<screen name="main_menu">
+  <layer background="true">
+    <text anchor="center" y="-104" align="center" font="title" color="cyan" halo="true">METEORSHIP</text>
+    <text anchor="center" y="-76" align="center" font="label" color="label">A SPACE SHOOTER</text>
+  </layer>
+  <panel anchor="center" pivot="top" y="-56" w="260" look="none">
+    <button action="play">PLAY</button>
+    <button action="settings" style="secondary">SETTINGS</button>
+    <button action="exit" style="secondary">EXIT</button>
+  </panel>
+</screen>

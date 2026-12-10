@@ -13,8 +13,9 @@
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 
-// The menus: main menu, save files, run slots, pilot select, collection, settings and
-// graphics. Each draws one panel and returns what was pressed.
+// The menus written in C++: save files, run slots, pilot select and collection. Each
+// draws one panel and returns what was pressed. (The main menu and the settings pages
+// are XML + Lua screens: assets/screens, scripts/lua/ui, UiScreens.cpp.)
 
 namespace ms::ui {
     using namespace draw;
@@ -57,31 +58,6 @@ namespace ms::ui {
             return 0.92f + 0.05f * std::sin(time * 1.7f);
         }
 
-    }
-
-    MainMenuChoice Ui::mainMenu() {
-        MainMenuChoice choice = MainMenuChoice::None;
-        const auto size = windowSize();
-        if (beginLayer("MenuTitle", true)) {
-            auto* paint = canvas();
-            const auto name = "METEORSHIP";
-            const float width = fonts.title.width(name);
-            haloText(paint, fonts.title, std::round((size.x - width) / 2.f), std::round(size.y / 2.f - 104.f), name, Cyan);
-            const auto tagline = "A SPACE SHOOTER";
-            text(paint, fonts.label, std::round((size.x - fonts.label.width(tagline)) / 2.f), std::round(size.y / 2.f - 76.f), tagline,
-                 Label);
-        }
-        nk_end(ctx);
-
-        const auto bounds = nk_rect(std::round(size.x / 2.f - 130.f), std::round(size.y / 2.f - 56.f), 260.f, 3.f * ButtonHeight + 2.f * 8.f + 32.f);
-        if (beginPanel("MainMenu", bounds, Look::None)) {
-            nk_layout_row_dynamic(ctx, ButtonHeight, 1);
-            if (button("PLAY")) choice = MainMenuChoice::Play;
-            if (button("SETTINGS", ButtonStyle::Secondary)) choice = MainMenuChoice::Settings;
-            if (button("EXIT", ButtonStyle::Secondary)) choice = MainMenuChoice::Exit;
-        }
-        endPanel();
-        return choice;
     }
 
     std::optional<SaveFilesChoice> Ui::saveFiles(const SaveFilesView& view) {
@@ -645,123 +621,5 @@ namespace ms::ui {
         }
         nk_end(ctx);
         return close;
-    }
-
-    SettingsChoice Ui::settings(const SettingsView& view) {
-        SettingsChoice choice;
-        const auto combo = [&](const std::span<const std::string> options, const int selected) -> std::optional<int> {
-            if (options.empty()) {
-                skip();
-                return std::nullopt;
-            }
-            std::vector<const char*> items;
-            items.reserve(options.size());
-            for (const auto& option : options) items.push_back(option.c_str());
-            // the list that opens is a popup: it needs a background of its own
-            engine::ui::StyleScope popup(ctx);
-            popup.item(&ctx->style.window.fixed_background, nk_style_item_color(PanelFill));
-            const int now = std::clamp(nk_combo(ctx, items.data(), static_cast<int>(items.size()), selected, 26, nk_vec2(400.f, 220.f)),
-                                       0, static_cast<int>(items.size()) - 1);
-            return now != selected ? std::optional(now) : std::nullopt;
-        };
-
-        if (beginPanel("Settings", centered(windowSize(), {600.f, 300.f}), Look::Glass)) {
-            nk_layout_row_dynamic(ctx, TitleHeight, 1);
-            if (const auto place = cell(); place.valid) {
-                haloText(canvas(), fonts.numberLarge, place.rect.x, baselineIn(fonts.numberLarge, place.rect), "SETTINGS", Cyan);
-            }
-            rule();
-            const auto row = [&] {
-                nk_layout_row_template_begin(ctx, 32.f);
-                nk_layout_row_template_push_static(ctx, 130.f);
-                nk_layout_row_template_push_dynamic(ctx);
-                nk_layout_row_template_push_static(ctx, 56.f);
-                nk_layout_row_template_end(ctx);
-            };
-            row();
-            label("DRAWING", fonts.label, Label);
-            choice.drawing = combo(view.drawingOptions, view.drawing);
-            skip();
-            row();
-            label("COLLISION", fonts.label, Label);
-            choice.collision = combo(view.collisionOptions, view.collision);
-            skip();
-            row();
-            label("VOLUME", fonts.label, Label);
-            float volume = view.volume;
-            if (nk_slider_float(ctx, 0.f, &volume, 1.f, 0.05f)) choice.volume = volume;
-            label(std::format("{}%", static_cast<int>(std::lround(volume * 100.f))), fonts.number, Text, Align::Right);
-            nk_layout_row_dynamic(ctx, 20.f, 1);
-            label(view.rendererNote, fonts.small, TextDim);
-            rule();
-            nk_layout_row_dynamic(ctx, ButtonHeight, 2);
-            if (button("GRAPHICS", ButtonStyle::Secondary)) choice.graphics = true;
-            if (button("BACK")) choice.back = true;
-        }
-        endPanel();
-        return choice;
-    }
-
-    GraphicsChoice Ui::graphicsSettings(const GraphicsView& view) {
-        GraphicsChoice choice;
-        std::array<std::vector<std::size_t>, 2> columns;
-        for (std::size_t i = 0; i < view.rows.size(); ++i) {
-            columns[static_cast<std::size_t>(std::clamp(view.rows[i].column, 0, 1))].push_back(i);
-        }
-        const auto lines = std::max(columns[0].size(), columns[1].size());
-        const float height = 32.f + TitleHeight + 8.f + 2.f + 8.f + 16.f + 8.f + static_cast<float>(lines) * (32.f + 8.f) + 2.f + 8.f +
-                             ButtonHeight + 8.f;
-        if (beginPanel("Graphics", centered(windowSize(), {680.f, height}), Look::Glass)) {
-            nk_layout_row_dynamic(ctx, TitleHeight, 1);
-            if (const auto place = cell(); place.valid) {
-                haloText(canvas(), fonts.numberLarge, place.rect.x, baselineIn(fonts.numberLarge, place.rect), "GRAPHICS", Cyan);
-            }
-            rule();
-            const auto row = [&](const float height) {
-                nk_layout_row_template_begin(ctx, height);
-                nk_layout_row_template_push_static(ctx, 120.f);
-                nk_layout_row_template_push_dynamic(ctx);
-                nk_layout_row_template_push_static(ctx, 24.f);
-                nk_layout_row_template_push_static(ctx, 120.f);
-                nk_layout_row_template_push_dynamic(ctx);
-                nk_layout_row_template_end(ctx);
-            };
-            row(16.f);
-            label("EFFECTS", fonts.label, CyanMid);
-            skip(2);
-            label("LIGHTING", fonts.label, CyanMid);
-            skip();
-            const auto control = [&](const std::size_t index) {
-                const auto& entry = view.rows[index];
-                label(entry.label, fonts.label, Label);
-                if (entry.toggle) {
-                    nk_bool on = entry.on ? nk_true : nk_false;
-                    if (nk_checkbox_label(ctx, "", &on)) {
-                        choice.row = index;
-                        choice.on = on != nk_false;
-                    }
-                } else {
-                    float value = entry.value;
-                    if (nk_slider_float(ctx, entry.min, &value, entry.max, entry.step)) {
-                        choice.row = index;
-                        choice.value = value;
-                    }
-                }
-            };
-            for (std::size_t line = 0; line < lines; ++line) {
-                row(32.f);
-                if (line < columns[0].size()) control(columns[0][line]);
-                else skip(2);
-                skip();
-                if (line < columns[1].size()) control(columns[1][line]);
-                else skip(2);
-            }
-            rule();
-            nk_layout_row_dynamic(ctx, ButtonHeight, 2);
-            if (button("DEFAULTS", ButtonStyle::Secondary)) choice.defaults = true;
-            if (button("BACK")) choice.back = true;
-        }
-        endPanel();
-        return choice;
     }
 }

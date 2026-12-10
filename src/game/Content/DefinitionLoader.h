@@ -48,6 +48,8 @@ namespace ms::content {
         void loadUnlockRules() const;
         // Runs every script in scripts/lua/achievements (Steam achievements, achievements.define).
         void loadAchievements() const;
+        // ui.screen (Scripting/ScreenRegistry.h) and scripts/lua/ui/*.lua: the XML screens' scripts
+        void loadScreens() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 
         // Throws std::runtime_error naming the file and field when it is missing or wrong.

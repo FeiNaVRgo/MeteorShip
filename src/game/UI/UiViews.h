@@ -277,8 +277,6 @@ namespace ms::ui {
 
     // ---- menus -------------------------------------------------------------------------
 
-    enum class MainMenuChoice { None, Play, Settings, Exit };
-
     struct SaveFileRow {
         bool exists = false;
         std::string name;
@@ -397,43 +395,6 @@ namespace ms::ui {
         enum class Kind { Tab, Back, Info, CloseInfo } kind;
         int tab = 0;
         std::size_t entry = 0; // Info: the row whose INFO was pressed
-    };
-
-    struct SettingsView {
-        std::span<const std::string> drawingOptions;
-        int drawing = 0;
-        std::span<const std::string> collisionOptions;
-        int collision = 0;
-        float volume = 1.f;
-        std::string rendererNote; // "NOW: NVIDIA ... (RESTART TO SWITCH)"
-    };
-
-    struct SettingsChoice {
-        std::optional<int> drawing;
-        std::optional<int> collision;
-        std::optional<float> volume;
-        bool graphics = false;
-        bool back = false;
-    };
-
-    struct GraphicsRow {
-        std::string label;
-        bool toggle = false; // a checkbox; else a slider
-        bool on = false;
-        float value = 0.f, min = 0.f, max = 1.f, step = 0.05f;
-        int column = 0; // 0 effects, 1 lighting
-    };
-
-    struct GraphicsView {
-        std::span<const GraphicsRow> rows;
-    };
-
-    struct GraphicsChoice {
-        std::optional<std::size_t> row; // the row that changed, now `on` / `value`
-        bool on = false;
-        float value = 0.f;
-        bool defaults = false;
-        bool back = false;
     };
 }
 

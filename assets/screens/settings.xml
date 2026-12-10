@@ -1,0 +1,29 @@
+<!-- SETTINGS: which GPU draws, which runs collision, the volume. Data and actions:
+     scripts/lua/ui/settings.lua. -->
+<screen name="settings">
+  <panel anchor="center" w="600" h="300">
+    <title>SETTINGS</title>
+    <rule/>
+    <row h="32" cols="130 * 56">
+      <text font="label" color="label">DRAWING</text>
+      <combo options="drawing_options" value="drawing" action="drawing"/>
+      <skip/>
+    </row>
+    <row h="32" cols="130 * 56">
+      <text font="label" color="label">COLLISION</text>
+      <combo options="collision_options" value="collision" action="collision"/>
+      <skip/>
+    </row>
+    <row h="32" cols="130 * 56">
+      <text font="label" color="label">VOLUME</text>
+      <slider value="volume" min="0" max="1" step="0.05" action="volume"/>
+      <text font="number" align="right">{volume_percent}%</text>
+    </row>
+    <text font="small" color="text-dim">{renderer_note}</text>
+    <rule/>
+    <row h="40">
+      <button action="graphics" style="secondary">GRAPHICS</button>
+      <button action="back">BACK</button>
+    </row>
+  </panel>
+</screen>

@@ -1,0 +1,33 @@
+<!-- Settings -> GRAPHICS: two columns of switches and sliders. Each line of `lines` has a
+     `left` and a `right` setting (either may be missing). Data and actions:
+     scripts/lua/ui/graphics_settings.lua. -->
+<screen name="graphics_settings">
+  <panel anchor="center" w="680">
+    <title>GRAPHICS</title>
+    <rule/>
+    <row h="16" cols="120 * 24 120 *">
+      <text font="label" color="cyan-mid">EFFECTS</text>
+      <skip count="2"/>
+      <text font="label" color="cyan-mid">LIGHTING</text>
+      <skip/>
+    </row>
+    <list bind="lines">
+      <row h="32" cols="120 * 24 120 *">
+        <text if="left" font="label" color="label">{left.label}</text>
+        <checkbox if="left.toggle" value="left.on" action="set" arg="{left.key}"/>
+        <slider if="left.slider" value="left.value" min="{left.min}" max="{left.max}" step="{left.step}" action="set" arg="{left.key}"/>
+        <skip if="!left" count="2"/>
+        <skip/>
+        <text if="right" font="label" color="label">{right.label}</text>
+        <checkbox if="right.toggle" value="right.on" action="set" arg="{right.key}"/>
+        <slider if="right.slider" value="right.value" min="{right.min}" max="{right.max}" step="{right.step}" action="set" arg="{right.key}"/>
+        <skip if="!right" count="2"/>
+      </row>
+    </list>
+    <rule/>
+    <row h="40">
+      <button action="defaults" style="secondary">DEFAULTS</button>
+      <button action="back">BACK</button>
+    </row>
+  </panel>
+</screen>

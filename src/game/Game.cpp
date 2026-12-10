@@ -10,17 +10,15 @@
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
 #include "game/LuaBindings/lua_bindings.h"
-#include "game/SceneLogic/Scenes/SceneGraphicsSettings.h"
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/Scenes/SceneCollection.h"
 #include "game/SceneLogic/Scenes/SceneRecord.h"
-#include "game/SceneLogic/Scenes/SceneMainMenu.h"
 #include "game/SceneLogic/Scenes/ScenePilotSelect.h"
 #include "game/SceneLogic/Scenes/SceneRunSlots.h"
 #include "game/SceneLogic/Scenes/SceneSaveFiles.h"
-#include "game/SceneLogic/Scenes/SceneSettings.h"
+#include "game/SceneLogic/Scenes/SceneScreen.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/UI/Ui.h"
 
@@ -115,16 +113,19 @@ namespace ms {
         // the definitions (which draw turret sprites, so after the assets) and the save files
         catalog = std::make_unique<scene_logic::Catalog>(
             scene_logic::Catalog::load(content::DefinitionLoader{scripts, assetManager}));
+        // the XML + Lua screens' scripts (their layouts are read when first drawn)
+        content::DefinitionLoader{scripts, assetManager}.loadScreens();
         profiles.load();
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
-        sceneManager.addScene<scene_logic::scenes::SceneMainMenu>(*this, "main_menu");
         sceneManager.addScene<scene_logic::scenes::ScenePilotSelect>(*this, "pilot_select");
         sceneManager.addScene<scene_logic::scenes::SceneSaveFiles>(*this, "save_files");
         sceneManager.addScene<scene_logic::scenes::SceneRunSlots>(*this, "run_slots");
         sceneManager.addScene<scene_logic::scenes::SceneCollection>(*this, "collection");
         sceneManager.addScene<scene_logic::scenes::SceneRecord>(*this, "record");
-        sceneManager.addScene<scene_logic::scenes::SceneSettings>(*this, "settings");
-        sceneManager.addScene<scene_logic::scenes::SceneGraphicsSettings>(*this, "graphics_settings");
+        // screens that are only a layout (assets/screens) and a script (scripts/lua/ui)
+        for (const char* screen : {"main_menu", "settings", "graphics_settings"}) {
+            sceneManager.addScene<scene_logic::scenes::SceneScreen>(*this, screen);
+        }
         sceneManager.changeScene("main_menu");
     }
 
@@ -193,6 +194,7 @@ namespace ms {
         scripts.reloadAll();
         assetManager.reloadShaders();
         reloadEffects();
+        ui->reloadScreens();
     }
 
     bool Game::handleGlobalKey(const sf::Event& event) {

@@ -23,6 +23,8 @@ find_package(unofficial-nuklear CONFIG REQUIRED)
 find_package(behaviortree_cpp CONFIG REQUIRED)
 find_package(unofficial-lua CONFIG REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
+# the UI's screen layouts (assets/ui/*.xml); BehaviorTree.CPP brings it along already
+find_package(tinyxml2 CONFIG REQUIRED)
 
 # ---- Sources ----
 # src/engine: what any game built on this engine could use: the ECS, rendering, physics,
@@ -96,6 +98,7 @@ target_link_libraries(MeteorShipEngine PUBLIC
         BT::behaviortree_cpp
         unofficial::lua::lua
         sol2::sol2
+        tinyxml2::tinyxml2
         # dlopen, for the Steamworks library (engine/Platform/Steam.cpp)
         ${CMAKE_DL_LIBS}
 )
@@ -150,6 +153,8 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Unlocks.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Stats.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Achievements.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Layout.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/ScreenData.cpp"
             "${DATA_PATH_SOURCE}"
     )
     target_link_libraries(MeteorShipTests PRIVATE MeteorShipEngine)
