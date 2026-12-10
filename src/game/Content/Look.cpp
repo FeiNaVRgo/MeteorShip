@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <exception>
+#include <vector>
 
 #include "engine/Utility/Json.h"
 #include "engine/Utility/Log.h"
@@ -26,6 +27,18 @@ namespace ms::content {
                 s.sunIntensity = sun.nonNegative("intensity", s.sunIntensity);
                 s.sunAngle = sun.get("angle", s.sunAngle);
                 s.sunHeight = sun.nonNegative("height", s.sunHeight);
+            }
+            if (look.has("grade")) {
+                // the composite's colour grading (what the "grade" screen shader does)
+                const auto grade = look.child("grade");
+                s.contrast = grade.nonNegative("contrast", s.contrast);
+                s.saturation = grade.nonNegative("saturation", s.saturation);
+                s.brightness = grade.get("brightness", s.brightness);
+                if (const auto* tint = grade.find("tint")) {
+                    const auto parts = engine::utility::json::as<std::vector<float>>(*tint, "grade.tint", grade.where());
+                    if (parts.size() != 3) grade.fail("'tint' must be [r, g, b] (1 = unchanged)");
+                    s.tint = {parts[0], parts[1], parts[2]};
+                }
             }
             if (look.has("scrap")) {
                 const auto scrap = look.child("scrap");

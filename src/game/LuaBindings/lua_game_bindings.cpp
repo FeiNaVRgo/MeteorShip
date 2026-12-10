@@ -78,6 +78,10 @@ namespace ms::scripting {
             "sun_angle", &engine::graphics::RenderPipeline::Settings::sunAngle,
             "sun_height", &engine::graphics::RenderPipeline::Settings::sunHeight,
             "screen_effects", &engine::graphics::RenderPipeline::Settings::screenEffects,
+            "contrast", &engine::graphics::RenderPipeline::Settings::contrast,
+            "saturation", &engine::graphics::RenderPipeline::Settings::saturation,
+            "brightness", &engine::graphics::RenderPipeline::Settings::brightness,
+            "tint", &engine::graphics::RenderPipeline::Settings::tint,
             "pixel_size", &engine::graphics::RenderPipeline::Settings::pixelSize);
 
         // what the next run is (the menus set it; a script can too, then change to "main"):

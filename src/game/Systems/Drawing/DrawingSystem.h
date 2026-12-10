@@ -8,6 +8,7 @@
 #include <format>
 #include <numbers>
 #include <type_traits>
+#include <vector>
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
@@ -45,7 +46,9 @@ namespace ms::systems {
     //
     // The grid's targets are filled in batches (SpriteBatch.h): every sprite and shape
     // goes into the objects, normals or emissive batch, and each batch goes out in a few
-    // draw calls at the end. F1 shows how many ("Draw calls").
+    // draw calls at the end, each target once. One drawn through its own shader (a
+    // material, a hit flash) is a piece of the batch too, drawn alone with its uniforms
+    // set right before it. F1 shows how many draw calls ("Draw calls").
     class DrawingSystem : public engine::ecs::System {
         using SpriteBatch = engine::graphics::SpriteBatch<>;
         using SpriteKey = engine::graphics::SpriteKey;
@@ -66,8 +69,11 @@ namespace ms::systems {
         SpriteBatch objects;
         SpriteBatch emissive;
         engine::graphics::SpriteBatch<NormalKey> normals;
+        // entities drawn through their own shader this frame; a batch piece's SpriteKey::piece
+        // is its index here
+        std::vector<engine::ecs::Entity> shaded;
         std::size_t pieces = 0;      // sprites and shapes drawn this frame
-        std::size_t singleDraws = 0; // draw calls this frame outside the batches (through a shader)
+        std::size_t singleDraws = 0; // draw calls this frame outside the batches (lines, points)
 
         // The sprite's colour this frame, from its "tint" and "blink" effects
         // (actions.json: the hit flash, and the ship blinking while it can't be hurt).
@@ -89,8 +95,8 @@ namespace ms::systems {
         }
 
         // An entity's state for the shader it is drawn with, each value only when the
-        // shader uses it (SHADERS.md, "Entity state"). Set before the effect's own
-        // uniforms, so a value given in JSON or Lua wins.
+        // shader uses it (SHADERS.md, "Entity state"). Set after ShaderEffect::apply; a
+        // value the effect gives itself (JSON or Lua) wins.
         //   health        0..1: current / max health (1 without Health)
         //   life          0..1: a projectile's life left (1 for anything else)
         //   speed         px/s
@@ -100,24 +106,22 @@ namespace ms::systems {
             if (!effect.uses) return;
             const auto* health = ecs.tryGetComponent<components::Health>(entity);
             if (effect.usesUniform("health")) {
-                effect.shader->setUniform("health", health && health->max > 0.f
-                                                         ? std::clamp(health->current / health->max, 0.f, 1.f)
-                                                         : 1.f);
+                effect.setIfUsed("health", health && health->max > 0.f ? std::clamp(health->current / health->max, 0.f, 1.f)
+                                                                       : 1.f);
             }
             if (effect.usesUniform("invulnerable")) {
-                effect.shader->setUniform("invulnerable", health && health->invulnerableFor > 0.f ? 1.f : 0.f);
+                effect.setIfUsed("invulnerable", health && health->invulnerableFor > 0.f ? 1.f : 0.f);
             }
             if (effect.usesUniform("life")) {
                 const auto* projectile = ecs.tryGetComponent<components::Projectile>(entity);
                 const float total = projectile ? projectile->lifeTime + projectile->age : 0.f;
-                effect.shader->setUniform("life", total > 0.f ? std::clamp(projectile->lifeTime / total, 0.f, 1.f)
-                                                              : 1.f);
+                effect.setIfUsed("life", total > 0.f ? std::clamp(projectile->lifeTime / total, 0.f, 1.f) : 1.f);
             }
             if (effect.usesUniform("speed") || effect.usesUniform("velocity")) {
                 const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(entity);
                 const sf::Vector2f velocity = body ? body->velocity : sf::Vector2f{};
-                if (effect.usesUniform("speed")) effect.shader->setUniform("speed", velocity.length());
-                if (effect.usesUniform("velocity")) effect.shader->setUniform("velocity", velocity);
+                if (effect.usesUniform("speed")) effect.setIfUsed("speed", velocity.length());
+                if (effect.usesUniform("velocity")) effect.setIfUsed("velocity", velocity);
             }
         }
 
@@ -143,52 +147,60 @@ namespace ms::systems {
                     static_cast<std::uint8_t>(flipX != flipY ? 255 : 0), alpha};
         }
 
-        // A sprite into `batch`, from `fine` (its RotSprite copy) when it has one. Through
-        // a shader it is drawn right away instead, after what the batch holds so far: each
-        // entity sets the shader's uniforms for itself, so it can't wait for the rest.
-        void putSprite(SpriteBatch& batch, sf::RenderTarget& target, const sf::Shader* shader, const sf::Sprite& sprite,
-                       const sf::Texture* fine, const sf::Transform& placed, const sf::Color color,
-                       const sf::BlendMode blendMode) {
-            const SpriteKey key{fine ? fine : &sprite.getTexture(), blendMode};
-            const float textureScale = fine ? FineScale : 1.f;
-            if (!shader) {
-                batch.addSprite(key, sprite, placed, color, textureScale);
-                return;
-            }
-            batch.draw(target);
-            const auto quad = engine::graphics::spriteQuad(sprite, color, textureScale);
-            sf::RenderStates states = key.states();
-            states.transform = placed * sprite.getTransform();
-            states.shader = shader;
-            target.draw(quad.data(), quad.size(), sf::PrimitiveType::TriangleStrip, states);
-            ++singleDraws;
+        // An entity's shader readied for its piece: the effect's uniforms, then the
+        // entity's state. Called right before the piece is drawn.
+        static void prepareShader(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const float time) {
+            const auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity);
+            const auto* effect = effects ? effects->current() : nullptr;
+            if (!effect || !effect->shader) return;
+            effect->apply(time);
+            applyEntityUniforms(ecs, entity, *effect);
+        }
+
+        // what a batch's run is drawn with; a shaded piece gets its entity's uniforms first
+        [[nodiscard]] auto statesFor(engine::ecs::ECS& ecs, const float time) const {
+            return [this, &ecs, time](const SpriteKey& key) {
+                if (key.shader && key.piece < shaded.size()) prepareShader(ecs, shaded[key.piece], time);
+                return key.states();
+            };
+        }
+
+        // A sprite into `batch`, from `fine` (its RotSprite copy) when it has one, through
+        // `shader` (nullptr: none) as shaded piece number `piece`.
+        static void putSprite(SpriteBatch& batch, const sf::Shader* shader, const std::uint32_t piece,
+                              const sf::Sprite& sprite, const sf::Texture* fine, const sf::Transform& placed,
+                              const sf::Color color, const sf::BlendMode blendMode) {
+            const SpriteKey key{fine ? fine : &sprite.getTexture(), blendMode, shader, shader ? piece : 0};
+            batch.addSprite(key, sprite, placed, color, fine ? FineScale : 1.f);
         }
 
         // A shape into `batch`, each vertex's colour passed through recolor (nullptr: kept
-        // as it is). Through a shader, or made of lines or points (which can't join the
-        // triangles), it is drawn right away instead, after what the batch holds so far.
-        template<typename Recolor = std::nullptr_t>
-        void putShape(SpriteBatch& batch, sf::RenderTarget& target, const sf::Shader* shader, const sf::VertexArray& shape,
+        // as it is), through `shader` as shaded piece number `piece`. Made of lines or
+        // points (which can't join the triangles), it is drawn right away instead, into
+        // target(), after what the batch holds so far.
+        template<typename Target, typename Recolor = std::nullptr_t>
+        void putShape(engine::ecs::ECS& ecs, const float time, SpriteBatch& batch, Target&& target,
+                      const sf::Shader* shader, const std::uint32_t piece, const sf::VertexArray& shape,
                       const sf::Transform& placed, const sf::BlendMode blendMode, Recolor recolor = nullptr) {
             constexpr bool keepColors = std::is_null_pointer_v<Recolor>;
-            const SpriteKey key{nullptr, blendMode};
-            if (!shader && SpriteBatch::joins(shape.getPrimitiveType())) {
+            const SpriteKey key{nullptr, blendMode, shader, shader ? piece : 0};
+            if (SpriteBatch::joins(shape.getPrimitiveType())) {
                 const auto added = batch.addShape(key, shape, placed);
                 if constexpr (!keepColors) {
                     for (sf::Vertex& vertex : added) recolor(vertex.color);
                 }
                 return;
             }
-            batch.draw(target);
-            sf::RenderStates states = key.states();
+            sf::RenderTarget& into = target();
+            batch.draw(into, statesFor(ecs, time));
+            sf::RenderStates states = statesFor(ecs, time)(key);
             states.transform = placed;
-            states.shader = shader;
             if constexpr (keepColors) {
-                target.draw(shape, states);
+                into.draw(shape, states);
             } else {
                 sf::VertexArray copy = shape;
                 for (std::size_t i = 0; i < copy.getVertexCount(); ++i) recolor(copy[i].color);
-                target.draw(copy, states);
+                into.draw(copy, states);
             }
             ++singleDraws;
         }
@@ -210,10 +222,11 @@ namespace ms::systems {
         // own textures and depth
         void drawNormals(engine::graphics::RenderPipeline& pipeline) {
             sf::Shader* encoder = pipeline.normalEncoder();
-            encoder->setUniform("source", sf::Shader::CurrentTexture);
-            normals.draw(pipeline.normals(), [encoder](const NormalKey& key) {
-                encoder->setUniform("albedo", *key.albedo);
-                encoder->setUniform("depth", key.depth);
+            engine::graphics::UniformTable* uniforms = pipeline.normalEncoderUniforms();
+            engine::graphics::setUniform(*encoder, uniforms, "source", sf::Shader::CurrentTexture);
+            normals.draw(pipeline.normals(), [encoder, uniforms](const NormalKey& key) {
+                engine::graphics::setUniform(*encoder, uniforms, "albedo", *key.albedo);
+                engine::graphics::setUniform(*encoder, uniforms, "depth", key.depth);
                 sf::RenderStates states;
                 states.texture = key.normals;
                 states.shader = encoder;
@@ -229,8 +242,10 @@ namespace ms::systems {
         void drawEntities(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
                           engine::ecs::ECS& ecs, const bool background) {
             using engine::graphics::RenderPipeline;
-            auto& objectTarget = pipeline.objects();
-            auto& emissiveTarget = pipeline.emissive();
+            // asked for only when a line or point shape needs drawing at once: emissive()
+            // marks the frame as glowing (RenderPipeline skips the bloom otherwise)
+            const auto objectTarget = [&pipeline]() -> sf::RenderTarget& { return pipeline.objects(); };
+            const auto emissiveTarget = [&pipeline]() -> sf::RenderTarget& { return pipeline.emissive(); };
             const float time = pipeline.time();
             const bool lit = pipeline.usingNormals();
             const float strength = std::clamp(pipeline.settings.normalStrength, 0.f, 2.f);
@@ -239,10 +254,11 @@ namespace ms::systems {
                     if (drawable.background != background) return;
                     const sf::Transform& placed = transform.getTransform();
                     const sf::Shader* shader = nullptr;
+                    const auto piece = static_cast<std::uint32_t>(shaded.size());
                     if (const auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity)) {
                         if (const auto* effect = effects->current(); effect && effect->shader) {
-                            applyEntityUniforms(ecs, entity, *effect);
-                            effect->apply(time);
+                            // its uniforms are set when its pieces are drawn (statesFor)
+                            shaded.push_back(entity);
                             shader = effect->shader;
                         }
                     }
@@ -252,14 +268,14 @@ namespace ms::systems {
                         // a blinking shape (scrap about to vanish) is drawn see-through, without glow
                         if (blinkDim(ecs, entity, drawable)) {
                             const float alpha = drawable.blinkAlpha;
-                            putShape(objects, objectTarget, shader, *drawable.vertices, placed, sf::BlendAlpha, [alpha](sf::Color& color) {
-                                color.a = static_cast<std::uint8_t>(color.a * alpha);
-                            });
+                            putShape(ecs, time, objects, objectTarget, shader, piece, *drawable.vertices, placed, sf::BlendAlpha,
+                                     [alpha](sf::Color& color) { color.a = static_cast<std::uint8_t>(color.a * alpha); });
                         } else {
-                            putShape(objects, objectTarget, shader, *drawable.vertices, placed, sf::BlendAlpha);
+                            putShape(ecs, time, objects, objectTarget, shader, piece, *drawable.vertices, placed, sf::BlendAlpha);
                             if (glow > 0.f) {
                                 // shapes have no tint to scale, so their colours are dimmed
-                                putShape(emissive, emissiveTarget, shader, *drawable.vertices, placed, sf::BlendAdd,
+                                putShape(ecs, time, emissive, emissiveTarget, shader, piece, *drawable.vertices, placed,
+                                         sf::BlendAdd,
                                          [glow](sf::Color& color) { color = dimmed(color, glow / RenderPipeline::GlowHeadroom); });
                             }
                         }
@@ -269,7 +285,7 @@ namespace ms::systems {
                     const auto& sprite = drawable.sprite->sprite;
                     const sf::Color color = tint(ecs, entity, drawable, sprite.getColor());
                     const sf::Texture* fine = assets.fineTexture(sprite.getTexture());
-                    putSprite(objects, objectTarget, shader, sprite, fine, placed, color, sf::BlendAlpha);
+                    putSprite(objects, shader, piece, sprite, fine, placed, color, sf::BlendAlpha);
                     // light sources (anything that glows) aren't shaded
                     if (lit && glow <= 0.f && drawable.sprite->normalMap) {
                         addNormals(assets, strength, transform, *drawable.sprite, placed, color.a);
@@ -280,7 +296,7 @@ namespace ms::systems {
                         : glow;
                     if (brightness > 0.f) {
                         // overlapping bullets add up
-                        putSprite(emissive, emissiveTarget, shader, sprite, fine, placed,
+                        putSprite(emissive, shader, piece, sprite, fine, placed,
                                   dimmed(color, brightness / RenderPipeline::GlowHeadroom), sf::BlendAdd);
                     }
                 });
@@ -349,6 +365,7 @@ namespace ms::systems {
             const auto& assets = world.getGame().getAssetManager();
             pieces = 0;
             singleDraws = 0;
+            shaded.clear();
             objects.resetCalls();
             emissive.resetCalls();
             normals.resetCalls();
@@ -358,11 +375,13 @@ namespace ms::systems {
             drawEntities(pipeline, assets, world.getECS(), true);
             drawEntities(pipeline, assets, world.getECS(), false);
             addHealthBars(world.getECS());
-            // each target once, with everything batched for it in the order it came
-            objects.draw(pipeline.objects());
+            // each target once, with everything batched for it in the order it came; the
+            // emissive one only when something glows, so the bloom can be skipped
+            auto& ecs = world.getECS();
+            objects.draw(pipeline.objects(), statesFor(ecs, pipeline.time()));
             if (world.debugDraw) drawDebug(pipeline.objects(), world);
             if (!normals.empty()) drawNormals(pipeline);
-            emissive.draw(pipeline.emissive());
+            if (!emissive.empty()) emissive.draw(pipeline.emissive(), statesFor(ecs, pipeline.time()));
             const std::size_t calls = objects.drawCalls() + emissive.drawCalls() + normals.drawCalls() + singleDraws;
             world.getDebugStats().set("Draw calls", std::format("{} for {} sprites and shapes", calls, pieces));
         }

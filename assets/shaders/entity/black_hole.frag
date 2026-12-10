@@ -63,6 +63,12 @@ vec2 orbitStep(vec2 state, float angle) {
 // in the x-z plane. Returns xy: where it crossed the disk (in the disk's plane), z: how
 // much the gas's motion brightens it there, w: 0 it got away, 1 it fell in, 2 the disk.
 vec4 trace(vec2 q) {
+    float innerEdge = 1.0 / (inner * SHADOW);
+    float outerEdge = 1.0 / (outer * SHADOW);
+    // A ray aimed |q| from the middle comes closest where u^2 (1 - u) = 1 / |q|^2; one that
+    // stays outside the disk's outer edge can't cross it, so it gets away untraced (about
+    // a sixth of the rays that were traced, in a ring at the edge of the disk's reach)
+    if (dot(q, q) * outerEdge * outerEdge * (1.0 - outerEdge) > 1.02) return vec4(0.0);
     float c = cos(tilt);
     float s = sin(tilt);
     vec3 toCamera = vec3(0.0, c, s);
@@ -79,8 +85,6 @@ vec4 trace(vec2 q) {
     vec2 orbit = vec2(u, -dot(direction, radial) * u * sqrt(1.0 - u) / sine);
     // the ray's plane meets the disk's every half turn
     float crossing = mod(atan(-radial.y, side.y), PI);
-    float innerEdge = 1.0 / (inner * SHADOW);
-    float outerEdge = 1.0 / (outer * SHADOW);
     float phi = 0.0;
     for (int i = 0; i < STEPS; ++i) {
         float step = mix(STEP_FAR, STEP_NEAR, smoothstep(0.06, 0.35, orbit.x));

@@ -15,11 +15,16 @@
 //               (the middle of the screen when it has no position)
 // Entity shaders also get their entity's state (see systems::applyEntityUniforms).
 // Each of these is only set when the shader uses it (`uses`), so a shader declares just
-// the ones it needs.
+// the ones it needs, and an effect's own value for any of them wins.
+//
+// Every effect using a shader shares its one program, whose uniforms keep their values:
+// apply() puts back the defaults of what an earlier effect set and this one doesn't, so
+// each effect sees its own uniforms over the shader's defaults (UniformTable).
 
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -52,19 +57,28 @@ namespace ms::engine::graphics {
         // (RenderPipeline::followEntities); NullEntity: it stays where it started
         ecs::Entity follow = ecs::NullEntity;
         int id = 0;                    // set by whoever stores it, for removal
-        // the shader's active uniforms (AssetManager::uniformsOf); nullptr when unknown
-        const UniformNames* uses = nullptr;
+        // the shader's uniforms (AssetManager::uniformsOf); nullptr when unknown
+        UniformTable* uses = nullptr;
 
         // true when the shader is known to use this uniform
-        [[nodiscard]] bool usesUniform(const std::string& uniformName) const {
-            return uses && uses->contains(uniformName);
+        [[nodiscard]] bool usesUniform(const std::string_view uniformName) const {
+            return uses && uses->knows(uniformName);
         }
 
-        // Sets a value every shader may get (source, time, resolution...): skipped when
-        // the shader is known not to use it, so SFML doesn't complain every frame.
+        // true when this effect gives the uniform a value of its own (JSON or Lua)
+        [[nodiscard]] bool setsUniform(const std::string_view uniformName) const {
+            return std::ranges::any_of(uniforms, [uniformName](const Uniform& uniform) { return uniform.name == uniformName; });
+        }
+
+        // Sets a value the game gives every shader that may use it (source, time,
+        // resolution, an entity's health...), after apply(): skipped when the shader is
+        // known not to use it or holds it already, and when the effect sets that uniform
+        // itself (its own value wins).
         template<typename T>
-        void setIfUsed(const std::string& uniformName, const T& value) const {
-            if (shader && (!uses || uses->contains(uniformName))) shader->setUniform(uniformName, value);
+        void setIfUsed(const std::string_view uniformName, const T& value) const {
+            if (!shader || setsUniform(uniformName)) return;
+            if (uses) uses->set(*shader, uniformName, value);
+            else shader->setUniform(std::string(uniformName), value);
         }
 
         [[nodiscard]] float progress() const {
@@ -74,7 +88,7 @@ namespace ms::engine::graphics {
 
         void setUniform(const std::string& uniformName, UniformValue value) {
             // a typo, or a uniform the compiler dropped because the shader never reads it
-            if (uses && !uses->contains(uniformName)) {
+            if (uses && !uses->mayUse(uniformName)) {
                 logging::writeOnce<logging::Level::Warn>("uniform " + name + "." + uniformName,
                                                          "Shader '{}' doesn't use a uniform '{}'; it is ignored", name,
                                                          uniformName);
@@ -89,9 +103,12 @@ namespace ms::engine::graphics {
             uniforms.push_back({uniformName, std::move(value)});
         }
 
-        // source, time, progress and this effect's own uniforms
+        // Readies the shader for this effect: the defaults back where an earlier effect
+        // left its own values, then source, time, progress and this effect's own uniforms.
+        // The caller sets the rest (setIfUsed) after it.
         void apply(const float time) const {
             if (!shader) return;
+            if (uses) uses->restoreDefaults(*shader, [this](const std::string_view n) { return setsUniform(n); });
             setIfUsed("source", sf::Shader::CurrentTexture);
             setIfUsed("time", time);
             setIfUsed("progress", progress());
@@ -99,12 +116,19 @@ namespace ms::engine::graphics {
                 std::visit([&](const auto& v) {
                     using V = std::decay_t<decltype(v)>;
                     if constexpr (std::is_same_v<V, const sf::Texture*>) {
-                        if (v) shader->setUniform(uniformName, *v);
+                        if (v) setOwn(uniformName, *v);
                     } else {
-                        shader->setUniform(uniformName, v);
+                        setOwn(uniformName, v);
                     }
                 }, value);
             }
+        }
+
+    private:
+        template<typename T>
+        void setOwn(const std::string& uniformName, const T& value) const {
+            if (uses) uses->set(*shader, uniformName, value, true);
+            else shader->setUniform(uniformName, value);
         }
     };
 }

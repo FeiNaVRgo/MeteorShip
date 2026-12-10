@@ -276,11 +276,12 @@ namespace ms::engine::utility {
     }
 
     void AssetManager::rememberUniforms(const sf::Shader& shader) {
-        if (auto names = graphics::activeUniforms(shader)) shaderUniforms[&shader] = std::move(*names);
-        else shaderUniforms.erase(&shader);
+        // assigned in place: effects keep pointers to it across a reload (F5)
+        auto table = graphics::UniformTable::read(shader);
+        shaderUniforms.insert_or_assign(&shader, table ? std::move(*table) : graphics::UniformTable::unknown());
     }
 
-    const graphics::UniformNames* AssetManager::uniformsOf(const sf::Shader* shader) const {
+    graphics::UniformTable* AssetManager::uniformsOf(const sf::Shader* shader) {
         const auto found = shaderUniforms.find(shader);
         return found == shaderUniforms.end() ? nullptr : &found->second;
     }

@@ -12,17 +12,26 @@
 //               (GlowHeadroom), so a tiny bullet can glow up to 4x brighter than its
 //               sprite without the 8-bit buffer clipping
 //   normals  <- which way each lit sprite's surface faces (its normal map, or one made
-//               from its shape), turned with the entity; flat where nothing was drawn
-//   light    <- the ambient level plus every point light (components::Light), drawn
-//               as one batch of soft circles, also stored / 4. With normal maps each
-//               light shades surfaces by the direction it hits them from
+//               from its shape), turned with the entity, times its coverage (alpha);
+//               zero where nothing was drawn, which readers take as flat
+//   light    <- every point light (components::Light), drawn as one batch of soft
+//               circles, also stored / 4; the composite adds the ambient level. With
+//               normal maps each light shades surfaces by the direction it hits them from
 //   bloom    <- the emissive buffer blurred down a chain of half-size targets and back
 //               up again (dual-filter blur), which gives wide, soft glows cheaply. The
 //               tight levels weigh more than the wide ones, so small things get a
-//               visible halo and big explosions don't wash the screen out
+//               visible halo and big explosions don't wash the screen out. Skipped on a
+//               frame where nothing was drawn into emissive()
 //   window   <- composite.frag: (objects over scene) * (light + sun) + emissive +
-//               bloom, a light vignette, then every running screen effect
-//               (shockwave, ...) in turn
+//               bloom, a light vignette and the look's colour grading, then every
+//               running screen effect (shockwave, ...) in turn, the last one straight
+//               onto the window
+//
+// Every full-screen pass costs: on an integrated GPU (Intel UHD 630, 1920x1008) each
+// one that reads a buffer drawn earlier in the frame took 2-5 ms, so passes are
+// merged where the picture allows (the grading is part of the composite, the last
+// screen effect draws onto the window) and buffers are cleared to zero, which those
+// GPUs clear almost for free.
 //
 // The pixel grid: objects, emissive, normals, light and bloom are drawn at 1 /
 // Settings::pixelSize of the window's resolution, through pixelCamera(): the camera
@@ -97,6 +106,13 @@ namespace ms::engine::graphics {
 
             bool screenEffects = true;     // shockwaves, flashes, ... from actions and Lua
 
+            // colour grading of the finished picture (look.json's "grade"), done by the
+            // composite before any screen effect
+            float contrast = 1.f;          // 1 = unchanged
+            float saturation = 1.f;        // 1 = unchanged, 0 = grey
+            float brightness = 0.f;        // added
+            sf::Vector3f tint{1.f, 1.f, 1.f}; // multiplied
+
             // How many screen pixels wide one grid pixel is (1..8). A sprite at scale
             // pixelSize shows each of its pixels as exactly one grid pixel. 1 = the
             // grid is the screen's own pixels.
@@ -119,21 +135,29 @@ namespace ms::engine::graphics {
         [[nodiscard]] sf::RenderTarget& scene() { return sceneTarget; }
         // everything that isn't space, on the pixel grid, through pixelCamera()
         [[nodiscard]] sf::RenderTarget& objects() { return objectTarget; }
-        [[nodiscard]] sf::RenderTarget& emissive() { return emissiveTarget; }
+        // What glows. Ask for it only to draw into it: a frame that never does skips the
+        // bloom.
+        [[nodiscard]] sf::RenderTarget& emissive() {
+            emissiveDrawn = true;
+            return emissiveTarget;
+        }
         // where sprites write their normals; only drawn into when usingNormals()
         [[nodiscard]] sf::RenderTarget& normals() { return normalTarget; }
-        [[nodiscard]] bool usingNormals() const { return normalShader && settings.lighting && settings.normalMaps; }
-        // draws a sprite's normal map into normals(), see normal_encode.frag
-        [[nodiscard]] sf::Shader* normalEncoder() const { return normalShader; }
+        [[nodiscard]] bool usingNormals() const { return normalShader.shader && settings.lighting && settings.normalMaps; }
+        // draws a sprite's normal map into normals(), see normal_encode.frag; set its
+        // uniforms through normalEncoderUniforms()
+        [[nodiscard]] sf::Shader* normalEncoder() const { return normalShader.shader; }
+        [[nodiscard]] UniformTable* normalEncoderUniforms() const { return normalShader.uniforms; }
         [[nodiscard]] const sf::View& camera() const { return cameraView; }
         // the camera snapped to the pixel grid and a grid pixel wider on each side
         [[nodiscard]] const sf::View& pixelCamera() const { return gridView; }
 
         // A copy of what has been drawn into the scene so far, for a shader that draws over
         // the scene while reading what lies under it (a black hole's lens bending the stars
-        // behind it). Each call takes a new copy; it stays valid until the next call but
-        // one, or present().
-        [[nodiscard]] const sf::Texture& snapshotScene();
+        // behind it). Only `area` (in the scene's pixels, y down) is copied, the rest of
+        // the texture is left over from before, so read inside it. Each call takes a new
+        // copy; it stays valid until the next call but one, or present().
+        [[nodiscard]] const sf::Texture& snapshotScene(const sf::FloatRect& area);
 
         // One point light for this frame, in world coordinates (LightingSystem calls it
         // for every Light in view). intensity 1 doubles the brightness at its centre.
@@ -178,7 +202,7 @@ namespace ms::engine::graphics {
         void cycleDebugView();
         [[nodiscard]] DebugView debugView() const { return view; }
         // true once init() found every shader
-        [[nodiscard]] bool hasPostProcessing() const { return composite != nullptr; }
+        [[nodiscard]] bool hasPostProcessing() const { return composite.shader != nullptr; }
 
     private:
         static constexpr std::size_t BloomLevels = 5;
@@ -195,11 +219,21 @@ namespace ms::engine::graphics {
         std::array<sf::RenderTexture, BloomLevels - 1> upChain;
         // full size; screen effects ping-pong between them
         std::array<sf::RenderTexture, 2> postTargets;
-        sf::Shader* bloomDown = nullptr;
-        sf::Shader* bloomUp = nullptr;
-        sf::Shader* composite = nullptr;
-        sf::Shader* lightShader = nullptr;
-        sf::Shader* normalShader = nullptr;
+        // a post-processing shader and its uniforms (AssetManager::uniformsOf)
+        struct Program {
+            sf::Shader* shader = nullptr;
+            UniformTable* uniforms = nullptr;
+
+            template<typename T>
+            void set(const std::string_view name, const T& value) const {
+                setUniform(*shader, uniforms, name, value);
+            }
+        };
+        Program bloomDown;
+        Program bloomUp;
+        Program composite;
+        Program lightShader;
+        Program normalShader;
         sf::Vector2u size{};
         sf::Vector2u gridSize{};
         bool fullResolutionLights = false;
@@ -209,6 +243,7 @@ namespace ms::engine::graphics {
         sf::Glsl::Vec4 gridMap{1.f, 1.f, 0.f, 0.f};
         DebugView view = DebugView::Final;
         std::size_t nextSnapshot = 0; // which of postTargets snapshotScene copies into
+        bool emissiveDrawn = false;   // emissive() was asked for since begin()
 
         sf::VertexArray lightBatch{sf::PrimitiveType::Triangles};
         std::vector<ShaderEffect> screenEffects;

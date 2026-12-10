@@ -8,7 +8,7 @@ What you can change, and where:
 
 | what                                                           | where                                    |
 |----------------------------------------------------------------|------------------------------------------|
-| colours, sun, haze, background, always-on post effects        | `assets/effects/look.json`               |
+| colours, sun, haze, background, grading, always-on post effects | `assets/effects/look.json`             |
 | the sky: galaxy band, nebulae, stars                           | look.json's `"sky"`, `assets/shaders/sky/starry_sky.frag` |
 | what happens on hits, deaths, shots, pickups, ...              | `assets/effects/actions.json`            |
 | one enemy's, ship's or spell's own effects, light, glow        | its JSON (`"effects"`, `"light"`, `"glow"`) |
@@ -28,17 +28,25 @@ What you can change, and where:
    into an **emissive** buffer. Sprites that don't glow also write their **normals**
    (which way each pixel's surface faces), turned with the entity. All of this is
    batched: neighbours that share a texture go out in one draw call. An entity with its
-   own shader (a material, or a shader effect such as the hit flash) is drawn on its own
-   instead, so it costs a draw call. F1 shows the count under "Draw calls".
-2. Every `Light` in view is drawn into a **light** buffer as a soft circle, on top of the
-   ambient level. With normal maps, a surface facing the light gets more of it.
-3. `composite.frag` combines them. Objects are multiplied by the light, plus the **sun**
-   (a soft key light from one direction) on their normals. Empty space keeps its colour
-   and gets a haze in the light's colour instead. The emissive copy and its **bloom** go
-   on top, then a vignette.
+   own shader (a material, or a shader effect such as the hit flash) keeps its place in
+   the batch but is a draw call of its own, with its uniforms set just before it. F1
+   shows the count under "Draw calls".
+2. Every `Light` in view is drawn into a **light** buffer as a soft circle. With normal
+   maps, a surface facing the light gets more of it.
+3. `composite.frag` combines them. Objects are multiplied by the light (plus the ambient
+   level), plus the **sun** (a soft key light from one direction) on their normals. Empty
+   space keeps its colour and gets a haze in the light's colour instead. The emissive
+   copy and its **bloom** go on top (no bloom is made on a frame where nothing glows),
+   then a vignette and the look's **colour grading**.
 4. Running **screen effects** (shockwave, chromatic, ...) are applied one after another,
-   then the look's permanent ones (colour grading).
+   then the look's permanent ones (`post`). The last one draws straight onto the screen.
 5. The UI is drawn last, untouched.
+
+Every pass over the whole screen costs. On an integrated GPU (an Intel UHD 630 at
+1920x1008) one that reads a buffer drawn earlier in the frame took 2-5 ms, against well
+under a millisecond on a dedicated one, so the game merges passes where the picture
+allows: that is why the grading is part of the composite rather than a screen shader.
+Think twice before adding a permanent `post` effect; a timed one only costs while it runs.
 
 F2 cycles the screen through the final image, the scene, the glow, the bloom, the
 light buffer and the normals. F3 saves all of them as PNGs to the save folder's
@@ -108,9 +116,8 @@ The game's art direction. Every key is optional.
   "light_height": 0.45,
   "pixel_size": 1,
   "sun": { "color": [255, 240, 220], "intensity": 0.35, "angle": 225, "height": 0.8 },
-  "post": [
-    { "screen": "grade", "uniforms": { "contrast": 1.05, "saturation": 1.1, "tint": [1.0, 0.98, 1.02] } }
-  ]
+  "grade": { "contrast": 1.05, "saturation": 1.1, "brightness": 0, "tint": [1.0, 0.98, 1.02] },
+  "post": []
 }
 ```
 
@@ -130,8 +137,12 @@ The game's art direction. Every key is optional.
   - `angle` is where it comes from, in degrees: 0 right, 90 below, 225 top-left.
   - `height`: 0 grazes the surface, higher shines from overhead.
   - It only shows with normal maps on.
+- `grade`: colour grading of the finished picture, done in the composite (before any
+  screen effect): `contrast` (1 unchanged), `saturation` (1 unchanged, 0 grey),
+  `brightness` (added) and `tint` (`[r, g, b]`, multiplied, 1 unchanged). Lua can change
+  it live: `game.render.contrast`, `.saturation`, `.brightness`, `.tint`.
 - `post`: screen shaders that always run, after the timed ones. They aren't affected by
-  the SCREEN FX setting.
+  the SCREEN FX setting. Each one is a whole extra pass over the screen.
 - `scrap`: `{ "color": [255, 205, 70], "glow": 1.5 }`, the scrap diamonds.
 - `loot`: `{ "glow": 1.5 }`, the spells enemies drop.
 
@@ -186,14 +197,18 @@ Entity shaders (`shader` and `material` effects) also get their entity's state:
 | `velocity`     | vec2  | px/s                                                       |
 | `invulnerable` | float | 1 while it can't be hurt (the ship after a hit), else 0    |
 
-They are set every frame before the effect's own uniforms, so a value given in JSON or
-Lua wins. `damage_wear` uses `health` to crack up a damaged sprite; `life` makes bullets
+They are set every frame, but a value the effect gives itself in JSON or Lua wins. `damage_wear` uses `health` to crack up a damaged sprite; `life` makes bullets
 fade out as they age, `speed` stretches or brightens fast things.
 
-Declare only what you need: the game asks the driver which uniforms a shader uses and
-sets only those. A uniform you give in JSON or Lua that the shader doesn't use (a typo,
-or one the compiler dropped because nothing reads it) is ignored with a warning in the
-log, once.
+Declare only what you need: the game asks the driver which uniforms a shader uses (and
+their types and defaults) and sets only those, and only when a value changes. A uniform
+you give in JSON or Lua that the shader doesn't use (a typo, or one the compiler dropped
+because nothing reads it) is ignored with a warning in the log, once; so is a value of
+the wrong type (a number for a `vec3`).
+
+Every effect using a shader shares one program, but each sees only its own values: a
+uniform an effect doesn't give has the shader's default (`uniform float amount = 0.85;`),
+whatever another entity's effect gave it before. (`src/engine/Graphics/ShaderUniforms.h`.)
 
 Read the pixel with `texture2D(source, gl_TexCoord[0].xy)`. For entity shaders, multiply
 it by `gl_Color` so tints (the red hit tint, the player's blink) still work. Shapes
@@ -210,7 +225,7 @@ without a texture (scrap diamonds) have no `source` to sample.
 | `shockwave`    | screen | `strength` 0.03, `size` 0.3, `thickness` 0.06                     |
 | `chromatic`    | screen | `strength` 0.006                                                 |
 | `damage_pulse` | screen | `color` (0.85,0.08,0.08), `strength` 0.45                         |
-| `grade`        | screen (post) | `contrast` 1, `saturation` 1, `brightness` 0, `tint` (1,1,1) |
+| `grade`        | screen | `contrast` 1, `saturation` 1, `brightness` 0, `tint` (1,1,1); the look's own grading is look.json's `"grade"` |
 | `black_hole`   | entity (material) | a black hole's picture, see below                         |
 | `gravitational_lens` | lens | bends the stars behind a black hole, see below                  |
 | `starry_sky`   | sky    | space behind the world, see below                                |
@@ -287,9 +302,10 @@ under the black disk, as it would for a real one, and thin rings of light hug it
 | `halo` | 0.3 | a soft haze around the whole hole |
 
 Its lens (a `gravity_lens` component) runs first, before anything else is drawn: the scene (only
-the stars then) is copied, and a square `reach` radii around the hole is drawn back over it through
-the lens shader (the component's `shader`),
-which reads the copy (`scene`) bent towards the hole. So the stars behind it are bent and the
+the stars then) around the hole is copied, and a square `reach` radii around the hole is drawn
+back over it through the lens shader (the component's `shader`),
+which reads the copy (`scene`) bent towards the hole. Only the square and a quarter of its size
+around it are copied, so a lens shader must not read further out than that. So the stars behind it are bent and the
 ships flying past aren't. The game sets `scene`, `center` and `extent` (where the hole and the
 square are on screen, 0..1, y from the bottom), and `einstein` and `horizon` (the lens radius
 and the black disk, as shares of the square's half size). Texture coordinates run -1..1 across

@@ -85,7 +85,7 @@ TEST(shipped_actions_file_loads_with_the_moved_effects) {
 }
 
 TEST(shader_effect_keeps_only_uniforms_the_shader_uses) {
-    const engine::graphics::UniformNames used{"color", "time"};
+    auto used = engine::graphics::UniformTable::ofNames({"color", "time"});
     engine::graphics::ShaderEffect effect;
     effect.name = "test";
     effect.uses = &used;
@@ -103,6 +103,37 @@ TEST(shader_effect_keeps_only_uniforms_the_shader_uses) {
     unknown.setUniform("anything", 1.f);
     CHECK(unknown.uniforms.size() == 1);
     CHECK(!unknown.usesUniform("anything"));
+}
+
+TEST(shader_effects_get_the_shader_defaults_back) {
+    // one program for every effect using the shader: what one effect set must not stay
+    // for the next (an enemy's hit flash at 0.6, then the player's at the default 0.85)
+    auto table = engine::graphics::UniformTable::ofFloats({{"amount", 0.85f}, {"time", 0.f}});
+    sf::Shader shader; // never compiled: nothing reaches OpenGL
+    engine::graphics::ShaderEffect enemy;
+    enemy.shader = &shader;
+    enemy.uses = &table;
+    enemy.setUniform("amount", 0.6f);
+    engine::graphics::ShaderEffect player = enemy;
+    player.uniforms.clear();
+
+    enemy.apply(0.f);
+    CHECK(table.held("amount") == 0.6f);
+    player.apply(0.f);
+    CHECK(table.held("amount") == 0.85f);
+    enemy.apply(2.f);
+    CHECK(table.held("amount") == 0.6f);
+    CHECK(table.held("time") == 2.f);
+
+    // a value the program holds already isn't sent again
+    const auto sent = table.calls();
+    enemy.apply(2.f);
+    CHECK(table.calls() == sent);
+    // nor one the shader doesn't use, and an engine value never overrides the effect's own
+    enemy.setIfUsed("health", 0.5f);
+    enemy.setIfUsed("amount", 0.1f);
+    CHECK(table.calls() == sent);
+    CHECK(table.held("amount") == 0.6f);
 }
 
 TEST(light_fade_and_screen_follow_are_read) {

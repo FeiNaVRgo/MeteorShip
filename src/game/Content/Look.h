@@ -2,8 +2,8 @@
 #define METEORSHIP_LOOK_H
 
 // assets/effects/look.json: the game's art direction — colours, the sun, how lights
-// show on empty space, and screen shaders that always run (colour grading, film grain,
-// ...). The player's own choices (bloom, vignette, darkness, normal maps, ...) come from
+// show on empty space, the colour grading, and screen shaders that always run (film
+// grain, ...). The player's own choices (bloom, vignette, darkness, normal maps, ...) come from
 // settings.json on top; see Game::applyGraphicsSettings and SHADERS.md.
 
 #include <filesystem>

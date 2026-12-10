@@ -13,11 +13,14 @@
 // enemies (RelWithDebInfo, 2026-12-10). Most of that was the driver's work per call and
 // per target switch.
 //
-// Something that must be drawn right away (through a shader whose uniforms are set per
-// entity) draws the batch first, then itself: see DrawingSystem.
+// A piece drawn through a shader whose uniforms are its own (an entity's hit flash) has
+// a key no other piece shares (SpriteKey::piece), and the caller sets its uniforms in
+// draw()'s statesFor, right before it goes out: see DrawingSystem. Lines and points
+// can't join the triangles, so they are drawn on their own after the batch so far.
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <span>
 #include <vector>
@@ -50,11 +53,14 @@ namespace ms::engine::graphics {
                 sf::Vertex{{size.x, 0.f}, color, {right, top}}, sf::Vertex{size, color, {right, bottom}}};
     }
 
-    // The key for plain sprites and shapes: the texture (nullptr: untextured) and the
-    // blend mode.
+    // The key for sprites and shapes: the texture (nullptr: untextured), the blend mode
+    // and the shader. A piece through a shader with uniforms of its own also has a
+    // `piece` number of its own (the caller's, to find them by), so it is drawn alone.
     struct SpriteKey {
         const sf::Texture* texture = nullptr;
         sf::BlendMode blendMode = sf::BlendAlpha;
+        const sf::Shader* shader = nullptr;
+        std::uint32_t piece = 0;
 
         bool operator==(const SpriteKey&) const = default;
 
@@ -62,6 +68,7 @@ namespace ms::engine::graphics {
             sf::RenderStates states;
             states.texture = texture;
             states.blendMode = blendMode;
+            states.shader = shader;
             return states;
         }
     };

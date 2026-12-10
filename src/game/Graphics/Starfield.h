@@ -36,8 +36,10 @@ namespace ms::graphics {
     //     far away and moves slowly), and that texture is added onto the scene stretched;
     //   - the stars, StarLayers below: each layer is a grid of cells with at most one star in
     //     each, made here from a hash of the cell (points, or small squares for stars with a
-    //     cross or a glow), kept in tiles on the GPU and drawn through the same shader, which
-    //     decides from the haze whether each one shows and how it looks.
+    //     cross or a glow) a tile at a time, and drawn through the same shader, which decides
+    //     from the haze whether each one shows and how it looks. A layer's visible tiles sit
+    //     together in one buffer on the GPU, drawn in one call and made again only when
+    //     another row or column of tiles comes into view.
     // Every layer moves in whole pixels, so the stars stay crisp. The scene's alpha stays 0, so
     // the composite still treats all of it as empty space. Drawn this way the sky costs about as
     // much as a few sprites, where shading every pixel cost milliseconds on integrated GPUs.
@@ -86,8 +88,6 @@ namespace ms::graphics {
         static constexpr unsigned HazeStrips = 4;
         // the sky shader's value noise reads random bytes from a texture this size
         static constexpr unsigned NoiseSize = 256;
-        // a tile of stars not drawn for this many frames is let go
-        static constexpr std::uint64_t StarTileLife = 120;
 
         struct TileKey {
             int layer;
@@ -102,9 +102,17 @@ namespace ms::graphics {
                 return std::hash<std::uint64_t>{}(xy * 31u + static_cast<std::uint64_t>(key.layer));
             }
         };
-        struct StarTile {
-            sf::VertexBuffer stars;
-            std::uint64_t lastDrawn = 0;
+        // a tile's stars, in px from its corner
+        using StarTile = std::vector<sf::Vertex>;
+        // A layer's visible tiles, firstX..lastX by firstY..lastY, in one buffer: each
+        // tile's stars moved to where it lies from the first one's corner.
+        struct LayerStars {
+            sf::VertexBuffer buffer;
+            std::size_t count = 0;
+            int firstX = 0;
+            int firstY = 0;
+            int lastX = -1;
+            int lastY = -1;
         };
 
         std::vector<Layer> layers;
@@ -116,8 +124,9 @@ namespace ms::graphics {
         sf::Texture blank;
         sf::Texture noise;
         std::unordered_map<TileKey, StarTile, TileKeyHash> starTiles;
+        std::array<LayerStars, std::size(StarLayers)> layerStars;
+        std::vector<sf::Vertex> merging; // kept between rebuilds, so they don't allocate
         std::uint32_t starSeed = 0;
-        std::uint64_t frame = 0;
 
     public:
         explicit Starfield(const unsigned seed = 1337) {
@@ -236,10 +245,38 @@ namespace ms::graphics {
                     vertices.insert(vertices.end(), {a, b, c, b, d, c});
                 }
             }
-            StarTile tile{sf::VertexBuffer(points ? sf::PrimitiveType::Points : sf::PrimitiveType::Triangles,
-                                           sf::VertexBuffer::Usage::Static)};
-            if (!vertices.empty() && tile.stars.create(vertices.size())) (void) tile.stars.update(vertices.data());
-            return tile;
+            return vertices;
+        }
+
+        // Puts the layer's tiles firstX..lastX by firstY..lastY into its buffer, making the
+        // ones it doesn't have yet, and lets go of its tiles more than one away from them.
+        void gatherLayer(const int layerIndex, const int firstX, const int lastX, const int firstY, const int lastY) {
+            const StarLayer& layer = StarLayers[layerIndex];
+            const float span = static_cast<float>(cellsPerTile(layer)) * layer.cell;
+            merging.clear();
+            for (int y = firstY; y <= lastY; ++y) {
+                for (int x = firstX; x <= lastX; ++x) {
+                    auto found = starTiles.find({layerIndex, x, y});
+                    if (found == starTiles.end()) found = starTiles.emplace(TileKey{layerIndex, x, y}, makeTile(layerIndex, x, y)).first;
+                    const sf::Vector2f offset{static_cast<float>(x - firstX) * span, static_cast<float>(y - firstY) * span};
+                    for (sf::Vertex vertex : found->second) {
+                        vertex.position += offset;
+                        merging.push_back(vertex);
+                    }
+                }
+            }
+            std::erase_if(starTiles, [&](const auto& entry) {
+                const TileKey& key = entry.first;
+                return key.layer == layerIndex &&
+                       (key.x < firstX - 1 || key.x > lastX + 1 || key.y < firstY - 1 || key.y > lastY + 1);
+            });
+
+            LayerStars& stars = layerStars[layerIndex];
+            stars = {.firstX = firstX, .firstY = firstY, .lastX = lastX, .lastY = lastY};
+            if (merging.empty()) return;
+            stars.buffer = sf::VertexBuffer(starReach(layer) <= 0.f ? sf::PrimitiveType::Points : sf::PrimitiveType::Triangles,
+                                            sf::VertexBuffer::Usage::Static);
+            if (stars.buffer.create(merging.size()) && stars.buffer.update(merging.data())) stars.count = merging.size();
         }
 
         bool drawSky(sf::RenderTarget& target, const sf::View& camera, const engine::graphics::ShaderEffect& sky,
@@ -296,15 +333,15 @@ namespace ms::graphics {
             return true;
         }
 
-        // the stars, layer by layer, through the sky shader; the target's view is the screen's pixels
+        // the stars, a draw call a layer, through the sky shader; the target's view is the screen's pixels
         void drawStars(sf::RenderTarget& target, const sf::View& camera, const engine::graphics::ShaderEffect& sky,
                        const std::uint64_t seed) {
             const auto newSeed = static_cast<std::uint32_t>(seed ^ (seed >> 32u));
             if (newSeed != starSeed) {
                 starTiles.clear();
+                layerStars = {};
                 starSeed = newSeed;
             }
-            ++frame;
             sky.setIfUsed("stage", 1);
             sky.setIfUsed("haze", haze.getTexture());
             const sf::Vector2f screen(target.getSize());
@@ -335,21 +372,14 @@ namespace ms::graphics {
                 const int lastX = static_cast<int>(std::floor((baseX + screen.x + reach) / span));
                 const int firstY = static_cast<int>(std::floor((baseY - reach) / span));
                 const int lastY = static_cast<int>(std::floor((baseY + screen.y + reach) / span));
-                for (int y = firstY; y <= lastY; ++y) {
-                    for (int x = firstX; x <= lastX; ++x) {
-                        auto found = starTiles.find({index, x, y});
-                        if (found == starTiles.end()) found = starTiles.emplace(TileKey{index, x, y}, makeTile(index, x, y)).first;
-                        StarTile& tile = found->second;
-                        tile.lastDrawn = frame;
-                        if (tile.stars.getVertexCount() == 0) continue;
-                        states.transform = sf::Transform::Identity;
-                        states.transform.translate({static_cast<float>(x * span - baseX), static_cast<float>(y * span - baseY)});
-                        target.draw(tile.stars, states);
-                    }
+                LayerStars& stars = layerStars[index];
+                if (stars.firstX != firstX || stars.lastX != lastX || stars.firstY != firstY || stars.lastY != lastY) {
+                    gatherLayer(index, firstX, lastX, firstY, lastY);
                 }
-            }
-            if (frame % StarTileLife == 0) {
-                std::erase_if(starTiles, [&](const auto& entry) { return entry.second.lastDrawn + StarTileLife < frame; });
+                if (stars.count == 0) continue;
+                states.transform = sf::Transform::Identity;
+                states.transform.translate({static_cast<float>(firstX * span - baseX), static_cast<float>(firstY * span - baseY)});
+                target.draw(stars.buffer, 0, stars.count, states);
             }
         }
 

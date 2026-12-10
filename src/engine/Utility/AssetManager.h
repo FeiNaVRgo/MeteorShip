@@ -44,8 +44,9 @@ namespace ms::engine::utility {
                         const std::filesystem::path& geometry, const std::filesystem::path& fragment);
         void loadUiTextures(const std::filesystem::path& folder);
         bool reloadingShaders = false;
-        // each loaded shader's active uniforms (see Graphics/ShaderUniforms.h)
-        std::unordered_map<const sf::Shader*, graphics::UniformNames> shaderUniforms;
+        // each loaded shader's uniforms (see Graphics/ShaderUniforms.h), kept at the same
+        // address (refreshed in place) across reloads
+        std::unordered_map<const sf::Shader*, graphics::UniformTable> shaderUniforms;
         void rememberUniforms(const sf::Shader& shader);
         // the sheet's normal map, loaded or made once per sheet; nullptr when turned off
         const sf::Texture* normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
@@ -97,8 +98,9 @@ namespace ms::engine::utility {
         // nullptr when the shader is missing or failed to compile (it was logged at load)
         [[nodiscard]] sf::Shader* findShader(std::string_view name);
 
-        // the uniforms the shader uses; nullptr when unknown (then set every value)
-        [[nodiscard]] const graphics::UniformNames* uniformsOf(const sf::Shader* shader) const;
+        // the shader's uniforms (Graphics/ShaderUniforms.h): what it uses and holds, to set
+        // values through; nullptr for a shader this manager didn't load
+        [[nodiscard]] graphics::UniformTable* uniformsOf(const sf::Shader* shader);
         // throws std::runtime_error naming the asset when it doesn't exist
         [[nodiscard]] const graphics::AnimatedSprite& sprite(std::string_view name) const;
         [[nodiscard]] const sf::Texture& texture(std::string_view name) const;

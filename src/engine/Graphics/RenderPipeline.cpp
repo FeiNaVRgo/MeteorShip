@@ -65,19 +65,32 @@ namespace ms::engine::graphics {
             return {channel(color.r / 255.f * factor), channel(color.g / 255.f * factor),
                     channel(color.b / 255.f * factor), 255};
         }
+
+        // the light where no light reaches (the ambient colour times its level, or plain
+        // white with lighting off), in the light buffer's 8-bit steps like the lights
+        // themselves; the composite adds it to the buffer
+        sf::Vector3f ambientLevel(const RenderPipeline::Settings& settings) {
+            const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
+            const sf::Color stored = scaled(settings.ambientColor, ambient / RenderPipeline::LightHeadroom);
+            return sf::Vector3f(stored.r, stored.g, stored.b) * (RenderPipeline::LightHeadroom / 255.f);
+        }
     }
 
     void RenderPipeline::init(utility::AssetManager& assets) {
-        bloomDown = assets.findShader("bloom_down");
-        bloomUp = assets.findShader("bloom_up");
-        composite = assets.findShader("composite");
-        lightShader = assets.findShader("light");
-        normalShader = assets.findShader("normal_encode");
-        if (!bloomDown || !bloomUp || !composite || !lightShader) {
-            bloomDown = bloomUp = composite = lightShader = nullptr;
+        const auto find = [&assets](const std::string_view name) {
+            sf::Shader* shader = assets.findShader(name);
+            return Program{shader, assets.uniformsOf(shader)};
+        };
+        bloomDown = find("bloom_down");
+        bloomUp = find("bloom_up");
+        composite = find("composite");
+        lightShader = find("light");
+        normalShader = find("normal_encode");
+        if (!bloomDown.shader || !bloomUp.shader || !composite.shader || !lightShader.shader) {
+            bloomDown = bloomUp = composite = lightShader = Program{};
             logging::warn("post-processing shaders missing from assets/shaders/post; bloom and lighting are off");
         }
-        if (!normalShader) logging::warn("no normal_encode shader; normal maps are off");
+        if (!normalShader.shader) logging::warn("no normal_encode shader; normal maps are off");
     }
 
     bool RenderPipeline::resize(const sf::Vector2u newSize, const sf::Vector2u newGridSize) {
@@ -151,18 +164,36 @@ namespace ms::engine::graphics {
         sceneTarget.clear(sf::Color(background.r, background.g, background.b, 0));
         objectTarget.clear(sf::Color::Transparent);
         emissiveTarget.clear(sf::Color::Transparent);
-        // facing the camera, alpha 0 = no normal here
-        normalTarget.clear(sf::Color(128, 128, 255, 0));
+        emissiveDrawn = false;
+        // alpha 0 = no normal here. The buffer holds each normal times its coverage
+        // (premultiplied, over transparent), and readers fill the rest in with a flat
+        // one: an all-zero clear is far cheaper than any other colour on some GPUs
+        normalTarget.clear(sf::Color::Transparent);
         return true;
     }
 
-    const sf::Texture& RenderPipeline::snapshotScene() {
+    const sf::Texture& RenderPipeline::snapshotScene(const sf::FloatRect& area) {
         // the post targets are free until present() runs the screen effects through them;
         // two in turn, so the copy just handed out isn't overwritten by the next one
         sceneTarget.display();
         auto& copy = postTargets[nextSnapshot];
         nextSnapshot = 1 - nextSnapshot;
-        blit(sceneTarget.getTexture(), copy, nullptr, sf::BlendNone);
+        // only the area, in whole pixels: a copy of the whole screen for each lens took
+        // 3.5-5.5 ms on an integrated GPU, the area alone 1.3-2
+        const sf::Vector2f screen(size);
+        const sf::Vector2f low{std::clamp(std::floor(area.position.x), 0.f, screen.x),
+                               std::clamp(std::floor(area.position.y), 0.f, screen.y)};
+        const sf::Vector2f high{std::clamp(std::ceil(area.position.x + area.size.x), 0.f, screen.x),
+                                std::clamp(std::ceil(area.position.y + area.size.y), 0.f, screen.y)};
+        if (high.x > low.x && high.y > low.y) {
+            sf::Sprite part(sceneTarget.getTexture(),
+                            sf::IntRect(sf::Vector2i(low), sf::Vector2i(high - low)));
+            part.setPosition(low);
+            sf::RenderStates states;
+            states.blendMode = sf::BlendNone;
+            copy.setView(utility::pixelView(screen));
+            copy.draw(part, states);
+        }
         copy.display();
         return copy.getTexture();
     }
@@ -222,17 +253,17 @@ namespace ms::engine::graphics {
     }
 
     void RenderPipeline::drawLights() {
-        const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
-        lightTarget.clear(scaled(settings.ambientColor, ambient / LightHeadroom));
+        // only the lights: the composite adds the ambient level (ambientLevel()), so the
+        // clear is to zero, which some GPUs do far faster than any other colour
+        lightTarget.clear(sf::Color::Transparent);
         if (settings.lighting && lightBatch.getVertexCount() > 0) {
             lightTarget.setView(gridView);
-            lightShader->setUniform("normals", normalTarget.getTexture());
-            lightShader->setUniform("resolution", sf::Vector2f(lightTarget.getSize()));
-            lightShader->setUniform("normalStrength",
-                                    usingNormals() ? std::clamp(settings.normalStrength, 0.f, 2.f) : 0.f);
-            lightShader->setUniform("lightHeight", std::max(settings.lightHeight, 0.05f));
+            lightShader.set("normals", normalTarget.getTexture());
+            lightShader.set("resolution", sf::Vector2f(lightTarget.getSize()));
+            lightShader.set("normalStrength", usingNormals() ? std::clamp(settings.normalStrength, 0.f, 2.f) : 0.f);
+            lightShader.set("lightHeight", std::max(settings.lightHeight, 0.05f));
             sf::RenderStates states;
-            states.shader = lightShader;
+            states.shader = lightShader.shader;
             states.blendMode = sf::BlendAdd;
             lightTarget.draw(lightBatch, states);
         }
@@ -243,10 +274,10 @@ namespace ms::engine::graphics {
         // down: emissive -> 1/2 -> 1/4 -> ... each a 5-tap average of the level above
         const sf::Texture* source = &emissiveTarget.getTexture();
         for (auto& level : bloomChain) {
-            level.clear(sf::Color::Black);
-            bloomDown->setUniform("source", sf::Shader::CurrentTexture);
-            bloomDown->setUniform("texel", texelOf(*source));
-            blit(*source, level, bloomDown, sf::BlendNone);
+            // the blit covers the whole level, so it needs no clear
+            bloomDown.set("source", sf::Shader::CurrentTexture);
+            bloomDown.set("texel", texelOf(*source));
+            blit(*source, level, bloomDown.shader, sf::BlendNone);
             level.display();
             source = &level.getTexture();
         }
@@ -257,12 +288,12 @@ namespace ms::engine::graphics {
         for (std::size_t i = BloomLevels - 1; i-- > 0;) {
             const bool bottom = i + 1 == BloomLevels - 1;
             const sf::Texture& smaller = bottom ? bloomChain[i + 1].getTexture() : upChain[i + 1].getTexture();
-            bloomUp->setUniform("source", sf::Shader::CurrentTexture);
-            bloomUp->setUniform("smaller", smaller);
-            bloomUp->setUniform("texel", texelOf(smaller));
-            bloomUp->setUniform("weight", BloomWeights[i]);
-            bloomUp->setUniform("smallerWeight", bottom ? BloomWeights[i + 1] : 1.f);
-            blit(bloomChain[i].getTexture(), upChain[i], bloomUp, sf::BlendNone);
+            bloomUp.set("source", sf::Shader::CurrentTexture);
+            bloomUp.set("smaller", smaller);
+            bloomUp.set("texel", texelOf(smaller));
+            bloomUp.set("weight", BloomWeights[i]);
+            bloomUp.set("smallerWeight", bottom ? BloomWeights[i + 1] : 1.f);
+            blit(bloomChain[i].getTexture(), upChain[i], bloomUp.shader, sf::BlendNone);
             upChain[i].display();
         }
     }
@@ -277,14 +308,13 @@ namespace ms::engine::graphics {
         // colour grading, ...), so grading applies to everything
         std::vector<const ShaderEffect*> order;
         for (const auto& effect : screenEffects) {
-            if (effect.duration > 0.f) order.push_back(&effect);
+            if (effect.shader && effect.duration > 0.f) order.push_back(&effect);
         }
         for (const auto& effect : screenEffects) {
-            if (effect.duration <= 0.f) order.push_back(&effect);
+            if (effect.shader && effect.duration <= 0.f) order.push_back(&effect);
         }
-        for (const auto* running : order) {
-            const auto& effect = *running;
-            if (!effect.shader) continue;
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            const auto& effect = *order[i];
             // where it happened, as gl_TexCoord sees it: 0..1 across, y counted from
             // the bottom (render textures are stored upside down)
             sf::Vector2f center{0.5f, 0.5f};
@@ -295,6 +325,11 @@ namespace ms::engine::graphics {
             effect.apply(clock);
             effect.setIfUsed("resolution", screen);
             effect.setIfUsed("center", center);
+            // the last one draws onto the window itself, which saves a full-screen copy
+            if (i + 1 == order.size()) {
+                blit(postTargets[current].getTexture(), window, effect.shader, sf::BlendNone);
+                return;
+            }
             auto& next = postTargets[1 - current];
             blit(postTargets[current].getTexture(), next, effect.shader, sf::BlendNone);
             next.display();
@@ -325,37 +360,42 @@ namespace ms::engine::graphics {
         emissiveTarget.display();
         normalTarget.display();
 
-        if (!composite) {
+        if (!composite.shader) {
             blit(sceneTarget.getTexture(), window, nullptr, sf::BlendNone);
             drawObjectsOver(window);
             return;
         }
 
         drawLights();
-        const bool bloomOn = settings.bloom && settings.bloomIntensity > 0.f;
+        // nothing drawn into emissive() means nothing to bloom (the buffer is clear)
+        const bool bloomOn = settings.bloom && settings.bloomIntensity > 0.f && emissiveDrawn;
         if (bloomOn || view == DebugView::Bloom) blurEmissive();
 
         const float bloomStrength =
             bloomOn || view == DebugView::Bloom ? std::max(settings.bloomIntensity, 0.f) * BloomScale : 0.f;
         const float ambient = settings.lighting ? std::max(settings.ambient, 0.f) : 1.f;
         const sf::Color tint = settings.ambientColor;
-        composite->setUniform("scene", sf::Shader::CurrentTexture);
-        composite->setUniform("objects", objectTarget.getTexture());
-        composite->setUniform("gridMap", gridMap);
-        composite->setUniform("gridSize", sf::Vector2f(gridSize));
-        composite->setUniform("emissive", emissiveTarget.getTexture());
-        composite->setUniform("bloom", upChain.front().getTexture());
-        composite->setUniform("light", lightTarget.getTexture());
-        composite->setUniform("headroom", GlowHeadroom);
-        composite->setUniform("lightHeadroom", LightHeadroom);
-        composite->setUniform("ambient", sf::Vector3f(tint.r / 255.f * ambient, tint.g / 255.f * ambient,
-                                                      tint.b / 255.f * ambient));
-        composite->setUniform("scatter", settings.lighting ? std::max(settings.scatter, 0.f) : 0.f);
-        composite->setUniform("backgroundLight", std::clamp(settings.backgroundLight, 0.f, 1.f));
-        composite->setUniform("emissiveStrength", settings.emissiveStrength);
-        composite->setUniform("bloomStrength", bloomStrength);
-        composite->setUniform("vignette", settings.vignette);
-        composite->setUniform("view", static_cast<int>(view));
+        composite.set("scene", sf::Shader::CurrentTexture);
+        composite.set("objects", objectTarget.getTexture());
+        composite.set("gridMap", gridMap);
+        composite.set("gridSize", sf::Vector2f(gridSize));
+        composite.set("emissive", emissiveTarget.getTexture());
+        composite.set("bloom", upChain.front().getTexture());
+        composite.set("light", lightTarget.getTexture());
+        composite.set("headroom", GlowHeadroom);
+        composite.set("lightHeadroom", LightHeadroom);
+        composite.set("ambient", sf::Vector3f(tint.r / 255.f * ambient, tint.g / 255.f * ambient, tint.b / 255.f * ambient));
+        composite.set("ambientLevel", ambientLevel(settings));
+        composite.set("scatter", settings.lighting ? std::max(settings.scatter, 0.f) : 0.f);
+        composite.set("backgroundLight", std::clamp(settings.backgroundLight, 0.f, 1.f));
+        composite.set("emissiveStrength", settings.emissiveStrength);
+        composite.set("bloomStrength", bloomStrength);
+        composite.set("vignette", settings.vignette);
+        composite.set("view", static_cast<int>(view));
+        composite.set("contrast", settings.contrast);
+        composite.set("saturation", settings.saturation);
+        composite.set("brightness", settings.brightness);
+        composite.set("tint", settings.tint);
         // the sun: a direction towards it (y down, z out of the screen) and its colour
         const float sunRadians = settings.sunAngle * 3.14159265f / 180.f;
         const sf::Vector3f towardsSun(std::cos(sunRadians), std::sin(sunRadians), std::max(settings.sunHeight, 0.f));
@@ -363,18 +403,17 @@ namespace ms::engine::graphics {
                                           towardsSun.z * towardsSun.z);
         const float sun = usingNormals() ? std::max(settings.sunIntensity, 0.f) : 0.f;
         const sf::Color sunTint = settings.sunColor;
-        composite->setUniform("normals", normalTarget.getTexture());
-        composite->setUniform("normalStrength", usingNormals() ? std::clamp(settings.normalStrength, 0.f, 2.f) : 0.f);
-        composite->setUniform("sunDirection", towardsSun / std::max(sunLength, 0.0001f));
-        composite->setUniform("sunColor", sf::Vector3f(sunTint.r / 255.f * sun, sunTint.g / 255.f * sun,
-                                                       sunTint.b / 255.f * sun));
+        composite.set("normals", normalTarget.getTexture());
+        composite.set("normalStrength", usingNormals() ? std::clamp(settings.normalStrength, 0.f, 2.f) : 0.f);
+        composite.set("sunDirection", towardsSun / std::max(sunLength, 0.0001f));
+        composite.set("sunColor", sf::Vector3f(sunTint.r / 255.f * sun, sunTint.g / 255.f * sun, sunTint.b / 255.f * sun));
 
         // screen effects only apply to the finished picture, not to the debug views
         if (screenEffects.empty() || view != DebugView::Final) {
-            blit(sceneTarget.getTexture(), window, composite, sf::BlendNone);
+            blit(sceneTarget.getTexture(), window, composite.shader, sf::BlendNone);
             return;
         }
-        blit(sceneTarget.getTexture(), postTargets[0], composite, sf::BlendNone);
+        blit(sceneTarget.getTexture(), postTargets[0], composite.shader, sf::BlendNone);
         postTargets[0].display();
         runScreenEffects(window);
     }

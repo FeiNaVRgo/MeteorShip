@@ -16,7 +16,7 @@
   "scrap": { "color": [255, 205, 70], "glow": 1.5 },
   "loot": { "glow": 1.5 },
 
-  "post": [
-    { "screen": "grade", "uniforms": { "contrast": 1.05, "saturation": 1.1, "tint": [1.0, 0.98, 1.02] } }
-  ]
+  "grade": { "contrast": 1.05, "saturation": 1.1, "tint": [1.0, 0.98, 1.02] },
+
+  "post": []
 }

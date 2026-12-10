@@ -31,7 +31,13 @@ namespace ms::systems {
                 const auto effect = makeShaderEffect(assets, lens.shader, 0.f);
                 if (!effect.shader) return;
 
-                const sf::Texture& behind = pipeline.snapshotScene();
+                // the scene under the square, and a quarter of it more around it: a lens
+                // bends the light towards the hole, so it reads a little past its square
+                // (the quasar's up to 1.04 times as far out)
+                const sf::Vector2f perPixel = viewSize.componentWiseDiv(sf::Vector2f(pipeline.scene().getSize()));
+                const sf::Vector2f half = sf::Vector2f{1.25f * reach, 1.25f * reach}.componentWiseDiv(perPixel);
+                const sf::Vector2f middle = (position - view.position).componentWiseDiv(perPixel);
+                const sf::Texture& behind = pipeline.snapshotScene({middle - half, 2.f * half});
                 // texture coordinates -1..1 across the square, y down like the world
                 sf::VertexArray square(sf::PrimitiveType::TriangleStrip, 4);
                 const sf::Vector2f corners[4] = {{-1.f, -1.f}, {1.f, -1.f}, {-1.f, 1.f}, {1.f, 1.f}};
