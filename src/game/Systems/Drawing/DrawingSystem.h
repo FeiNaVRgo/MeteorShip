@@ -3,7 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <format>
+#include <numbers>
+#include <type_traits>
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
@@ -26,6 +30,7 @@
 #include "engine/ECS/World.h"
 #include "engine/Graphics/DebugDraw.h"
 #include "engine/Graphics/RenderPipeline.h"
+#include "engine/Graphics/SpriteBatch.h"
 #include "engine/Utility/AssetManager.h"
 #include "game/Game.h"
 #include "game/Systems/Drawing/GravityLensDrawing.h"
@@ -37,7 +42,33 @@ namespace ms::systems {
     // over damaged enemies, and with F1 the bounding boxes, collision outlines,
     // hitboxes and quadtree. Sprites are drawn from their RotSprite copy when they
     // have one (AssetManager::fineTexture), so they turn cleanly on the grid.
+    //
+    // The grid's targets are filled in batches (SpriteBatch.h): every sprite and shape
+    // goes into the objects, normals or emissive batch, and each batch goes out in a few
+    // draw calls at the end. F1 shows how many ("Draw calls").
     class DrawingSystem : public engine::ecs::System {
+        using SpriteBatch = engine::graphics::SpriteBatch<>;
+        using SpriteKey = engine::graphics::SpriteKey;
+        static constexpr float FineScale = static_cast<float>(engine::utility::AssetManager::FineScale);
+
+        // a run of lit sprites' normals: their normal map, the texture that gives their
+        // shape, and how strongly their bumps tilt the surface
+        struct NormalKey {
+            const sf::Texture* normals = nullptr;
+            const sf::Texture* albedo = nullptr;
+            float depth = 1.f;
+
+            bool operator==(const NormalKey&) const = default;
+        };
+
+        // this frame's pieces for each grid target; kept as members so their storage
+        // stays from frame to frame
+        SpriteBatch objects;
+        SpriteBatch emissive;
+        engine::graphics::SpriteBatch<NormalKey> normals;
+        std::size_t pieces = 0;      // sprites and shapes drawn this frame
+        std::size_t singleDraws = 0; // draw calls this frame outside the batches (through a shader)
+
         // The sprite's colour this frame, from its "tint" and "blink" effects
         // (actions.json: the hit flash, and the ship blinking while it can't be hurt).
         static sf::Color tint(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::components::Drawable& drawable,
@@ -98,143 +129,166 @@ namespace ms::systems {
             return {scale(color.r), scale(color.g), scale(color.b), color.a};
         }
 
-        // `sprite` read from `fine`, its RotSprite copy: the quad sf::Sprite draws, with
-        // texture coordinates FineScale times bigger
-        static void drawFine(sf::RenderTarget& target, const sf::Sprite& sprite, const sf::Texture& fine,
-                             sf::RenderStates states) {
-            constexpr float scale = static_cast<float>(engine::utility::AssetManager::FineScale);
-            const sf::FloatRect rect(sprite.getTextureRect());
-            const sf::Vector2f size{std::abs(rect.size.x), std::abs(rect.size.y)};
-            const float left = rect.position.x * scale;
-            const float top = rect.position.y * scale;
-            const float right = (rect.position.x + rect.size.x) * scale;
-            const float bottom = (rect.position.y + rect.size.y) * scale;
-            const sf::Color color = sprite.getColor();
-            const sf::Vertex quad[4] = {{{0.f, 0.f}, color, {left, top}},
-                                        {{0.f, size.y}, color, {left, bottom}},
-                                        {{size.x, 0.f}, color, {right, top}},
-                                        {size, color, {right, bottom}}};
-            states.transform *= sprite.getTransform();
-            states.texture = &fine;
-            target.draw(quad, 4, sf::PrimitiveType::TriangleStrip, states);
-        }
-
-        // the sprite, from its RotSprite copy when it has one
-        static void drawSprite(sf::RenderTarget& target, const sf::Sprite& sprite, const sf::Texture* fine,
-                               const sf::RenderStates& states) {
-            if (fine) {
-                drawFine(target, sprite, *fine, states);
-            } else {
-                target.draw(sprite, states);
-            }
-        }
-
-        // Writes the sprite's normal map, turned with the entity, into the normal buffer.
-        // With RotSprite copies of both the sprite and its normal map, from those.
-        static void drawNormals(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
-                                const engine::components::Transform& transform,
-                                engine::graphics::AnimatedSprite& animated, const sf::RenderStates& placed) {
-            auto* encoder = pipeline.normalEncoder();
-            auto& sprite = animated.sprite;
-            const sf::Texture& albedo = sprite.getTexture();
-            const sf::Texture* fineAlbedo = assets.fineTexture(albedo);
-            const sf::Texture* fineNormals = fineAlbedo ? assets.fineTexture(*animated.normalMap) : nullptr;
-            const float angle = transform.getRotation().asRadians();
+        // The vertex colour normal_encode.frag reads an entity's turn from: its rotation
+        // in red and green (16 bits of a full turn), blue 255 when it is mirrored, and
+        // `alpha`. A flip of y is a flip of x plus half a turn.
+        static sf::Color normalColor(const engine::components::Transform& transform, const std::uint8_t alpha) {
             const sf::Vector2f scale = transform.getScale();
-            encoder->setUniform("source", sf::Shader::CurrentTexture);
-            encoder->setUniform("albedo", fineNormals ? *fineAlbedo : albedo);
-            encoder->setUniform("rotation", sf::Vector2f(std::cos(angle), std::sin(angle)));
-            encoder->setUniform("flip", sf::Vector2f(scale.x < 0.f ? -1.f : 1.f, scale.y < 0.f ? -1.f : 1.f));
-            encoder->setUniform("depth", animated.normalDepth * std::clamp(pipeline.settings.normalStrength, 0.f, 2.f));
-            sf::RenderStates states;
-            states.transform = placed.transform;
-            states.shader = encoder;
-            if (fineNormals) {
-                drawFine(pipeline.normals(), sprite, *fineNormals, states);
+            const bool flipX = scale.x < 0.f;
+            const bool flipY = scale.y < 0.f;
+            float turn = transform.getRotation().asRadians() / (2.f * std::numbers::pi_v<float>) + (flipY ? 0.5f : 0.f);
+            turn -= std::floor(turn);
+            const auto bits = static_cast<std::uint32_t>(std::lround(turn * 65536.f)) & 0xFFFFu;
+            return {static_cast<std::uint8_t>(bits >> 8), static_cast<std::uint8_t>(bits & 0xFFu),
+                    static_cast<std::uint8_t>(flipX != flipY ? 255 : 0), alpha};
+        }
+
+        // A sprite into `batch`, from `fine` (its RotSprite copy) when it has one. Through
+        // a shader it is drawn right away instead, after what the batch holds so far: each
+        // entity sets the shader's uniforms for itself, so it can't wait for the rest.
+        void putSprite(SpriteBatch& batch, sf::RenderTarget& target, const sf::Shader* shader, const sf::Sprite& sprite,
+                       const sf::Texture* fine, const sf::Transform& placed, const sf::Color color,
+                       const sf::BlendMode blendMode) {
+            const SpriteKey key{fine ? fine : &sprite.getTexture(), blendMode};
+            const float textureScale = fine ? FineScale : 1.f;
+            if (!shader) {
+                batch.addSprite(key, sprite, placed, color, textureScale);
                 return;
             }
-            sprite.setTexture(*animated.normalMap, false);
-            pipeline.normals().draw(sprite, states);
-            sprite.setTexture(albedo, false);
+            batch.draw(target);
+            const auto quad = engine::graphics::spriteQuad(sprite, color, textureScale);
+            sf::RenderStates states = key.states();
+            states.transform = placed * sprite.getTransform();
+            states.shader = shader;
+            target.draw(quad.data(), quad.size(), sf::PrimitiveType::TriangleStrip, states);
+            ++singleDraws;
         }
 
-        // Every Drawable on that layer (Drawable::background or not) into the scene.
-        // Glowing ones (Drawable::glow) and hit flashes are drawn a second time into the
-        // emissive buffer, which is what blooms. An entity with ShaderEffects is drawn
-        // (both times) through its current shader. Sprites that don't glow write their
+        // A shape into `batch`, each vertex's colour passed through recolor (nullptr: kept
+        // as it is). Through a shader, or made of lines or points (which can't join the
+        // triangles), it is drawn right away instead, after what the batch holds so far.
+        template<typename Recolor = std::nullptr_t>
+        void putShape(SpriteBatch& batch, sf::RenderTarget& target, const sf::Shader* shader, const sf::VertexArray& shape,
+                      const sf::Transform& placed, const sf::BlendMode blendMode, Recolor recolor = nullptr) {
+            constexpr bool keepColors = std::is_null_pointer_v<Recolor>;
+            const SpriteKey key{nullptr, blendMode};
+            if (!shader && SpriteBatch::joins(shape.getPrimitiveType())) {
+                const auto added = batch.addShape(key, shape, placed);
+                if constexpr (!keepColors) {
+                    for (sf::Vertex& vertex : added) recolor(vertex.color);
+                }
+                return;
+            }
+            batch.draw(target);
+            sf::RenderStates states = key.states();
+            states.transform = placed;
+            states.shader = shader;
+            if constexpr (keepColors) {
+                target.draw(shape, states);
+            } else {
+                sf::VertexArray copy = shape;
+                for (std::size_t i = 0; i < copy.getVertexCount(); ++i) recolor(copy[i].color);
+                target.draw(copy, states);
+            }
+            ++singleDraws;
+        }
+
+        // The sprite's normal map, turned with the entity, into the normals batch. With
+        // RotSprite copies of both the sprite and its normal map, from those.
+        void addNormals(const engine::utility::AssetManager& assets, const float strength,
+                        const engine::components::Transform& transform, const engine::graphics::AnimatedSprite& animated,
+                        const sf::Transform& placed, const std::uint8_t alpha) {
+            const sf::Texture& albedo = animated.sprite.getTexture();
+            const sf::Texture* fineAlbedo = assets.fineTexture(albedo);
+            const sf::Texture* fineNormals = fineAlbedo ? assets.fineTexture(*animated.normalMap) : nullptr;
+            const NormalKey key{fineNormals ? fineNormals : animated.normalMap, fineNormals ? fineAlbedo : &albedo,
+                                animated.normalDepth * strength};
+            normals.addSprite(key, animated.sprite, placed, normalColor(transform, alpha), fineNormals ? FineScale : 1.f);
+        }
+
+        // the normals batch into the normal buffer, each run through the encoder with its
+        // own textures and depth
+        void drawNormals(engine::graphics::RenderPipeline& pipeline) {
+            sf::Shader* encoder = pipeline.normalEncoder();
+            encoder->setUniform("source", sf::Shader::CurrentTexture);
+            normals.draw(pipeline.normals(), [encoder](const NormalKey& key) {
+                encoder->setUniform("albedo", *key.albedo);
+                encoder->setUniform("depth", key.depth);
+                sf::RenderStates states;
+                states.texture = key.normals;
+                states.shader = encoder;
+                return states;
+            });
+        }
+
+        // Every Drawable on that layer (Drawable::background or not) into the objects
+        // batch. Glowing ones (Drawable::glow) and hit flashes go a second time into the
+        // emissive batch, which is what blooms. An entity with ShaderEffects is drawn
+        // (both times) through its current shader. Sprites that don't glow add their
         // normals for lighting.
-        static void drawEntities(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
-                                 engine::ecs::ECS& ecs, const bool background) {
+        void drawEntities(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
+                          engine::ecs::ECS& ecs, const bool background) {
             using engine::graphics::RenderPipeline;
-            auto& scene = pipeline.objects();
-            auto& emissive = pipeline.emissive();
+            auto& objectTarget = pipeline.objects();
+            auto& emissiveTarget = pipeline.emissive();
             const float time = pipeline.time();
-            const bool normals = pipeline.usingNormals();
-            sf::RenderStates glowStates;
-            glowStates.blendMode = sf::BlendAdd; // overlapping bullets add up
+            const bool lit = pipeline.usingNormals();
+            const float strength = std::clamp(pipeline.settings.normalStrength, 0.f, 2.f);
             ecs.view<engine::components::Transform, engine::components::Drawable>(engine::ecs::exclude<engine::components::Dormant>).each(
-                [&](const engine::ecs::Entity entity, const engine::components::Transform& transform, engine::components::Drawable& drawable) {
+                [&](const engine::ecs::Entity entity, const engine::components::Transform& transform, const engine::components::Drawable& drawable) {
                     if (drawable.background != background) return;
-                    sf::RenderStates states;
-                    states.transform *= transform.getTransform();
-                    glowStates.transform = states.transform;
-                    glowStates.shader = nullptr;
+                    const sf::Transform& placed = transform.getTransform();
+                    const sf::Shader* shader = nullptr;
                     if (const auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity)) {
                         if (const auto* effect = effects->current(); effect && effect->shader) {
                             applyEntityUniforms(ecs, entity, *effect);
                             effect->apply(time);
-                            states.shader = effect->shader;
-                            glowStates.shader = effect->shader;
+                            shader = effect->shader;
                         }
                     }
                     const float glow = std::clamp(drawable.glow, 0.f, RenderPipeline::GlowHeadroom);
                     if (drawable.vertices) {
+                        ++pieces;
                         // a blinking shape (scrap about to vanish) is drawn see-through, without glow
                         if (blinkDim(ecs, entity, drawable)) {
-                            sf::VertexArray faded = *drawable.vertices;
-                            for (std::size_t i = 0; i < faded.getVertexCount(); ++i) {
-                                faded[i].color.a = static_cast<std::uint8_t>(faded[i].color.a * drawable.blinkAlpha);
-                            }
-                            scene.draw(faded, states);
+                            const float alpha = drawable.blinkAlpha;
+                            putShape(objects, objectTarget, shader, *drawable.vertices, placed, sf::BlendAlpha, [alpha](sf::Color& color) {
+                                color.a = static_cast<std::uint8_t>(color.a * alpha);
+                            });
                         } else {
-                            scene.draw(*drawable.vertices, states);
+                            putShape(objects, objectTarget, shader, *drawable.vertices, placed, sf::BlendAlpha);
                             if (glow > 0.f) {
-                                // shapes have no tint to scale, so dim a copy of their colours
-                                sf::VertexArray copy = *drawable.vertices;
-                                for (std::size_t i = 0; i < copy.getVertexCount(); ++i) {
-                                    copy[i].color = dimmed(copy[i].color, glow / RenderPipeline::GlowHeadroom);
-                                }
-                                emissive.draw(copy, glowStates);
+                                // shapes have no tint to scale, so their colours are dimmed
+                                putShape(emissive, emissiveTarget, shader, *drawable.vertices, placed, sf::BlendAdd,
+                                         [glow](sf::Color& color) { color = dimmed(color, glow / RenderPipeline::GlowHeadroom); });
                             }
                         }
                     }
                     if (!drawable.sprite) return;
-                    auto& sprite = drawable.sprite->sprite;
-                    const sf::Color normal = sprite.getColor();
-                    const sf::Color color = tint(ecs, entity, drawable, normal);
-                    if (color != normal) sprite.setColor(color);
+                    ++pieces;
+                    const auto& sprite = drawable.sprite->sprite;
+                    const sf::Color color = tint(ecs, entity, drawable, sprite.getColor());
                     const sf::Texture* fine = assets.fineTexture(sprite.getTexture());
-                    drawSprite(scene, sprite, fine, states);
+                    putSprite(objects, objectTarget, shader, sprite, fine, placed, color, sf::BlendAlpha);
                     // light sources (anything that glows) aren't shaded
-                    if (normals && glow <= 0.f && drawable.sprite->normalMap) {
-                        drawNormals(pipeline, assets, transform, *drawable.sprite, states);
+                    if (lit && glow <= 0.f && drawable.sprite->normalMap) {
+                        addNormals(assets, strength, transform, *drawable.sprite, placed, color.a);
                     }
                     // a tint (the hit flash) makes it glow too, even if it doesn't otherwise
                     const float brightness = drawable.tintFor > 0.f
                         ? std::clamp(std::max(glow, drawable.tintGlow), 0.f, RenderPipeline::GlowHeadroom)
                         : glow;
                     if (brightness > 0.f) {
-                        sprite.setColor(dimmed(color, brightness / RenderPipeline::GlowHeadroom));
-                        drawSprite(emissive, sprite, fine, glowStates);
+                        // overlapping bullets add up
+                        putSprite(emissive, emissiveTarget, shader, sprite, fine, placed,
+                                  dimmed(color, brightness / RenderPipeline::GlowHeadroom), sf::BlendAdd);
                     }
-                    sprite.setColor(normal);
                 });
         }
 
-        // small bars above every damaged enemy, drawn in one batch
-        // Health bars over damaged entities, drawn in one batch: every enemy (with its
-        // HealthBar's look, or the default one), and anything else with a HealthBar.
-        static void drawHealthBars(sf::RenderTarget& target, engine::ecs::ECS& ecs) {
+        // Health bars over damaged entities, into the objects batch: every enemy (with
+        // its HealthBar's look, or the default one), and anything else with a HealthBar.
+        void addHealthBars(engine::ecs::ECS& ecs) {
             static const components::HealthBar defaultBar;
             sf::VertexArray bars(sf::PrimitiveType::Triangles);
             ecs.view<components::Health, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
@@ -251,7 +305,7 @@ namespace ms::systems {
                     engine::graphics::appendRect(bars, {topLeft, {bar.width * fraction, bar.height}},
                                          fraction > bar.lowBelow ? bar.color : bar.lowColor);
                 });
-            if (bars.getVertexCount() > 0) target.draw(bars);
+            objects.addShape({}, bars, sf::Transform::Identity);
         }
 
         // The active chunks framed in cyan (everything on screen is in one). The HUD tags
@@ -293,14 +347,24 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& pipeline = world.getRenderPipeline();
             const auto& assets = world.getGame().getAssetManager();
-            auto& objects = pipeline.objects();
+            pieces = 0;
+            singleDraws = 0;
+            objects.resetCalls();
+            emissive.resetCalls();
+            normals.resetCalls();
             // gravity lenses bend the starfield behind them (in space, before anything
             // lies on it), then big bodies go under everything else
             drawGravityLenses(world);
             drawEntities(pipeline, assets, world.getECS(), true);
             drawEntities(pipeline, assets, world.getECS(), false);
-            drawHealthBars(objects, world.getECS());
-            if (world.debugDraw) drawDebug(objects, world);
+            addHealthBars(world.getECS());
+            // each target once, with everything batched for it in the order it came
+            objects.draw(pipeline.objects());
+            if (world.debugDraw) drawDebug(pipeline.objects(), world);
+            if (!normals.empty()) drawNormals(pipeline);
+            emissive.draw(pipeline.emissive());
+            const std::size_t calls = objects.drawCalls() + emissive.drawCalls() + normals.drawCalls() + singleDraws;
+            world.getDebugStats().set("Draw calls", std::format("{} for {} sprites and shapes", calls, pieces));
         }
     };
 }

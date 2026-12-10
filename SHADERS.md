@@ -26,7 +26,10 @@ What you can change, and where:
    bars) is drawn into the **objects** buffer, on the pixel grid (below). Anything that
    glows (`glow` on a sprite: bullets, explosions, loot, hit flashes) is drawn again
    into an **emissive** buffer. Sprites that don't glow also write their **normals**
-   (which way each pixel's surface faces), turned with the entity.
+   (which way each pixel's surface faces), turned with the entity. All of this is
+   batched: neighbours that share a texture go out in one draw call. An entity with its
+   own shader (a material, or a shader effect such as the hit flash) is drawn on its own
+   instead, so it costs a draw call. F1 shows the count under "Draw calls".
 2. Every `Light` in view is drawn into a **light** buffer as a soft circle, on top of the
    ambient level. With normal maps, a surface facing the light gets more of it.
 3. `composite.frag` combines them. Objects are multiplied by the light, plus the **sun**
