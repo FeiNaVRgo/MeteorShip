@@ -5,6 +5,7 @@
 // declarations of the reflection-based binders (see the #else below). The game itself
 // is always built by GCC.
 
+#include "engine/LuaBindings/lua_finalizers.h"
 #include "engine/LuaBindings/sol_optional_compat.h"
 
 #if defined(__cpp_impl_reflection)
@@ -88,6 +89,7 @@ namespace ms::engine::scripting {
     template<typename T>
     sol::usertype<T> new_reflected_view(sol::state& lua, std::string_view type_name) {
         auto usertype = lua.new_usertype<T>(std::string(type_name), sol::no_constructor);
+        drop_noop_finalizer<T>(lua);
         bind_reflected_fields(usertype, to_lua_snake_case);
         return usertype;
     }
@@ -128,6 +130,7 @@ namespace ms::engine::scripting {
     template<typename T, typename... Args>
     sol::usertype<T> new_reflected_usertype(sol::state& lua, std::string_view name, Args&&... args) {
         auto usertype = lua.new_usertype<T>(std::string(name), std::forward<Args>(args)...);
+        drop_noop_finalizer<T>(lua);
         bind_reflected_fields(usertype);
         return usertype;
     }
@@ -135,6 +138,7 @@ namespace ms::engine::scripting {
     template<typename T, typename... Args>
     sol::usertype<T> new_reflected_usertype_snake_case(sol::state& lua, std::string_view name, Args&&... args) {
         auto usertype = lua.new_usertype<T>(std::string(name), std::forward<Args>(args)...);
+        drop_noop_finalizer<T>(lua);
         bind_reflected_fields(usertype, to_lua_snake_case);
         return usertype;
     }

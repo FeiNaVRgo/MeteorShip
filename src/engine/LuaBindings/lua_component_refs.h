@@ -23,6 +23,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/ECS/ECS.h"
+#include "engine/LuaBindings/lua_finalizers.h"
 // std::optional is a range in C++26; this keeps sol from treating it as a container
 #include "engine/LuaBindings/sol_optional_compat.h"
 
@@ -220,6 +221,7 @@ namespace ms::engine::scripting {
     sol::usertype<ComponentRef<T>> bind_component_ref(sol::state& lua, const std::string& name) {
         using Ref = ComponentRef<T>;
         auto refType = lua.new_usertype<Ref>("ComponentRef_" + name, sol::no_constructor);
+        drop_noop_finalizer<Ref>(lua);
         refType["is_valid"] = &Ref::valid;
         refType["entity"] = sol::readonly_property([](const Ref& ref) { return ref.entity; });
         detail::bind_live_access(refType);

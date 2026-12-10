@@ -53,12 +53,14 @@ namespace ms::engine::scripting {
         lua.new_usertype<Angle>("Angle", sol::no_constructor,
             "as_degrees", &Angle::asDegrees,
             "as_radians", &Angle::asRadians);
+        drop_noop_finalizer<Angle>(lua);
         lua.new_usertype<Time>("Time", sol::no_constructor,
             "as_seconds", &Time::asSeconds,
             "as_milliseconds", &Time::asMilliseconds,
             "as_microseconds", &Time::asMicroseconds,
             "__add", [](Time lhs, Time rhs) { return lhs + rhs; },
             "__sub", [](Time lhs, Time rhs) { return lhs - rhs; });
+        drop_noop_finalizer<Time>(lua);
         lua["Time"]["Zero"] = Time::Zero;
         lua.new_usertype<Clock>("Clock", sol::constructors<sol::types<>>(),
             "elapsed_time", &Clock::getElapsedTime,
