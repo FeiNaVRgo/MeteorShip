@@ -78,23 +78,23 @@ TEST(ui_layout_reads_elements_with_their_defaults) {
 
     const auto& layer = screen.nodes[0];
     CHECK(layer.kind == layout::Kind::Layer && layer.background);
-    CHECK(layer.children.size() == 1 && layer.children[0].halo && layer.children[0].align == layout::Align::Center);
-    CHECK(layer.children[0].anchor.x == 0.5f && layer.children[0].y == -104.f);
+    CHECK(layer.children.size() == 1 && layer.children[0].halo.value && layer.children[0].align == layout::Align::Center);
+    CHECK(layer.children[0].anchor.x == 0.5f && layer.children[0].y.value == -104.f);
 
     const auto& panel = screen.nodes[1];
-    CHECK(panel.look == layout::Look::None && panel.width == 260.f && !panel.height.has_value());
+    CHECK(panel.look == layout::Look::None && panel.width->value == 260.f && !panel.height.has_value());
     CHECK(panel.anchor.x == 0.5f && panel.anchor.y == 0.5f && panel.pivot.x == 0.5f && panel.pivot.y == 0.f);
     CHECK(panel.children.size() == 3);
     if (panel.children.size() != 3) return;
     const auto& title = panel.children[0];
     CHECK(title.kind == layout::Kind::Text && title.element == "title");
-    CHECK(title.font == layout::Font::NumberLarge && title.halo && layout::usualHeight(title) == 34.f);
+    CHECK(title.font == layout::Font::NumberLarge && title.halo.value && layout::usualHeight(title) == 34.f);
     CHECK(title.text.literal() == "SETTINGS" && title.text.constant());
     const auto& row = panel.children[1];
     CHECK(row.columns == std::vector<float>({130.f, 0.f, 56.f}));
     CHECK(row.children.size() == 3 && row.children[2].count == 2);
-    CHECK(row.children[0].color.r == 0x10 && row.children[0].color.g == 0x20 && row.children[0].color.b == 0x30 &&
-          row.children[0].color.a == 255);
+    const auto& hex = row.children[0].color.value;
+    CHECK(hex.r == 0x10 && hex.g == 0x20 && hex.b == 0x30 && hex.a == 255 && !row.children[0].color.path);
     CHECK(row.children[1].options->keys == std::vector<std::string>{"names"});
     CHECK(row.children[1].value->keys == std::vector<std::string>{"picked"}); // braces are optional
     CHECK(row.children[1].popupWidth == 300.f && row.children[1].itemHeight == 26.f);
@@ -103,7 +103,7 @@ TEST(ui_layout_reads_elements_with_their_defaults) {
 
     // without anchor a panel hangs from the top-left corner, and without pivot by its own
     CHECK(screen.nodes[2].anchor.x == 0.f && screen.nodes[2].anchor.y == 0.f);
-    CHECK(screen.nodes[2].pivot.x == 0.f && screen.nodes[2].pivot.y == 0.f && screen.nodes[2].height == 300.f);
+    CHECK(screen.nodes[2].pivot.x == 0.f && screen.nodes[2].pivot.y == 0.f && screen.nodes[2].height->value == 300.f);
     CHECK(layout::actions(screen) == std::vector<std::string>({"drawing", "back"}));
 }
 
@@ -270,6 +270,131 @@ TEST(ui_screen_accepts_only_what_it_can_use) {
     CHECK(lua["ui"]["screens"]["menu"].valid());
 }
 
+TEST(ui_layout_reads_placed_elements) {
+    const auto screen = read(R"(
+        <screen><layer>
+          <box if="!hidden" x="16" y="16" w="{box_w}" h="130" fill="backing">
+            <stack anchor="top-right" x="-8" align="right" spacing="4">
+              <keycap y="15" gap="6" font="label-bold">TAB</keycap>
+              <text y="20" font="small" color="{hint_color}" halo="{lit}">loadout</text>
+            </stack>
+            <list bind="turrets" dx="56">
+              <frame w="48" h="48" color="{frame}"/>
+              <sprite x="5" y="5" w="38" h="38" image="icon"/>
+              <bar y="51" w="48" h="4" value="mana"/>
+              <bar y="57" w="48" h="2" style="fill" value="recharge" off="clear"/>
+            </list>
+          </box>
+          <stack direction="column" anchor="top-right" x="-256" y="16">
+            <rect w="240" h="2"/>
+            <text w="240" h="24" align="right" back="#0c1f26">{score}</text>
+          </stack>
+        </layer></screen>)");
+    CHECK(screen.warnings.empty());
+    if (screen.nodes.empty() || screen.nodes[0].children.size() != 2) return;
+    const auto& box = screen.nodes[0].children[0];
+    CHECK(box.kind == layout::Kind::Box && box.placed && box.condition->negated);
+    CHECK(box.width->path->keys == std::vector<std::string>{"box_w"} && box.height->value == 130.f);
+    CHECK(box.fill.value.a == 150 && box.children.size() == 2);
+    const auto& stack = box.children[0];
+    CHECK(stack.kind == layout::Kind::Stack && stack.direction == layout::Direction::Row && stack.align == layout::Align::Right);
+    CHECK(stack.spacing == 4.f && stack.anchor.x == 1.f && stack.x.value == -8.f);
+    CHECK(stack.children[0].kind == layout::Kind::Keycap && stack.children[0].gap == 6.f && stack.children[0].font == layout::Font::LabelBold);
+    CHECK(stack.children[0].text.literal() == "TAB");
+    CHECK(stack.children[1].color.path->keys == std::vector<std::string>{"hint_color"} && stack.children[1].halo.path);
+    const auto& list = box.children[1];
+    CHECK(list.kind == layout::Kind::List && list.placed && list.dx == 56.f && list.children.size() == 4);
+    CHECK(list.children[0].color.path && list.children[0].fill.value.r == 7); // a frame's inside: slot-fill
+    CHECK(list.children[1].image->keys == std::vector<std::string>{"icon"} && list.children[1].color.value.r == 255);
+    CHECK(list.children[2].bar == layout::BarStyle::Ticks && list.children[2].count == 10);
+    CHECK(list.children[3].bar == layout::BarStyle::Fill && list.children[3].off.value.a == 0);
+    const auto& column = screen.nodes[0].children[1];
+    CHECK(column.direction == layout::Direction::Column && column.children.size() == 2);
+    CHECK(column.children[1].back && column.children[1].back->value.g == 0x1f);
+
+    CHECK(refused("<screen><layer><rect w='4'/></layer></screen>", "needs a size"));
+    CHECK(refused("<screen><layer><sprite w='4' h='4'/></layer></screen>", "needs image"));
+    CHECK(refused("<screen><layer><bar w='4' h='4'/></layer></screen>", "needs value"));
+    CHECK(refused("<screen><layer><text w='40'>A</text></layer></screen>", "needs a height too"));
+    CHECK(refused("<screen><layer><button action='a'>A</button></layer></screen>", "<button> can't go in a <layer>"));
+    CHECK(refused("<screen><panel w='9'><box/></panel></screen>", "<box> can't go in a <panel>"));
+    CHECK(refused("<screen><layer><stack direction='down'/></layer></screen>", "not a direction"));
+    CHECK(refused("<screen><layer><bar w='4' h='4' value='v' style='dots'/></layer></screen>", "not a bar style"));
+    CHECK(refused("<screen><layer><rect w='4' h='4' color='{!lit}'/></layer></screen>", "not a colour"));
+    // a list on a layer holds placed elements, one in a panel holds rows
+    CHECK(refused("<screen><layer><list bind='l'><row/></list></layer></screen>", "<row> can't go in a <list>"));
+    CHECK(refused("<screen><panel w='9'><list bind='l'><rect w='1' h='1'/></list></panel></screen>", "<rect> can't go in a <list>"));
+    CHECK(layout::colorNamed("cyan-mid").has_value() && layout::colorNamed("#0c1f2680")->a == 0x80 && !layout::colorNamed("teal"));
+}
+
+TEST(ui_row_stacks_place_like_the_old_hud) {
+    const std::vector<float> widths{40.f, 20.f, 30.f};
+    const std::vector<float> gaps{8.f, 10.f, 99.f};
+    // from the left: each after the one before and its gap (the last gap is not used)
+    CHECK(ui::screen::rowPositions(widths, gaps, layout::Align::Left, 100.f) == std::vector<float>({100.f, 148.f, 178.f}));
+    // centred: the whole row (108 wide) round its middle, on a whole pixel
+    CHECK(ui::screen::rowPositions(widths, gaps, layout::Align::Center, 200.f) == std::vector<float>({146.f, 194.f, 224.f}));
+    CHECK(ui::screen::rowPositions(std::vector<float>{5.f}, {}, layout::Align::Center, 10.f) == std::vector<float>({8.f}));
+    // from the right: the last one ends there
+    CHECK(ui::screen::rowPositions(widths, gaps, layout::Align::Right, 300.f) == std::vector<float>({192.f, 240.f, 270.f}));
+    CHECK(ui::screen::rowPositions({}, {}, layout::Align::Right, 300.f).empty());
+}
+
+TEST(ui_table_writer_reuses_tables_and_trims_lists) {
+    sol::state lua;
+    lua.open_libraries(sol::lib::base, sol::lib::math);
+    lua.script("data = {}");
+    lua_State* state = lua.lua_state();
+    sol::table(lua["data"]).push();
+    const int top = lua_gettop(state);
+    const auto write = [&](const int count) {
+        const ui::screen::TableWriter out(state, top);
+        out.number("fraction", 0.25);
+        out.integer("wave", 3);
+        out.boolean("open", true);
+        out.text("note", "in 6s");
+        out.clear("gone");
+        out.handle("icon", 0);
+        {
+            const auto hull = out.table("hull");
+            hull.number("current", 40.0);
+        }
+        const auto turrets = out.table("turrets");
+        for (int i = 1; i <= count; ++i) turrets.item(i).integer("index", i);
+        turrets.resize(count);
+    };
+    lua.script("data.gone = 1; data.icon = 2");
+    write(3);
+    CHECK(lua_gettop(state) == top);
+    CHECK(lua.script("return data.fraction == 0.25 and data.wave == 3 and math.type(data.wave) == 'integer' and data.open "
+                     "and data.note == 'in 6s' and data.gone == nil and data.icon == nil and data.hull.current == 40 "
+                     "and #data.turrets == 3 and data.turrets[3].index == 3").get<bool>());
+    // the same tables next time (what a script added to them stays), the list cut to size
+    lua.script("hull = data.hull; first = data.turrets[1]; first.look = 'cyan'");
+    write(1);
+    CHECK(lua_gettop(state) == top);
+    CHECK(lua.script("return data.hull == hull and data.turrets[1] == first and first.look == 'cyan' and #data.turrets == 1 "
+                     "and data.turrets[2] == nil").get<bool>());
+    lua_settop(state, top - 1);
+}
+
+TEST(ui_scope_reads_colours_and_flags) {
+    sol::state lua;
+    lua.script("data = { warn = 'warn', hex = '#102030', wrong = 'teal', number = 3, on = true }");
+    lua_State* state = lua.lua_state();
+    sol::table(lua["data"]).push();
+    ui::screen::Scope scope(state, lua_gettop(state));
+    const nk_color fallback{1, 2, 3, 4};
+    const auto color = [&](const std::string& key) { return scope.color(layout::Color{fallback, layout::Path{{key}, false}}); };
+    CHECK(color("warn").r == 255 && color("warn").g == 179);
+    CHECK(color("hex").r == 0x10 && color("hex").a == 255);
+    CHECK(color("wrong").r == 1 && color("number").r == 1 && color("missing").a == 4);
+    CHECK(scope.color(layout::Color{fallback, std::nullopt}).g == 2);
+    CHECK(scope.flag(layout::Flag{false, layout::Path{{"on"}, false}}) && !scope.flag(layout::Flag{true, layout::Path{{"off"}, false}}));
+    CHECK(scope.flag(layout::Flag{true, std::nullopt}));
+    lua_pop(state, 1);
+}
+
 TEST(ui_shipped_screens_read_cleanly_and_match_their_scripts) {
     engine::scripting::ScriptManager scripts;
     scripting::installScreenRegistry(scripts.state());
@@ -308,5 +433,5 @@ TEST(ui_shipped_screens_read_cleanly_and_match_their_scripts) {
         CHECK(problems.empty());
         lua_settop(state, top);
     }
-    CHECK(screens >= 3);
+    CHECK(screens >= 4);
 }

@@ -258,6 +258,7 @@ namespace ms::ui {
     void Ui::beginFrame(const float seconds) {
         // a layout file saved since is shown from this frame on
         screens->poll(seconds);
+        screenSprites.clear();
         time += seconds;
         messageAge += seconds;
         fpsTime += seconds;

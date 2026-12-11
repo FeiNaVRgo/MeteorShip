@@ -66,6 +66,17 @@ namespace ms::ui::layout {
             {"tab-active", ButtonStyle::TabActive},
         }};
 
+        constexpr std::array<std::pair<std::string_view, BarStyle>, 3> BarStyles{{
+            {"ticks", BarStyle::Ticks},
+            {"cells", BarStyle::Cells},
+            {"fill", BarStyle::Fill},
+        }};
+
+        constexpr std::array<std::pair<std::string_view, Direction>, 2> Directions{{
+            {"row", Direction::Row},
+            {"column", Direction::Column},
+        }};
+
         constexpr std::array<std::pair<std::string_view, Look>, 3> Looks{{
             {"glass", Look::Glass},
             {"solid", Look::Solid},
@@ -99,31 +110,49 @@ namespace ms::ui::layout {
             bool hasText = false;                     // its words are its content
         };
 
+        // what every element placed on a layer may have
+        constexpr std::array<std::string_view, 7> Placing{"anchor", "pivot", "x", "y", "w", "h", "gap"};
+
+        std::vector<std::string_view> placing(std::initializer_list<std::string_view> more) {
+            std::vector<std::string_view> list(Placing.begin(), Placing.end());
+            list.insert(list.end(), more);
+            return list;
+        }
+
         const std::vector<ElementInfo>& elements() {
             static const std::vector<ElementInfo> list{
                 {"layer", Kind::Layer, {"background"}},
                 {"panel", Kind::Panel, {"anchor", "pivot", "x", "y", "w", "h", "look"}},
                 {"row", Kind::Row, {"h", "cols"}},
-                {"list", Kind::List, {"bind"}},
+                {"list", Kind::List, {"bind", "anchor", "x", "y", "dx", "dy", "gap"}},
                 {"rule", Kind::Rule, {}},
                 {"spacer", Kind::Spacer, {"h"}},
-                {"text", Kind::Text, {"anchor", "x", "y", "h", "font", "color", "halo", "align"}, true},
-                {"title", Kind::Text, {"anchor", "x", "y", "h", "font", "color", "halo", "align"}, true},
+                {"text", Kind::Text, placing({"font", "color", "halo", "align", "back"}), true},
+                {"title", Kind::Text, placing({"font", "color", "halo", "align", "back"}), true},
                 {"button", Kind::Button, {"h", "action", "arg", "style", "enabled"}, true},
                 {"slider", Kind::Slider, {"h", "action", "arg", "value", "min", "max", "step"}},
                 {"checkbox", Kind::Checkbox, {"h", "action", "arg", "value"}},
                 {"combo", Kind::Combo, {"h", "action", "arg", "value", "options", "popup-w", "popup-h", "item-h"}},
                 {"skip", Kind::Skip, {"count"}},
+                {"box", Kind::Box, placing({"fill"})},
+                {"rect", Kind::Rect, placing({"color"})},
+                {"frame", Kind::Frame, placing({"color", "fill", "corner", "thickness"})},
+                {"dashed", Kind::Dashed, placing({"color", "thickness"})},
+                {"sprite", Kind::Sprite, placing({"image", "color"})},
+                {"bar", Kind::Bar, placing({"value", "style", "count", "color", "off"})},
+                {"keycap", Kind::Keycap, {"anchor", "x", "y", "align", "font", "color", "fill", "gap"}, true},
+                {"stack", Kind::Stack, {"anchor", "x", "y", "h", "direction", "align", "spacing", "gap"}},
             };
             return list;
         }
 
-        // the elements each parent may hold; a layer's texts are placed, not in rows
+        // the elements each parent may hold: a panel's are laid out in rows, a layer's are placed
         constexpr std::array<std::string_view, 2> ScreenChildren{"layer", "panel"};
-        constexpr std::array<std::string_view, 2> LayerChildren{"text", "title"};
         constexpr std::array<std::string_view, 10> PanelChildren{"row", "list", "rule", "spacer", "text", "title",
                                                                   "button", "slider", "checkbox", "combo"};
         constexpr std::array<std::string_view, 7> RowChildren{"text", "title", "button", "slider", "checkbox", "combo", "skip"};
+        constexpr std::array<std::string_view, 11> PlacedChildren{"text", "title", "box", "rect", "frame", "dashed",
+                                                                   "sprite", "bar", "keycap", "stack", "list"};
 
         template<typename T, std::size_t N>
         std::string names(const std::array<std::pair<std::string_view, T>, N>& table) {
@@ -252,19 +281,42 @@ namespace ms::ui::layout {
         public:
             explicit Reader(std::vector<std::string>& warnings) : warnings(warnings) {}
 
-            std::expected<Node, std::string> element(const tinyxml2::XMLElement& xml, const ElementInfo& info) {
+            std::expected<Node, std::string> element(const tinyxml2::XMLElement& xml, const ElementInfo& info, const bool placed) {
                 Node node;
                 node.kind = info.kind;
                 node.element = info.name;
                 node.line = xml.GetLineNum();
+                node.placed = placed;
                 const auto where = [&](const std::string_view attribute) {
                     return std::format("line {}: <{}> {}", node.line, info.name, attribute);
                 };
 
-                if (info.name == "title") {
-                    node.font = Font::NumberLarge;
-                    node.color = draw::Cyan;
-                    node.halo = true;
+                // each kind's own defaults
+                switch (info.kind) {
+                    case Kind::Text:
+                        if (info.name == "title") {
+                            node.font = Font::NumberLarge;
+                            node.color.value = draw::Cyan;
+                            node.halo.value = true;
+                        }
+                        break;
+                    case Kind::Rect: node.color.value = draw::Rule; break;
+                    case Kind::Frame:
+                        node.color.value = draw::PanelBorder;
+                        node.fill.value = draw::SlotFill;
+                        break;
+                    case Kind::Dashed: node.color.value = draw::SlotEmpty; break;
+                    case Kind::Sprite: node.color.value = draw::White; break;
+                    case Kind::Bar:
+                        node.color.value = draw::Cyan;
+                        node.off.value = draw::BarOff;
+                        node.count = 10;
+                        break;
+                    case Kind::Keycap:
+                        node.font = Font::Label;
+                        node.fill.value = draw::PanelBorder;
+                        break;
+                    default: break;
                 }
 
                 for (const auto* attribute = xml.FirstAttribute(); attribute; attribute = attribute->Next()) {
@@ -289,7 +341,8 @@ namespace ms::ui::layout {
                     if (!words) return Error(where(words.error()));
                     node.text = std::move(*words);
                 } else if (info.kind != Kind::Layer && info.kind != Kind::Panel && info.kind != Kind::Row &&
-                           info.kind != Kind::List && xml.GetText() && !trim(xml.GetText()).empty()) {
+                           info.kind != Kind::List && info.kind != Kind::Box && info.kind != Kind::Stack && xml.GetText() &&
+                           !trim(xml.GetText()).empty()) {
                     warnings.push_back(std::format("line {}: <{}> shows no text; \"{}\" ignored", node.line, info.name,
                                                    trim(xml.GetText())));
                 }
@@ -302,7 +355,15 @@ namespace ms::ui::layout {
                     return Error(where("needs a value=\"{binding}\" to show"));
                 }
                 if (info.kind == Kind::Combo && !node.options) return Error(where("needs options=\"{binding}\", a list of texts"));
-                if (info.kind == Kind::Panel && node.width <= 0.f) return Error(where("needs a width, w=\"...\""));
+                if (info.kind == Kind::Panel && !node.width) return Error(where("needs a width, w=\"...\""));
+                const bool sized = info.kind == Kind::Rect || info.kind == Kind::Frame || info.kind == Kind::Dashed ||
+                                   info.kind == Kind::Sprite || info.kind == Kind::Bar;
+                if (sized && (!node.width || !node.height)) return Error(where("needs a size, w=\"...\" and h=\"...\""));
+                if (info.kind == Kind::Text && placed && node.width && !node.height) {
+                    return Error(where("with a width needs a height too: its text is laid out in that box"));
+                }
+                if (info.kind == Kind::Sprite && !node.image) return Error(where("needs image=\"{binding}\", the picture's number"));
+                if (info.kind == Kind::Bar && !node.value) return Error(where("needs value=\"{binding}\", a fraction from 0 to 1"));
                 if (info.kind == Kind::List && !node.bind) return Error(where("needs bind=\"{binding}\", the list to repeat for"));
                 return node;
             }
@@ -331,6 +392,45 @@ namespace ms::ui::layout {
                     into = Number{into.value, bound};
                     return {};
                 };
+                const auto size = [&](std::optional<Number>& into) -> std::string {
+                    Number number;
+                    if (auto problem = numberOrPath(number); !problem.empty()) return problem;
+                    if (!number.path && number.value <= 0.f) return "must be more than 0";
+                    into = number;
+                    return {};
+                };
+                const auto colorOrPath = [&](Color& into) -> std::string {
+                    if (const auto color = colorNamed(value)) {
+                        into = Color{*color, std::nullopt};
+                        return {};
+                    }
+                    const auto text = trim(value);
+                    if (!text.empty() && text.front() == '{') {
+                        const auto bound = readPath(text);
+                        if (bound && !bound->negated) {
+                            into.path = bound;
+                            return {};
+                        }
+                    }
+                    return "not a colour (" + names(Colors) + ", #rrggbb / #rrggbbaa, or a {binding} to one)";
+                };
+                const auto flag = [&](Flag& into) -> std::string {
+                    const auto text = trim(value);
+                    if (text == "true" || text == "false") {
+                        into = Flag{text == "true", std::nullopt};
+                        return {};
+                    }
+                    const auto bound = readPath(text);
+                    if (!bound) return "must be true, false or a {binding}";
+                    into.path = bound;
+                    return {};
+                };
+                const auto positive = [&](float& into) -> std::string {
+                    const auto read = readFloat(value);
+                    if (!read || *read < 0.f) return "must be a number, 0 or more";
+                    into = *read;
+                    return {};
+                };
 
                 if (name == "if") return path(node.condition);
                 if (name == "anchor") {
@@ -345,20 +445,16 @@ namespace ms::ui::layout {
                     node.pivot = *pivot;
                     return {};
                 }
-                if (name == "x") return number(node.x, false);
-                if (name == "y") return number(node.y, false);
-                if (name == "w") return number(node.width, true);
+                if (name == "x") return numberOrPath(node.x);
+                if (name == "y") return numberOrPath(node.y);
+                if (name == "w") return size(node.width);
                 if (name == "h") {
                     if (trim(value) == "auto" && node.kind == Kind::Panel) {
                         node.height.reset();
                         return {};
                     }
-                    float height = 0.f;
-                    if (auto problem = number(height, true); !problem.empty()) {
-                        return node.kind == Kind::Panel ? problem + " (or auto)" : problem;
-                    }
-                    node.height = height;
-                    return {};
+                    auto problem = size(node.height);
+                    return problem.empty() || node.kind != Kind::Panel ? problem : problem + " (or auto)";
                 }
                 if (name == "look") {
                     const auto look = lookUp(Looks, value);
@@ -366,28 +462,56 @@ namespace ms::ui::layout {
                     node.look = *look;
                     return {};
                 }
-                if (name == "background" || name == "halo") {
+                if (name == "background") {
                     const auto text = trim(value);
                     if (text != "true" && text != "false") return "must be true or false";
-                    (name == "background" ? node.background : node.halo) = text == "true";
+                    node.background = text == "true";
                     return {};
                 }
+                if (name == "halo") return flag(node.halo);
                 if (name == "font") {
                     const auto font = lookUp(Fonts, value);
                     if (!font) return "not a font (" + names(Fonts) + ")";
                     node.font = *font;
                     return {};
                 }
-                if (name == "color") {
-                    const auto color = readColor(value);
-                    if (!color) return "not a colour (" + names(Colors) + ", or #rrggbb / #rrggbbaa)";
-                    node.color = *color;
+                if (name == "color") return colorOrPath(node.color);
+                if (name == "fill") return colorOrPath(node.fill);
+                if (name == "off") return colorOrPath(node.off);
+                if (name == "back") {
+                    Color back;
+                    if (auto problem = colorOrPath(back); !problem.empty()) return problem;
+                    node.back = back;
+                    return {};
+                }
+                if (name == "image") return path(node.image);
+                if (name == "corner") return positive(node.corner);
+                if (name == "thickness") return positive(node.thickness);
+                if (name == "spacing") return positive(node.spacing);
+                if (name == "gap") {
+                    float gap = 0.f;
+                    if (auto problem = number(gap, false); !problem.empty()) return problem;
+                    node.gap = gap;
+                    return {};
+                }
+                if (name == "dx") return number(node.dx, false);
+                if (name == "dy") return number(node.dy, false);
+                if (name == "direction") {
+                    const auto direction = lookUp(Directions, value);
+                    if (!direction) return "not a direction (" + names(Directions) + ")";
+                    node.direction = *direction;
                     return {};
                 }
                 if (name == "align") {
                     const auto align = lookUp(Aligns, value);
                     if (!align) return "not an alignment (" + names(Aligns) + ")";
                     node.align = *align;
+                    return {};
+                }
+                if (name == "style" && node.kind == Kind::Bar) {
+                    const auto style = lookUp(BarStyles, value);
+                    if (!style) return "not a bar style (" + names(BarStyles) + ")";
+                    node.bar = *style;
                     return {};
                 }
                 if (name == "style") {
@@ -449,7 +573,7 @@ namespace ms::ui::layout {
 
         template<std::size_t N>
         std::expected<std::vector<Node>, std::string> children(const tinyxml2::XMLElement& parent,
-                                                               const std::array<std::string_view, N>& allowed,
+                                                               const std::array<std::string_view, N>& allowed, const bool placed,
                                                                std::vector<std::string>& warnings) {
             std::vector<Node> nodes;
             for (const auto* xml = parent.FirstChildElement(); xml; xml = xml->NextSiblingElement()) {
@@ -459,14 +583,18 @@ namespace ms::ui::layout {
                                              parent.Name(), names(allowed)));
                 }
                 const auto info = std::ranges::find(elements(), name, &ElementInfo::name);
-                auto node = Reader(warnings).element(*xml, *info);
+                auto node = Reader(warnings).element(*xml, *info, placed);
                 if (!node) return Error(node.error());
                 std::expected<std::vector<Node>, std::string> inner;
                 switch (node->kind) {
-                    case Kind::Layer: inner = children(*xml, LayerChildren, warnings); break;
-                    case Kind::Panel:
-                    case Kind::List: inner = children(*xml, PanelChildren, warnings); break;
-                    case Kind::Row: inner = children(*xml, RowChildren, warnings); break;
+                    case Kind::Layer:
+                    case Kind::Box:
+                    case Kind::Stack: inner = children(*xml, PlacedChildren, true, warnings); break;
+                    case Kind::Panel: inner = children(*xml, PanelChildren, false, warnings); break;
+                    case Kind::List:
+                        inner = placed ? children(*xml, PlacedChildren, true, warnings) : children(*xml, PanelChildren, false, warnings);
+                        break;
+                    case Kind::Row: inner = children(*xml, RowChildren, false, warnings); break;
                     default:
                         if (xml->FirstChildElement()) {
                             return Error(std::format("line {}: <{}> can't hold other elements", xml->GetLineNum(), name));
@@ -532,11 +660,13 @@ namespace ms::ui::layout {
                                                       root->GetLineNum(), attribute->Value(), name));
             }
         }
-        auto nodes = children(*root, ScreenChildren, screen.warnings);
+        auto nodes = children(*root, ScreenChildren, false, screen.warnings);
         if (!nodes) return Error(nodes.error());
         screen.nodes = std::move(*nodes);
         return screen;
     }
+
+    std::optional<nk_color> colorNamed(const std::string_view name) { return readColor(name); }
 
     float usualHeight(const Node& node) {
         switch (node.kind) {

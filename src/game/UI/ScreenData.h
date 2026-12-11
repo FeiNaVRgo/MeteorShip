@@ -9,6 +9,7 @@
 // Nuklear here) so the tests can use it.
 
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,6 +42,9 @@ namespace ms::ui::screen {
         [[nodiscard]] bool truthy(const layout::Path& path) const;
         [[nodiscard]] double number(const layout::Path& path, double fallback = 0.0) const;
         [[nodiscard]] float number(const layout::Number& number) const;
+        // the colour, or its name or #rrggbb in the data (the file's colour when that isn't one)
+        [[nodiscard]] nk_color color(const layout::Color& color) const;
+        [[nodiscard]] bool flag(const layout::Flag& flag) const;
         // the text with its bindings filled in: numbers as Lua writes them (1, 0.25),
         // nil as nothing
         [[nodiscard]] std::string text(const layout::Template& words) const;
@@ -55,6 +59,48 @@ namespace ms::ui::screen {
     // the value at stack slot `index` as text: "" for nil, numbers as Lua writes them
     [[nodiscard]] std::string toText(lua_State* lua, int index);
 
+    // Where a row stack puts its elements, from their widths and the room after each (the
+    // last one's is not used): `x` is where the stack starts (Left), its middle (Center,
+    // rounded to a whole pixel) or where it ends (Right). The sums run in the same order as
+    // the C++ HUD's did, so the pixels come out the same.
+    [[nodiscard]] std::vector<float> rowPositions(std::span<const float> widths, std::span<const float> gaps, layout::Align align,
+                                                  float x);
+
+    // Writes plain values into a Lua table with raw sets, reusing the tables under it, so
+    // the game can refresh a screen's data every frame without making garbage (the HUD's
+    // readings). A writer for a table under another one keeps it on the Lua stack until it
+    // goes, so use them innermost first, like scopes.
+    class TableWriter {
+        lua_State* lua;
+        int slot;
+        bool owns;
+
+        TableWriter(lua_State* lua, int slot, bool owns) : lua(lua), slot(slot), owns(owns) {}
+        void pushKey(std::string_view key) const;
+
+    public:
+        // the table at stack slot `slot` (an absolute index), left there when the writer goes
+        TableWriter(lua_State* lua, int slot) : TableWriter(lua, slot, false) {}
+        ~TableWriter();
+        TableWriter(const TableWriter&) = delete;
+        TableWriter& operator=(const TableWriter&) = delete;
+        TableWriter(TableWriter&& other) noexcept : lua(other.lua), slot(other.slot), owns(other.owns) { other.owns = false; }
+
+        void number(std::string_view key, double value) const;
+        void integer(std::string_view key, long long value) const;
+        void boolean(std::string_view key, bool value) const;
+        void text(std::string_view key, std::string_view value) const;
+        // nil there: what is missing (if="key" is false)
+        void clear(std::string_view key) const;
+        // a number from 1, for a sprite handed out this frame (none: nil)
+        void handle(std::string_view key, int value) const;
+        // the table under `key` (made if it isn't one) / item `index` of this list (from 1)
+        [[nodiscard]] TableWriter table(std::string_view key) const;
+        [[nodiscard]] TableWriter item(int index) const;
+        // a list `count` long: the items after it are taken out
+        void resize(int count) const;
+    };
+
     // The height of a panel's rows as Nuklear lays them out: each row with the spacing
     // after it (the last one too), `padding` above and below. Lists count their items;
     // what is left out by if= counts nothing.
@@ -66,7 +112,8 @@ namespace ms::ui::screen {
     //    slot `actions`, or 0 for none) has no function for,
     //  - a function in `actions` no control sends,
     //  - a binding whose first name isn't in the data (or, inside a list, in its first
-    //    row or the data). if= is left out: it is often nil on purpose.
+    //    row or the data). if= is left out (it is often nil on purpose), and so is
+    //    whatever if= hides right now.
     [[nodiscard]] std::vector<std::string> problems(const layout::Screen& screen, lua_State* lua, int data, int actions);
 }
 

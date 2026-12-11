@@ -1,0 +1,81 @@
+<!-- The HUD over a run. The game writes its readings into the data every frame (hull,
+     turrets, abilities, wave, news, score...: UI_SCREENS.md lists them) and
+     scripts/lua/ui/hud.lua turns them into what is shown here. -->
+<screen name="hud">
+  <layer background="true">
+    <!-- top left: each turret's sprite, aim and mana; the loadout takes its place on TAB -->
+    <box if="!loadout_open" x="16" y="16" w="{turret_box_w}" h="130" fill="backing">
+      <text x="8" y="20" font="label" color="label">TURRETS</text>
+      <stack anchor="top-right" x="-8" align="right">
+        <keycap y="15" gap="6" font="label-bold" fill="cyan-deep" color="cyan">TAB</keycap>
+        <text y="20" font="small" color="label">loadout</text>
+      </stack>
+      <stack x="8" y="30" spacing="8">
+        <list bind="turrets">
+          <box w="48" h="48">
+            <dashed if="!mounted" w="48" h="48"/>
+            <frame if="mounted" w="48" h="48" color="{frame}" fill="slot-fill"/>
+            <sprite if="mounted" x="5" y="5" w="38" h="38" image="{icon}"/>
+            <rect if="mounted" x="34" w="14" h="14" color="{tag_fill}"/>
+            <text if="mounted" x="34" w="14" h="14" align="center" font="label-bold" color="{tag_color}">{tag}</text>
+            <bar if="mounted" y="51" w="48" h="4" value="{mana}"/>
+            <bar if="mounted" y="57" w="48" h="2" style="fill" value="{recharge}" color="text" off="clear"/>
+          </box>
+        </list>
+      </stack>
+      <rect x="8" y="92" w="{turret_rule_w}" h="2"/>
+      <stack x="8" y="112">
+        <text gap="10" font="label" color="label">BACKPACK</text>
+        <text font="number">{backpack_text}</text>
+      </stack>
+    </box>
+
+    <!-- top centre: the wave, the time, what comes next, news -->
+    <stack x="{wave_x}" y="40" align="center">
+      <text gap="8" font="label" color="label">WAVE</text>
+      <text gap="10" font="number-large" color="cyan" halo="true">{wave_text}</text>
+      <text font="number" color="text-dim">{clock}</text>
+    </stack>
+    <stack direction="column" x="{wave_x}" y="50">
+      <text if="wave_note" h="20" y="12" align="center" font="label" color="warn">{wave_note_text}</text>
+      <list bind="news">
+        <text h="25" y="15" align="center" font="body" back="backing">{text}</text>
+      </list>
+    </stack>
+
+    <!-- top right: hull, abilities, score -->
+    <stack direction="column" anchor="top-right" x="-256" y="16">
+      <box w="240" h="28">
+        <text y="20" font="label" color="label">HULL</text>
+        <stack if="hull.present" anchor="top-right" y="20" align="right">
+          <text gap="2" font="number-large">{hull_now}</text>
+          <text font="number" color="label">/{hull_max}</text>
+        </stack>
+      </box>
+      <box w="240" h="28">
+        <bar w="240" h="14" style="cells" value="{hull.fraction}" color="{hull_color}" off="hull-off"/>
+      </box>
+      <list bind="abilities">
+        <box w="240" h="34">
+          <stack>
+            <keycap if="key" y="8" gap="8">{key}</keycap>
+            <text y="13" font="body">{name}</text>
+          </stack>
+          <text anchor="top-right" y="13" align="right" font="label" color="{status_color}" halo="{status_halo}">{status}</text>
+          <bar y="20" w="240" h="4" value="{readiness}" color="{bar_color}"/>
+        </box>
+      </list>
+      <rect w="240" h="2"/>
+      <list bind="totals">
+        <box w="240" h="26">
+          <text w="240" h="24" font="label" color="label">{name}</text>
+          <text w="240" h="24" align="right" font="number" color="{color}">{value}</text>
+          <rect y="24" w="240" h="2" color="#0c1f26"/>
+        </box>
+      </list>
+    </stack>
+
+    <!-- bottom centre: the last message, for a few seconds -->
+    <text if="show_message" anchor="bottom" y="-22" align="center" font="body" color="text-dim" back="backing">{message}</text>
+  </layer>
+</screen>

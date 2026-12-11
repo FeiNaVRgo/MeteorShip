@@ -55,7 +55,8 @@ namespace ms::ui {
         float active = 0.f;     // seconds it still runs (its duration); 0 when it isn't running
     };
 
-    // the always-on HUD: turrets (sprite, aim, mana), hull, abilities, wave and score
+    // what the always-on HUD shows: turrets (sprite, aim, mana), hull, abilities, wave and
+    // score (Ui::hudData writes it into the table assets/screens/hud.xml reads)
     struct CombatHudView {
         HullReading hull;
         const scene_logic::RunStats& stats;

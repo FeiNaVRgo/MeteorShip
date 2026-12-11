@@ -7,8 +7,9 @@ A screen can be made of two files and no C++:
 - `scripts/lua/ui/<name>.lua`: the **script**. It makes the data the layout shows and says what
   each action does.
 
-The main menu (`main_menu`), SETTINGS (`settings`) and GRAPHICS (`graphics_settings`) are made
-this way. The other screens are still drawn by C++ in `src/game/UI`.
+The main menu (`main_menu`), SETTINGS (`settings`), GRAPHICS (`graphics_settings`) and the HUD
+over a run (`hud`) are made this way. The other screens are still drawn by C++ in
+`src/game/UI`. The TAB loadout and the item cards stay C++ for good: they are drag and drop.
 
 Saving a layout shows the change in the running game within half a second. Saving a script
 needs **F5**, which runs every script again and reopens the screen. Problems go to the log and
@@ -44,8 +45,8 @@ A screen whose layout has never worked shows a red line in the middle of the win
 A `<screen>` holds layers and panels. They are drawn in file order, so later ones are in
 front.
 
-- **`<layer>`**: the whole window, taking no input. Its `<text>` and `<title>` elements are
-  placed freely (see Placing). Set `background="true"` to put it behind every other window.
+- **`<layer>`**: the whole window, taking no input. Its elements are placed freely (see Placed
+  elements). Set `background="true"` to put it behind every other window.
 - **`<panel>`**: a box in the pixel-holo look. Its content is rows, from top to bottom.
 
 What a panel holds, top to bottom:
@@ -70,19 +71,37 @@ Cell elements:
 | `<combo options="names" value="picked" action="pick"/>` | A drop-down list. `options` is a Lua list of texts and `value` is the picked option's number, counting from 1. | 32 |
 | `<skip count="2"/>` | Empty cells (only in a row). | |
 
+### Placed elements
+
+A layer's elements are placed by `anchor`, `pivot`, `x` and `y` (see Placing) in the box they
+are in: the window, a `<box>`, or a stack's slot.
+
+| Element | What it is |
+|---|---|
+| `<box w="240" h="28" fill="backing">` | A rectangle, filled or not. Its elements are placed in it, so `anchor="top-right"` inside it means its top-right corner. |
+| `<text>` | Without `w`, a point text: it sits at its point, `y` is its baseline, and `align` says which end of the text, or its middle, is there. With `w` and `h`, it is laid out in that box like a panel's text. `back="backing"` puts a strip behind it. |
+| `<rect w="240" h="2" color="rule"/>` | A filled rectangle. |
+| `<frame w="48" h="48" color="cyan" fill="slot-fill"/>` | A box in the look: stepped corners (`corner`, 2), a border (`thickness`, 2) in `color`, and `fill` inside. |
+| `<dashed w="48" h="48"/>` | A dashed outline, the look of an empty slot. |
+| `<sprite w="38" h="38" image="icon"/>` | A picture the game put in the data, as big as fits its box at a whole-number scale. `color` tints it. |
+| `<bar w="240" h="4" value="mana"/>` | A fraction from 0 to 1. `style` is `ticks` (the default), `cells` (`count` of them, 10 by default) or `fill` (one strip). `color` is the lit part and `off` the rest. |
+| `<keycap y="8">{key}</keycap>` | A key's name in a small filled box. `y` is its middle line. `fill` defaults to `panel-border`. |
+| `<stack>` | Its elements one after another. `direction="row"` (the default) puts them across: each element's width is measured, and `align` says whether `x` is the row's start, middle or end. `direction="column"` puts them down: each element takes its `h`. The room after an element is its `gap`, else the stack's `spacing`. An element's own `x` and `y` move it within its slot. |
+| `<list bind="turrets" dx="56">` | Its elements once for every item, each item moved by `dx` and `dy` from the one before, in the list's own box. In a stack, the items simply flow. |
+
 ### Attributes
 
 | Attribute | On | Values |
 |---|---|---|
 | `if` | any element | A binding, such as `if="left"` or `if="!busy"`. While it is false or nil, the element is left out. In a row it takes no cell either, so leave a `<skip/>` where the space should stay. |
-| `anchor`, `pivot` | panel, layer text | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
-| `x`, `y` | panel, layer text | Pixels from the anchor point. For a layer text, `y` is its baseline. |
-| `w`, `h` | panel | `w` is required. `h` defaults to `auto`, the height of its rows (see Placing). |
+| `anchor`, `pivot` | panel, placed elements | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
+| `x`, `y` | panel, placed elements | Pixels from the anchor point, or a binding. For a point text, `y` is its baseline. |
+| `w`, `h` | panel, placed elements | Pixels, or a binding. A panel needs `w`, and its `h` defaults to `auto`, the height of its rows (see Placing). |
 | `h` | row, spacer, cell | Pixels. |
 | `look` | panel | `glass` (dithered, the default), `solid`, `none` (no frame) |
 | `font` | text, title | `body` (the default), `small`, `label`, `label-bold`, `number`, `number-large`, `title`, `mono` |
-| `color` | text, title | `text` (the default), `text-dim`, `label`, `cyan`, `cyan-mid`, `cyan-deep`, `ink`, `better`, `worse`, `warn`, `rule`, `white`... (the palette in `src/game/UI/UiDraw.h`, written in kebab-case), or `#rrggbb` / `#rrggbbaa` |
-| `halo` | text, title | `true` gives the glowing outline. |
+| `color`, `fill`, `off`, `back` | see each element | `text` (the default), `text-dim`, `label`, `cyan`, `cyan-mid`, `cyan-deep`, `ink`, `better`, `worse`, `warn`, `rule`, `backing`, `clear`, `white`... (the palette in `src/game/UI/UiDraw.h`, written in kebab-case), `#rrggbb` / `#rrggbbaa`, or a binding to one of those (`color="{hull_color}"`). |
+| `halo` | text, title | `true` gives the glowing outline. It can be a binding. |
 | `align` | text, title | `left`, `center`, `right` |
 | `style` | button | `primary` (the default), `secondary`, `danger`, `tab`, `tab-active` |
 | `enabled` | button | A binding. The button is greyed out while it is false. |
@@ -93,7 +112,13 @@ Cell elements:
 | `popup-w`, `popup-h`, `item-h` | combo | The open list's size. The defaults are 400, 220 and 26. |
 | `cols` | row | See above. |
 | `bind` | list | A binding to a Lua list. |
-| `count` | skip | How many cells. |
+| `count` | skip, bar | How many cells. |
+| `style` | bar | `ticks`, `cells`, `fill` |
+| `image` | sprite | A binding to the picture's number. |
+| `direction`, `spacing` | stack | `row` or `column`, and the room between its elements. |
+| `gap` | placed elements | The room after it in a stack. |
+| `dx`, `dy` | list on a layer | How far each item is from the one before. |
+| `corner`, `thickness` | frame, dashed | The corner steps and the border. |
 
 ### Bindings
 
@@ -139,8 +164,10 @@ A panel is never bigger than the window minus 16 pixels.
 An `auto` height lays the rows out the way the game's panels always have: 16 pixels of padding
 above and below, and 8 pixels after every row, the last one included.
 
-A layer text sits at the window's `anchor` point plus (`x`, `y`). `y` is the text's baseline,
-and `align` says which end of the text, or its middle, is at that point.
+A placed element works the same way in the box it is in: the window for a layer's own
+elements, else the `<box>` around it. A point text sits at its `anchor` point plus (`x`, `y`).
+`y` is the text's baseline, and `align` says which end of the text, or its middle, is at that
+point.
 
 ## Scripts
 
@@ -177,6 +204,9 @@ ui.screen("settings", {
 - Actions run at the start of the next update, never while the UI draws. After one changes
   the scene, the rest of that frame's presses are dropped.
 
+`screen.data` is the table the layout reads. In `update`, a script can add what it works out
+from what the game wrote there; the HUD does all of its work this way.
+
 A scene for the screen is registered in `Game.cpp` (the list of `SceneScreen`s). The scene's
 name is the screen's, so `game.scene_manager:change_scene("settings")` opens it.
 
@@ -193,3 +223,24 @@ name is the screen's, so `game.scene_manager:change_scene("settings")` opens it.
 | `audio.play(name [, volume [, pitch_jitter]])` | A sound from `assets/sounds`. |
 
 Every change is saved to `settings.json` when the game closes.
+
+## The HUD's readings
+
+Every frame, before `update` runs, the game writes these into the HUD's `screen.data`
+(`Ui::hudData`). `scripts/lua/ui/hud.lua` turns them into texts, colours and positions.
+
+| Key | What it is |
+|---|---|
+| `screen_w`, `screen_h` | The window's size. |
+| `hull` | `present` (false without a ship), `dead`, `current`, `max`, `fraction` (0 to 1). |
+| `turrets` | One item per mount: `mounted`. A mounted one also has `manual` (aimed by hand), `icon` (its picture's number, for `<sprite image>`), `mana` (0 to 1) and `recharge` (0 to 1 while it recharges, else 0). |
+| `backpack` | `carried` and `slots`. |
+| `abilities` | `name`, `key` (shortened, like `SHIFT`; nil without one), `readiness` (0 to 1), `remaining` (seconds until ready), `active` (seconds it still runs, 0 when it isn't running). |
+| `wave` | The wave number, 0 before the first. |
+| `wave_note` | `in 6s`, `shop open`, `no waves`; nil while a wave is on. |
+| `time` | Seconds survived. |
+| `news` | Items with `text` (`UNLOCKED spell: Arc Lance`), newest last. |
+| `score`, `scrap`, `kills`, `best` | Numbers. |
+| `loadout_open`, `loadout_right` | Whether TAB is open, and the loadout panel's right edge (0 while it isn't there). |
+| `message` | The last message (`Picked up Spark.`) for four seconds; nil otherwise. |
+

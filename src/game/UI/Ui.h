@@ -39,6 +39,7 @@
 namespace sf {
     class Event;
     class RenderWindow;
+    class Sprite;
 }
 
 namespace ms::inventory {
@@ -97,8 +98,10 @@ namespace ms::ui {
 
         // ---- a run ----
 
-        // turrets, hull, abilities, wave, score, news; the last message for a few seconds
-        void combatHud(const CombatHudView& view);
+        // The run's readings (hull, turrets, abilities, wave, score, news; the last message
+        // for a few seconds) written into `data`, the table the HUD's layout reads. The HUD
+        // itself is assets/screens/hud.xml and scripts/lua/ui/hud.lua.
+        void hudData(const CombatHudView& view, const sol::table& data);
         // the TAB loadout (call every frame, open or not); returns what was dragged out of it
         // and let go away from it since the last call, for the scene to throw into space
         std::vector<ThrowRequest> loadout(const LoadoutView& view);
@@ -174,6 +177,8 @@ namespace ms::ui {
         engine::ui::Console console;
         // the XML screens' layouts, read again when their files are saved
         std::unique_ptr<ScreenLibrary> screens;
+        // pictures handed to the screens' data this frame; a <sprite image="{n}"> shows the nth
+        std::vector<const sf::Sprite*> screenSprites;
         LoadoutState loadoutState;
         std::size_t shopOffers = 4; // rows the shop showed last, for its size
         std::string message;
@@ -185,6 +190,8 @@ namespace ms::ui {
         std::string fpsText = "-- FPS";
 
         void addFonts(nk_font_atlas& atlas);
+        // its number for this frame's data (from 1); 0 for none
+        int spriteHandle(const sf::Sprite* sprite);
         void applyStyle();
         [[nodiscard]] sf::Vector2f windowSize() const;
         [[nodiscard]] struct nk_image dither() const;

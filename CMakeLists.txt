@@ -60,9 +60,13 @@ endif()
 # sol2 template layers (~10 us each), and the enemies' behavior trees make thousands a
 # second: a fight with 20 enemies took 7.3 ms a frame with -Og against 10.3 ms without
 # (debug build, 2026-12-09). -Og stays debuggable and compiles no slower than -O0.
+# The XML + Lua screens (UI_SCREENS.md) join them: the HUD is one, read and drawn every frame.
 option(METEORSHIP_OPTIMIZE_LUA_GLUE "Compile the Lua binding files with -Og in Debug builds" ON)
 if(METEORSHIP_OPTIMIZE_LUA_GLUE)
     set_property(SOURCE ${LUA_BINDING_SOURCES} "${CMAKE_CURRENT_LIST_DIR}/src/game/BTNodes/LuaBehaviorNode.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiScreens.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/ScreenData.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiHudData.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/LuaScreen.cpp"
             APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-Og>")
 endif()
 

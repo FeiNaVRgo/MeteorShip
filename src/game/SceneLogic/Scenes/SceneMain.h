@@ -21,6 +21,7 @@
 #include "game/Inventory/Inventory.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/EntityFactory.h"
+#include "game/SceneLogic/LuaScreen.h"
 #include "game/SceneLogic/RunStats.h"
 #include "game/SceneLogic/Saves/SaveData.h"
 #include "game/SceneLogic/Saves/Stats.h"
@@ -120,6 +121,11 @@ namespace ms::scene_logic::scenes {
         std::vector<boost::signals2::scoped_connection> connections;
         graphics::Starfield starfield;
         ui::DebugOverlay debugOverlay;
+        // the HUD over the world: assets/screens/hud.xml and scripts/lua/ui/hud.lua, fed the
+        // run's readings every frame (drawUI)
+        LuaScreen hud;
+        // the last update's seconds, for the HUD's script
+        float frameSeconds = 0.f;
         // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
         // reused every frame by drawEnemyIndicators and drawUI

@@ -9,36 +9,25 @@
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 
-// A run's screens: the HUD over the game, the pickup prompt, item cards, the shop and the
-// pause / game over menu.
+// A run's screens drawn in C++: the pickup prompt, item cards, the shop and the pause /
+// game over menu. (The HUD is assets/screens/hud.xml and scripts/lua/ui/hud.lua, fed by
+// UiHudData.cpp.)
 
 namespace ms::ui {
     using namespace draw;
 
     namespace {
         constexpr float Margin = 16.f;
-        constexpr float TileSize = 48.f;
-        constexpr float StatusWidth = 240.f;
         constexpr float CardWidth = 272.f;
         constexpr float CardPadding = 14.f;
         constexpr float CardRow = 20.f;
         constexpr float CardIcon = 40.f;
         constexpr float CardSpell = 28.f;
-        constexpr float MessageSeconds = 4.f;
         constexpr float ShopWidth = 340.f;
 
         std::string upper(std::string text) {
             for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
             return text;
-        }
-
-        // a line of text on a dark strip, centred on x
-        void backedText(nk_command_buffer* canvas, const Font& font, const float centerX, const float top,
-                        const std::string_view text, const nk_color color) {
-            const float width = font.width(text);
-            const auto strip = nk_rect(std::round(centerX - width / 2.f - 8.f), top, std::round(width + 16.f), font.cap + 12.f);
-            rect(canvas, strip, Backing);
-            textIn(canvas, font, strip, text, color, Align::Center);
         }
     }
 
@@ -48,158 +37,6 @@ namespace ms::ui {
         const auto kind = draw::kindOf(inventory::describe(spell).kind);
         kinds.emplace(&spell, kind);
         return kind;
-    }
-
-    void Ui::combatHud(const CombatHudView& view) {
-        if (!beginLayer("Hud", true)) {
-            nk_end(ctx);
-            return;
-        }
-        auto* paint = canvas();
-        const auto size = windowSize();
-
-        // ---- top left: each turret's sprite, aim and mana; the loadout takes over on TAB ----
-        if (!view.loadoutOpen) {
-            const auto& inventory = view.inventory;
-            const auto mounts = inventory.turretMountCount();
-            constexpr float Pad = 8.f;
-            constexpr float Gap = 8.f;
-            const float row = static_cast<float>(mounts) * TileSize + static_cast<float>(mounts > 0 ? mounts - 1 : 0) * Gap;
-            const float width = std::max(row, 216.f) + 2.f * Pad;
-            const float height = Pad + 14.f + 8.f + TileSize + 12.f + 10.f + 22.f + Pad;
-            const auto box = nk_rect(Margin, Margin, width, height);
-            rect(paint, box, Backing);
-
-            const float x = box.x + Pad;
-            float y = box.y + Pad;
-            text(paint, fonts.label, x, y + fonts.label.cap + 2.f, "TURRETS", Label);
-            const float hintWidth = fonts.small.width("loadout");
-            text(paint, fonts.small, box.x + box.w - Pad - hintWidth, y + fonts.label.cap + 2.f, "loadout", Label);
-            const float keyWidth = fonts.labelBold.width("TAB") + 10.f;
-            keycap(paint, fonts.labelBold, box.x + box.w - Pad - hintWidth - 6.f - keyWidth, y + 7.f, "TAB", CyanDeep, Cyan);
-            y += 14.f + 8.f;
-
-            for (std::size_t i = 0; i < mounts; ++i) {
-                const auto tile = nk_rect(x + static_cast<float>(i) * (TileSize + Gap), y, TileSize, TileSize);
-                const auto* turret = inventory.turretAt(i);
-                if (!turret) {
-                    dashed(paint, tile, SlotEmpty);
-                    continue;
-                }
-                const bool manual = turret->getTargetMode() == inventory::TurretTargetMode::Manual;
-                frame(paint, tile, manual ? Cyan : CyanMid, SlotFill, 2.f);
-                if (const auto* icon = turret->getIcon()) sprite(paint, inset(tile, 5.f), *icon);
-                const auto tag = nk_rect(tile.x + tile.w - 14.f, tile.y, 14.f, 14.f);
-                rect(paint, tag, manual ? Cyan : Background);
-                textIn(paint, fonts.labelBold, tag, manual ? "M" : "A", manual ? Ink : Label, Align::Center);
-
-                const auto& stats = turret->getStats();
-                const float mana = stats.manaMax > 0.f ? turret->getMana() / stats.manaMax : 0.f;
-                ticks(paint, nk_rect(tile.x, tile.y + tile.h + 3.f, tile.w, 4.f), mana, Cyan, BarOff);
-                if (turret->getRechargeRemaining() > 0.f && stats.rechargeTime > 0.f) {
-                    const float left = std::clamp(turret->getRechargeRemaining() / stats.rechargeTime, 0.f, 1.f);
-                    rect(paint, nk_rect(tile.x, tile.y + tile.h + 9.f, std::round(tile.w * left), 2.f), Text);
-                }
-            }
-            y += TileSize + 12.f + 10.f;
-
-            int carried = 0;
-            for (std::size_t i = 0; i < inventory.spellSlotCount(); ++i) {
-                if (inventory.hasItem({inventory::SlotCollection::SpellInventory, i})) ++carried;
-            }
-            rect(paint, nk_rect(x, y - 8.f, width - 2.f * Pad, 2.f), Rule);
-            text(paint, fonts.label, x, y + 12.f, "BACKPACK", Label);
-            const auto count = std::format("{}/{}", carried, inventory.spellSlotCount());
-            text(paint, fonts.number, x + fonts.label.width("BACKPACK") + 10.f, y + 12.f, count, Text);
-        }
-
-        // ---- top centre: the wave, the time, news ----
-        {
-            // between the loadout panel and the status column while the loadout is open
-            const auto& panel = loadoutState.panel;
-            const float center = view.loadoutOpen && panel.size.x > 0.f
-                                     ? std::round((panel.position.x + panel.size.x + size.x - Margin - StatusWidth) / 2.f)
-                                     : std::round(size.x / 2.f);
-            const auto wave = view.wave > 0 ? std::to_string(view.wave) : std::string("-");
-            const auto clock = formatTime(view.stats.timeSurvived);
-            const float waveWidth = fonts.label.width("WAVE") + 8.f + fonts.numberLarge.width(wave) + 10.f + fonts.number.width(clock);
-            float x = std::round(center - waveWidth / 2.f);
-            const float baseline = Margin + 24.f;
-            text(paint, fonts.label, x, baseline, "WAVE", Label);
-            x += fonts.label.width("WAVE") + 8.f;
-            haloText(paint, fonts.numberLarge, x, baseline, wave, Cyan);
-            x += fonts.numberLarge.width(wave) + 10.f;
-            text(paint, fonts.number, x, baseline, clock, TextDim);
-            float top = baseline + 10.f;
-            if (!view.waveNote.empty()) {
-                const auto note = upper(view.waveNote);
-                text(paint, fonts.label, std::round(center - fonts.label.width(note) / 2.f), top + 12.f, note, Warn);
-                top += 20.f;
-            }
-            for (const auto& line : view.news) {
-                backedText(paint, fonts.body, center, top, line, Text);
-                top += fonts.body.cap + 16.f;
-            }
-        }
-
-        // ---- top right: hull, abilities, score ----
-        {
-            const float left = size.x - Margin - StatusWidth;
-            float y = Margin;
-            const auto& hull = view.hull;
-            text(paint, fonts.label, left, y + 20.f, "HULL", Label);
-            if (hull.present) {
-                const auto max = std::format("/{}", static_cast<int>(std::ceil(hull.max)));
-                const auto now = std::to_string(static_cast<int>(std::ceil(std::max(0.f, hull.current))));
-                const float maxWidth = fonts.number.width(max);
-                text(paint, fonts.number, left + StatusWidth - maxWidth, y + 20.f, max, Label);
-                text(paint, fonts.numberLarge, left + StatusWidth - maxWidth - fonts.numberLarge.width(now) - 2.f, y + 20.f, now, Text);
-            }
-            y += 28.f;
-            const float fraction = hull.present ? hull.fraction() : 0.f;
-            const auto lit = fraction <= 0.25f ? Worse : fraction <= 0.5f ? Warn : Text;
-            cells(paint, nk_rect(left, y, StatusWidth, 14.f), fraction, 10, lit, HullOff);
-            y += 14.f + 14.f;
-
-            for (const auto& ability : view.abilities) {
-                float x = left;
-                if (!ability.key.empty()) x += keycap(paint, fonts.label, x, y + 8.f, keyName(ability.key), PanelBorder, Text) + 8.f;
-                text(paint, fonts.body, x, y + 13.f, ability.name, Text);
-                if (ability.active > 0.f) {
-                    const auto active = std::format("ON {:.1f}S", ability.active);
-                    text(paint, fonts.label, left + StatusWidth - fonts.label.width(active), y + 13.f, active, Warn);
-                } else if (ability.remaining <= 0.f) {
-                    haloText(paint, fonts.label, left + StatusWidth - fonts.label.width("READY"), y + 13.f, "READY", Cyan);
-                } else {
-                    const auto wait = std::format("{:.1f}S", ability.remaining);
-                    text(paint, fonts.label, left + StatusWidth - fonts.label.width(wait), y + 13.f, wait, Label);
-                }
-                ticks(paint, nk_rect(left, y + 20.f, StatusWidth, 4.f), ability.readiness, ability.remaining <= 0.f ? Cyan : CyanMid,
-                      BarOff);
-                y += 34.f;
-            }
-
-            rect(paint, nk_rect(left, y, StatusWidth, 2.f), Rule);
-            y += 2.f;
-            const auto line = [&](const std::string_view name, const std::string& value, const nk_color color) {
-                const auto row = nk_rect(left, y, StatusWidth, 24.f);
-                textIn(paint, fonts.label, row, name, Label);
-                textIn(paint, fonts.number, row, value, color, Align::Right);
-                y += 24.f;
-                rect(paint, nk_rect(left, y, StatusWidth, 2.f), {12, 31, 38, 255});
-                y += 2.f;
-            };
-            line("SCORE", std::to_string(view.stats.score), Text);
-            line("SCRAP", std::to_string(view.scrap), Cyan);
-            line("KILLS", std::to_string(view.stats.kills), Text);
-            line("BEST", std::to_string(view.bestScore), TextDim);
-        }
-
-        // ---- bottom centre: the last message, for a few seconds ----
-        if (!view.loadoutOpen && !message.empty() && messageAge < MessageSeconds) {
-            backedText(paint, fonts.body, size.x / 2.f, size.y - Margin - fonts.body.cap - 12.f, message, TextDim);
-        }
-        nk_end(ctx);
     }
 
     // ---- item cards ----

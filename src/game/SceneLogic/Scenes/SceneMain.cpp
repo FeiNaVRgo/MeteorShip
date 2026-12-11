@@ -84,7 +84,8 @@ namespace ms::scene_logic::scenes {
           catalog(game.getCatalog()),
           factory(game, world, catalog),
           waves(game, *world, catalog, factory),
-          icons(game) {
+          icons(game),
+          hud(game.getScripts(), "hud") {
         registerSystems();
         installSpawners();
         shop.setCatalog(catalog.getShopItems());
@@ -228,6 +229,7 @@ namespace ms::scene_logic::scenes {
         game.getRenderPipeline().clearScreenEffects();
         game.startPostEffects();
         simulation.reset();
+        hud.open();
         state = State::Playing;
         stats = {};
         newBestScore = false;
@@ -722,6 +724,7 @@ namespace ms::scene_logic::scenes {
             (void)game.getProfiles().save(runProfile);
         }
         connections.clear();
+        hud.close();
         world->clear();
         // the run's entities are all gone, and so are their ecs:state tables
         game.getScripts().forgetEntityState([](engine::ecs::Entity) { return false; });
@@ -765,6 +768,7 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::update(const float elapsedTime) {
+        frameSeconds = elapsedTime;
         runPendingAction();
         // "Main menu" switched scenes: this scene is torn down, draw nothing more
         if (game.getSceneManager().getCurrentScene() != this) return;
@@ -1148,16 +1152,21 @@ namespace ms::scene_logic::scenes {
             wave += 1;
             waveNote = std::format("in {:.0f}s", std::ceil(director.pauseRemaining()));
         }
-        ui.combatHud({.hull = hull,
-                      .stats = stats,
-                      .inventory = inventory,
-                      .abilities = abilityReadings,
-                      .news = news,
-                      .wave = wave,
-                      .waveNote = waveNote,
-                      .bestScore = bestScore,
-                      .scrap = scrap,
-                      .loadoutOpen = loadoutOpen && playing});
+        // the HUD: the readings into its data, then its script, then its layout
+        hud.reopenIfRedefined();
+        ui.hudData({.hull = hull,
+                    .stats = stats,
+                    .inventory = inventory,
+                    .abilities = abilityReadings,
+                    .news = news,
+                    .wave = wave,
+                    .waveNote = waveNote,
+                    .bestScore = bestScore,
+                    .scrap = scrap,
+                    .loadoutOpen = loadoutOpen && playing},
+                   hud.getData());
+        hud.update(frameSeconds, [this] { return game.getSceneManager().getCurrentScene() == this; });
+        hud.draw(ui);
 
         // the loadout takes the mouse only while playing (and not while typing in the
         // console), and never through the shop
