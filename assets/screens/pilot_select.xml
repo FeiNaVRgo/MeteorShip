@@ -1,0 +1,44 @@
+<!-- Choosing who flies: the pilots' mugshots on the left (a locked one a dark shape, with
+     what it takes to unlock it), the chosen one's file in four parts on the right.
+     Controller: scripts/lua/ui/pilot_select.lua; the parts are pilot_*.xml. -->
+<StackPane fx:controller="pilot_select" padding="8">
+  <HBox fx:id="panel" styleClass="panel" spacing="12" prefWidth="1480" prefHeight="860">
+    <VBox fx:id="left" styleClass="section" prefWidth="360">
+      <HBox styleClass="section-head">
+        <Region styleClass="section-notch"/>
+        <Label text="PILOTS" styleClass="section-title"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Label text="${open_count}" styleClass="section-note"/>
+      </HBox>
+      <Region styleClass="section-rule" VBox.margin="0 8"/>
+      <ScrollPane VBox.vgrow="ALWAYS" prefHeight="0" VBox.margin="4 8 0 8">
+        <TilePane prefTileWidth="104" prefTileHeight="124" hgap="4" vgap="4" fillWidth="true" padding="0 8 0 0">
+          <Repeat items="${pilots}">
+            <VBox styleClass="pilot-tile ${tile_state}" onMouseClicked="#pick">
+              <ImageView image="${picture}" tint="${tile_tint}" imageBottom="${portrait_bottom}" VBox.vgrow="ALWAYS"
+                         prefWidth="0" prefHeight="0" maxWidth="Infinity" maxHeight="Infinity"/>
+              <Label text="${name}" styleClass="pilot-tile-name" maxWidth="Infinity"/>
+            </VBox>
+          </Repeat>
+        </TilePane>
+      </ScrollPane>
+      <Label text="No pilots are defined (scripts/lua/pilots)." visible="${no_pilots}" font="small" textFill="worse" wrapText="true"
+             VBox.margin="8 12 0 12"/>
+      <Label text="${locked_hint}" visible="${locked_hint}" styleClass="warn-note" wrapText="true" VBox.margin="8 12 0 12"/>
+      <HBox spacing="8" VBox.margin="8 12 12 12">
+        <Button text="BACK" styleClass="secondary" onAction="#back" prefWidth="96"/>
+        <Button text="START" onAction="#start" disable="${cannot_start}" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      </HBox>
+    </VBox>
+    <VBox fx:id="right" spacing="12" HBox.hgrow="ALWAYS" prefWidth="0">
+      <HBox fx:id="top" spacing="12" prefHeight="457">
+        <Include source="pilot_portrait" HBox.hgrow="ALWAYS" prefWidth="0"/>
+        <Include source="pilot_ship" HBox.hgrow="ALWAYS" prefWidth="0"/>
+      </HBox>
+      <HBox spacing="12" VBox.vgrow="ALWAYS" prefHeight="0">
+        <Include source="pilot_record" HBox.hgrow="ALWAYS" prefWidth="0"/>
+        <Include source="pilot_stats" HBox.hgrow="ALWAYS" prefWidth="0"/>
+      </HBox>
+    </VBox>
+  </HBox>
+</StackPane>

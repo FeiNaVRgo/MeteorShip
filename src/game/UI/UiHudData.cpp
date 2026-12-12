@@ -7,7 +7,7 @@
 #include <sol/sol.hpp>
 
 #include "game/Inventory/Turret.h"
-#include "game/UI/ScreenData.h"
+#include "game/UI/Graph/Model.h"
 
 // The HUD's readings, written every frame into the table assets/screens/hud.xml reads;
 // scripts/lua/ui/hud.lua turns them into what is shown (UI_SCREENS.md lists them). In a
@@ -20,10 +20,12 @@ namespace ms::ui {
         constexpr float MessageSeconds = 4.f; // how long showMessage's line stays
     }
 
-    int Ui::spriteHandle(const sf::Sprite* sprite) {
+    int Ui::pictureNumber(const sf::Sprite* sprite) {
         if (!sprite) return 0;
-        screenSprites.push_back(sprite);
-        return static_cast<int>(screenSprites.size());
+        // the same number every time: a menu's model is written once, the HUD's every frame
+        const auto [found, made] = pictureNumbers.try_emplace(sprite, static_cast<int>(screenSprites.size()) + 1);
+        if (made) screenSprites.push_back(sprite);
+        return found->second;
     }
 
     void Ui::hudData(const CombatHudView& view, const sol::table& data) {
@@ -31,7 +33,7 @@ namespace ms::ui {
         lua_State* lua = data.lua_state();
         const int top = lua_gettop(lua);
         data.push();
-        const screen::TableWriter out(lua, lua_gettop(lua));
+        const graph::TableWriter out(lua, lua_gettop(lua));
 
         const auto size = windowSize();
         out.number("screen_w", size.x);
@@ -59,7 +61,7 @@ namespace ms::ui {
                 }
                 const auto& stats = turret->getStats();
                 item.boolean("manual", turret->getTargetMode() == inventory::TurretTargetMode::Manual);
-                item.handle("icon", spriteHandle(turret->getIcon()));
+                item.handle("icon", pictureNumber(turret->getIcon()));
                 item.number("mana", stats.manaMax > 0.f ? turret->getMana() / stats.manaMax : 0.f);
                 const bool recharging = turret->getRechargeRemaining() > 0.f && stats.rechargeTime > 0.f;
                 item.number("recharge", recharging ? std::clamp(turret->getRechargeRemaining() / stats.rechargeTime, 0.f, 1.f) : 0.f);

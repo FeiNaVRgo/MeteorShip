@@ -7,11 +7,12 @@
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Window/Event.hpp>
+#include <sol/sol.hpp>
 
 #include "engine/UI/Nk.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
-#include "game/UI/ScreenLibrary.h"
+#include "engine/Utility/Reflection.h"
 
 // Ui's frame, fonts, look and building blocks, and the console and frame rate on top.
 
@@ -42,7 +43,7 @@ namespace ms::ui {
         : window(target),
           nuklear(target, [this](nk_font_atlas& atlas) { addFonts(atlas); }),
           ctx(nuklear.context()),
-          screens(std::make_unique<ScreenLibrary>()) {
+          stage(std::make_unique<graph::Stage>(*this)) {
         // only now is the atlas baked, with each font's ascent at its size
         for (const auto& [font, baked] : baking) {
             if (!baked) continue;
@@ -237,28 +238,94 @@ namespace ms::ui {
     void Ui::beginInput() { nuklear.beginInput(); }
 
     void Ui::handle(const sf::Event& event) {
-        // the loadout's drag and drop takes the left button itself
+        // while the console is open, the mouse is its own
+        const bool views = !engine::ui::Console::isOpen();
+        // the loadout's drag and drop takes the left button itself; the views get the mouse too
         if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>()) {
-            if (press->button == sf::Mouse::Button::Left) pointerPressed(sf::Vector2f(press->position));
+            if (press->button == sf::Mouse::Button::Left) {
+                pointerPressed(sf::Vector2f(press->position));
+                if (views) stage->pointerPressed(sf::Vector2f(press->position));
+            }
         } else if (const auto* release = event.getIf<sf::Event::MouseButtonReleased>()) {
-            if (release->button == sf::Mouse::Button::Left) pointerReleased(sf::Vector2f(release->position));
+            if (release->button == sf::Mouse::Button::Left) {
+                pointerReleased(sf::Vector2f(release->position));
+                if (views) stage->pointerReleased(sf::Vector2f(release->position));
+            }
         } else if (const auto* move = event.getIf<sf::Event::MouseMoved>()) {
             pointerMoved(sf::Vector2f(move->position));
+            if (views) stage->pointerMoved(sf::Vector2f(move->position));
+        } else if (const auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>()) {
+            if (views) stage->wheel(sf::Vector2f(wheel->position), wheel->delta);
+        } else if (const auto* typed = event.getIf<sf::Event::TextEntered>()) {
+            if (views) stage->textEntered(typed->unicode);
+        } else if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
+            if (views) stage->keyPressed(engine::utility::enumIdentifier(key->code));
         } else if (event.is<sf::Event::MouseLeft>()) {
             loadoutState.pointer.reset();
+            stage->pointerLeft();
         } else if (event.is<sf::Event::FocusLost>()) {
             loadoutState.pointer.reset();
             loadoutState.drag.reset();
+            stage->pointerLeft();
         }
         nuklear.handle(event);
     }
 
-    void Ui::endInput() { nuklear.endInput(); }
+    void Ui::endInput() {
+        nuklear.endInput();
+        // the controllers' handlers run now, before the scene's update and never while drawing
+        stage->dispatch();
+    }
+
+    // ---- views ----
+
+    void Ui::setLua(sol::state& lua) { stage->setLua(lua); }
+
+    graph::Stage::ViewId Ui::show(const std::string_view view) { return stage->show(view); }
+
+    void Ui::hide(const graph::Stage::ViewId view) { stage->hide(view); }
+
+    sol::table Ui::model(const graph::Stage::ViewId view) { return stage->model(view); }
+
+    void Ui::reloadScreens() { stage->reloadAll(); }
+
+    const draw::Font& Ui::font(const graph::FontId id) const {
+        switch (id) {
+            case graph::FontId::Body: return fonts.body;
+            case graph::FontId::Small: return fonts.small;
+            case graph::FontId::Label: return fonts.label;
+            case graph::FontId::LabelBold: return fonts.labelBold;
+            case graph::FontId::Number: return fonts.number;
+            case graph::FontId::NumberLarge: return fonts.numberLarge;
+            case graph::FontId::Title: return fonts.title;
+            case graph::FontId::Mono: return fonts.mono;
+        }
+        return fonts.body;
+    }
+
+    void Ui::setPictures(std::function<const engine::graphics::AnimatedSprite*(std::string_view)> lookup) {
+        pictureLookup = std::move(lookup);
+        namedPictures.clear();
+    }
+
+    const sf::Sprite* Ui::picture(const std::variant<int, std::string>& image) const {
+        if (const auto* handle = std::get_if<int>(&image)) {
+            return *handle >= 1 && static_cast<std::size_t>(*handle) <= screenSprites.size() ? screenSprites[static_cast<std::size_t>(*handle) - 1]
+                                                                                            : nullptr;
+        }
+        const auto& name = std::get<std::string>(image);
+        if (name.empty()) return nullptr;
+        if (const auto found = namedPictures.find(name); found != namedPictures.end()) return &found->second.sprite;
+        const auto* asset = pictureLookup ? pictureLookup(name) : nullptr;
+        if (!asset) return nullptr;
+        return &namedPictures.emplace(name, asset->createInstance()).first->second.sprite;
+    }
 
     void Ui::beginFrame(const float seconds) {
-        // a layout file saved since is shown from this frame on
-        screens->poll(seconds);
-        screenSprites.clear();
+        // a view file or the stylesheet saved since is shown from this frame on
+        stage->poll(seconds);
+        for (auto& [name, picture] : namedPictures) picture.update(seconds);
+        frameSeconds = seconds;
         time += seconds;
         messageAge += seconds;
         fpsTime += seconds;
@@ -279,6 +346,10 @@ namespace ms::ui {
                                              .error = draw::Worse,
                                              .badgeBackground = {70, 14, 26, 225},
                                              .badgeText = draw::Text};
+        // the views, behind the C++ screens still drawn above (the loadout, the shop...)
+        if (beginLayer("Stage", true)) stage->pulse(frameSeconds, windowSize(), canvas());
+        nk_end(ctx);
+
         console.draw(ctx, window.getSize(), lua, style);
 
         if (beginLayer("Fps", true)) {

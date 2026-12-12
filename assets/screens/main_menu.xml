@@ -1,14 +1,13 @@
-<!-- The title screen. What its buttons do is in scripts/lua/ui/main_menu.lua; what each
-     element and attribute means is in UI_SCREENS.md. Saving this file shows the change in
-     the running game. -->
-<screen name="main_menu">
-  <layer background="true">
-    <text anchor="center" y="-104" align="center" font="title" color="cyan" halo="true">METEORSHIP</text>
-    <text anchor="center" y="-76" align="center" font="label" color="label">A SPACE SHOOTER</text>
-  </layer>
-  <panel anchor="center" pivot="top" y="-56" w="260" look="none">
-    <button action="play">PLAY</button>
-    <button action="settings" style="secondary">SETTINGS</button>
-    <button action="exit" style="secondary">EXIT</button>
-  </panel>
-</screen>
+<!-- The title screen. Its controller is scripts/lua/ui/main_menu.lua and its look
+     assets/screens/style.css; UI_SCREENS.md says how views work. Saving this file shows the
+     change in the running game. -->
+<StackPane>
+  <VBox alignment="TOP_CENTER" spacing="8" prefWidth="228" translateY="-24">
+    <Label text="METEORSHIP" font="title" textFill="cyan" halo="true"/>
+    <Label text="A SPACE SHOOTER" styleClass="field-label"/>
+    <Region prefHeight="16"/>
+    <Button text="PLAY" onAction="#play" maxWidth="Infinity"/>
+    <Button text="SETTINGS" styleClass="secondary" onAction="#settings" maxWidth="Infinity"/>
+    <Button text="EXIT" styleClass="secondary" onAction="#exit" maxWidth="Infinity"/>
+  </VBox>
+</StackPane>

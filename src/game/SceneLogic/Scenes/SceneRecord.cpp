@@ -10,7 +10,7 @@
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/Saves/Stats.h"
 #include "game/SceneLogic/Saves/Unlocks.h"
-#include "game/SceneLogic/Scenes/ScenePilotSelect.h"
+#include "game/SceneLogic/PilotCards.h"
 #include "game/Scripting/Pilots.h"
 #include "game/UI/Ui.h"
 

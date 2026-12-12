@@ -1,0 +1,20 @@
+<!-- How the pilot changes the standard numbers: worse to the left of the middle line, better
+     to the right, one cell for every 5 %. The rows are up to 34 high, less when they don't fit. -->
+<VBox styleClass="section" clip="true">
+  <HBox styleClass="section-head">
+    <Region styleClass="section-notch"/>
+    <Label text="STATS" styleClass="section-title"/>
+  </HBox>
+  <Region styleClass="section-rule" VBox.margin="0 8"/>
+  <VBox VBox.margin="4 14 12 14" VBox.vgrow="ALWAYS" prefHeight="0">
+    <Repeat items="${pilot.stat_rows}">
+      <HBox prefHeight="0" maxHeight="34" VBox.vgrow="ALWAYS" alignment="CENTER_LEFT" fillHeight="false">
+        <Label text="${name}" styleClass="stat-name ${style}" prefWidth="104"/>
+        <Bar value="${left}" styleClass="stat-bar worse" HBox.hgrow="ALWAYS" prefWidth="0"/>
+        <Region styleClass="stat-middle" HBox.margin="0 2"/>
+        <Bar value="${right}" styleClass="stat-bar" HBox.hgrow="ALWAYS" prefWidth="0"/>
+        <Label text="${value}" styleClass="stat-value ${style}" prefWidth="64"/>
+      </HBox>
+    </Repeat>
+  </VBox>
+</VBox>

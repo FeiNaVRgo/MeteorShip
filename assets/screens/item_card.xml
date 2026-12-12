@@ -1,0 +1,30 @@
+<!-- An item's card: its icon, name and kind in its kind's colour, what it does, its numbers,
+     and for a turret the spells it fires in order. Reads ${card}, an item from
+     collection.list (UI_SCREENS.md, The menus' Lua). -->
+<VBox styleClass="item-card" borderColor="${card.line}">
+  <HBox spacing="10" alignment="CENTER_LEFT" fillHeight="false">
+    <StackPane styleClass="card-icon" borderColor="${card.line}" background="${card.fill}">
+      <ImageView image="${card.picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+    </StackPane>
+    <VBox spacing="4">
+      <Label text="${card.name}" styleClass="card-name" textFill="${card.title_color}"/>
+      <Label text="${card.kind}" styleClass="card-kind"/>
+    </VBox>
+  </HBox>
+  <Label text="${card.description}" visible="${card.description}" styleClass="card-description" VBox.margin="10 0 0 0"/>
+  <Region styleClass="rule" VBox.margin="10 0 6 0"/>
+  <Repeat items="${card.stats}">
+    <HBox styleClass="card-stat">
+      <Label text="${name}" styleClass="card-stat-name" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Label text="${value}" styleClass="card-stat-value"/>
+    </HBox>
+  </Repeat>
+  <Label text="FIRES IN THIS ORDER" visible="${card.spells}" styleClass="card-kind" VBox.margin="10 0 4 0"/>
+  <TilePane visible="${card.spells}" prefTileWidth="28" prefTileHeight="28" hgap="4" vgap="4">
+    <Repeat items="${card.spells}">
+      <StackPane styleClass="card-spell ${slot_style}" borderColor="${line}" background="${fill}">
+        <ImageView image="${picture}" visible="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+      </StackPane>
+    </Repeat>
+  </TilePane>
+</VBox>

@@ -1,0 +1,40 @@
+<!-- A save file's run slots: its name (typed over, then RENAME or Enter), how it has gone,
+     and three slots, each a run to go on with (CONTINUE) or give up (ABANDON, after a YES),
+     or empty for a NEW RUN. Controller: scripts/lua/ui/run_slots.lua. -->
+<StackPane fx:controller="run_slots">
+  <VBox styleClass="panel" prefWidth="620">
+    <HBox spacing="8" prefHeight="36">
+      <TextField fx:id="name_field" text="${name}" maxLength="32" onAction="#rename" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity" maxHeight="Infinity"/>
+      <Button text="RENAME" styleClass="secondary" onAction="#rename" prefWidth="120" maxHeight="Infinity"/>
+    </HBox>
+    <Label text="${summary}" styleClass="note" wrapText="true" prefHeight="40"/>
+    <Repeat items="${slots}">
+      <Region styleClass="rule"/>
+      <HBox styleClass="list-row">
+        <VBox prefWidth="70">
+          <Label text="SLOT" styleClass="field-label"/>
+          <Label text="${number}" styleClass="slot-number ${number_style}" VBox.margin="-6 0 0 0"/>
+        </VBox>
+        <VBox spacing="4" HBox.hgrow="ALWAYS" prefWidth="0">
+          <HBox spacing="10" alignment="BASELINE_LEFT">
+            <Label text="${title}" styleClass="slot-title ${state}"/>
+            <Label text="${saved}" styleClass="slot-saved" visible="${filled}"/>
+          </HBox>
+          <Label text="${detail}" styleClass="slot-detail ${state}"/>
+        </VBox>
+        <Button text="NEW RUN" visible="${empty}" onAction="#new_run" prefWidth="116"/>
+        <Region visible="${empty}" prefWidth="104"/>
+        <Button text="CONTINUE" visible="${filled}" onAction="#continue_run" prefWidth="116"/>
+        <Button text="ABANDON" styleClass="danger" visible="${filled}" onAction="#abandon" prefWidth="104"/>
+        <Button text="YES" styleClass="danger" visible="${confirming}" onAction="#confirm" prefWidth="116"/>
+        <Button text="NO" styleClass="secondary" visible="${confirming}" onAction="#cancel" prefWidth="104"/>
+      </HBox>
+    </Repeat>
+    <Region styleClass="rule"/>
+    <HBox spacing="8">
+      <Button text="COLLECTION" styleClass="secondary" onAction="#collection" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Button text="RECORD" styleClass="secondary" onAction="#record" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Button text="BACK" styleClass="secondary" onAction="#back" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+    </HBox>
+  </VBox>
+</StackPane>

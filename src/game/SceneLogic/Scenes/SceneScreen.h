@@ -1,27 +1,25 @@
 #ifndef METEORSHIP_SCENESCREEN_H
 #define METEORSHIP_SCENESCREEN_H
 
-// A scene that is one XML + Lua screen (UI_SCREENS.md): the layout is
-// assets/screens/<name>.xml, the data and what its controls do are the script's
-// ui.screen("<name>", ...) in scripts/lua/ui/<name>.lua. The scene's name is the screen's.
-// It has no C++ of its own: a new menu is a layout and a script.
+// A scene that is one view (UI_SCREENS.md): assets/screens/<name>.xml and its controller,
+// ui.controller("<name>", ...) in scripts/lua/ui/<name>.lua. The scene's name is the view's.
+// It has no C++ of its own: a new menu is a view file and a controller.
 
 #include <string>
 
-#include "game/SceneLogic/LuaScreen.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
+#include "game/UI/Graph/Stage.h"
 
 namespace ms::scene_logic::scenes {
     class SceneScreen : public SceneBase {
-        LuaScreen screen;
+        ui::graph::Stage::ViewId view = 0;
 
     public:
         SceneScreen(Game& game, std::string name);
 
-        void init() override { screen.open(); }
-        void destroy() override { screen.close(); }
-        void update(float elapsedTime) override;
-        void drawUI(ui::Ui& ui) override { screen.draw(ui); }
+        // the view shows while the scene is the current one
+        void init() override;
+        void destroy() override;
     };
 }
 

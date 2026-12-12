@@ -1,0 +1,59 @@
+<!-- COLLECTION: what the save file has unlocked and found, by kind. Hovering a turret or a
+     spell shows its card beside the list; a pilot's INFO opens its file over everything.
+     Controller: scripts/lua/ui/collection.lua. -->
+<StackPane fx:controller="collection">
+  <VBox fx:id="panel" styleClass="panel" prefWidth="640" prefHeight="640" StackPane.margin="16 8">
+    <Label text="${title}" styleClass="title"/>
+    <HBox spacing="8">
+      <Repeat items="${tabs}">
+        <Button text="${label}" styleClass="${style}" onAction="#tab" prefHeight="36" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      </Repeat>
+    </HBox>
+    <Label text="${summary}" styleClass="note" alignment="CENTER" prefHeight="18" maxWidth="Infinity"/>
+    <ScrollPane VBox.vgrow="ALWAYS" prefHeight="0">
+      <VBox spacing="8" padding="0 10 0 0">
+        <Repeat items="${entries}">
+          <HBox spacing="8" prefHeight="36" alignment="CENTER_LEFT" tooltip="${tip}" onMouseEntered="#enter" onMouseExited="#leave">
+            <StackPane styleClass="entry-icon ${state}" borderColor="${line}" background="${fill}" prefWidth="36" prefHeight="36">
+              <ImageView image="${picture}" tint="${tint}" visible="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+              <Label text="?" font="number-large" textFill="label" visible="${locked}"/>
+            </StackPane>
+            <Label text="${shown_name}" styleClass="entry-name ${state}" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+            <Label text="${state_text}" styleClass="entry-state ${state}" prefWidth="170"/>
+            <Button text="INFO" styleClass="secondary" visible="${info}" onAction="#info" prefWidth="72" prefHeight="36"/>
+            <Region visible="${info_gap}" prefWidth="72"/>
+          </HBox>
+        </Repeat>
+      </VBox>
+    </ScrollPane>
+    <HBox alignment="CENTER">
+      <Button text="BACK" styleClass="secondary" onAction="#back" prefWidth="160"/>
+    </HBox>
+  </VBox>
+
+  <!-- the hovered item's card, beside its row -->
+  <Pane mouseTransparent="true" visible="${card}" maxWidth="Infinity" maxHeight="Infinity">
+    <Include fx:id="card" source="item_card" layoutX="${card_x}" layoutY="${card_y}"/>
+  </Pane>
+
+  <!-- a pilot's file over all of it; a click in the dark around it closes it -->
+  <StackPane styleClass="backdrop" visible="${file_open}" onMouseClicked="#close_file" maxWidth="Infinity" maxHeight="Infinity" padding="24">
+    <VBox fx:id="file" styleClass="panel" spacing="12" prefWidth="1400" prefHeight="860">
+      <HBox spacing="12" VBox.vgrow="ALWAYS" prefHeight="0">
+        <Include fx:id="file_portrait" source="pilot_portrait" prefWidth="560"/>
+        <VBox fx:id="file_right" spacing="12" HBox.hgrow="ALWAYS" prefWidth="0">
+          <Include fx:id="file_ship" source="pilot_ship" prefHeight="380"/>
+          <HBox spacing="12" VBox.vgrow="ALWAYS" prefHeight="0">
+            <Include source="pilot_record" HBox.hgrow="ALWAYS" prefWidth="0"/>
+            <Include source="pilot_stats" HBox.hgrow="ALWAYS" prefWidth="0"/>
+          </HBox>
+        </VBox>
+      </HBox>
+      <HBox alignment="CENTER_LEFT">
+        <Label text="ESC TO CLOSE" font="label" textFill="slot-border"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button text="CLOSE" styleClass="secondary" onAction="#close_file" prefWidth="160"/>
+      </HBox>
+    </VBox>
+  </StackPane>
+</StackPane>

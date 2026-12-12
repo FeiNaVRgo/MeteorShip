@@ -24,29 +24,35 @@ local function collision_options()
     return options
 end
 
-ui.screen("settings", {
-    data = function()
-        local note = "Drawing on " .. settings.renderer
-        if settings.restart_needed then note = note .. " (restart to switch)" end
-        return {
-            drawing_options = drawing_options(),
-            drawing = settings.gpu,
-            collision_options = collision_options(),
-            collision = settings.collision + 1,
-            volume = settings.volume,
-            volume_percent = math.floor(settings.volume * 100 + 0.5),
-            renderer_note = note,
-        }
+-- what the view's ${bindings} show, from the settings as they are now
+local function refresh(self)
+    local model = self.model
+    model.drawing_options = drawing_options()
+    model.drawing = settings.gpu
+    model.collision_options = collision_options()
+    model.collision = settings.collision + 1
+    model.volume = settings.volume
+    model.volume_percent = math.floor(settings.volume * 100 + 0.5)
+    model.renderer_note = "Drawing on " .. settings.renderer
+    if settings.restart_needed then model.renderer_note = model.renderer_note .. " (restart to switch)" end
+end
+
+ui.controller("settings", {
+    initialize = refresh,
+    drawing = function(self, event)
+        settings.gpu = event.value
+        refresh(self)
     end,
-    actions = {
-        drawing = function(_, event) settings.gpu = event.value end,
-        -- a GPU that fails to start leaves the CPU in use, which the list then shows
-        collision = function(_, event) settings.collision = event.value - 1 end,
-        volume = function(_, event)
-            settings.volume = event.value
-            audio.play("pickup", 1, 0)
-        end,
-        graphics = function() game.scene_manager:change_scene("graphics_settings") end,
-        back = function() game.scene_manager:change_scene("main_menu") end,
-    },
+    -- a GPU that fails to start leaves the CPU in use, which the list then shows
+    collision = function(self, event)
+        settings.collision = event.value - 1
+        refresh(self)
+    end,
+    volume = function(self, event)
+        settings.volume = event.value
+        audio.play("pickup", 1, 0)
+        refresh(self)
+    end,
+    graphics = function() game.scene_manager:change_scene("graphics_settings") end,
+    back = function() game.scene_manager:change_scene("main_menu") end,
 })

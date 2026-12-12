@@ -1,0 +1,19 @@
+<!-- The pilot's ship alone in a dark field, and its numbers as this pilot flies it (a part
+     of pilot_select.xml and the pilot file). The field is the controller's draw_field. -->
+<VBox styleClass="section">
+  <HBox styleClass="section-head">
+    <Region styleClass="section-notch"/>
+    <Label text="SHIP" styleClass="section-title"/>
+  </HBox>
+  <Region styleClass="section-rule" VBox.margin="0 8"/>
+  <Label text="${pilot.ship_name}" styleClass="section-name" VBox.margin="1 14 0 14"/>
+  <Canvas onDraw="#draw_field" VBox.vgrow="ALWAYS" prefHeight="0" maxWidth="Infinity" VBox.margin="2 8 0 8" clip="true"/>
+  <HBox prefHeight="50" VBox.margin="10 14 12 14">
+    <Repeat items="${pilot.ship_numbers}">
+      <VBox HBox.hgrow="ALWAYS" prefWidth="0">
+        <Label text="${name}" styleClass="field-label"/>
+        <Label text="${value}" font="number-large" textFill="text"/>
+      </VBox>
+    </Repeat>
+  </HBox>
+</VBox>

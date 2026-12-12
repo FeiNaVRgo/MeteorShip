@@ -11,11 +11,16 @@
 //
 // The screens are split over a few files by where they show: Ui.cpp (frames, fonts,
 // building blocks, console), UiHud.cpp (the run's HUD, cards, shop, pause), UiLoadout.cpp
-// (the TAB loadout and its mouse handling), UiMenus.cpp (the menus), UiDebug.cpp (F1)
-// and UiScreens.cpp (screens made of an XML layout and a Lua script, UI_SCREENS.md).
+// (the TAB loadout and its mouse handling), UiRecords.cpp (the stats screens) and UiDebug.cpp (F1).
+//
+// Ui is also the stage the views are shown on (UI_SCREENS.md): screens made of a view file
+// and a Lua controller, kept in a scene graph (UI/Graph), are shown, fed the mouse and
+// drawn by its graph::Stage, with Ui's fonts and pictures (it is their graph::Toolkit).
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -30,9 +35,12 @@
 #include <SFML/System/Vector2.hpp>
 #include <sol/forward.hpp>
 
+#include "engine/Graphics/AnimatedSprite.h"
 #include "engine/UI/Console.h"
 #include "engine/UI/NuklearUi.h"
 #include "engine/UI/PointerCapture.h"
+#include "game/UI/Graph/Stage.h"
+#include "game/UI/Graph/Toolkit.h"
 #include "game/UI/UiDraw.h"
 #include "game/UI/UiViews.h"
 
@@ -47,15 +55,7 @@ namespace ms::inventory {
 }
 
 namespace ms::ui {
-    class ScreenLibrary;
-    struct ScreenEvent;
-    struct ScreenPainter;
-
-    namespace layout {
-        struct Screen;
-    }
-
-    class Ui final : public engine::ui::PointerCapture {
+    class Ui final : public engine::ui::PointerCapture, public graph::Toolkit {
     public:
         explicit Ui(sf::RenderWindow& window);
         ~Ui() override;
@@ -75,24 +75,33 @@ namespace ms::ui {
         // F12
         void toggleConsole();
 
-        // ---- screens made of XML and Lua (UI_SCREENS.md) ----
+        // ---- views: a view file and its Lua controller (UI_SCREENS.md) ----
 
-        // draws assets/screens/<name>.xml with `data` (the table its script made); what its
-        // controls sent this frame is added to `events`
-        void screen(std::string_view name, const sol::table& data, std::vector<ScreenEvent>& events);
-        // the layout as read last (nullptr when its file is missing or has never worked)
-        const layout::Screen* findScreen(std::string_view name);
-        // goes up whenever a layout file is read again (saved, or F5)
-        [[nodiscard]] std::uint64_t screensVersion() const;
-        // F5: every layout file read again
+        // the Lua state the controllers run in (before any view is shown)
+        void setLua(sol::state& lua);
+        // shows assets/screens/<name>.xml over the views already shown; a scene shows its own
+        // when it starts and hides it when it ends
+        graph::Stage::ViewId show(std::string_view view);
+        void hide(graph::Stage::ViewId view);
+        // the table the view's ${bindings} read, for the game to fill (the HUD's readings)
+        [[nodiscard]] sol::table model(graph::Stage::ViewId view);
+        // F5: every view file and the stylesheet read again, every view made anew
         void reloadScreens();
+        // a text field is being typed into: the keyboard is the UI's, not the game's
+        [[nodiscard]] bool takesKeyboard() const { return stage->typing(); }
+        // where an <ImageView image="name"> finds a sprite by its name (the asset manager's); the
+        // UI animates each one it shows (a portrait blinks)
+        void setPictures(std::function<const engine::graphics::AnimatedSprite*(std::string_view)> lookup);
+        // a number for this picture, the same for the whole game, for a model's <ImageView image="${n}">
+        int pictureNumber(const sf::Sprite* sprite);
+
+        // graph::Toolkit: the fonts and pictures the views draw with
+        [[nodiscard]] const draw::Font& font(graph::FontId id) const override;
+        [[nodiscard]] const sf::Sprite* picture(const std::variant<int, std::string>& image) const override;
+        [[nodiscard]] struct nk_image dither() const override;
 
         // ---- menus: each returns what was pressed this frame ----
 
-        std::optional<SaveFilesChoice> saveFiles(const SaveFilesView& view);
-        std::optional<RunSlotsChoice> runSlots(const RunSlotsView& view);
-        std::optional<PilotSelectChoice> pilotSelect(const PilotSelectView& view);
-        std::optional<CollectionChoice> collection(const CollectionView& view);
         // a save file's record (UiRecords.cpp)
         RecordChoice record(const RecordView& view);
 
@@ -123,9 +132,6 @@ namespace ms::ui {
         bool consumeInteraction() override;
 
     private:
-        // draws the XML screens with the building blocks below (UiScreens.cpp)
-        friend struct ScreenPainter;
-
         struct Fonts {
             draw::Font body;        // Pixelify Sans: sentences
             draw::Font small;       // Pixelify Sans, smaller: card text, hints
@@ -175,10 +181,15 @@ namespace ms::ui {
         nk_context* ctx = nullptr;
         sf::Texture ditherTexture;
         engine::ui::Console console;
-        // the XML screens' layouts, read again when their files are saved
-        std::unique_ptr<ScreenLibrary> screens;
-        // pictures handed to the screens' data this frame; a <sprite image="{n}"> shows the nth
+        // the views and their scene graphs
+        std::unique_ptr<graph::Stage> stage;
+        float frameSeconds = 0.f;
+        // pictures handed to the views' models by number (pictureNumber), and the sprites found
+        // by name, each animated once a frame
         std::vector<const sf::Sprite*> screenSprites;
+        std::unordered_map<const sf::Sprite*, int> pictureNumbers;
+        std::function<const engine::graphics::AnimatedSprite*(std::string_view)> pictureLookup;
+        mutable std::map<std::string, engine::graphics::AnimatedSprite, std::less<>> namedPictures;
         LoadoutState loadoutState;
         std::size_t shopOffers = 4; // rows the shop showed last, for its size
         std::string message;
@@ -190,11 +201,8 @@ namespace ms::ui {
         std::string fpsText = "-- FPS";
 
         void addFonts(nk_font_atlas& atlas);
-        // its number for this frame's data (from 1); 0 for none
-        int spriteHandle(const sf::Sprite* sprite);
         void applyStyle();
         [[nodiscard]] sf::Vector2f windowSize() const;
-        [[nodiscard]] struct nk_image dither() const;
 
         // ---- building blocks (Ui.cpp) ----
         // a Nuklear window drawn in the look; false when it is collapsed or hidden (call
@@ -225,18 +233,9 @@ namespace ms::ui {
         // the hovered window's input is ours; false while another window is on top of it
         [[nodiscard]] bool hovering(struct nk_rect area) const;
 
-        // ---- the pilot screen's parts (UiMenus.cpp) ----
+        // ---- the stats screens' frames (UiRecords.cpp) ----
         // a framed part of a screen with its title (and a note on the right) along the top
         void section(struct nk_rect area, std::string_view title, std::string_view note = {});
-        // a pilot in the list; true when it was clicked
-        bool pilotTile(const PilotCardView& card, struct nk_rect area, bool selected, bool input);
-        void pilotPortrait(const PilotCardView& card, struct nk_rect area);
-        void pilotShip(const PilotCardView& card, struct nk_rect area);
-        void pilotRecord(const PilotCardView& card, struct nk_rect area);
-        void pilotStats(const PilotCardView& card, struct nk_rect area);
-        // a pilot's whole file over everything else: portrait, ship, record and stats;
-        // true when CLOSE or the dark around it was clicked
-        bool pilotFile(const PilotCardView& card);
 
         // ---- the stats screens' parts (UiRecords.cpp) ----
         // an enemy kind or a cause of death in `box`; `dark` shows it as an unknown shape

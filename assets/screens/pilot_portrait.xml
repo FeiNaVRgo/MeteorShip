@@ -1,0 +1,14 @@
+<!-- A pilot's mugshot on a height chart under a tube light (a part of pilot_select.xml and
+     of the collection's pilot file). Reads ${pilot}, a card from pilots.cards; the view
+     that includes it draws the wall in its controller's draw_wall. -->
+<VBox styleClass="section">
+  <HBox styleClass="section-head">
+    <Region styleClass="section-notch"/>
+    <Label text="PILOT" styleClass="section-title"/>
+    <Region HBox.hgrow="ALWAYS"/>
+    <Label text="${pilot.file}" styleClass="section-note"/>
+  </HBox>
+  <Region styleClass="section-rule" VBox.margin="0 8"/>
+  <Label text="${pilot.name}" styleClass="section-name pilot ${pilot.lock_style}" VBox.margin="1 14 0 14"/>
+  <Canvas onDraw="#draw_wall" VBox.vgrow="ALWAYS" prefHeight="0" maxWidth="Infinity" VBox.margin="2 2 2 2" clip="true"/>
+</VBox>

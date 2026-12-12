@@ -1,0 +1,22 @@
+<!-- What the pilot's file says: a few words, its abilities (with their keys) and its kit. -->
+<VBox styleClass="section" clip="true">
+  <HBox styleClass="section-head">
+    <Region styleClass="section-notch"/>
+    <Label text="RECORD" styleClass="section-title"/>
+  </HBox>
+  <Region styleClass="section-rule" VBox.margin="0 8"/>
+  <VBox VBox.margin="6 14 12 14">
+    <Label text="${pilot.record}" font="body" textFill="text-dim" wrapText="true"/>
+    <Label text="ABILITIES" styleClass="heading" VBox.margin="12 0 6 0"/>
+    <Label text="None" visible="${pilot.no_abilities}" font="small" textFill="label"/>
+    <Repeat items="${pilot.abilities}">
+      <HBox spacing="8" alignment="BASELINE_LEFT">
+        <KeyCap text="${key}" styleClass="accent" visible="${key}"/>
+        <Label text="${name}" font="body" textFill="text"/>
+      </HBox>
+      <Label text="${detail}" font="small" textFill="label" wrapText="true" VBox.margin="4 0 6 0"/>
+    </Repeat>
+    <Label text="KIT" styleClass="heading" VBox.margin="12 0 6 0"/>
+    <Label text="${pilot.kit}" font="small" textFill="text-dim" wrapText="true"/>
+  </VBox>
+</VBox>

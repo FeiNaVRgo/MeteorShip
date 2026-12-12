@@ -17,41 +17,42 @@ local LIGHTING = {
     { key = "normal_strength", label = "SURFACE", max = 2 },
 }
 
--- what one setting shows; nil for a column that has run out
-local function side(control)
-    if control == nil then return nil end
-    local entry = {
-        key = control.key,
-        label = control.label,
-        toggle = control.toggle == true,
-        slider = control.toggle ~= true,
-        min = control.min or 0,
-        max = control.max or 1,
-        step = control.step or 0.05,
-    }
-    if entry.toggle then
-        entry.on = settings.graphics[control.key]
-    else
-        entry.value = settings.graphics[control.key]
+-- one row of the view: its control and the setting's value now
+local function rows(controls)
+    local list = {}
+    for i, control in ipairs(controls) do
+        local value = settings.graphics[control.key]
+        list[i] = {
+            key = control.key,
+            label = control.label,
+            toggle = control.toggle == true,
+            slider = control.toggle ~= true,
+            on = control.toggle == true and value or false,
+            value = control.toggle ~= true and value or 0,
+            min = control.min or 0,
+            max = control.max or 1,
+            step = control.step or 0.05,
+        }
     end
-    return entry
+    return list
 end
 
-ui.screen("graphics_settings", {
-    data = function()
-        local lines = {}
-        for i = 1, math.max(#EFFECTS, #LIGHTING) do
-            lines[i] = { left = side(EFFECTS[i]), right = side(LIGHTING[i]) }
-        end
-        return { lines = lines }
+local function refresh(self)
+    self.model.effects = rows(EFFECTS)
+    self.model.lighting = rows(LIGHTING)
+end
+
+ui.controller("graphics_settings", {
+    initialize = refresh,
+    -- a switch or slider changed: event.item is its row, event.value its new value
+    set = function(self, event)
+        settings.graphics[event.item.key] = event.value
+        settings:apply_graphics()
+        refresh(self)
     end,
-    actions = {
-        -- a switch or slider changed: event.arg is its key, event.value its new value
-        set = function(_, event)
-            settings.graphics[event.arg] = event.value
-            settings:apply_graphics()
-        end,
-        defaults = function() settings:reset_graphics() end,
-        back = function() game.scene_manager:change_scene("settings") end,
-    },
+    defaults = function(self)
+        settings:reset_graphics()
+        refresh(self)
+    end,
+    back = function() game.scene_manager:change_scene("settings") end,
 })

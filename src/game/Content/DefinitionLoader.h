@@ -48,7 +48,7 @@ namespace ms::content {
         void loadUnlockRules() const;
         // Runs every script in scripts/lua/achievements (Steam achievements, achievements.define).
         void loadAchievements() const;
-        // ui.screen (Scripting/ScreenRegistry.h) and scripts/lua/ui/*.lua: the XML screens' scripts
+        // ui.controller (Scripting/UiRegistry.h) and scripts/lua/ui/*.lua: the views' controllers
         void loadScreens() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 

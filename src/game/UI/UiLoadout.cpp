@@ -362,9 +362,13 @@ namespace ms::ui {
     bool Ui::capturesPointer(const sf::Vector2f position) const {
         const auto& state = loadoutState;
         if (state.drag) return true;
+        if (stage->captures(position)) return true;
         if (state.blocker && inside(*state.blocker, position)) return true;
         return state.shown && state.enabled && inside(state.panel, position);
     }
 
-    bool Ui::consumeInteraction() { return std::exchange(loadoutState.interactionPending, false); }
+    bool Ui::consumeInteraction() {
+        const bool views = stage->consumeInteraction();
+        return std::exchange(loadoutState.interactionPending, false) || views;
+    }
 }

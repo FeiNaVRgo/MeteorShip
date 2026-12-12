@@ -1,81 +1,79 @@
-<!-- The HUD over a run. The game writes its readings into the data every frame (hull,
-     turrets, abilities, wave, news, score...: UI_SCREENS.md lists them) and
-     scripts/lua/ui/hud.lua turns them into what is shown here. -->
-<screen name="hud">
-  <layer background="true">
-    <!-- top left: each turret's sprite, aim and mana; the loadout takes its place on TAB -->
-    <box if="!loadout_open" x="16" y="16" w="{turret_box_w}" h="130" fill="backing">
-      <text x="8" y="20" font="label" color="label">TURRETS</text>
-      <stack anchor="top-right" x="-8" align="right">
-        <keycap y="15" gap="6" font="label-bold" fill="cyan-deep" color="cyan">TAB</keycap>
-        <text y="20" font="small" color="label">loadout</text>
-      </stack>
-      <stack x="8" y="30" spacing="8">
-        <list bind="turrets">
-          <box w="48" h="48">
-            <dashed if="!mounted" w="48" h="48"/>
-            <frame if="mounted" w="48" h="48" color="{frame}" fill="slot-fill"/>
-            <sprite if="mounted" x="5" y="5" w="38" h="38" image="{icon}"/>
-            <rect if="mounted" x="34" w="14" h="14" color="{tag_fill}"/>
-            <text if="mounted" x="34" w="14" h="14" align="center" font="label-bold" color="{tag_color}">{tag}</text>
-            <bar if="mounted" y="51" w="48" h="4" value="{mana}"/>
-            <bar if="mounted" y="57" w="48" h="2" style="fill" value="{recharge}" color="text" off="clear"/>
-          </box>
-        </list>
-      </stack>
-      <rect x="8" y="92" w="{turret_rule_w}" h="2"/>
-      <stack x="8" y="112">
-        <text gap="10" font="label" color="label">BACKPACK</text>
-        <text font="number">{backpack_text}</text>
-      </stack>
-    </box>
+<!-- The HUD over a run. The game writes its readings into the model every frame (hull,
+     turrets, abilities, wave, news, score...: UI_SCREENS.md lists them) and its controller,
+     scripts/lua/ui/hud.lua, works out what they show. It never takes the mouse. -->
+<StackPane mouseTransparent="true">
 
-    <!-- top centre: the wave, the time, what comes next, news -->
-    <stack x="{wave_x}" y="40" align="center">
-      <text gap="8" font="label" color="label">WAVE</text>
-      <text gap="10" font="number-large" color="cyan" halo="true">{wave_text}</text>
-      <text font="number" color="text-dim">{clock}</text>
-    </stack>
-    <stack direction="column" x="{wave_x}" y="50">
-      <text if="wave_note" h="20" y="12" align="center" font="label" color="warn">{wave_note_text}</text>
-      <list bind="news">
-        <text h="25" y="15" align="center" font="body" back="backing">{text}</text>
-      </list>
-    </stack>
+  <!-- top left: each turret's sprite, aim and mana; the loadout takes its place on TAB -->
+  <VBox styleClass="hud-box" visible="${!loadout_open}" StackPane.alignment="TOP_LEFT" StackPane.margin="16" minWidth="232">
+    <HBox spacing="6" alignment="CENTER_LEFT">
+      <Label text="TURRETS" styleClass="hud-label" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+      <KeyCap text="TAB" styleClass="accent"/>
+      <Label text="loadout" styleClass="hint"/>
+    </HBox>
+    <HBox spacing="8">
+      <Repeat items="${turrets}">
+        <Pane prefWidth="48" prefHeight="60">
+          <Region visible="${!mounted}" styleClass="empty-slot" prefWidth="48" prefHeight="48"/>
+          <Region visible="${mounted}" styleClass="tile" borderColor="${frame}" prefWidth="48" prefHeight="48"/>
+          <ImageView visible="${mounted}" image="${icon}" layoutX="5" layoutY="5" prefWidth="38" prefHeight="38"/>
+          <Label visible="${mounted}" text="${tag}" styleClass="tag" background="${tag_fill}" textFill="${tag_color}"
+                 layoutX="34" prefWidth="14" prefHeight="14"/>
+          <Bar visible="${mounted}" value="${mana}" layoutY="51" prefWidth="48" prefHeight="4"/>
+          <Bar visible="${mounted}" value="${recharge}" barStyle="fill" markColor="text" offColor="transparent"
+               layoutY="57" prefWidth="48" prefHeight="2"/>
+        </Pane>
+      </Repeat>
+    </HBox>
+    <Region styleClass="rule"/>
+    <HBox spacing="10" alignment="BASELINE_LEFT">
+      <Label text="BACKPACK" styleClass="hud-label"/>
+      <Label text="${backpack.carried}/${backpack.slots}" font="number"/>
+    </HBox>
+  </VBox>
 
-    <!-- top right: hull, abilities, score -->
-    <stack direction="column" anchor="top-right" x="-256" y="16">
-      <box w="240" h="28">
-        <text y="20" font="label" color="label">HULL</text>
-        <stack if="hull.present" anchor="top-right" y="20" align="right">
-          <text gap="2" font="number-large">{hull_now}</text>
-          <text font="number" color="label">/{hull_max}</text>
-        </stack>
-      </box>
-      <box w="240" h="28">
-        <bar w="240" h="14" style="cells" value="{hull.fraction}" color="{hull_color}" off="hull-off"/>
-      </box>
-      <list bind="abilities">
-        <box w="240" h="34">
-          <stack>
-            <keycap if="key" y="8" gap="8">{key}</keycap>
-            <text y="13" font="body">{name}</text>
-          </stack>
-          <text anchor="top-right" y="13" align="right" font="label" color="{status_color}" halo="{status_halo}">{status}</text>
-          <bar y="20" w="240" h="4" value="{readiness}" color="{bar_color}"/>
-        </box>
-      </list>
-      <rect w="240" h="2"/>
-      <list bind="totals">
-        <box w="240" h="26">
-          <text w="240" h="24" font="label" color="label">{name}</text>
-          <text w="240" h="24" align="right" font="number" color="{color}">{value}</text>
-          <rect y="24" w="240" h="2" color="#0c1f26"/>
-        </box>
-      </list>
-    </stack>
+  <!-- top centre: the wave, the time, what comes next, news -->
+  <VBox StackPane.alignment="TOP_CENTER" StackPane.margin="18 0 0 0" translateX="${wave_shift}" alignment="TOP_CENTER" spacing="4">
+    <HBox spacing="8" alignment="BASELINE_CENTER">
+      <Label text="WAVE" styleClass="hud-label"/>
+      <Label text="${wave_text}" font="number-large" textFill="cyan" halo="true" margin="0 2 0 0"/>
+      <Label text="${clock}" font="number" textFill="text-dim"/>
+    </HBox>
+    <Label visible="${wave_note}" managed="${wave_note}" text="${wave_note_text}" styleClass="hud-label" textFill="warn"/>
+    <Repeat items="${news}">
+      <Label text="${text}" styleClass="news"/>
+    </Repeat>
+  </VBox>
 
-    <!-- bottom centre: the last message, for a few seconds -->
-    <text if="show_message" anchor="bottom" y="-22" align="center" font="body" color="text-dim" back="backing">{message}</text>
-  </layer>
-</screen>
+  <!-- top right: hull, abilities, score -->
+  <VBox StackPane.alignment="TOP_RIGHT" StackPane.margin="16" prefWidth="240">
+    <HBox alignment="BASELINE_LEFT" VBox.margin="-8 0 4 0">
+      <Label text="HULL" styleClass="hud-label" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+      <Label visible="${hull.present}" text="${hull_now}" font="number-large"/>
+      <Label visible="${hull.present}" text="/${hull_max}" font="number" textFill="label" margin="0 0 0 2"/>
+    </HBox>
+    <Bar barStyle="cells" cells="10" value="${hull.fraction}" markColor="${hull_color}" offColor="hull-off" prefHeight="14"/>
+    <Region prefHeight="14"/>
+    <Repeat items="${abilities}">
+      <VBox prefHeight="34" spacing="4">
+        <HBox spacing="8" alignment="CENTER_LEFT">
+          <KeyCap visible="${key}" managed="${key}" text="${key}"/>
+          <Label text="${name}" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+          <Label text="${status}" styleClass="hud-label" textFill="${status_color}" halo="${status_halo}"/>
+        </HBox>
+        <Bar value="${readiness}" markColor="${bar_color}" prefHeight="4"/>
+      </VBox>
+    </Repeat>
+    <Region styleClass="rule"/>
+    <Repeat items="${totals}">
+      <HBox prefHeight="24" alignment="CENTER_LEFT">
+        <Label text="${name}" styleClass="hud-label" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+        <Label text="${value}" font="number" textFill="${color}"/>
+      </HBox>
+      <Region styleClass="total-rule"/>
+    </Repeat>
+  </VBox>
+
+  <!-- bottom centre: the last message, for a few seconds -->
+  <Label visible="${show_message}" text="${message}" styleClass="news" textFill="text-dim"
+         StackPane.alignment="BOTTOM_CENTER" StackPane.margin="0 0 16 0"/>
+</StackPane>

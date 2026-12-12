@@ -89,6 +89,17 @@ namespace ms::ui {
 
     // ---- parts ----------------------------------------------------------------------
 
+    void Ui::section(const struct nk_rect area, const std::string_view title, const std::string_view note) {
+        auto* paint = canvas();
+        frame(paint, area, Rule, SlotFill, 4.f);
+        // a small lit notch before the title, the way the HUD marks its parts
+        rect(paint, nk_rect(area.x + 12.f, area.y + 12.f, 4.f, 10.f), CyanMid);
+        text(paint, fonts.label, area.x + 22.f, area.y + 22.f, title, Label);
+        if (!note.empty()) text(paint, fonts.label, area.x + area.w - 12.f - fonts.label.width(note), area.y + 22.f, note, SlotBorder);
+        rect(paint, nk_rect(area.x + 8.f, area.y + SectionTitle - 6.f, area.w - 16.f, 2.f), Rule);
+    }
+
+
     void Ui::statIcon(const StatIcon& icon, const struct nk_rect box, const bool dark) {
         auto* paint = canvas();
         const nk_color tint = dark ? Silhouette : rgba(icon.tint);

@@ -1,29 +1,29 @@
-<!-- SETTINGS: which GPU draws, which runs collision, the volume. Data and actions:
+<!-- SETTINGS: which GPU draws, which runs collision, the volume. Controller:
      scripts/lua/ui/settings.lua. -->
-<screen name="settings">
-  <panel anchor="center" w="600" h="300">
-    <title>SETTINGS</title>
-    <rule/>
-    <row h="32" cols="130 * 56">
-      <text font="label" color="label">DRAWING</text>
-      <combo options="drawing_options" value="drawing" action="drawing"/>
-      <skip/>
-    </row>
-    <row h="32" cols="130 * 56">
-      <text font="label" color="label">COLLISION</text>
-      <combo options="collision_options" value="collision" action="collision"/>
-      <skip/>
-    </row>
-    <row h="32" cols="130 * 56">
-      <text font="label" color="label">VOLUME</text>
-      <slider value="volume" min="0" max="1" step="0.05" action="volume"/>
-      <text font="number" align="right">{volume_percent}%</text>
-    </row>
-    <text font="small" color="text-dim">{renderer_note}</text>
-    <rule/>
-    <row h="40">
-      <button action="graphics" style="secondary">GRAPHICS</button>
-      <button action="back">BACK</button>
-    </row>
-  </panel>
-</screen>
+<StackPane>
+  <VBox styleClass="panel" prefWidth="600">
+    <Label text="SETTINGS" styleClass="title"/>
+    <Region styleClass="rule"/>
+    <HBox styleClass="row">
+      <Label text="DRAWING" styleClass="field-label" prefWidth="130"/>
+      <ComboBox items="${drawing_options}" value="${drawing}" onAction="#drawing" HBox.hgrow="ALWAYS" prefWidth="0"/>
+      <Region prefWidth="56"/>
+    </HBox>
+    <HBox styleClass="row">
+      <Label text="COLLISION" styleClass="field-label" prefWidth="130"/>
+      <ComboBox items="${collision_options}" value="${collision}" onAction="#collision" HBox.hgrow="ALWAYS" prefWidth="0"/>
+      <Region prefWidth="56"/>
+    </HBox>
+    <HBox styleClass="row">
+      <Label text="VOLUME" styleClass="field-label" prefWidth="130"/>
+      <Slider value="${volume}" min="0" max="1" blockIncrement="0.05" onAction="#volume" HBox.hgrow="ALWAYS" prefWidth="0"/>
+      <Label text="${volume_percent}%" font="number" alignment="CENTER_RIGHT" prefWidth="56"/>
+    </HBox>
+    <Label text="${renderer_note}" styleClass="note"/>
+    <Region styleClass="rule"/>
+    <HBox spacing="8">
+      <Button text="GRAPHICS" styleClass="secondary" onAction="#graphics" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Button text="BACK" onAction="#back" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+    </HBox>
+  </VBox>
+</StackPane>

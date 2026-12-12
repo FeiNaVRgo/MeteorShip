@@ -20,7 +20,7 @@
 #include "game/Content/ShapeJson.h"
 #include "engine/ECS/World.h"
 #include "game/Scripting/AchievementRegistry.h"
-#include "game/Scripting/ScreenRegistry.h"
+#include "game/Scripting/UiRegistry.h"
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/ScriptManager.h"
@@ -840,7 +840,7 @@ namespace ms::content {
     }
 
     void DefinitionLoader::loadScreens() const {
-        scripting::installScreenRegistry(scripts.state());
+        scripting::installUiRegistry(scripts.state());
         runScriptFolder(scripts, "scripts/lua/ui");
     }
 

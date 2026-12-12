@@ -1,216 +1,336 @@
-# UI screens
+# UI views
 
-A screen can be made of two files and no C++:
+The game's UI works like JavaFX. Each screen is a **view**:
 
-- `assets/screens/<name>.xml`: the **layout**. It says what sits where, in which font and
-  colour, which data each part shows and which action each control sends.
-- `scripts/lua/ui/<name>.lua`: the **script**. It makes the data the layout shows and says what
-  each action does.
+- **View file:** `assets/screens/<name>.xml`. Like an FXML file, it is a tree of nodes: panes that
+  lay things out and controls you can use.
+- **Controller:** `scripts/lua/ui/<name>.lua`. Lua code that gives the view its data and says what
+  its controls do.
+- **Stylesheet:** `assets/screens/style.css`. A small CSS that gives every view the pixel-holo
+  look.
 
-The main menu (`main_menu`), SETTINGS (`settings`), GRAPHICS (`graphics_settings`) and the HUD
-over a run (`hud`) are made this way. The other screens are still drawn by C++ in
-`src/game/UI`. The TAB loadout and the item cards stay C++ for good: they are drag and drop.
+No screen draws anything itself. The game turns the view file into a scene graph once, then lays
+it out, styles it and draws it every frame.
 
-Saving a layout shows the change in the running game within half a second. Saving a script
-needs **F5**, which runs every script again and reopens the screen. Problems go to the log and
-the console (F12):
+Views so far:
 
-- a file that can't be read: the last version that worked stays on screen
-- an unknown attribute
-- an action no function handles, or a function no control sends
-- a binding the data doesn't have
+| View | What it is |
+|---|---|
+| `main_menu` | the title screen |
+| `settings` | SETTINGS |
+| `graphics_settings` | GRAPHICS |
+| `save_files` | SAVE FILES |
+| `run_slots` | a save file's run slots, and its name |
+| `pilot_select` | choosing who flies |
+| `collection` | COLLECTION, with a pilot's file over it |
+| `hud` | the HUD over a run |
 
-A screen whose layout has never worked shows a red line in the middle of the window.
+Parts that views include (`<Include source="...">`): `pilot_portrait`, `pilot_ship`,
+`pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection) and
+`item_card`.
 
-## Layout files
+The record, the run report, the shop, pause, the loadout (TAB) and F1 are still drawn by C++ in
+`src/game/UI`, and are being moved over.
+
+**Live editing:**
+- Saving a view file or the stylesheet shows the change in the running game within half a
+  second.
+- Saving a controller needs **F5**, which runs every script again and makes every view anew.
+
+**Problems** go to the log and the console (F12):
+- A file that can't be read keeps the last version that worked, and the log names the line.
+- Also logged: an unknown element, attribute or CSS property, and an `onAction="#name"` that the
+  controller has no function for.
+
+## View files
 
 ```xml
-<screen name="settings">
-  <panel anchor="center" w="600" h="300">
-    <title>SETTINGS</title>
-    <rule/>
-    <row h="32" cols="130 * 56">
-      <text font="label" color="label">VOLUME</text>
-      <slider value="volume" min="0" max="1" step="0.05" action="volume"/>
-      <text font="number" align="right">{volume_percent}%</text>
-    </row>
-    <row h="40">
-      <button action="graphics" style="secondary">GRAPHICS</button>
-      <button action="back">BACK</button>
-    </row>
-  </panel>
-</screen>
+<StackPane>
+  <VBox styleClass="panel" prefWidth="600">
+    <Label text="SETTINGS" styleClass="title"/>
+    <HBox styleClass="row">
+      <Label text="VOLUME" styleClass="field-label" prefWidth="130"/>
+      <Slider value="${volume}" min="0" max="1" blockIncrement="0.05" onAction="#volume" HBox.hgrow="ALWAYS"/>
+      <Label text="${volume_percent}%" font="number" alignment="CENTER_RIGHT" prefWidth="56"/>
+    </HBox>
+    <Button text="BACK" onAction="#back"/>
+  </VBox>
+</StackPane>
 ```
 
-A `<screen>` holds layers and panels. They are drawn in file order, so later ones are in
-front.
+The outermost node fills the window. Elements are kinds of node, and attributes set their
+properties. Three attributes do more:
+- `fx:id="name"` gives the controller the node as `self.name`.
+- `fx:controller="name"` on the outermost node names the controller. Without it, the view's
+  own name is used.
+- `styleClass="a b"` adds style classes for the stylesheet.
 
-- **`<layer>`**: the whole window, taking no input. Its elements are placed freely (see Placed
-  elements). Set `background="true"` to put it behind every other window.
-- **`<panel>`**: a box in the pixel-holo look. Its content is rows, from top to bottom.
+FXML's `<children>` wrapper is accepted, and so is the text of a node written between its tags:
+`<Label>WAVE</Label>`.
 
-What a panel holds, top to bottom:
+### Panes
 
-| Element | What it is |
+Every node has a preferred size: its content plus padding, or `prefWidth` / `prefHeight`. That
+size is kept between `minWidth` and `maxWidth` (and the height equivalents). The pane a node is
+in decides where the node goes and how big it is.
+
+| Pane | Lays out its children |
 |---|---|
-| `<row h="32" cols="130 * 56">` | One row of cells, filled from left to right by its children. In `cols`, a number is a fixed width and `*` takes an equal share of what is left. Without `cols`, the row has as many equal cells as children. |
-| `<list bind="lines">` | Its rows, once for every item of a Lua list (see Lists). |
-| `<rule/>` | A thin line across. |
-| `<spacer h="12"/>` | Empty height. |
-| any cell element | A row of its own, as wide as the panel. |
+| `StackPane` | on top of each other, each at its preferred size. Placed by the pane's `alignment` (default `CENTER`) or the child's `StackPane.alignment`, inside the child's `StackPane.margin`. A child with `maxWidth="Infinity"` (or `maxHeight`) is stretched. |
+| `VBox` | one under another, `spacing` apart. Each is stretched across unless its `maxWidth` stops it (`USE_PREF_SIZE` keeps its preferred width). Height left over goes to children with `VBox.vgrow="ALWAYS"`, or the pane's `alignment` places them. |
+| `HBox` | side by side. Width left over goes to `HBox.hgrow="ALWAYS"`, and each child is stretched to the pane's height (`fillHeight`). `alignment="BASELINE_LEFT"` (or `_CENTER`, `_RIGHT`) lines up the children's text on one baseline, whatever their fonts. |
+| `Pane` | where their `layoutX` / `layoutY` say, at their preferred size. |
+| `AnchorPane` | at `AnchorPane.topAnchor` / `leftAnchor` / `rightAnchor` / `bottomAnchor` from its edges. Anchored on both sides, a child is stretched between them. |
+| `TilePane` | in rows of equal tiles (`prefTileWidth` / `prefTileHeight`, else the biggest child's size), `hgap` / `vgap` apart, wrapping. `fillWidth="true"` stretches the tiles to fill each row, and each grows as much taller as it grows wider. |
+| `ScrollPane` | one child, scrolled with the mouse wheel. A bar on its right shows where, when there is more than fits. |
+| `Include` | another view file's nodes, `source="pilot_stats"`, in its place. What the `<Include>` itself sets (`fx:id`, `prefWidth`, `HBox.hgrow`, bindings, handlers) goes onto the included file's outermost node. Its bindings read the including view's model, and its handlers call the including view's controller. Saving the included file remakes every view that includes it. |
+| `Repeat` | its children once per item of a list, `items="${list}"`. In the pane around it, the copies are laid out as if written there one after another. Inside a copy, `${name}` is looked up in its item first, then in the model. |
 
-Cell elements:
+`Region` is an empty box: a background, a rule, or a gap.
 
-| Element | What it shows | Its usual `h` |
-|---|---|---|
-| `<text>VOLUME</text>` | A line of text. | 20 |
-| `<title>SETTINGS</title>` | A text in `font="number-large"`, `color="cyan"`, `halo="true"`. | 34 |
-| `<button action="back">BACK</button>` | A button. | 40 |
-| `<slider value="volume" min="0" max="1" step="0.05" action="volume"/>` | A slider. | 32 |
-| `<checkbox value="on" action="toggle"/>` | A switch. | 32 |
-| `<combo options="names" value="picked" action="pick"/>` | A drop-down list. `options` is a Lua list of texts and `value` is the picked option's number, counting from 1. | 32 |
-| `<skip count="2"/>` | Empty cells (only in a row). | |
+### Controls
 
-### Placed elements
-
-A layer's elements are placed by `anchor`, `pivot`, `x` and `y` (see Placing) in the box they
-are in: the window, a `<box>`, or a stack's slot.
-
-| Element | What it is |
+| Control | What it is |
 |---|---|
-| `<box w="240" h="28" fill="backing">` | A rectangle, filled or not. Its elements are placed in it, so `anchor="top-right"` inside it means its top-right corner. |
-| `<text>` | Without `w`, a point text: it sits at its point, `y` is its baseline, and `align` says which end of the text, or its middle, is there. With `w` and `h`, it is laid out in that box like a panel's text. `back="backing"` puts a strip behind it. |
-| `<rect w="240" h="2" color="rule"/>` | A filled rectangle. |
-| `<frame w="48" h="48" color="cyan" fill="slot-fill"/>` | A box in the look: stepped corners (`corner`, 2), a border (`thickness`, 2) in `color`, and `fill` inside. |
-| `<dashed w="48" h="48"/>` | A dashed outline, the look of an empty slot. |
-| `<sprite w="38" h="38" image="icon"/>` | A picture the game put in the data, as big as fits its box at a whole-number scale. `color` tints it. |
-| `<bar w="240" h="4" value="mana"/>` | A fraction from 0 to 1. `style` is `ticks` (the default), `cells` (`count` of them, 10 by default) or `fill` (one strip). `color` is the lit part and `off` the rest. |
-| `<keycap y="8">{key}</keycap>` | A key's name in a small filled box. `y` is its middle line. `fill` defaults to `panel-border`. |
-| `<stack>` | Its elements one after another. `direction="row"` (the default) puts them across: each element's width is measured, and `align` says whether `x` is the row's start, middle or end. `direction="column"` puts them down: each element takes its `h`. The room after an element is its `gap`, else the stack's `spacing`. An element's own `x` and `y` move it within its slot. |
-| `<list bind="turrets" dx="56">` | Its elements once for every item, each item moved by `dx` and `dy` from the one before, in the list's own box. In a stack, the items simply flow. |
+| `Label` | `text`. `wrapText="true"` breaks it into lines. |
+| `Button` | `text`. Sends `onAction` when clicked. |
+| `ToggleButton`, `CheckBox` | `selected`. Sends `onAction` with the new `event.value`. |
+| `Slider` | `value` between `min` and `max`, snapped to `blockIncrement`. Sends `onAction` as it is dragged (drag the handle). |
+| `ComboBox` | `items` (a list of texts, or `"A, B"`) and `value` (the picked item's number, from 1). Sends `onAction` when a new item is picked. |
+| `ImageView` | `image`: a picture's number the game put in the model, or a sprite's name. Drawn as big as fits at a whole-number scale (`imageScale` sets the largest). |
+| `TextField` | `text` to type into (click it first), at most `maxLength` letters. Enter sends `onAction` with the text as `event.value`; Escape or a click elsewhere stops typing. While it is typed into, the game gets no keys. |
+| `Bar` | `value` from 0 to 1. `barStyle` is `ticks` (the default), `cells` (`cells` of them), `fill`, `blocks` (flat cells) or `blocks-left` (flat cells lit from the right end). `markColor` is the lit part, `offColor` the rest. |
+| `KeyCap` | a key's name in a small filled box. |
+| `Canvas` | drawn by its controller's `onDraw` function every frame (see Drawing on a canvas). |
 
-### Attributes
+Any node can have a `tooltip="..."`: it shows by the mouse once the mouse has rested on the node,
+or on something inside it, for a moment.
 
-| Attribute | On | Values |
+### Properties
+
+Any property can be set three ways:
+- in the view file;
+- in the stylesheet, under its CSS name;
+- from Lua, under its Lua name (snake_case).
+
+A value set in the view file, by a binding or from Lua beats the stylesheet.
+
+| View file | Stylesheet | What it is |
 |---|---|---|
-| `if` | any element | A binding, such as `if="left"` or `if="!busy"`. While it is false or nil, the element is left out. In a row it takes no cell either, so leave a `<skip/>` where the space should stay. |
-| `anchor`, `pivot` | panel, placed elements | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` |
-| `x`, `y` | panel, placed elements | Pixels from the anchor point, or a binding. For a point text, `y` is its baseline. |
-| `w`, `h` | panel, placed elements | Pixels, or a binding. A panel needs `w`, and its `h` defaults to `auto`, the height of its rows (see Placing). |
-| `h` | row, spacer, cell | Pixels. |
-| `look` | panel | `glass` (dithered, the default), `solid`, `none` (no frame) |
-| `font` | text, title | `body` (the default), `small`, `label`, `label-bold`, `number`, `number-large`, `title`, `mono` |
-| `color`, `fill`, `off`, `back` | see each element | `text` (the default), `text-dim`, `label`, `cyan`, `cyan-mid`, `cyan-deep`, `ink`, `better`, `worse`, `warn`, `rule`, `backing`, `clear`, `white`... (the palette in `src/game/UI/UiDraw.h`, written in kebab-case), `#rrggbb` / `#rrggbbaa`, or a binding to one of those (`color="{hull_color}"`). |
-| `halo` | text, title | `true` gives the glowing outline. It can be a binding. |
-| `align` | text, title | `left`, `center`, `right` |
-| `style` | button | `primary` (the default), `secondary`, `danger`, `tab`, `tab-active` |
-| `enabled` | button | A binding. The button is greyed out while it is false. |
-| `action` | button, slider, checkbox, combo | The name of the script's function that handles it. |
-| `arg` | button, slider, checkbox, combo | Sent along with the action. If it is a single binding (`arg="{left.key}"`), the value itself is sent. Otherwise the text is sent with its bindings filled in. |
-| `value`, `options` | slider, checkbox, combo | A binding. |
-| `min`, `max`, `step` | slider | A number or a binding. |
-| `popup-w`, `popup-h`, `item-h` | combo | The open list's size. The defaults are 400, 220 and 26. |
-| `cols` | row | See above. |
-| `bind` | list | A binding to a Lua list. |
-| `count` | skip, bar | How many cells. |
-| `style` | bar | `ticks`, `cells`, `fill` |
-| `image` | sprite | A binding to the picture's number. |
-| `direction`, `spacing` | stack | `row` or `column`, and the room between its elements. |
-| `gap` | placed elements | The room after it in a stack. |
-| `dx`, `dy` | list on a layer | How far each item is from the one before. |
-| `corner`, `thickness` | frame, dashed | The corner steps and the border. |
+| `visible`, `managed` | | Hidden; `managed="false"` also takes no space (a hidden node takes none either). |
+| `disable` | | Greyed out, with everything in it (`:disabled`). |
+| `mouseTransparent` | | It, and what is in it, lets the mouse through to the game. |
+| `opacity` | `-fx-opacity` | 0 to 1, with everything in it. |
+| `prefWidth`, `prefHeight`, `minWidth`, `minHeight`, `maxWidth`, `maxHeight` | `-fx-pref-width`... | Pixels. `Infinity` lets a parent stretch it; `USE_PREF_SIZE` keeps it at its preferred size. |
+| `padding` | `-fx-padding` | `16`, `6 8` (top and bottom, then left and right) or `top right bottom left`. |
+| `spacing`, `hgap`, `vgap` | `-fx-spacing`... | Room between children. |
+| `alignment` | `-fx-alignment` | `TOP_LEFT`, `TOP_CENTER`, `CENTER`, `CENTER_LEFT`, `BOTTOM_RIGHT`, `BASELINE_LEFT`... (kebab case is fine in the stylesheet). For a pane, where its children go; for a label or button, where its text goes. |
+| `translateX`, `translateY` | `-fx-translate-x`... | Moves it, and what is in it, after layout. |
+| `StackPane.alignment`, `StackPane.margin`, `VBox.vgrow`, `HBox.hgrow`, `AnchorPane.*Anchor` | | Read by the pane it is in. `VBox.margin` / `HBox.margin` are the same as `margin`. |
+| `background` | `-fx-background-color` | A colour. |
+| `look` | `-ms-look` | `glass` (dithered, framed: the panels), `dashed` (an empty slot) or `none`. |
+| `borderColor`, `borderWidth` | `-fx-border-color`, `-fx-border-width` | Its frame. |
+| `cornerStep` | `-ms-corner-step` | Its top-left and bottom-right corners cut in two steps this big. |
+| `font` | `-fx-font` | `body`, `small`, `label`, `label-bold`, `number`, `number-large`, `title`, `mono`. |
+| `textFill` | `-fx-text-fill` | The text's colour. |
+| `halo` | `-ms-halo` | `true` gives the text its glowing outline. |
+| `wrapText` | `-fx-wrap-text` | |
+| `edgeColor`, `pressOffset` | `-ms-edge-color`, `-ms-press-offset` | A button's lit bottom edge, and how far its text sinks while it is pressed. |
+| `markColor`, `offColor`, `markSize` | `-ms-mark-color`... | A check box's tick, a slider's handle and fill, a combo box's arrow, a bar's lit and unlit parts. |
+| `tint`, `imageScale`, `imageBottom` | `-ms-tint`... | An image's colour, its largest scale, and whether it stands on its box's bottom. |
+| `clip` | `-ms-clip` | What is in it is cut at its edges. |
+
+Colours are the palette's names, written in kebab case:
+- `cyan`, `cyan-mid`, `cyan-deep`
+- `text`, `text-dim`, `label`
+- `panel-fill`, `panel-border`, `slot-fill`, `rule`
+- `better`, `worse`, `warn`
+- `backing`, `ink`, `white`, `transparent`
+
+`src/game/UI/UiDraw.h` has the full palette. You can also write `#rrggbb` or `#rrggbbaa`.
 
 ### Bindings
 
-`{name}` in a text, or `name` in an attribute that only takes data (`if`, `value`, `options`,
-`enabled`, `bind`), reads the screen's data:
+`${path}` in any attribute takes the value from the view's model, `self.model`:
+- `text="WAVE ${wave}"` fills a number into a text.
+- `visible="${!loadout_open}"` is true while `loadout_open` isn't.
+- `textFill="${hull_color}"` takes a colour's name.
+- `items="${options}"` takes a list.
+- `styleClass="pilot-tile ${state}"` sets the node's classes (its kind's class stays).
 
-- **Paths:** `{left.label}` is the key `label` of the table under `left`, and `{lines.1.label}`
-  is the first item's.
-- **Numbers** show as Lua writes them, but whole numbers lose the `.0` (`80.0` shows as `80`).
-- **nil** shows as nothing.
-- **Braces:** write `{{` and `}}` for literal braces.
+**Paths:** `${hull.fraction}` is the key `fraction` of the table under `hull`, and
+`${rows.1.name}` is the first row's.
 
-Only plain tables are read, without metatables or function calls. Reading data therefore costs
-next to nothing and never raises a Lua error.
+**Numbers** show as Lua writes them, but whole numbers lose the `.0`. **nil** shows as nothing,
+and makes a property fall back to the stylesheet.
 
-### Lists
+Bindings are read every frame, with raw table reads only: no Lua call and no metatable. The model
+must therefore be plain tables. A controller changes what is shown by changing its model, or by
+setting a node's properties directly.
 
-```xml
-<list bind="lines">
-  <row h="32" cols="120 *">
-    <text if="left" font="label" color="label">{left.label}</text>
-    <slider if="left" value="left.value" action="set" arg="{left.key}"/>
-    <skip if="!left" count="2"/>
-  </row>
-</list>
-```
-
-A list's rows are drawn once for every item of the Lua list that is a table. Inside the list, a
-name is looked up in the item first, then in the data. A control in a list sends its item along
-as `event.row`.
-
-### Placing
-
-A panel's `anchor` is the window's point it hangs from. Its `pivot`, which defaults to the
-anchor, is the panel's own point that sits there. `x` and `y` then move it.
-
-- `anchor="center"` alone centres the panel.
-- `anchor="center" pivot="top" y="-56"` puts its top edge 56 pixels above the window's middle.
-- `anchor="bottom-right" x="-16" y="-16"` keeps it 16 pixels from that corner.
-
-A panel is never bigger than the window minus 16 pixels.
-
-An `auto` height lays the rows out the way the game's panels always have: 16 pixels of padding
-above and below, and 8 pixels after every row, the last one included.
-
-A placed element works the same way in the box it is in: the window for a layer's own
-elements, else the `<box>` around it. A point text sits at its `anchor` point plus (`x`, `y`).
-`y` is the text's baseline, and `align` says which end of the text, or its middle, is at that
-point.
-
-## Scripts
+## Controllers
 
 ```lua
 -- scripts/lua/ui/settings.lua
-ui.screen("settings", {
-    -- each time the screen opens (optional)
-    open = function(screen) screen.confirming = nil end,
-    -- what the layout's bindings read (optional): a plain table of texts, numbers,
-    -- booleans and lists
-    data = function(screen)
-        return { volume = settings.volume, volume_percent = math.floor(settings.volume * 100 + 0.5) }
+local function refresh(self)
+    self.model.volume = settings.volume
+    self.model.volume_percent = math.floor(settings.volume * 100 + 0.5)
+end
+
+ui.controller("settings", {
+    initialize = refresh,                -- when the view is made
+    update = function(self, dt) end,     -- every frame (leave it out when nothing moves)
+    volume = function(self, event)       -- onAction="#volume"
+        settings.volume = event.value
+        refresh(self)
     end,
-    -- every frame (optional; leave it out when nothing moves)
-    update = function(screen, dt) end,
-    -- one function per action="..." in the layout
-    actions = {
-        volume = function(screen, event) settings.volume = event.value end,
-        back = function(screen, event) game.scene_manager:change_scene("main_menu") end,
-    },
+    back = function() game.scene_manager:change_scene("main_menu") end,
 })
 ```
 
-- `screen` is a table made new each time the screen opens, with `screen.name`. Keep the
-  screen's own state in it, such as a row waiting for "are you sure?".
-- `data` runs when the screen opens, after every action, and after `screen:refresh()`. It does
-  not run every frame, so menus cost nothing while they sit still. Call `screen:refresh()`
-  from `update` when something else changed what the data should show.
-- `event.action` is the action's name.
-- `event.value` is a control's new value: a number for a slider, true or false for a checkbox,
-  and the option's number for a combo.
-- `event.row` is the list item the control was in.
-- `event.arg` is its `arg`.
-- Actions run at the start of the next update, never while the UI draws. After one changes
-  the scene, the rest of that frame's presses are dropped.
+`self` is made new each time the view is made. It holds:
+- the controller's functions;
+- `self.model`, the table its bindings read;
+- `self.view`, its outermost node;
+- `self.name`;
+- a node for every `fx:id`.
 
-`screen.data` is the table the layout reads. In `update`, a script can add what it works out
-from what the game wrote there; the HUD does all of its work this way.
+Keep the screen's own state in `self`.
 
-A scene for the screen is registered in `Game.cpp` (the list of `SceneScreen`s). The scene's
-name is the screen's, so `game.scene_manager:change_scene("settings")` opens it.
+An event handler gets `(self, event)`:
+- `event.node`: the node it came from.
+- `event.value`: a slider's number, a check box's true or false, or a combo box's item number.
+- `event.item`: for a control inside a `Repeat`, the item of the list it was made for.
+- `event.x`, `event.y`: where the mouse was.
 
-### What the settings screens use
+Handlers run once the window's events are in: never while anything draws, and before the scene's
+update.
+
+Events a node can name a function for:
+- `onAction`
+- `onMouseEntered`, `onMouseExited`: as in JavaFX, the mouse is over a node while it is over
+  anything inside it, so a row's `onMouseEntered` comes once, wherever in the row the mouse goes.
+- `onMousePressed`, `onMouseReleased`, `onMouseClicked`
+- `onScroll`
+- `onDraw` (a `Canvas`)
+
+**Keys:** a controller's `key(self, name)` gets every key pressed while its view is shown
+(`"Escape"`, `"Enter"`, `"A"`, `"F3"`), unless a text field is being typed into. The view on top
+is asked first; returning `true` keeps the key from the views under it.
+
+A node in Lua:
+
+| Lua | What it does |
+|---|---|
+| `node.text = "READY"`, `node.visible = false`, `node.text_fill = "warn"` | Sets a property, by its Lua name. |
+| `node.value`, `node.selected`, `node.items`, `node.image` | The node's own fields. |
+| `node:add_class("lit")`, `node:remove_class(...)`, `node:toggle_class(name, on)`, `node:has_class(...)` | Style classes. |
+| `node:lookup("hull")` | The node with that `fx:id` inside it. |
+| `node.id`, `node.kind`, `node.x`, `node.y`, `node.width`, `node.height` | What it is and where it was laid out. |
+
+A node from a view that has closed, or was made again, raises an error when it is used.
+
+### Drawing on a canvas
+
+```lua
+draw_field = function(self, g, width, height)   -- onDraw="#draw_field"
+    g:rect(0, 0, width, height, "background")
+    g:text(10, height - 10, "NO ESCORT ASSIGNED", "label", "slot-border")
+end,
+```
+
+`g` draws in the canvas's own pixels, (0, 0) its top-left corner; what falls outside it is cut
+off. It is only good while `onDraw` runs.
+
+| Lua | What it draws |
+|---|---|
+| `g:rect(x, y, w, h, color)` | A filled box. |
+| `g:frame(x, y, w, h, border, fill [, step [, thickness]])` | A frame with stepped corners. |
+| `g:dashed(x, y, w, h, color [, thickness])` | A dashed outline. |
+| `g:text(x, baseline, text, font, color [, halo])` | Text standing on `baseline`. `g:text_width(text, font)` and `g:cap(font)` measure. |
+| `g:sprite(image, x, y, w, h, tint [, most [, bottom]])` | A picture (its number or a sprite's name) as big as fits at a whole-number scale, no bigger than `most`, standing on the box's bottom if `bottom`. |
+| `g:push_clip(x, y, w, h)` / `g:pop_clip(old)` | Cuts what follows to a box; `push_clip` returns what `pop_clip` puts back. |
+
+Colours are a palette name, `#rrggbbaa`, or a number `0xRRGGBBAA`, which is cheapest. To make
+numbers: `ui.color("cyan")`, `ui.rgba(r, g, b [, a])`, `ui.scale(color, by)` (brighter or
+darker), `ui.fade(color, by)` (alpha). `ui.hash(n)` is the same well-mixed number for the same
+`n` every time: noise that doesn't flicker.
+
+### Scenes
+
+A scene shows its view with `game.getUi().show(name)` when it starts, and hides it when it ends.
+A scene that is only a view is a `SceneScreen`, registered in `Game.cpp`; its name is the view's.
+So `game.scene_manager:change_scene("settings")` opens it.
+
+## Stylesheet
+
+`assets/screens/style.css` is a small part of CSS as JavaFX uses it:
+
+```css
+.button { -fx-font: label-bold; -fx-background-color: cyan; -fx-text-fill: ink; }
+.button.secondary:hover { -fx-background-color: cyan-deep; -fx-text-fill: text; }
+.hud-box Label { -fx-font: label; }
+```
+
+**Selectors:**
+- a node's kind (`Button`), `#id` and `.class`;
+- the pseudo-classes `:hover`, `:pressed`, `:disabled`, `:selected`, `:focused` and `:showing`
+  (a combo box whose list is open);
+- joined by spaces, meaning "inside";
+- a comma separates selectors that share a rule.
+
+Every control has its kind's class, as in JavaFX: `.button`, `.label`, `.check-box`, `.slider`,
+`.combo-box`, `.key-cap`, `.bar`.
+
+**Precedence:** the more specific rule wins (ids, then classes and pseudo-classes, then kinds),
+then the later one. A node's `style="..."` beats the stylesheet, and a value set in the view
+file, by a binding or from Lua beats that.
+
+## The HUD's readings
+
+Every frame, before the HUD controller's `update` runs, the game writes these into its
+`self.model` (`Ui::hudData`). `scripts/lua/ui/hud.lua` turns them into texts, colours and the
+wave readout's place.
+
+| Key | What it is |
+|---|---|
+| `screen_w`, `screen_h` | The window's size. |
+| `hull` | `present` (false without a ship), `dead`, `current`, `max`, `fraction` (0 to 1). |
+| `turrets` | One item per mount: `mounted`. A mounted one also has `manual` (aimed by hand), `icon` (its picture's number, for `<ImageView image>`), `mana` (0 to 1) and `recharge` (0 to 1 while it recharges, else 0). |
+| `backpack` | `carried` and `slots`. |
+| `abilities` | `name`, `key` (shortened, like `SHIFT`; nil without one), `readiness` (0 to 1), `remaining` (seconds until ready), `active` (seconds it still runs, 0 when it isn't running). |
+| `wave` | The wave number, 0 before the first. |
+| `wave_note` | `in 6s`, `shop open`, `no waves`; nil while a wave is on. |
+| `time` | Seconds survived. |
+| `news` | Items with `text` (`UNLOCKED spell: Arc Lance`), newest last. |
+| `score`, `scrap`, `kills`, `best` | Numbers. |
+| `loadout_open`, `loadout_right` | Whether TAB is open, and the loadout panel's right edge (0 while it isn't there). |
+| `message` | The last message (`Picked up Spark.`) for four seconds; nil otherwise. |
+
+## The menus' Lua
+
+Save files and run slots count from 1.
+
+| Lua | What it is |
+|---|---|
+| `saves.count`, `saves.slots` | How many save files there can be, and run slots in each. |
+| `saves.reload()` | Reads the save files again. |
+| `saves.file(i)` | nil, or `name`, `created`, `best_score`, `best_wave`, `runs_started`, `runs_lost`, `play_time` (seconds), `runs` (slots with a run). |
+| `saves.create(i)`, `saves.erase(i)` | A new save file there (written at once), or it moved into the backups folder with its runs. |
+| `saves.select(i)`, `saves.selected()` | The save file the menus are in (nil for none). |
+| `saves.rename(i, name)` | |
+| `saves.run(i, slot)` | nil, or `pilot` (its id), `pilot_name`, `saved_at`, `wave`, `score`, `time`. |
+| `saves.abandon(i, slot)` | Gives the run up: counted as abandoned, its slot emptied. |
+| `game.run_setup` | `pilot`, `profile`, `slot`, `resume`: what the next run is. |
+| `pilots.cards([i])` | Every pilot's card, locked or not in save file `i` (none: all unlocked). Its unlock rules run first. A card: `id`, `name`, `description`, `file_number`, `portrait` and `ship` (sprite names, or nil), `ship_tint`, `ship_name`, `ship_numbers` (`name`, `value`), `stats` (`name`, `percent`), `abilities` (`name`, `detail`, `key`), `kit`, `locked`, `locked_hint`. |
+| `collection.list([i])` | `pilots`, `turrets`, `spells`: lists of `name`, `state` (`locked`, `unlocked`, `found`) and `detail` (what unlocks it, or a pilot's description). A pilot also has `picture`, `tint` and `card`; a turret or spell `item`, for `item_card.xml`: `name`, `kind`, `line`, `fill`, `title_color`, `description`, `picture`, `stats` (`name`, `value`), and a turret's `spells` (`empty`, `line`, `fill`, `picture`). |
+
+`require("ui.parts.pilot_parts")` (`scripts/lua/ui/parts/pilot_parts.lua`) makes a card ready
+for the `pilot_*` parts (`prepare`) and draws their two canvases. Each script runs in an
+environment of its own, so code that controllers share goes in a module like this one; files in
+`scripts/lua/ui` itself are all run as controllers.
+
+## What the settings screens use
 
 | Lua | What it is |
 |---|---|
@@ -223,24 +343,3 @@ name is the screen's, so `game.scene_manager:change_scene("settings")` opens it.
 | `audio.play(name [, volume [, pitch_jitter]])` | A sound from `assets/sounds`. |
 
 Every change is saved to `settings.json` when the game closes.
-
-## The HUD's readings
-
-Every frame, before `update` runs, the game writes these into the HUD's `screen.data`
-(`Ui::hudData`). `scripts/lua/ui/hud.lua` turns them into texts, colours and positions.
-
-| Key | What it is |
-|---|---|
-| `screen_w`, `screen_h` | The window's size. |
-| `hull` | `present` (false without a ship), `dead`, `current`, `max`, `fraction` (0 to 1). |
-| `turrets` | One item per mount: `mounted`. A mounted one also has `manual` (aimed by hand), `icon` (its picture's number, for `<sprite image>`), `mana` (0 to 1) and `recharge` (0 to 1 while it recharges, else 0). |
-| `backpack` | `carried` and `slots`. |
-| `abilities` | `name`, `key` (shortened, like `SHIFT`; nil without one), `readiness` (0 to 1), `remaining` (seconds until ready), `active` (seconds it still runs, 0 when it isn't running). |
-| `wave` | The wave number, 0 before the first. |
-| `wave_note` | `in 6s`, `shop open`, `no waves`; nil while a wave is on. |
-| `time` | Seconds survived. |
-| `news` | Items with `text` (`UNLOCKED spell: Arc Lance`), newest last. |
-| `score`, `scrap`, `kills`, `best` | Numbers. |
-| `loadout_open`, `loadout_right` | Whether TAB is open, and the loadout panel's right edge (0 while it isn't there). |
-| `message` | The last message (`Picked up Spark.`) for four seconds; nil otherwise. |
-

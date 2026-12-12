@@ -1,0 +1,169 @@
+/* The UI's look, "pixel holo" (UI_SCREENS.md, Stylesheet): dark dithered glass, stepped
+   corners, cyan for what can be used. Colours are the palette's names (cyan, cyan-mid,
+   panel-border... from src/game/UI/UiDraw.h) or #rrggbb / #rrggbbaa. Fonts: body, small,
+   label, label-bold, number, number-large, title, mono. Saving this file restyles the
+   running game. */
+
+/* ---- panels and their parts ---- */
+
+.panel {
+    -ms-look: glass;
+    -fx-background-color: panel-fill;
+    -fx-border-color: panel-border;
+    -fx-border-width: 2;
+    -ms-corner-step: 4;
+    -fx-padding: 16;
+    -fx-spacing: 8;
+}
+.title { -fx-font: number-large; -fx-text-fill: cyan; -ms-halo: true; -fx-pref-height: 34; }
+.rule { -fx-background-color: rule; -fx-pref-height: 2; }
+.field-label { -fx-font: label; -fx-text-fill: label; }
+.column-title { -fx-font: label; -fx-text-fill: cyan-mid; }
+.note { -fx-font: small; -fx-text-fill: text-dim; }
+.row { -fx-spacing: 8; -fx-alignment: center-left; -fx-pref-height: 32; -fx-fill-height: false; }
+
+/* ---- buttons: primary (cyan, standing on a lit edge), secondary, danger, tabs ---- */
+
+.button {
+    -fx-font: label-bold;
+    -fx-pref-height: 40;
+    -fx-padding: 0 16;
+    -ms-corner-step: 2;
+    -fx-border-width: 2;
+    -fx-border-color: cyan;
+    -fx-background-color: cyan;
+    -fx-text-fill: ink;
+    -ms-edge-color: cyan-mid;
+}
+.button:hover { -fx-border-color: #c8faff; -fx-background-color: #c8faff; }
+.button:pressed { -fx-border-color: cyan-mid; -fx-background-color: cyan-mid; -ms-edge-color: transparent; -ms-press-offset: 1; }
+
+.button.secondary { -fx-border-color: cyan-mid; -fx-background-color: slot-fill; -fx-text-fill: cyan; -ms-edge-color: transparent; }
+.button.secondary:hover { -fx-border-color: cyan; -fx-background-color: cyan-deep; -fx-text-fill: text; }
+.button.secondary:pressed { -fx-border-color: cyan; -fx-background-color: cyan-deep; -fx-text-fill: text; }
+
+.button.danger { -fx-border-color: worse; -fx-background-color: slot-fill; -fx-text-fill: worse; -ms-edge-color: transparent; }
+.button.danger:hover, .button.danger:pressed { -fx-border-color: worse; -fx-background-color: #300c16; -fx-text-fill: worse; }
+
+.button.tab { -fx-border-color: rule; -fx-background-color: slot-fill; -fx-text-fill: label; -ms-edge-color: transparent; }
+.button.tab:hover { -fx-border-color: cyan-mid; -fx-background-color: cyan-deep; -fx-text-fill: text; }
+.button.tab-active { -fx-border-color: cyan; -fx-background-color: cyan-deep; -fx-text-fill: text; -ms-edge-color: transparent; }
+
+.button:disabled { -fx-border-color: rule; -fx-background-color: slot-fill; -fx-text-fill: label; -ms-edge-color: transparent; }
+
+/* ---- other controls ---- */
+
+.check-box { -fx-border-color: panel-border; -fx-background-color: slot-fill; -fx-border-width: 2; -ms-mark-color: cyan; -ms-mark-size: 16; }
+.check-box:hover { -fx-background-color: cyan-deep; }
+
+.slider { -ms-off-color: bar-off; -fx-background-color: cyan-mid; -ms-mark-color: cyan; -ms-mark-size: 10; -fx-pref-height: 18; }
+.slider:hover { -ms-mark-color: white; }
+.slider:pressed { -ms-mark-color: cyan-mid; }
+
+.combo-box {
+    -fx-background-color: slot-fill;
+    -fx-border-color: panel-border;
+    -fx-border-width: 2;
+    -ms-mark-color: cyan;
+    -fx-font: body;
+    -fx-text-fill: text;
+    -fx-padding: 0 8;
+    -fx-pref-height: 26;
+}
+.combo-box:hover, .combo-box:showing { -fx-background-color: cyan-deep; }
+
+.key-cap { -fx-font: label; -fx-background-color: panel-border; -fx-text-fill: text; }
+.key-cap.accent { -fx-font: label-bold; -fx-background-color: cyan-deep; -fx-text-fill: cyan; }
+
+.bar { -ms-mark-color: cyan; -ms-off-color: bar-off; }
+
+/* ---- the HUD over a run ---- */
+
+.hud-box { -fx-background-color: backing; -fx-padding: 8; -fx-spacing: 8; }
+.hud-label { -fx-font: label; -fx-text-fill: label; }
+.hint { -fx-font: small; -fx-text-fill: label; }
+.tile { -fx-background-color: slot-fill; -fx-border-width: 2; -ms-corner-step: 2; }
+.empty-slot { -ms-look: dashed; -fx-border-color: slot-empty; -fx-border-width: 2; }
+.tag { -fx-font: label-bold; -fx-alignment: center; }
+.news { -fx-background-color: backing; -fx-padding: 6 8; -fx-font: body; -fx-alignment: center; }
+.total-rule { -fx-background-color: #0c1f26; -fx-pref-height: 2; }
+
+/* ---- the menus' lists: save files, run slots ---- */
+
+.list-row { -fx-spacing: 8; -fx-alignment: center-left; -fx-pref-height: 44; -fx-fill-height: false; }
+.slot-number { -fx-font: number-large; -fx-text-fill: label; }
+.slot-number.filled { -fx-text-fill: cyan; }
+.slot-title { -fx-font: body; -fx-text-fill: text; }
+.slot-title.empty { -fx-text-fill: label; }
+.slot-title.confirm { -fx-text-fill: worse; }
+.slot-detail { -fx-font: small; -fx-text-fill: text-dim; }
+.slot-detail.empty, .slot-detail.confirm { -fx-text-fill: label; }
+.slot-saved { -fx-font: small; -fx-text-fill: label; }
+.text-field {
+    -fx-background-color: slot-fill;
+    -fx-border-color: panel-border;
+    -fx-border-width: 2;
+    -fx-font: number;
+    -fx-text-fill: text;
+    -fx-padding: 0 8;
+    -ms-mark-color: cyan;
+}
+.text-field:hover { -fx-border-color: cyan-mid; }
+.text-field:focused { -fx-border-color: cyan; -fx-background-color: cyan-deep; }
+
+/* ---- the pilot screen and a pilot's file: parts with a lit notch before their titles ---- */
+
+.section { -fx-background-color: slot-fill; -fx-border-color: rule; -fx-border-width: 2; -ms-corner-step: 4; }
+.section-head { -fx-pref-height: 28; -fx-padding: 0 12; -fx-spacing: 6; -fx-alignment: center-left; -fx-fill-height: false; }
+.section-notch { -fx-background-color: cyan-mid; -fx-pref-width: 4; -fx-pref-height: 10; }
+.section-title { -fx-font: label; -fx-text-fill: label; }
+.section-note { -fx-font: label; -fx-text-fill: slot-border; }
+.section-rule { -fx-background-color: rule; -fx-pref-height: 2; }
+.section-name { -fx-font: number-large; -fx-text-fill: text; -ms-halo: true; }
+.section-name.pilot { -fx-text-fill: cyan; }
+.section-name.locked { -fx-text-fill: label; }
+.heading { -fx-font: label; -fx-text-fill: label; }
+.warn-note { -fx-font: small; -fx-text-fill: warn; }
+
+.pilot-tile { -fx-background-color: panel-fill; -fx-border-color: slot-border; -fx-border-width: 2; -ms-corner-step: 2; -fx-padding: 4 4 2 4; }
+.pilot-tile.locked { -fx-border-color: rule; }
+.pilot-tile:hover { -fx-border-color: cyan-mid; }
+.pilot-tile.selected { -fx-border-color: cyan; -fx-background-color: cyan-deep; }
+.pilot-tile-name { -fx-font: label; -fx-text-fill: label; -fx-alignment: center; -fx-pref-height: 20; }
+.pilot-tile.locked .pilot-tile-name { -fx-text-fill: slot-border; }
+.pilot-tile.selected .pilot-tile-name { -fx-text-fill: cyan; }
+
+.stat-name { -fx-font: label; -fx-text-fill: text; }
+.stat-name.same { -fx-text-fill: label; }
+.stat-bar { -ms-bar-style: blocks; -ms-cells: 10; -ms-off-color: bar-off; -ms-mark-color: better; -fx-pref-height: 10; }
+.stat-bar.worse { -ms-bar-style: blocks-left; -ms-mark-color: worse; }
+.stat-middle { -fx-background-color: label; -fx-pref-width: 2; -fx-pref-height: 16; }
+.stat-value { -fx-font: number; -fx-text-fill: label; -fx-alignment: center-right; }
+.stat-value.better { -fx-text-fill: better; }
+.stat-value.worse { -fx-text-fill: worse; }
+
+.backdrop { -fx-background-color: #020408d2; }
+
+/* ---- the collection ---- */
+
+.entry-icon { -fx-background-color: slot-fill; -fx-border-color: cyan-mid; -fx-border-width: 2; -fx-padding: 4; }
+.entry-icon.locked { -ms-look: dashed; -fx-border-color: slot-empty; -fx-background-color: transparent; }
+.entry-name { -fx-font: body; -fx-text-fill: text-dim; }
+.entry-name.found { -fx-text-fill: text; }
+.entry-name.locked { -fx-text-fill: label; }
+.entry-state { -fx-font: label; -fx-text-fill: label; -fx-alignment: center-right; }
+.entry-state.found { -fx-text-fill: better; }
+.entry-state.locked { -fx-text-fill: warn; }
+
+/* ---- an item's card (item_card.xml): its kind's colour around it ---- */
+
+.item-card { -ms-look: glass; -fx-background-color: panel-fill; -fx-border-width: 2; -ms-corner-step: 4; -fx-padding: 14; -fx-spacing: 0; -fx-pref-width: 272; }
+.card-icon { -fx-border-width: 2; -fx-padding: 4; -fx-pref-width: 40; -fx-pref-height: 40; }
+.card-name { -fx-font: number-large; }
+.card-description { -fx-font: small; -fx-text-fill: text-dim; -fx-wrap-text: true; }
+.card-stat { -fx-pref-height: 20; -fx-alignment: center-left; -fx-fill-height: false; }
+.card-kind { -fx-font: label; -fx-text-fill: label; }
+.card-stat-name { -fx-font: label; -fx-text-fill: label; }
+.card-stat-value { -fx-font: number; -fx-text-fill: text; -fx-alignment: center-right; }
+.card-spell { -fx-border-width: 1; -fx-padding: 3; -fx-pref-width: 28; -fx-pref-height: 28; }
+.card-spell.empty { -ms-look: dashed; -fx-border-color: slot-empty; -fx-border-width: 2; }

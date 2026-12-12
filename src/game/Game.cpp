@@ -13,11 +13,7 @@
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/SceneLogic/Catalog.h"
-#include "game/SceneLogic/Scenes/SceneCollection.h"
 #include "game/SceneLogic/Scenes/SceneRecord.h"
-#include "game/SceneLogic/Scenes/ScenePilotSelect.h"
-#include "game/SceneLogic/Scenes/SceneRunSlots.h"
-#include "game/SceneLogic/Scenes/SceneSaveFiles.h"
 #include "game/SceneLogic/Scenes/SceneScreen.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/UI/Ui.h"
@@ -97,6 +93,9 @@ namespace ms {
         collisionDetector.useBackend(settings->collision.backend);
 
         scripting::lua_bind(scripts.state(), *this);
+        // the views' controllers run in the same state, and find sprites by name in the assets
+        ui->setLua(scripts.state());
+        ui->setPictures([this](const std::string_view name) { return assetManager.findSprite(name); });
 #ifndef NDEBUG
         // node models for Groot (debug builds only), in the cache folder
         if (!saveDirs.cache.empty()) behaviorTrees.writeNodeModels(saveDirs.cache / "models.xml");
@@ -117,13 +116,9 @@ namespace ms {
         content::DefinitionLoader{scripts, assetManager}.loadScreens();
         profiles.load();
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
-        sceneManager.addScene<scene_logic::scenes::ScenePilotSelect>(*this, "pilot_select");
-        sceneManager.addScene<scene_logic::scenes::SceneSaveFiles>(*this, "save_files");
-        sceneManager.addScene<scene_logic::scenes::SceneRunSlots>(*this, "run_slots");
-        sceneManager.addScene<scene_logic::scenes::SceneCollection>(*this, "collection");
         sceneManager.addScene<scene_logic::scenes::SceneRecord>(*this, "record");
-        // screens that are only a layout (assets/screens) and a script (scripts/lua/ui)
-        for (const char* screen : {"main_menu", "settings", "graphics_settings"}) {
+        // scenes that are only a view (assets/screens) and its controller (scripts/lua/ui)
+        for (const char* screen : {"main_menu", "settings", "graphics_settings", "save_files", "run_slots", "pilot_select", "collection"}) {
             sceneManager.addScene<scene_logic::scenes::SceneScreen>(*this, screen);
         }
         sceneManager.changeScene("main_menu");
@@ -216,7 +211,10 @@ namespace ms {
         ui->beginInput();
         while (auto event = mainWindow.pollEvent()) {
             if (handleGlobalKey(*event)) continue;
-            if (!consoleTakes(*event)) events.publish(*event);
+            // while a text field is typed into, the keys are the UI's only
+            const bool typing = ui->takesKeyboard() && (event->is<sf::Event::KeyPressed>() || event->is<sf::Event::KeyReleased>() ||
+                                                         event->is<sf::Event::TextEntered>());
+            if (!consoleTakes(*event) && !typing) events.publish(*event);
             ui->handle(*event);
         }
         ui->endInput();

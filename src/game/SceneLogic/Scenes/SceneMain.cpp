@@ -31,7 +31,7 @@
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/Saves/RunState.h"
 #include "game/SceneLogic/Saves/Stats.h"
-#include "game/SceneLogic/Scenes/ScenePilotSelect.h"
+#include "game/SceneLogic/PilotCards.h"
 #include "engine/nuklear_config.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/Enemy.h"
@@ -84,8 +84,7 @@ namespace ms::scene_logic::scenes {
           catalog(game.getCatalog()),
           factory(game, world, catalog),
           waves(game, *world, catalog, factory),
-          icons(game),
-          hud(game.getScripts(), "hud") {
+          icons(game) {
         registerSystems();
         installSpawners();
         shop.setCatalog(catalog.getShopItems());
@@ -229,7 +228,7 @@ namespace ms::scene_logic::scenes {
         game.getRenderPipeline().clearScreenEffects();
         game.startPostEffects();
         simulation.reset();
-        hud.open();
+        hud = game.getUi().show("hud");
         state = State::Playing;
         stats = {};
         newBestScore = false;
@@ -724,7 +723,8 @@ namespace ms::scene_logic::scenes {
             (void)game.getProfiles().save(runProfile);
         }
         connections.clear();
-        hud.close();
+        game.getUi().hide(hud);
+        hud = 0;
         world->clear();
         // the run's entities are all gone, and so are their ecs:state tables
         game.getScripts().forgetEntityState([](engine::ecs::Entity) { return false; });
@@ -768,7 +768,6 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::update(const float elapsedTime) {
-        frameSeconds = elapsedTime;
         runPendingAction();
         // "Main menu" switched scenes: this scene is torn down, draw nothing more
         if (game.getSceneManager().getCurrentScene() != this) return;
@@ -1152,8 +1151,8 @@ namespace ms::scene_logic::scenes {
             wave += 1;
             waveNote = std::format("in {:.0f}s", std::ceil(director.pauseRemaining()));
         }
-        // the HUD: the readings into its data, then its script, then its layout
-        hud.reopenIfRedefined();
+        // the HUD: the run's readings into its view's model (its controller and layout run
+        // in the stage's pulse, at the end of the frame)
         ui.hudData({.hull = hull,
                     .stats = stats,
                     .inventory = inventory,
@@ -1164,9 +1163,7 @@ namespace ms::scene_logic::scenes {
                     .bestScore = bestScore,
                     .scrap = scrap,
                     .loadoutOpen = loadoutOpen && playing},
-                   hud.getData());
-        hud.update(frameSeconds, [this] { return game.getSceneManager().getCurrentScene() == this; });
-        hud.draw(ui);
+                   ui.model(hud));
 
         // the loadout takes the mouse only while playing (and not while typing in the
         // console), and never through the shop

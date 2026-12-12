@@ -1,0 +1,27 @@
+<!-- SAVE FILES: the five places a save file can be in, each opened, started, or deleted
+     (after a YES). Controller: scripts/lua/ui/save_files.lua. -->
+<StackPane fx:controller="save_files">
+  <VBox styleClass="panel" prefWidth="620">
+    <Label text="SAVE FILES" styleClass="title"/>
+    <Repeat items="${files}">
+      <Region styleClass="rule"/>
+      <HBox styleClass="list-row">
+        <Label text="${number}" styleClass="slot-number ${number_style}" prefWidth="28"/>
+        <VBox spacing="4" HBox.hgrow="ALWAYS" prefWidth="0">
+          <Label text="${title}" styleClass="slot-title ${state}"/>
+          <Label text="${detail}" styleClass="slot-detail ${state}"/>
+        </VBox>
+        <Button text="NEW" visible="${empty}" onAction="#create" prefWidth="104"/>
+        <Region visible="${empty}" prefWidth="104"/>
+        <Button text="OPEN" visible="${filled}" onAction="#open" prefWidth="104"/>
+        <Button text="DELETE" styleClass="danger" visible="${filled}" onAction="#delete" prefWidth="104"/>
+        <Button text="YES" styleClass="danger" visible="${confirming}" onAction="#confirm" prefWidth="104"/>
+        <Button text="NO" styleClass="secondary" visible="${confirming}" onAction="#cancel" prefWidth="104"/>
+      </HBox>
+    </Repeat>
+    <Region styleClass="rule"/>
+    <HBox alignment="CENTER">
+      <Button text="BACK" styleClass="secondary" onAction="#back" prefWidth="160"/>
+    </HBox>
+  </VBox>
+</StackPane>

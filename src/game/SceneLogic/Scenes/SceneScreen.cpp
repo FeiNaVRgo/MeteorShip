@@ -3,12 +3,15 @@
 #include <utility>
 
 #include "game/Game.h"
+#include "game/UI/Ui.h"
 
 namespace ms::scene_logic::scenes {
-    SceneScreen::SceneScreen(Game& game, std::string name) : SceneBase(game, name), screen(game.getScripts(), std::move(name)) {}
+    SceneScreen::SceneScreen(Game& game, std::string name) : SceneBase(game, std::move(name)) {}
 
-    void SceneScreen::update(const float elapsedTime) {
-        SceneBase::update(elapsedTime);
-        screen.update(elapsedTime, [this] { return game.getSceneManager().getCurrentScene() == this; });
+    void SceneScreen::init() { view = game.getUi().show(getName()); }
+
+    void SceneScreen::destroy() {
+        game.getUi().hide(view);
+        view = 0;
     }
 }
