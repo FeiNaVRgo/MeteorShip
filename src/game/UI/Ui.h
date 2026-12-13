@@ -8,8 +8,8 @@
 // draws it all. Ui owns Nuklear and its fonts, the look ("pixel holo", UiDraw.h) and the
 // console.
 //
-// What is still drawn in C++: Ui.cpp (frames, fonts, building blocks, console) and
-// UiDebug.cpp (F1). UiHudData.cpp writes the HUD's and item cards' models.
+// Every screen is a view; Ui.cpp keeps the fonts, the console (F12, an engine tool) and the
+// layer the views are drawn in. UiHudData.cpp writes the HUD's and item cards' models.
 //
 // Ui is also the stage the views are shown on (UI_SCREENS.md): screens made of a view file
 // and a Lua controller, kept in a scene graph (UI/Graph), are shown, fed the mouse and
@@ -115,8 +115,6 @@ namespace ms::ui {
         // a line under the HUD ("Moved Spark."), shown for a few seconds
         void showMessage(std::string message);
 
-        // F1: the chunk tags (behind everything), the numbers and the chunk map
-        void debugOverlay(const DebugView& numbers, std::span<const ChunkLabel> labels, const ChunkMapView& map);
 
         // the mouse is over a view, or drags something: the game doesn't fire through it
         [[nodiscard]] bool capturesPointer(sf::Vector2f position) const override;
@@ -134,8 +132,6 @@ namespace ms::ui {
             draw::Font mono;        // Nuklear's own: console and F1 columns
         };
 
-        enum class Look { Glass, Solid, None };
-        enum class ButtonStyle { Primary, Secondary, Danger, Tab, TabActive };
 
         sf::RenderWindow& window;
         Fonts fonts;
@@ -156,45 +152,17 @@ namespace ms::ui {
         mutable std::map<std::string, engine::graphics::AnimatedSprite, std::less<>> namedPictures;
         std::string message;
         float messageAge = 1e9f;
-        float time = 0.f;
         // the frame rate, averaged over half a second
         float fpsTime = 0.f;
         unsigned fpsFrames = 0;
-        std::string fpsText = "-- FPS";
+        graph::Stage::ViewId fpsView = 0; // the frame rate in the corner (assets/screens/fps.xml)
 
         void addFonts(nk_font_atlas& atlas);
         void applyStyle();
         [[nodiscard]] sf::Vector2f windowSize() const;
 
-        // ---- building blocks (Ui.cpp) ----
-        // a Nuklear window drawn in the look; false when it is collapsed or hidden (call
-        // endPanel either way)
-        bool beginPanel(const char* name, struct nk_rect bounds, Look look, nk_flags flags = 0);
-        void endPanel();
-        // a see-through full-screen window that takes no input, for drawing on
-        bool beginLayer(const char* name, bool background = false);
-        // the canvas of the window being built
-        [[nodiscard]] nk_command_buffer* canvas() const;
-        // the next cell of the current layout row, and whether the mouse may use it
-        struct Cell {
-            struct nk_rect rect{};
-            bool valid = false;
-            bool input = false;
-        };
-        Cell cell();
-        void label(std::string_view text, const draw::Font& font, nk_color color, draw::Align align = draw::Align::Left);
-        void wrapped(std::string_view text, const draw::Font& font, nk_color color, float width);
-        bool button(std::string_view text, ButtonStyle style = ButtonStyle::Primary, bool enabled = true);
-        // a button at `area` outside the layout; `input` false draws it without taking clicks
-        bool drawButton(struct nk_rect area, std::string_view text, ButtonStyle style, bool enabled, bool input);
-        // `count` empty cells (nk_spacing would start a new row when it fills the last one)
-        void skip(int count = 1);
-        void heading(std::string_view text);
-        void rule();
-        void spacer(float height);
-        // the hovered window's input is ours; false while another window is on top of it
-        [[nodiscard]] bool hovering(struct nk_rect area) const;
-
+        // the see-through full-screen window the views are drawn in
+        bool beginLayer(const char* name);
     };
 }
 

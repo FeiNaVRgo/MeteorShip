@@ -729,7 +729,7 @@ namespace ms::scene_logic::scenes {
         }
         connections.clear();
         removeRunApi();
-        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView}) {
+        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView, &debugView}) {
             game.getUi().hide(*view);
             *view = 0;
         }
@@ -1481,7 +1481,8 @@ namespace ms::scene_logic::scenes {
         // TAB: every slot, drag and drop (its controller moves and throws through `run`)
         if (keepShown(ui, loadoutView, "loadout", loadoutOpen && playing)) writeLoadout(ui);
 
-        if (world->debugDraw) debugOverlay.draw(ui, *world, game.getMainWindow());
+        // F1: the numbers, the chunk tags and the chunk map
+        if (keepShown(ui, debugView, "debug", world->debugDraw)) debugOverlay.write(ui.model(debugView), *world, game.getMainWindow());
         // "Press E to pick up ..." over the item the ship is next to
         drawPickupPrompt(ui);
 

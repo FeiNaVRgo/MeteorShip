@@ -218,3 +218,15 @@
 .legend.multicast { -fx-background-color: multicast; }
 .legend.trigger { -fx-background-color: trigger; }
 .legend.utility { -fx-background-color: utility; }
+
+/* ---- F1 ---- */
+
+.debug-box { -fx-background-color: #03080cdc; -fx-border-color: panel-border; -fx-border-width: 2; -ms-corner-step: 2; -fx-padding: 10 12; }
+.debug-line { -fx-font: mono; -fx-text-fill: text-dim; -fx-pref-height: 14; }
+.debug-line.lit { -fx-text-fill: cyan; }
+.chunk-key { -fx-pref-width: 9; -fx-pref-height: 9; -fx-background-color: #2d323e; }
+.chunk-key.active { -fx-background-color: #46d2ff; }
+.chunk-key.loaded { -fx-background-color: #f0b43c; }
+.chunk-key.queued { -fx-background-color: #be6eff; }
+.chunk-key.saved { -fx-background-color: #467d5f; }
+.chunk-key.group { -fx-background-color: #03080c; -fx-border-color: warn; -fx-border-width: 1; }

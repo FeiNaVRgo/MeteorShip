@@ -29,13 +29,16 @@ Views so far:
 | `pause` | PAUSED |
 | `pickup_prompt` | "Pick up ..." over the item in reach, with its card |
 | `loadout` | TAB: every slot, drag and drop |
+| `debug` | F1: timings, counts, the chunk tags and the chunk map |
+| `fps` | the frame rate in the corner, over every scene |
 | `run_report` | the run report when the ship is lost |
 
 Parts that views include (`<Include source="...">`): `pilot_portrait`, `pilot_ship`,
 `pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection) and
 `item_card`.
 
-F1 is still drawn by C++ in `src/game/UI`, and is being moved over.
+Every screen is a view. Only the F12 console is still drawn in C++ (`src/engine/UI/Console`): it is
+an engine tool, there before any view file can be read.
 
 **Live editing:**
 - Saving a view file or the stylesheet shows the change in the running game within half a
@@ -391,6 +394,7 @@ What the run scene writes:
 |---|---|
 | `shop` (every frame) | `wave`, `scrap`, `height`, `offers` (`index`, `name`, `kind`, `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
 | `loadout` (every frame) | `mounts` (each a slot with `collection = "mount"`: `full`, `empty`, `kind`, `picture`, `name`, `count`, `manual`, `aim`, `mana_text`, `mana`, `recharging`, `recharge` and `slots`), `backpack` (slots), `carried`, `shop_left`. A spell slot has `full`, `kind` (`projectile`... or `empty`), `picture`, `uses` and `used_up`. |
+| `debug` (every frame) | `frame`, `step` (smoothed seconds), `systems` (the slowest: `name`, `seconds`), `reports` (what systems say of themselves: `label`, `value`), `entities`, `enemies`, `projectiles`, `active_chunks`, `loaded_chunks`, `queued_chunks`, `saved_chunks`, `stored_entities`, `stored_recipes`, `stored_kb`, `chunk_size`, `chunk_groups`, `sectors`, `structures`, `quadtree_nodes`, `errors`, `tags` (the chunks on screen: `x`, `y`, `text`) and `map` (`columns`, `rows`, `cells`: a letter a chunk, row by row, `a`ctive, `l`oaded, `q`ueued, `s`aved or `.`; `view` and `groups`: boxes `x`, `y`, `w`, `h` in cells; `origin`: `x`, `y`). |
 | `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room`, `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |
 | `run_report` (once) | `pilot_name`, `file_number`, `portrait` (a sprite's name), `numbers`, `kills` (the most first) and `lost_to`, written as `saves.record` writes them. |
 

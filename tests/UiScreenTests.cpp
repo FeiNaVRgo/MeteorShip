@@ -365,5 +365,5 @@ TEST(ui_shipped_views_read_cleanly_and_match_their_controllers) {
             CHECK(there);
         }
     }
-    CHECK(views >= 14);
+    CHECK(views >= 16);
 }

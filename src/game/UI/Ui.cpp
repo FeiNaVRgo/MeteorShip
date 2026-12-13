@@ -30,8 +30,6 @@ namespace ms::ui {
         // Latin-1, and the dashes, quotes, ellipsis and minus sign the fonts have
         const nk_rune GlyphRanges[] = {0x0020, 0x00FF, 0x2010, 0x2027, 0x2212, 0x2212, 0};
 
-        constexpr float ButtonStep = 2.f;
-        constexpr float PanelStep = 4.f;
     }
 
     std::string formatTime(const float seconds) {
@@ -270,7 +268,12 @@ namespace ms::ui {
 
     // ---- views ----
 
-    void Ui::setLua(sol::state& lua) { stage->setLua(lua); }
+    void Ui::setLua(sol::state& lua) {
+        stage->setLua(lua);
+        // the frame rate, over every scene
+        fpsView = stage->show("fps");
+        stage->model(fpsView)["text"] = "-- FPS";
+    }
 
     graph::Stage::ViewId Ui::show(const std::string_view view) { return stage->show(view); }
 
@@ -317,12 +320,13 @@ namespace ms::ui {
         stage->poll(seconds);
         for (auto& [name, picture] : namedPictures) picture.update(seconds);
         frameSeconds = seconds;
-        time += seconds;
         messageAge += seconds;
         fpsTime += seconds;
         ++fpsFrames;
         if (fpsTime >= 0.5f) {
-            fpsText = std::format("{} FPS", static_cast<unsigned>(static_cast<float>(fpsFrames) / fpsTime));
+            if (auto model = stage->model(fpsView); model.valid()) {
+                model["text"] = std::format("{} FPS", static_cast<unsigned>(static_cast<float>(fpsFrames) / fpsTime));
+            }
             fpsTime = 0.f;
             fpsFrames = 0;
         }
@@ -337,18 +341,11 @@ namespace ms::ui {
                                              .error = draw::Worse,
                                              .badgeBackground = {70, 14, 26, 225},
                                              .badgeText = draw::Text};
-        // the views, behind the C++ screens still drawn above (the loadout, the shop...)
-        if (beginLayer("Stage", true)) stage->pulse(frameSeconds, windowSize(), canvas());
+        // every view, then the console over them
+        if (beginLayer("Stage")) stage->pulse(frameSeconds, windowSize(), nk_window_get_canvas(ctx));
         nk_end(ctx);
 
         console.draw(ctx, window.getSize(), lua, style);
-
-        if (beginLayer("Fps", true)) {
-            const auto size = windowSize();
-            const float width = fonts.mono.width(fpsText);
-            draw::text(canvas(), fonts.mono, size.x - width - 8.f, size.y - 8.f, fpsText, draw::Label);
-        }
-        nk_end(ctx);
 
         nuklear.render();
     }
@@ -360,146 +357,14 @@ namespace ms::ui {
         messageAge = 0.f;
     }
 
-    // ---- building blocks ----
+    // ---- drawing ----
 
-    bool Ui::beginPanel(const char* name, const struct nk_rect bounds, const Look look, const nk_flags flags) {
-        nk_window_set_bounds(ctx, name, bounds);
-        const bool open = nk_begin(ctx, name, bounds, NK_WINDOW_NO_SCROLLBAR | flags);
-        if (open && look != Look::None) {
-            // Nuklear clips a window to inside its padding; the frame goes out to its edge
-            auto* paint = canvas();
-            const auto inside = paint->clip;
-            nk_push_scissor(paint, bounds);
-            const auto glass = dither();
-            draw::frame(paint, bounds, draw::PanelBorder, draw::PanelFill, PanelStep, 2.f, look == Look::Glass ? &glass : nullptr);
-            nk_push_scissor(paint, inside);
-        }
-        return open;
-    }
-
-    void Ui::endPanel() { nk_end(ctx); }
-
-    bool Ui::beginLayer(const char* name, const bool background) {
+    bool Ui::beginLayer(const char* name) {
         const auto size = windowSize();
-        const auto bounds = nk_rect(0.f, 0.f, size.x, size.y);
-        nk_flags flags = NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR;
-        if (background) flags |= NK_WINDOW_BACKGROUND;
-        nk_window_set_bounds(ctx, name, bounds);
-        const bool open = nk_begin(ctx, name, bounds, flags);
-        // a layer draws anywhere on the screen, padding or not
-        if (open) nk_push_scissor(canvas(), bounds);
+        const auto area = nk_rect(0.f, 0.f, size.x, size.y);
+        nk_window_set_bounds(ctx, name, area);
+        const bool open = nk_begin(ctx, name, area, NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND);
+        if (open) nk_push_scissor(nk_window_get_canvas(ctx), area);
         return open;
-    }
-
-    nk_command_buffer* Ui::canvas() const { return nk_window_get_canvas(ctx); }
-
-    Ui::Cell Ui::cell() {
-        Cell result;
-        const auto state = nk_widget(&result.rect, ctx);
-        result.valid = state != NK_WIDGET_INVALID;
-        // another window on top, or the mouse off this cell, makes it read-only
-        result.input = state == NK_WIDGET_VALID && ctx->current && !(ctx->current->layout->flags & NK_WINDOW_ROM);
-        return result;
-    }
-
-    bool Ui::hovering(const struct nk_rect area) const {
-        if (!ctx->current || (ctx->current->layout->flags & NK_WINDOW_ROM)) return false;
-        return nk_input_is_mouse_hovering_rect(&ctx->input, area);
-    }
-
-    void Ui::label(const std::string_view text, const draw::Font& font, const nk_color color, const draw::Align align) {
-        const auto place = cell();
-        if (place.valid) draw::textIn(canvas(), font, place.rect, text, color, align);
-    }
-
-    void Ui::wrapped(const std::string_view text, const draw::Font& font, const nk_color color, const float width) {
-        const auto lines = draw::wrap(font, text, width);
-        if (lines.empty()) return;
-        const float lineGap = std::round(font.cap * 2.f);
-        nk_layout_row_dynamic(ctx, lineGap * static_cast<float>(lines.size()), 1);
-        const auto place = cell();
-        if (!place.valid) return;
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            const float top = place.rect.y + lineGap * static_cast<float>(i);
-            draw::text(canvas(), font, place.rect.x, top + std::round((lineGap + font.cap) / 2.f), lines[i], color);
-        }
-    }
-
-    bool Ui::button(const std::string_view text, const ButtonStyle style, const bool enabled) {
-        const auto place = cell();
-        if (!place.valid) return false;
-        return drawButton(place.rect, text, style, enabled, place.input);
-    }
-
-    bool Ui::drawButton(const struct nk_rect area, const std::string_view text, const ButtonStyle style, const bool enabled,
-                        const bool input) {
-        using namespace draw;
-        const auto& mouse = ctx->input;
-        const bool live = enabled && input && ctx->current && !(ctx->current->layout->flags & NK_WINDOW_ROM);
-        const bool hover = live && nk_input_is_mouse_hovering_rect(&mouse, area);
-        const bool down = hover && nk_input_is_mouse_down(&mouse, NK_BUTTON_LEFT);
-        const bool clicked = live && nk_input_is_mouse_click_in_rect(&mouse, NK_BUTTON_LEFT, area);
-
-        nk_color border = CyanMid, fill = SlotFill, color = Cyan;
-        switch (style) {
-            case ButtonStyle::Primary:
-                border = down ? CyanMid : hover ? nk_color{200, 250, 255, 255} : Cyan;
-                fill = border;
-                color = Ink;
-                break;
-            case ButtonStyle::Secondary:
-                border = hover ? Cyan : CyanMid;
-                fill = down || hover ? CyanDeep : SlotFill;
-                color = hover ? Text : Cyan;
-                break;
-            case ButtonStyle::Danger:
-                border = Worse;
-                fill = hover ? nk_color{48, 12, 22, 255} : SlotFill;
-                color = Worse;
-                break;
-            case ButtonStyle::Tab:
-                border = hover ? CyanMid : Rule;
-                fill = hover ? CyanDeep : SlotFill;
-                color = hover ? Text : Label;
-                break;
-            case ButtonStyle::TabActive:
-                border = Cyan;
-                fill = CyanDeep;
-                color = Text;
-                break;
-        }
-        if (!enabled) {
-            border = Rule;
-            fill = SlotFill;
-            color = Label;
-        }
-        auto* paint = canvas();
-        frame(paint, area, border, fill, ButtonStep);
-        // a primary button stands on a darker edge until it is pressed in
-        if (style == ButtonStyle::Primary && enabled && !down) {
-            rect(paint, nk_rect(area.x + 2.f * ButtonStep, area.y + area.h - 3.f, area.w - 4.f * ButtonStep, 3.f), CyanMid);
-        }
-        textIn(paint, fonts.labelBold, down ? nk_rect(area.x, area.y + 1.f, area.w, area.h) : area, text, color, Align::Center);
-        return clicked;
-    }
-
-    void Ui::skip(const int count) {
-        for (int i = 0; i < count; ++i) (void)cell();
-    }
-
-    void Ui::heading(const std::string_view text) {
-        nk_layout_row_dynamic(ctx, 14.f, 1);
-        label(text, fonts.label, draw::Label);
-    }
-
-    void Ui::rule() {
-        nk_layout_row_dynamic(ctx, 2.f, 1);
-        const auto place = cell();
-        if (place.valid) draw::rect(canvas(), place.rect, draw::Rule);
-    }
-
-    void Ui::spacer(const float height) {
-        nk_layout_row_dynamic(ctx, height, 1);
-        skip();
     }
 }

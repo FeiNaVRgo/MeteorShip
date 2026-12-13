@@ -138,6 +138,7 @@ namespace ms::scene_logic::scenes {
         ui::graph::Stage::ViewId reportView = 0;
         ui::graph::Stage::ViewId promptView = 0;
         ui::graph::Stage::ViewId loadoutView = 0; // TAB
+        ui::graph::Stage::ViewId debugView = 0;   // F1
         // the spells' kinds for the loadout's slots ("projectile"...), worked out once per
         // inventory version
         std::uint64_t kindsVersion = ~std::uint64_t{0};

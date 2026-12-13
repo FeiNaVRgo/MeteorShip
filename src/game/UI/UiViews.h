@@ -1,25 +1,18 @@
 #ifndef METEORSHIP_UIVIEWS_H
 #define METEORSHIP_UIVIEWS_H
 
-// What the scenes hand ui::Ui to show, and what it hands back when the player presses
-// something. Plain data: the scenes gather it, Ui lays it out (Ui.h), so no scene draws.
+// The run's readings the HUD shows: the run scene gathers them and Ui::hudData writes them
+// into the HUD view's model (UiHudData.cpp).
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <SFML/Graphics/Color.hpp>
-#include <SFML/Graphics/Rect.hpp>
-#include <SFML/Graphics/Sprite.hpp>
-#include <SFML/System/Vector2.hpp>
 
-#include "engine/Utility/DebugStats.h"
 #include "game/Inventory/Inventory.h"
 #include "game/SceneLogic/RunStats.h"
 
@@ -65,65 +58,6 @@ namespace ms::ui {
         bool loadoutOpen = false; // the turret strip makes way for the loadout panel
         float loadoutRight = 0.f; // the loadout panel's right edge, 0 while it isn't there
     };
-
-    // ---- F1 ----------------------------------------------------------------------------
-
-    // one system's smoothed update time
-    struct SystemTime {
-        std::string_view name; // its class name without "System"
-        float seconds = 0.f;
-    };
-
-    // smoothed timings in seconds, and counts
-    struct DebugView {
-        float frame = 0.f;
-        float step = 0.f;
-        std::vector<SystemTime> slowestSystems; // slowest first
-        // what systems report on themselves (World::getDebugStats)
-        std::span<const engine::utility::DebugStats::Line> reports;
-        std::size_t entities = 0;
-        std::size_t enemies = 0;
-        std::size_t projectiles = 0;
-        std::size_t quadtreeNodes = 0;
-        std::size_t activeChunks = 0;
-        std::size_t loadedChunks = 0;
-        std::size_t queuedChunks = 0;
-        std::size_t savedChunks = 0;    // unloaded, kept as they were left
-        std::size_t storedEntities = 0; // put away whole in those (not in `entities`)
-        std::size_t storedRecipes = 0;  // kept as recipes in those
-        std::size_t storedBytes = 0;    // what they take at least
-        std::size_t chunkGroups = 0;
-        std::size_t sectors = 0;    // planned
-        std::size_t structures = 0; // in those
-        float chunkSize = 0.f;
-        std::size_t errors = 0;
-    };
-
-    // a chunk's name tag, at the top-left corner of the part of it on screen
-    struct ChunkLabel {
-        sf::Vector2f position; // window pixels
-        std::string text;
-    };
-
-    // what the chunk map shows for one chunk
-    enum class ChunkCell : std::uint8_t {
-        Unloaded, // nothing of it exists
-        Saved,    // unloaded, kept as it was left for when it loads again
-        Queued,   // should be loaded, waiting to be generated
-        Loaded,   // generated and frozen
-        Active,   // simulated
-    };
-
-    // the chunks around the view, as cells
-    struct ChunkMapView {
-        int columns = 0;
-        int rows = 0;
-        std::vector<ChunkCell> cells;    // row by row, top row first
-        sf::IntRect view;                // the cells the view reaches into
-        std::vector<sf::IntRect> groups; // chunk groups, as far as they are on the map
-        std::optional<sf::Vector2i> origin; // the cell the run started in, when on the map
-    };
-
 }
 
 #endif //METEORSHIP_UIVIEWS_H

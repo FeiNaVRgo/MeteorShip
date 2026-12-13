@@ -1,0 +1,5 @@
+<!-- The frame rate in the bottom right corner, over every scene; Ui writes `text` into the
+     model twice a second. -->
+<AnchorPane mouseTransparent="true">
+  <Label text="${text}" font="mono" textFill="label" AnchorPane.rightAnchor="8" AnchorPane.bottomAnchor="2"/>
+</AnchorPane>

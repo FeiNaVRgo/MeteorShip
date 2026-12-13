@@ -9,12 +9,14 @@
 #include <vector>
 
 #include <SFML/Graphics/RenderWindow.hpp>
+#include <lua.hpp>
+#include <sol/sol.hpp>
 
 #include "engine/ECS/World.h"
 #include "engine/Utility/Log.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/Projectile.h"
-#include "game/UI/Ui.h"
+#include "game/UI/Graph/Model.h"
 
 namespace ms::ui {
     namespace {
@@ -28,12 +30,13 @@ namespace ms::ui {
         }
 
         // a tag for each chunk on screen: its coordinates, state, generator and counts
-        std::vector<ChunkLabel> chunkLabels(engine::World& world, const sf::RenderWindow& window) {
-            std::vector<ChunkLabel> labels;
+        void writeTags(const graph::TableWriter& out, engine::World& world, const sf::RenderWindow& window) {
             const auto& index = world.getSpatialIndex();
             const auto& chunks = world.getChunks();
             const auto& camera = world.getCamera();
             const auto visible = engine::utility::visibleArea(camera);
+            const auto tags = out.table("tags");
+            int count = 0;
             index.forEachChunk([&](const engine::systems::ChunkCoord coord, const engine::systems::Quadtree& tree) {
                 const auto shown = index.grid().boundsOf(coord).findIntersection(visible);
                 if (!shown) return;
@@ -52,42 +55,65 @@ namespace ms::ui {
                     }
                 }
                 text += std::format(", {} indexed", tree.queryAll().size());
-                labels.push_back({.position = corner + sf::Vector2f(4.f, 4.f), .text = std::move(text)});
+                const auto tag = tags.item(++count);
+                tag.number("x", corner.x + 4.f);
+                tag.number("y", corner.y + 4.f);
+                tag.text("text", text);
             });
-            return labels;
+            tags.resize(count);
         }
 
-        ChunkCell cellOf(const engine::systems::ChunkMap& chunks, const engine::systems::ChunkCoord coord) {
+        // a chunk as a letter: a(ctive), l(oaded), q(ueued), s(aved), or . for nothing
+        char cellOf(const engine::systems::ChunkMap& chunks, const engine::systems::ChunkCoord coord) {
             if (const auto state = chunks.stateOf(coord)) {
                 switch (*state) {
-                    case engine::systems::ChunkState::Active: return ChunkCell::Active;
-                    case engine::systems::ChunkState::Loaded: return ChunkCell::Loaded;
-                    case engine::systems::ChunkState::Queued: return ChunkCell::Queued;
+                    case engine::systems::ChunkState::Active: return 'a';
+                    case engine::systems::ChunkState::Loaded: return 'l';
+                    case engine::systems::ChunkState::Queued: return 'q';
                 }
             }
-            return chunks.isSaved(coord) ? ChunkCell::Saved : ChunkCell::Unloaded;
+            return chunks.isSaved(coord) ? 's' : '.';
         }
 
-        // every chunk around the view and its state
-        ChunkMapView chunkMapView(const engine::systems::ChunkMap& chunks) {
+        void writeBox(const graph::TableWriter& box, const int x, const int y, const int w, const int h) {
+            box.integer("x", x);
+            box.integer("y", y);
+            box.integer("w", w);
+            box.integer("h", h);
+        }
+
+        // every chunk around the view and its state, as cells counted from the top-left corner
+        void writeMap(const graph::TableWriter& out, const engine::systems::ChunkMap& chunks) {
             // the unload ring and one more, so the unloaded edge shows
             const auto range = chunks.keepRange().grown(1);
-            if (range.empty()) return {};
-            // a part of the map as cells, counted from its top-left corner
-            const auto cellsOf = [&range](const engine::systems::ChunkRange& part) {
-                return sf::IntRect{{part.min.x - range.min.x, part.min.y - range.min.y}, {part.width(), part.height()}};
-            };
-            ChunkMapView view{.columns = range.width(), .rows = range.height()};
-            view.cells.reserve(range.count());
-            range.forEach([&](const engine::systems::ChunkCoord coord) { view.cells.push_back(cellOf(chunks, coord)); });
-            view.view = cellsOf(chunks.viewRange());
-            chunks.forEachGroup([&](const engine::systems::ChunkRange& group) {
-                if (const auto shown = group.overlap(range); !shown.empty()) view.groups.push_back(cellsOf(shown));
-            });
-            if (const auto origin = chunks.getOrigin(); range.contains(origin)) {
-                view.origin = sf::Vector2i{origin.x - range.min.x, origin.y - range.min.y};
+            if (range.empty()) {
+                out.clear("map");
+                return;
             }
-            return view;
+            const auto map = out.table("map");
+            map.integer("columns", range.width());
+            map.integer("rows", range.height());
+            std::string cells;
+            cells.reserve(range.count());
+            range.forEach([&](const engine::systems::ChunkCoord coord) { cells += cellOf(chunks, coord); });
+            map.text("cells", cells);
+            const auto view = chunks.viewRange();
+            writeBox(map.table("view"), view.min.x - range.min.x, view.min.y - range.min.y, view.width(), view.height());
+            const auto groups = map.table("groups");
+            int count = 0;
+            chunks.forEachGroup([&](const engine::systems::ChunkRange& group) {
+                if (const auto shown = group.overlap(range); !shown.empty()) {
+                    writeBox(groups.item(++count), shown.min.x - range.min.x, shown.min.y - range.min.y, shown.width(), shown.height());
+                }
+            });
+            groups.resize(count);
+            if (const auto origin = chunks.getOrigin(); range.contains(origin)) {
+                const auto at = map.table("origin");
+                at.integer("x", origin.x - range.min.x);
+                at.integer("y", origin.y - range.min.y);
+            } else {
+                map.clear("origin");
+            }
         }
     }
 
@@ -105,37 +131,58 @@ namespace ms::ui {
         stepTime.add(step);
     }
 
-    void DebugOverlay::draw(Ui& ui, engine::World& world, const sf::RenderWindow& window) const {
+    void DebugOverlay::write(const sol::table& model, engine::World& world, const sf::RenderWindow& window) const {
+        if (!model.valid()) return;
         auto& ecs = world.getECS();
         const auto& chunks = world.getChunks();
-        std::vector<SystemTime> slowest;
-        for (std::size_t i = 0; i < systemTimes.size(); ++i) slowest.push_back({systemNames[i], systemTimes[i].get()});
-        std::ranges::sort(slowest, std::ranges::greater{}, &SystemTime::seconds);
+        std::vector<std::pair<std::string_view, float>> slowest;
+        for (std::size_t i = 0; i < systemTimes.size(); ++i) slowest.emplace_back(systemNames[i], systemTimes[i].get());
+        std::ranges::sort(slowest, std::ranges::greater{}, &std::pair<std::string_view, float>::second);
         if (slowest.size() > SlowestShown) slowest.resize(SlowestShown);
 
-        const auto labels = chunkLabels(world, window);
-        ui.debugOverlay({
-            .frame = frameTime.get(),
-            .step = stepTime.get(),
-            .slowestSystems = std::move(slowest),
-            .reports = world.getDebugStats().getLines(),
+        lua_State* lua = model.lua_state();
+        const int top = lua_gettop(lua);
+        model.push();
+        {
+            const graph::TableWriter out(lua, lua_gettop(lua));
+            out.number("frame", frameTime.get());
+            out.number("step", stepTime.get());
+            const auto systems = out.table("systems");
+            for (std::size_t i = 0; i < slowest.size(); ++i) {
+                const auto system = systems.item(static_cast<int>(i) + 1);
+                system.text("name", slowest[i].first);
+                system.number("seconds", slowest[i].second);
+            }
+            systems.resize(static_cast<int>(slowest.size()));
+            // what systems report on themselves
+            const auto& lines = world.getDebugStats().getLines();
+            const auto reports = out.table("reports");
+            for (std::size_t i = 0; i < lines.size(); ++i) {
+                const auto report = reports.item(static_cast<int>(i) + 1);
+                report.text("label", lines[i].label);
+                report.text("value", lines[i].value);
+            }
+            reports.resize(static_cast<int>(lines.size()));
             // stored ones are alive too, but with nothing on them; they are counted apart
-            .entities = ecs.getAliveCount() - std::min(ecs.getAliveCount(), chunks.storedEntityCount()),
-            .enemies = ecs.count<components::Enemy>(),
-            .projectiles = ecs.count<components::Projectile>(),
-            .quadtreeNodes = world.getSpatialIndex().nodeCount(),
-            .activeChunks = chunks.count(engine::systems::ChunkState::Active),
-            .loadedChunks = chunks.count(engine::systems::ChunkState::Loaded),
-            .queuedChunks = chunks.count(engine::systems::ChunkState::Queued),
-            .savedChunks = chunks.savedCount(),
-            .storedEntities = chunks.storedEntityCount(),
-            .storedRecipes = chunks.recipeCount(),
-            .storedBytes = chunks.storedByteCount(),
-            .chunkGroups = chunks.groupCount(),
-            .sectors = world.getSectors().sectorCount(),
-            .structures = world.getSectors().structureCount(),
-            .chunkSize = world.getSpatialIndex().grid().size(),
-            .errors = engine::logging::errorCount(),
-        }, labels, chunkMapView(chunks));
+            out.integer("entities", static_cast<long long>(ecs.getAliveCount() - std::min(ecs.getAliveCount(), chunks.storedEntityCount())));
+            out.integer("enemies", static_cast<long long>(ecs.count<components::Enemy>()));
+            out.integer("projectiles", static_cast<long long>(ecs.count<components::Projectile>()));
+            out.integer("quadtree_nodes", static_cast<long long>(world.getSpatialIndex().nodeCount()));
+            out.integer("active_chunks", static_cast<long long>(chunks.count(engine::systems::ChunkState::Active)));
+            out.integer("loaded_chunks", static_cast<long long>(chunks.count(engine::systems::ChunkState::Loaded)));
+            out.integer("queued_chunks", static_cast<long long>(chunks.count(engine::systems::ChunkState::Queued)));
+            out.integer("saved_chunks", static_cast<long long>(chunks.savedCount()));
+            out.integer("stored_entities", static_cast<long long>(chunks.storedEntityCount()));
+            out.integer("stored_recipes", static_cast<long long>(chunks.recipeCount()));
+            out.integer("stored_kb", static_cast<long long>((chunks.storedByteCount() + 1023) / 1024));
+            out.integer("chunk_groups", static_cast<long long>(chunks.groupCount()));
+            out.integer("sectors", static_cast<long long>(world.getSectors().sectorCount()));
+            out.integer("structures", static_cast<long long>(world.getSectors().structureCount()));
+            out.number("chunk_size", world.getSpatialIndex().grid().size());
+            out.integer("errors", static_cast<long long>(engine::logging::errorCount()));
+            writeTags(out, world, window);
+            writeMap(out, chunks);
+        }
+        lua_settop(lua, top);
     }
 }

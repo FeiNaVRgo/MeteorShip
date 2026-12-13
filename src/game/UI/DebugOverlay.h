@@ -3,10 +3,13 @@
 
 // The F1 overlay of the main scene: smoothed frame and system timings, what systems
 // report on themselves, counts read from the world, a tag on every chunk on screen and
-// the chunk map. This gathers them; ui::Ui lays them out.
+// the chunk map. This gathers them into the debug view's model (assets/screens/debug.xml,
+// scripts/lua/ui/debug.lua shows them; UI_SCREENS.md lists them).
 
 #include <string_view>
 #include <vector>
+
+#include <sol/forward.hpp>
 
 #include "engine/Utility/Math.h"
 
@@ -33,8 +36,8 @@ namespace ms::ui {
         // after a simulation step of the world's ECS, which timed each system
         void addStep(engine::World& world);
 
-        // the chunk tags (behind everything else), the numbers and the chunk map
-        void draw(Ui& ui, engine::World& world, const sf::RenderWindow& window) const;
+        // the numbers, the chunk tags and the chunk map into the debug view's model
+        void write(const sol::table& model, engine::World& world, const sf::RenderWindow& window) const;
     };
 }
 

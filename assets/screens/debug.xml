@@ -1,0 +1,24 @@
+<!-- F1, over a run: numbers for chasing performance problems (top left, under the turret
+     strip), a tag on every chunk on screen, and the chunk map (bottom right). It takes no
+     clicks. The run scene writes the numbers into the model every frame (UI_SCREENS.md, A
+     run's views). Controller: scripts/lua/ui/debug.lua. -->
+<AnchorPane fx:controller="debug" mouseTransparent="true">
+  <Canvas onDraw="#draw_tags" AnchorPane.topAnchor="0" AnchorPane.leftAnchor="0" AnchorPane.rightAnchor="0" AnchorPane.bottomAnchor="0"/>
+  <VBox styleClass="debug-box" AnchorPane.leftAnchor="16" AnchorPane.topAnchor="170">
+    <Repeat items="${lines}">
+      <Label text="${text}" styleClass="debug-line ${style}"/>
+    </Repeat>
+  </VBox>
+  <VBox styleClass="debug-box" visible="${has_map}" alignment="TOP_CENTER" minWidth="334" AnchorPane.rightAnchor="16"
+        AnchorPane.bottomAnchor="32">
+    <Label text="Chunks (F1)" styleClass="debug-line lit" maxWidth="Infinity"/>
+    <Canvas onDraw="#draw_map" prefWidth="${map_w}" prefHeight="${map_h}" maxWidth="USE_PREF_SIZE" VBox.margin="4 0 6 0"/>
+    <HBox spacing="4" alignment="CENTER_LEFT" fillHeight="false" maxWidth="Infinity">
+      <Region styleClass="chunk-key active"/><Label text="active" styleClass="debug-line" HBox.margin="0 6 0 0"/>
+      <Region styleClass="chunk-key loaded"/><Label text="loaded" styleClass="debug-line" HBox.margin="0 6 0 0"/>
+      <Region styleClass="chunk-key queued"/><Label text="queued" styleClass="debug-line" HBox.margin="0 6 0 0"/>
+      <Region styleClass="chunk-key saved"/><Label text="saved" styleClass="debug-line" HBox.margin="0 6 0 0"/>
+      <Region styleClass="chunk-key group"/><Label text="group" styleClass="debug-line"/>
+    </HBox>
+  </VBox>
+</AnchorPane>
