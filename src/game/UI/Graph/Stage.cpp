@@ -323,6 +323,13 @@ namespace ms::ui::graph {
             for (auto& child : node.children) assignIds(*child, self);
         }
 
+        // what an <Include> brought in stands for that <Include>'s line in the view's own file
+        void standFor(Node& node, const int viewLine) {
+            node.viewLine = viewLine;
+            for (auto& child : node.children) standFor(*child, viewLine);
+            for (auto& child : node.repeatTemplate) standFor(*child, viewLine);
+        }
+
         bool anyHandler(const Node& node) {
             for (std::size_t i = 0; i < EventCount; ++i) {
                 if (!node.handlers[i].empty()) return true;
@@ -343,28 +350,33 @@ namespace ms::ui::graph {
     bool Stage::read(const std::string& name, Entry& entry) {
         const auto shown = folder + "/" + name + ".xml";
         entry.written = writtenAt(entry.file);
-        const auto xml = slurp(entry.file);
+        const auto xml = entry.text ? entry.text : slurp(entry.file);
         if (!xml) {
             engine::logging::error("UI view '{}': no file {}", name, shown);
             return false;
         }
+        // the editor's text (useText): the editor shows its problems itself, as it is typed
+        const bool quiet = entry.text.has_value();
         auto view = parseView(*xml, name);
         if (!view) {
-            engine::logging::error("UI view {}: {}{}", shown, view.error(), entry.view ? " (the last version that worked stays)" : "");
+            if (!quiet) engine::logging::error("UI view {}: {}{}", shown, view.error(), entry.view ? " (the last version that worked stays)" : "");
             return false;
         }
-        for (const auto& warning : view->warnings) engine::logging::warn("UI view {}: {}", shown, warning);
-        if (entry.view) engine::logging::info("UI view {} read again", shown);
+        if (!quiet) {
+            for (const auto& warning : view->warnings) engine::logging::warn("UI view {}: {}", shown, warning);
+            if (entry.view) engine::logging::info("UI view {} read again", shown);
+        }
         entry.view = std::make_shared<const ViewFile>(std::move(*view));
         ++entry.version;
         ++changes;
         return true;
     }
 
-    const Stage::Entry* Stage::entry(const std::string_view name) {
+    Stage::Entry* Stage::entry(const std::string_view name, std::optional<std::string> text) {
         auto found = entries.find(name);
         if (found == entries.end()) {
             Entry fresh;
+            fresh.text = std::move(text);
             if (validName(name)) {
                 try {
                     fresh.file = engine::utility::modDataPath(folder + "/" + std::string(name) + ".xml");
@@ -375,7 +387,7 @@ namespace ms::ui::graph {
                 engine::logging::error("UI view '{}': a view's name is letters, digits and _", name);
             }
             found = entries.emplace(std::string(name), std::move(fresh)).first;
-            if (!found->second.file.empty()) (void)read(found->first, found->second);
+            if (!found->second.file.empty() || found->second.text) (void)read(found->first, found->second);
         }
         return &found->second;
     }
@@ -404,7 +416,7 @@ namespace ms::ui::graph {
         if (sinceCheck < CheckEvery) return;
         sinceCheck = 0.f;
         for (auto& [name, entry] : entries) {
-            if (!entry.file.empty() && writtenAt(entry.file) != entry.written) (void)read(name, entry);
+            if (!entry.file.empty() && !entry.text && writtenAt(entry.file) != entry.written) (void)read(name, entry);
         }
         if (styleEntry.version > 0 && writtenAt(styleEntry.file) != styleEntry.written) readStyle();
     }
@@ -415,6 +427,22 @@ namespace ms::ui::graph {
         }
         readStyle();
         for (auto& view : views) view->sources.clear();
+    }
+
+    bool Stage::useText(const std::string_view name, std::string xml) {
+        auto* file = entry(name, xml);
+        if (!file->text || *file->text != xml) {
+            file->text = std::move(xml);
+            return read(std::string(name), *file);
+        }
+        return file->view != nullptr;
+    }
+
+    void Stage::useFile(const std::string_view name) {
+        const auto found = entries.find(name);
+        if (found == entries.end() || !found->second.text) return;
+        found->second.text.reset();
+        if (!found->second.file.empty()) (void)read(found->first, found->second);
     }
 
     // ---- views ----
@@ -445,6 +473,13 @@ namespace ms::ui::graph {
             if (view->id == id && !view->closed) return view->model;
         }
         return {};
+    }
+
+    const Node* Stage::root(const ViewId id) const {
+        for (const auto& view : views) {
+            if (view->id == id && !view->closed) return view->root.get();
+        }
+        return nullptr;
     }
 
     void Stage::collect() {
@@ -504,6 +539,7 @@ namespace ms::ui::graph {
                 // the included view's nodes, with what the <Include> itself sets on top
                 auto included = clone(*file->view->root);
                 included->parent = parent;
+                standFor(*included, child->viewLine);
                 for (std::size_t i = 0; i < PropCount; ++i) {
                     if (!std::holds_alternative<std::monostate>(child->set[i])) included->set[i] = child->set[i];
                 }

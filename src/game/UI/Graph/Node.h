@@ -107,6 +107,9 @@ namespace ms::ui::graph {
     [[nodiscard]] std::optional<Value> parseValue(ValueType type, std::string_view text);
     // a colour by its palette name ("cyan-mid") or #rrggbb / #rrggbbaa, or "transparent"
     [[nodiscard]] std::optional<nk_color> parseColor(std::string_view text);
+    // the names a value of this type can be written as, as a view file writes them (the
+    // palette's colours, TOP_LEFT..., the fonts, true/false); none for numbers and insets
+    [[nodiscard]] std::vector<std::string> valueNames(ValueType type);
 
     // what a node does when used (onAction="#handler"): the controller's function names
     enum class Event : std::uint8_t {
@@ -159,6 +162,9 @@ namespace ms::ui::graph {
         std::string id;                   // fx:id: the controller finds it as self.<id>
         std::vector<std::string> classes; // styleClass, after the kind's own ("button")
         int line = 0;                     // in its view file
+        // the line in the shown view's own file it stands for: its own, or for what an <Include>
+        // brought in, that <Include>'s (the UI editor finds a node's element by it)
+        int viewLine = 0;
         Node* parent = nullptr;
         std::vector<std::unique_ptr<Node>> children;
 

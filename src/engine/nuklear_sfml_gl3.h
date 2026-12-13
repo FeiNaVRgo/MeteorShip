@@ -30,6 +30,8 @@ NK_API void                 nk_sfml_font_stash_begin(struct nk_font_atlas** atla
 NK_API void                 nk_sfml_font_stash_end(void);
 NK_API int                  nk_sfml_handle_event(sf::Event* event);
 NK_API void                 nk_sfml_render(enum nk_anti_aliasing, int max_vertex_buffer, int max_element_buffer);
+/* the same into a target of that size (a framebuffer bound by the caller) instead of the window */
+NK_API void                 nk_sfml_render_size(enum nk_anti_aliasing, int max_vertex_buffer, int max_element_buffer, int width, int height);
 NK_API void                 nk_sfml_shutdown(void);
 
 NK_API void                 nk_sfml_device_create(void);
@@ -201,10 +203,14 @@ nk_sfml_device_upload_atlas(const void* image, int width, int height)
 NK_API void
 nk_sfml_render(enum nk_anti_aliasing AA, int max_vertex_buffer, int max_element_buffer)
 {
+    nk_sfml_render_size(AA, max_vertex_buffer, max_element_buffer, (int)sfml.window->getSize().x, (int)sfml.window->getSize().y);
+}
+
+NK_API void
+nk_sfml_render_size(enum nk_anti_aliasing AA, int max_vertex_buffer, int max_element_buffer, int window_width, int window_height)
+{
     /* setup global state */
     struct nk_sfml_device* dev = &sfml.ogl;
-    int window_width = sfml.window->getSize().x;
-    int window_height = sfml.window->getSize().y;
     GLfloat ortho[4][4] = {
         {  2.0f,  0.0f,  0.0f, 0.0f },
         {  0.0f, -2.0f,  0.0f, 0.0f },

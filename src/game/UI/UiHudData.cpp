@@ -69,14 +69,6 @@ namespace ms::ui {
         return card;
     }
 
-    int Ui::pictureNumber(const sf::Sprite* sprite) {
-        if (!sprite) return 0;
-        // the same number every time: a menu's model is written once, the HUD's every frame
-        const auto [found, made] = pictureNumbers.try_emplace(sprite, static_cast<int>(screenSprites.size()) + 1);
-        if (made) screenSprites.push_back(sprite);
-        return found->second;
-    }
-
     void Ui::hudData(const CombatHudView& view, const sol::table& data) {
         if (!data.valid()) return;
         lua_State* lua = data.lua_state();

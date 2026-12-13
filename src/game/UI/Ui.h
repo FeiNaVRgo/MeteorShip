@@ -5,31 +5,28 @@
 //
 // Game owns the Ui: it feeds it the window's events (handle), lets the current scene draw
 // its screens with it, then calls endFrame, which adds the console and the frame rate and
-// draws it all. Ui owns Nuklear and its fonts, the look ("pixel holo", UiDraw.h) and the
-// console.
+// draws it all. Ui owns Nuklear, the fonts and pictures (UiToolkit), the look ("pixel holo",
+// UiDraw.h) and the console.
 //
-// Every screen is a view; Ui.cpp keeps the fonts, the console (F12, an engine tool) and the
-// layer the views are drawn in. UiHudData.cpp writes the HUD's and item cards' models.
+// Every screen is a view; Ui.cpp keeps the console (F12, an engine tool) and the layer the
+// views are drawn in. UiHudData.cpp writes the HUD's and item cards' models.
 //
 // Ui is also the stage the views are shown on (UI_SCREENS.md): screens made of a view file
 // and a Lua controller, kept in a scene graph (UI/Graph), are shown, fed the mouse and
-// drawn by its graph::Stage, with Ui's fonts and pictures (it is their graph::Toolkit).
+// drawn by its graph::Stage, with the fonts and pictures of its UiToolkit.
 
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <SFML/Graphics/Rect.hpp>
-#include <SFML/Graphics/Texture.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <sol/forward.hpp>
 
@@ -38,8 +35,8 @@
 #include "engine/UI/NuklearUi.h"
 #include "engine/UI/PointerCapture.h"
 #include "game/UI/Graph/Stage.h"
-#include "game/UI/Graph/Toolkit.h"
 #include "game/UI/UiDraw.h"
+#include "game/UI/UiToolkit.h"
 #include "game/UI/UiViews.h"
 
 namespace sf {
@@ -54,7 +51,7 @@ namespace ms::inventory {
 }
 
 namespace ms::ui {
-    class Ui final : public engine::ui::PointerCapture, public graph::Toolkit {
+    class Ui final : public engine::ui::PointerCapture {
     public:
         explicit Ui(sf::RenderWindow& window);
         ~Ui() override;
@@ -94,11 +91,6 @@ namespace ms::ui {
         // a number for this picture, the same for the whole game, for a model's <ImageView image="${n}">
         int pictureNumber(const sf::Sprite* sprite);
 
-        // graph::Toolkit: the fonts and pictures the views draw with
-        [[nodiscard]] const draw::Font& font(graph::FontId id) const override;
-        [[nodiscard]] const sf::Sprite* picture(const std::variant<int, std::string>& image) const override;
-        [[nodiscard]] struct nk_image dither() const override;
-
         // where the node with that fx:id in that view was laid out, if it is shown
         [[nodiscard]] std::optional<sf::FloatRect> nodeBounds(graph::Stage::ViewId view, std::string_view id) const;
         // an item's card for a view's model (item_card.xml, UI_SCREENS.md): its name, kind and
@@ -121,35 +113,15 @@ namespace ms::ui {
         bool consumeInteraction() override;
 
     private:
-        struct Fonts {
-            draw::Font body;        // Pixelify Sans: sentences
-            draw::Font small;       // Pixelify Sans, smaller: card text, hints
-            draw::Font label;       // Silkscreen: small capitals
-            draw::Font labelBold;   // Silkscreen Bold: buttons, keys
-            draw::Font number;      // Jersey 10: numbers, names
-            draw::Font numberLarge; // Jersey 10 at twice the size
-            draw::Font title;       // Jersey 10 at three times the size
-            draw::Font mono;        // Nuklear's own: console and F1 columns
-        };
-
-
         sf::RenderWindow& window;
-        Fonts fonts;
-        // fonts added to the atlas, finished (ascent) once it is baked
-        std::vector<std::pair<draw::Font*, nk_font*>> baking;
+        // the fonts (baked into nuklear's atlas as it is made), the dither and the pictures
+        UiToolkit kit;
         engine::ui::NuklearUi nuklear;
         nk_context* ctx = nullptr;
-        sf::Texture ditherTexture;
         engine::ui::Console console;
         // the views and their scene graphs
         std::unique_ptr<graph::Stage> stage;
         float frameSeconds = 0.f;
-        // pictures handed to the views' models by number (pictureNumber), and the sprites found
-        // by name, each animated once a frame
-        std::vector<const sf::Sprite*> screenSprites;
-        std::unordered_map<const sf::Sprite*, int> pictureNumbers;
-        std::function<const engine::graphics::AnimatedSprite*(std::string_view)> pictureLookup;
-        mutable std::map<std::string, engine::graphics::AnimatedSprite, std::less<>> namedPictures;
         std::string message;
         float messageAge = 1e9f;
         // the frame rate, averaged over half a second
@@ -157,7 +129,6 @@ namespace ms::ui {
         unsigned fpsFrames = 0;
         graph::Stage::ViewId fpsView = 0; // the frame rate in the corner (assets/screens/fps.xml)
 
-        void addFonts(nk_font_atlas& atlas);
         void applyStyle();
         [[nodiscard]] sf::Vector2f windowSize() const;
 

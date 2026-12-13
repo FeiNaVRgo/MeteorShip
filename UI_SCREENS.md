@@ -44,6 +44,8 @@ an engine tool, there before any view file can be read.
 - Saving a view file or the stylesheet shows the change in the running game within half a
   second.
 - Saving a controller needs **F5**, which runs every script again and makes every view anew.
+- The **UI editor** (`MeteorShipUiEditor`, below) edits view files with a preview drawn by the
+  game's own UI code.
 
 **Problems** go to the log and the console (F12):
 - A file that can't be read keeps the last version that worked, and the log names the line.
@@ -414,3 +416,66 @@ The run report's controller plays it out itself, and sounds its ticks and stamp 
 | `audio.play(name [, volume [, pitch_jitter]])` | A sound from `assets/sounds`. |
 
 Every change is saved to `settings.json` when the game closes.
+
+## The UI editor
+
+`MeteorShipUiEditor` (built with the game; `tools/ui_editor`) edits the view files, after
+JavaFX's Scene Builder. Start it from the build folder, optionally with a view's name:
+
+```bash
+./MeteorShipUiEditor shop
+```
+
+It always reads and writes the source folder's files (the ones in git), whatever folder it is
+started in.
+
+- **Left:** the views (pick one, or **New...**), the open view's tree of nodes, and the
+  library of kinds. Click a kind to add one inside the selected pane (or after the selected
+  control), or drag it into the tree. Drag a node in the tree to move it: onto the top or bottom
+  of a row puts it before or after that node, onto its middle puts it inside. Right-click a node
+  for more: add, wrap in a pane, change its kind, copy, paste, duplicate, delete.
+- **Middle:** the view, as the game draws it: the game's stage, fonts, pictures, stylesheet
+  and the view's own controller. **Select** mode: a click picks the node under the mouse; the
+  selected node has an orange box (every copy of it, inside a `Repeat`), the node under the
+  mouse a cyan one. **Use** mode: clicks, drags, the wheel and keys go to the view, as in the
+  game. The size box is the game window's size the view is laid out for (Fit or a zoom only
+  scales the picture); **Boxes** outlines every node.
+- **Right:** the **Inspector** lists the selected node's attributes by group. A dim name isn't
+  set; its box then shows what it is now in grey (the stylesheet's, or the controller's). A
+  `${binding}` shows what it reads now under it. The arrow next to a box lists what it can be:
+  colours (with swatches), positions, fonts, the controller's functions for an event. **x**
+  removes the attribute. **Every property** lists them all, not only those that matter for its
+  kind. **Model** shows `self.model` as the bindings read it; **Log** what the view asked the
+  game for (in Use mode) and the problems logged.
+
+Every change shows at once, as typed. Undo (Ctrl+Z) and redo (Ctrl+Y) go back a step at a
+time; Ctrl+S saves, and a running game picks the file up within half a second. Saving writes
+only what changed: the file's comments, blank lines and wrapped attributes stay as they were.
+A text that makes no view (while it is typed) is shown in red, and the preview keeps the last
+one that did.
+
+Keys (when no box is typed into): Delete, Ctrl+D duplicate, Ctrl+C / Ctrl+V copy and paste a
+node (as XML, so it can go between views or into a text editor), Alt+Up / Alt+Down move it among
+its siblings, Escape selects the parent, S / U switch Select and Use, B the boxes, F5 reads the
+Lua again (it is also read again whenever a controller or sample is saved).
+
+**Sample data.** The editor runs the controllers without a game: what they would ask the game
+for (`saves`, `pilots`, `collection`, `settings`, `run`, `game`, `effects`, `audio`) comes from
+stand-ins in `tools/ui_editor/samples/stubs.lua`, and what a scene would write into the view's
+model from `tools/ui_editor/samples/<view>.lua`:
+
+```lua
+-- tools/ui_editor/samples/shop.lua
+return {
+    beneath = { "hud" },                     -- views shown under it, each with its own sample
+    model = { wave = 4, scrap = 140, ... },  -- copied into self.model before the view is made
+    update = function(model, dt, w, h) end,  -- every frame, as the run scene writes the HUD's readings
+}
+```
+
+A sample may also change a stand-in for its view (`saves.record = function(i) ... end`) or lend
+a part the controller of the views that include it (`pilot_portrait.lua`). A view without a
+sample is shown with an empty model; the Inspector offers to make one, and a controller for a
+view that has none. Pictures in samples are sprites' names (`Pilot-Vex`, `Missile-projectile`):
+the turrets' pictures, drawn by look.lua at the game's start, aren't there.
+

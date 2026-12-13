@@ -224,6 +224,9 @@ for a build you hand out; it then uses the copies next to the executable.
 ./build/MeteorShip
 ```
 
+The build also makes `MeteorShipUiEditor`, which edits the UI's views with a live preview
+(UI_SCREENS.md, The UI editor). Configure with `-DMETEORSHIP_BUILD_UI_EDITOR=OFF` to leave it out.
+
 ---
 
 ## Troubleshooting & FAQ

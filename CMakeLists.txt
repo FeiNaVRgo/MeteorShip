@@ -23,7 +23,7 @@ find_package(unofficial-nuklear CONFIG REQUIRED)
 find_package(behaviortree_cpp CONFIG REQUIRED)
 find_package(unofficial-lua CONFIG REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
-# the UI's screen layouts (assets/ui/*.xml); BehaviorTree.CPP brings it along already
+# the UI's view files (assets/screens/*.xml); BehaviorTree.CPP brings it along already
 find_package(tinyxml2 CONFIG REQUIRED)
 
 # ---- Sources ----
@@ -118,13 +118,31 @@ else()
     message(STATUS "OpenCL not found: collision detection will run on the CPU only")
 endif()
 
+# The UI's views (UI_SCREENS.md): the scene graph, its look and fonts, and the ui.* Lua that
+# controllers use. A library of its own, so the game, the tests and the UI editor share it.
+set(VIEW_SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Css.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Graphics.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Layout.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Model.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Node.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Paint.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Stage.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/ViewFile.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiDraw.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiToolkit.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/game/LuaBindings/lua_ui_bindings.cpp")
+list(REMOVE_ITEM GAME_SOURCES ${VIEW_SOURCES})
+add_library(MeteorShipViews STATIC ${VIEW_SOURCES})
+target_link_libraries(MeteorShipViews PUBLIC MeteorShipEngine)
+
 add_executable(${PROJECT_NAME}
         "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
         ${GAME_INCLUDE}
         ${GAME_SOURCES}
         "${DATA_PATH_SOURCE}"
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipEngine)
+target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipViews MeteorShipEngine)
 
 # Steam (engine/Platform/Steam.h, STEAM.md): nothing of it is needed to build. The game's
 # app id goes into the two files that start Steam only, so changing it rebuilds just them.
@@ -161,15 +179,13 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Unlocks.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Stats.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Achievements.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Node.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Css.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/ViewFile.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Layout.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Model.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiDraw.cpp"
+            # the UI editor's view documents and attribute list (tests/UiEditorTests.cpp)
+            "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/ViewDocument.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/Attributes.cpp"
             "${DATA_PATH_SOURCE}"
     )
-    target_link_libraries(MeteorShipTests PRIVATE MeteorShipEngine)
+    target_link_libraries(MeteorShipTests PRIVATE MeteorShipViews MeteorShipEngine)
+    target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/tools")
     # the tests read the OpenCL kernel straight from the source folder
     target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME MeteorShipTests COMMAND MeteorShipTests)
@@ -179,6 +195,31 @@ if(METEORSHIP_BUILD_TESTS)
                 $<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:MeteorShipTests>>,copy,true>
                 $<TARGET_RUNTIME_DLLS:MeteorShipTests>
                 $<TARGET_FILE_DIR:MeteorShipTests>
+                COMMAND_EXPAND_LISTS
+        )
+    endif()
+endif()
+
+# ---- The UI editor (tools/ui_editor, UI_SCREENS.md): views edited with a live preview ----
+# A tool for making the game, not part of it: it reads and writes the source folder's view
+# files. Its own panels are Dear ImGui; the preview is the game's own stage, fonts and Lua.
+option(METEORSHIP_BUILD_UI_EDITOR "Build the UI editor (MeteorShipUiEditor)" ON)
+if(METEORSHIP_BUILD_UI_EDITOR)
+    find_package(imgui CONFIG REQUIRED)
+    file(GLOB UI_EDITOR_SOURCES CONFIGURE_DEPENDS
+            "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/*.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/*.h")
+    add_executable(MeteorShipUiEditor ${UI_EDITOR_SOURCES} "${DATA_PATH_SOURCE}")
+    target_link_libraries(MeteorShipUiEditor PRIVATE MeteorShipViews MeteorShipEngine imgui::imgui)
+    target_include_directories(MeteorShipUiEditor PRIVATE "${CMAKE_CURRENT_LIST_DIR}/tools")
+    # always the source folder: the files it edits are the ones in git
+    target_compile_definitions(MeteorShipUiEditor PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    if(WIN32)
+        add_custom_command(TARGET MeteorShipUiEditor POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E
+                $<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:MeteorShipUiEditor>>,copy,true>
+                $<TARGET_RUNTIME_DLLS:MeteorShipUiEditor>
+                $<TARGET_FILE_DIR:MeteorShipUiEditor>
                 COMMAND_EXPAND_LISTS
         )
     endif()

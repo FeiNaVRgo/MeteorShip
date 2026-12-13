@@ -288,6 +288,38 @@ namespace ms::ui::graph {
         return std::nullopt;
     }
 
+    std::vector<std::string> valueNames(const ValueType type) {
+        std::vector<std::string> names;
+        switch (type) {
+            case ValueType::Boolean: names = {"true", "false"}; break;
+            case ValueType::Color:
+                for (const auto& [name, color] : Palette) {
+                    if (name != "clear") names.emplace_back(name);
+                }
+                for (const char* kind : {"projectile", "modifier", "multicast", "trigger", "utility", "turret"}) {
+                    names.emplace_back(kind);
+                    names.emplace_back(std::string(kind) + "-fill");
+                }
+                break;
+            case ValueType::Pos:
+                // as view files write them: TOP_LEFT
+                for (const auto& [name, pos] : Positions) {
+                    std::string upper(name);
+                    for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                    names.push_back(std::move(upper));
+                }
+                break;
+            case ValueType::Font:
+                for (const auto& [name, font] : Fonts) names.emplace_back(name);
+                break;
+            case ValueType::Look: names = {"glass", "solid", "dashed", "none"}; break;
+            case ValueType::BarStyle: names = {"ticks", "cells", "fill", "blocks", "blocks-left"}; break;
+            case ValueType::Number:
+            case ValueType::Insets: break;
+        }
+        return names;
+    }
+
     std::string_view eventXmlName(const Event event) { return EventNames[static_cast<std::size_t>(event)]; }
 
     std::optional<Event> eventByXml(const std::string_view name) {
@@ -418,6 +450,7 @@ namespace ms::ui::graph {
         copy->id = node.id;
         copy->classes = node.classes;
         copy->line = node.line;
+        copy->viewLine = node.viewLine;
         copy->set = node.set;
         copy->inlineStyle = node.inlineStyle;
         copy->text = node.text;

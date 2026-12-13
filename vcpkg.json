@@ -35,7 +35,12 @@
       "name": "sol2",
       "version>=": "3.5.0#1"
     },
-    "tinyxml2"
+    "tinyxml2",
+    {
+      "name": "imgui",
+      "version>=": "1.92.9",
+      "features": [ "opengl3-binding" ]
+    }
   ],
   "builtin-baseline": "65514b43a035548911e1789071785a9827470cdc",
   "overrides": [

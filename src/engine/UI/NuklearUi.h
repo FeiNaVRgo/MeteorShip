@@ -47,6 +47,9 @@ namespace ms::engine::ui {
 
         // draws the widgets built this frame
         void render();
+        // the same into a target of that size whose framebuffer the caller has bound (a preview
+        // drawn offscreen), instead of the window; the window's GL context must be current
+        void render(unsigned width, unsigned height);
     };
 }
 

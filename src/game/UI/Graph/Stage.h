@@ -47,6 +47,9 @@ namespace ms::ui::graph {
         void hide(ViewId id);
         // the table its ${bindings} read and the game may fill; invalid once it is hidden
         [[nodiscard]] sol::table model(ViewId id);
+        // its nodes as last laid out (nullptr before its first pulse, or once it is hidden); each
+        // node's viewLine is the line in the view's own file it stands for (the UI editor)
+        [[nodiscard]] const Node* root(ViewId id) const;
 
         // ---- input, in window pixels ----
         void pointerMoved(sf::Vector2f position);
@@ -79,6 +82,11 @@ namespace ms::ui::graph {
         void reloadAll();
         // goes up whenever a file is read again
         [[nodiscard]] std::uint64_t version() const { return changes; }
+        // the UI editor: a view file's text from `xml` instead of its file (not saved yet) until
+        // useFile; views made from it are made anew. False when the text doesn't make a view (the
+        // last version that worked stays). Its problems aren't logged: the editor shows them.
+        bool useText(std::string_view name, std::string xml);
+        void useFile(std::string_view name);
 
         // the frame: updates, bindings, styles, layout, then drawing onto `canvas`
         void pulse(float seconds, sf::Vector2f size, nk_command_buffer* canvas);
@@ -92,6 +100,7 @@ namespace ms::ui::graph {
             std::filesystem::file_time_type written{};
             std::shared_ptr<const ViewFile> view; // the last version that worked
             std::uint64_t version = 0;
+            std::optional<std::string> text; // useText's, read instead of the file
         };
 
         const Toolkit& toolkit;
@@ -125,7 +134,8 @@ namespace ms::ui::graph {
         float time = 0.f;
         bool interaction = false;
 
-        const Entry* entry(std::string_view name);
+        // the file's entry, read the first time it is asked for (from `text` instead of its file, if given)
+        Entry* entry(std::string_view name, std::optional<std::string> text = std::nullopt);
         bool read(const std::string& name, Entry& entry);
         void readStyle();
         void build(View& view);

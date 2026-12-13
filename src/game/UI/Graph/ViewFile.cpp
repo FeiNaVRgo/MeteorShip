@@ -66,6 +66,7 @@ namespace ms::ui::graph {
                 auto node = std::make_unique<Node>();
                 node->kind = *kind;
                 node->line = xml.GetLineNum();
+                node->viewLine = node->line;
                 if (const auto own = kindClass(*kind); !own.empty()) node->classes.emplace_back(own);
 
                 for (const auto* attribute = xml.FirstAttribute(); attribute; attribute = attribute->Next()) {

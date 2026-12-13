@@ -48,4 +48,10 @@ namespace ms::engine::ui {
         nk_sfml_render(antiAliasing ? NK_ANTI_ALIASING_ON : NK_ANTI_ALIASING_OFF, maxVertexBuffer, maxElementBuffer);
         window.resetGLStates();
     }
+
+    void NuklearUi::render(const unsigned width, const unsigned height) {
+        nk_sfml_render_size(antiAliasing ? NK_ANTI_ALIASING_ON : NK_ANTI_ALIASING_OFF, maxVertexBuffer, maxElementBuffer,
+                            static_cast<int>(width), static_cast<int>(height));
+        window.resetGLStates();
+    }
 }
