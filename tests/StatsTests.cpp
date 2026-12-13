@@ -18,12 +18,12 @@
 #include "engine/Assets/AssetManager.h"
 #include "engine/Files/DataPath.h"
 #include "game/Content/DefinitionLoader.h"
-#include "game/SceneLogic/Saves/Profiles.h"
-#include "game/SceneLogic/Saves/Stats.h"
-#include "game/SceneLogic/Saves/Unlocks.h"
-#include "game/Scripting/AchievementRegistry.h"
-#include "game/Scripting/Achievements.h"
-#include "game/Scripting/Unlocks.h"
+#include "game/Saves/Profiles.h"
+#include "game/Saves/Stats.h"
+#include "game/Saves/Unlocks.h"
+#include "game/Saves/AchievementRegistry.h"
+#include "game/Saves/Achievements.h"
+#include "game/Saves/UnlockRules.h"
 
 using namespace ms;
 using namespace scene_logic::saves;

@@ -21,12 +21,12 @@
 #include "engine/Assets/AssetManager.h"
 #include "engine/Saves/SavePath.h"
 #include "engine/Saves/Settings.h"
-#include "game/BTNodes/BehaviorTreeRegistry.h"
+#include "game/Enemies/Behavior/BehaviorTreeRegistry.h"
 #include "game/Content/ActionTable.h"
 #include "game/Content/Look.h"
-#include "game/SceneLogic/RunSetup.h"
-#include "game/SceneLogic/Saves/Profiles.h"
-#include "game/SceneLogic/SceneManager.h"
+#include "game/Run/RunSetup.h"
+#include "game/Saves/Profiles.h"
+#include "game/Scenes/SceneManager.h"
 
 namespace ms::scene_logic {
     class Catalog;

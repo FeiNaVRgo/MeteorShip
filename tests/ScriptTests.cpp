@@ -8,7 +8,7 @@
 
 #include "TestFramework.h"
 #include "game/Content/ActionTable.h"
-#include "game/Scripting/HookAnswer.h"
+#include "game/Lua/HookAnswer.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Files/DataPath.h"
 #include "engine/Files/Json.h"

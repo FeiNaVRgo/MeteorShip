@@ -14,7 +14,7 @@
 #include <SFML/Graphics/Color.hpp>
 
 #include "game/Inventory/Inventory.h"
-#include "game/SceneLogic/RunStats.h"
+#include "game/Run/RunStats.h"
 
 namespace ms::screens {
     // "m:ss"

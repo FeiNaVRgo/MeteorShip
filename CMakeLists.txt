@@ -35,9 +35,12 @@ find_package(tinyxml2 CONFIG REQUIRED)
 # src/ui:     the UI library: views (XML + a stylesheet + Lua controllers) in a scene graph,
 #             drawn with Nuklear in the look a look file gives (UI_SCREENS.md), and the F12
 #             console. Namespace ms::ui. It uses the engine, never src/game.
-# src/game:   MeteorShip itself: its components and systems, content, inventory, scenes,
-#             screens, the Game class and the Lua API that scripts use. Namespace ms; it names
-#             the others as engine::... and ui::... (engine::World, ui::graph::Stage).
+# src/game:   MeteorShip itself, a folder per feature: Content (definitions, the entity
+#             factory), Ship, Combat, Enemies, Inventory, World, Drawing, Run (waves, loot, the
+#             shop), Saves, Pilots, Scenes, Screens and Lua (the core of the API scripts use).
+#             A feature's components, systems and Lua bindings sit with it. The Game class is
+#             at the top. Namespace ms; it names the others as engine::... and ui::...
+#             (engine::World, ui::graph::Stage).
 # Includes start at src/ and say which part they come from: "engine/ECS/World.h",
 # "ui/Graph/Stage.h", "game/Inventory/Spell.h". The check_*_includes targets stop the build
 # when a part includes one it must not (engine <- ui <- game; the UI editor uses engine and
@@ -72,7 +75,7 @@ endif()
 # vertex conversion was the UI's biggest cost in a Debug build).
 option(METEORSHIP_OPTIMIZE_LUA_GLUE "Compile the Lua binding files with -Og in Debug builds" ON)
 if(METEORSHIP_OPTIMIZE_LUA_GLUE)
-    set_property(SOURCE ${LUA_BINDING_SOURCES} "${CMAKE_CURRENT_LIST_DIR}/src/game/BTNodes/LuaBehaviorNode.cpp"
+    set_property(SOURCE ${LUA_BINDING_SOURCES} "${CMAKE_CURRENT_LIST_DIR}/src/game/Enemies/Behavior/LuaBehaviorNode.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Stage.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Model.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Layout.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Paint.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Css.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Node.cpp"
@@ -170,15 +173,15 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Payload.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Spell.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Turret.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Waves.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Shop.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Pilots.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Profiles.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Loot.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Unlocks.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Unlocks.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/SceneLogic/Saves/Stats.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/Scripting/Achievements.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Waves.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Shop.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Loot.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Unlocks.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/UnlockRules.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Stats.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Achievements.cpp"
             # the UI editor's view documents and attribute list (tests/UiEditorTests.cpp)
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/ViewDocument.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/Attributes.cpp"

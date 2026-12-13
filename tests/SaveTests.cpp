@@ -10,9 +10,9 @@
 #include <vector>
 
 #include "engine/Files/FileIO.h"
-#include "game/SceneLogic/Saves/Profiles.h"
-#include "game/SceneLogic/Shop.h"
-#include "game/SceneLogic/Waves.h"
+#include "game/Saves/Profiles.h"
+#include "game/Run/Shop.h"
+#include "game/Run/Waves.h"
 
 using namespace ms;
 using scene_logic::saves::Profiles;

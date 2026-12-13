@@ -15,8 +15,8 @@
 #include "engine/Files/Json.h"
 #include "engine/Core/Random.h"
 #include "game/Content/DefinitionLoader.h"
-#include "game/SceneLogic/Loot.h"
-#include "game/SceneLogic/Shop.h"
+#include "game/Run/Loot.h"
+#include "game/Run/Shop.h"
 
 using namespace ms;
 using content::LootEntry;

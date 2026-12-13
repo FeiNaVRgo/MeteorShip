@@ -8,9 +8,9 @@
 #include <cmath>
 #include <utility>
 
-#include "game/Systems/Drawing/Actions.h"
-#include "game/Systems/Drawing/Effects.h"
-#include "game/Systems/Projectiles/ProjectileSpawner.h"
+#include "game/Drawing/Actions.h"
+#include "game/Drawing/Effects.h"
+#include "game/Combat/ProjectileSpawner.h"
 
 namespace ms::inventory {
     Turret::Turret(std::string name, std::optional<sf::Sprite> icon, const TurretStats& stats)

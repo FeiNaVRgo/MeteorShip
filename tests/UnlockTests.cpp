@@ -19,13 +19,13 @@
 #include "engine/Files/Json.h"
 #include "engine/Core/Random.h"
 #include "game/Content/DefinitionLoader.h"
-#include "game/SceneLogic/Saves/Profiles.h"
-#include "game/SceneLogic/Saves/Unlocks.h"
-#include "game/SceneLogic/Shop.h"
-#include "game/Scripting/PilotRegistry.h"
-#include "game/Scripting/Pilots.h"
-#include "game/Scripting/UnlockRegistry.h"
-#include "game/Scripting/Unlocks.h"
+#include "game/Saves/Profiles.h"
+#include "game/Saves/Unlocks.h"
+#include "game/Run/Shop.h"
+#include "game/Pilots/PilotRegistry.h"
+#include "game/Pilots/Pilots.h"
+#include "game/Saves/UnlockRegistry.h"
+#include "game/Saves/UnlockRules.h"
 
 using namespace ms;
 using scene_logic::saves::Profiles;

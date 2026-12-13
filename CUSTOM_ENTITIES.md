@@ -691,7 +691,7 @@ Every save file counts what happens in its runs, for its **RECORD** screen (RECO
 slots), the **run report** when a ship is lost, unlock rules and Steam achievements. The game
 keeps whole-number **counters** by name, twice: in the save file over all its runs, and in the
 run itself (saved with it), which the report shows. A name with an id after a dot counts one
-thing (`src/game/SceneLogic/Saves/Stats.h` is the list):
+thing (`src/game/Saves/Stats.h` is the list):
 
 | counter | what |
 |---|---|

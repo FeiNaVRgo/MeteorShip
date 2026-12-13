@@ -9,12 +9,12 @@
 #include "engine/Files/DataPath.h"
 #include "engine/Core/Log.h"
 #include "engine/Core/Math.h"
-#include "game/LuaBindings/lua_bindings.h"
-#include "game/SceneLogic/Scenes/SceneMain.h"
+#include "game/Lua/lua_bindings.h"
+#include "game/Scenes/SceneMain.h"
 #include "game/Content/DefinitionLoader.h"
-#include "game/SceneLogic/Catalog.h"
-#include "game/SceneLogic/Scenes/SceneScreen.h"
-#include "game/Systems/Drawing/Actions.h"
+#include "game/Content/Catalog.h"
+#include "game/Scenes/SceneScreen.h"
+#include "game/Drawing/Actions.h"
 #include "game/Screens/Ui.h"
 
 // the game's Steam app id, from CMake (METEORSHIP_STEAM_APP_ID); 0 while developing

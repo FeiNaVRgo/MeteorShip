@@ -37,18 +37,18 @@ namespace ms::content {
         [[nodiscard]] std::vector<LootTableDefinition> loadLootTables() const;
         [[nodiscard]] std::vector<ChunkGeneratorDefinition> loadChunkGenerators() const;
         // Runs every script in scripts/lua/bodies (body kinds, defined with bodies.define;
-        // see Scripting/Bodies.h), each once, and returns every kind defined by then, by
+        // see World/Bodies.h), each once, and returns every kind defined by then, by
         // id. A script that fails is logged and skipped.
         [[nodiscard]] std::vector<std::string> loadBodies() const;
         // Runs every script in scripts/lua/pilots (pilots, defined with pilots.define; see
-        // Scripting/Pilots.h) the same way, and returns every pilot defined by then, in the
+        // Pilots/Pilots.h) the same way, and returns every pilot defined by then, in the
         // order they were first defined.
         [[nodiscard]] std::vector<std::string> loadPilots() const;
         // Runs every script in scripts/lua/unlocks (unlock rules, unlocks.rule) the same way.
         void loadUnlockRules() const;
         // Runs every script in scripts/lua/achievements (Steam achievements, achievements.define).
         void loadAchievements() const;
-        // ui.controller (Scripting/UiRegistry.h) and scripts/lua/ui/*.lua: the views' controllers
+        // ui.controller (ui/Lua/UiRegistry.h) and scripts/lua/ui/*.lua: the views' controllers
         void loadScreens() const;
         [[nodiscard]] std::vector<StructureDefinition> loadStructures() const;
 

@@ -8,9 +8,9 @@
 #include <optional>
 #include <string_view>
 
-#include "game/Systems/Drawing/Actions.h"
-#include "game/Systems/Drawing/Effects.h"
-#include "game/Systems/Projectiles/ProjectileSpawner.h"
+#include "game/Drawing/Actions.h"
+#include "game/Drawing/Effects.h"
+#include "game/Combat/ProjectileSpawner.h"
 
 namespace {
     [[noreturn]] void unavailable(const char* function) {

@@ -1,0 +1,26 @@
+// lua_stats_access_bind: see lua_component_access.h
+#include "game/Lua/lua_component_access.h"
+
+#include <optional>
+
+#include <sol/sol.hpp>
+
+#include "game/Combat/Damage.h"
+#include "game/Combat/Health.h"
+#include "engine/Graphics/Light.h"
+#include "game/Combat/Projectile.h"
+#include "engine/ECS/Scene.h"
+#include "game/Ship/TurretMountLayout.h"
+#include "engine/Scripting/lua_component_refs.h"
+
+namespace ms::scripting {
+    void lua_stats_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
+        using namespace components;
+        engine::scripting::bind_component_access<TurretMountLayout>(lua, ecsType, "turret_mount_layout");
+        engine::scripting::bind_component_access<Projectile>(lua, ecsType, "projectile");
+        engine::scripting::bind_component_access<DamageAmount>(lua, ecsType, "damage_amount");
+        engine::scripting::bind_component_access<Health>(lua, ecsType, "health");
+        engine::scripting::bind_component_access<engine::components::Scene>(lua, ecsType, "scene");
+        engine::scripting::bind_component_access<engine::components::Light>(lua, ecsType, "light");
+    }
+}

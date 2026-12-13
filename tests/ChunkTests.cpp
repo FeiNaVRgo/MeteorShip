@@ -21,7 +21,7 @@
 #include "engine/ECS/ECS.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Spatial/ChunkMap.h"
-#include "game/Systems/Spatial/ChunkSystem.h"
+#include "game/World/ChunkSystem.h"
 #include "engine/Assets/AssetManager.h"
 #include "engine/Files/DataPath.h"
 #include "engine/Core/Random.h"

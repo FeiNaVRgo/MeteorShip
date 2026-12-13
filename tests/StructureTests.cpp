@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "game/Components/Gravity.h"
+#include "game/World/Gravity.h"
 #include "game/Content/DefinitionLoader.h"
-#include "game/Scripting/BodyRegistry.h"
+#include "game/World/BodyRegistry.h"
 #include "engine/Scripting/LuaJson.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Spatial/SectorMap.h"

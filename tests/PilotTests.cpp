@@ -13,11 +13,11 @@
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Assets/AssetManager.h"
 #include "engine/Files/DataPath.h"
-#include "game/Components/Abilities.h"
+#include "game/Ship/Abilities.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Inventory/Inventory.h"
-#include "game/Scripting/PilotRegistry.h"
-#include "game/Scripting/Pilots.h"
+#include "game/Pilots/PilotRegistry.h"
+#include "game/Pilots/Pilots.h"
 
 using namespace ms;
 

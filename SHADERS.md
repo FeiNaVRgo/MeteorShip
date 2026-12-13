@@ -232,7 +232,7 @@ without a texture (scrap diamonds) have no `source` to sample.
 
 ### The sky
 
-`starry_sky` (look.json's `"sky"`, drawn by `src/game/Graphics/Starfield.h`) is deep, cold space:
+`starry_sky` (look.json's `"sky"`, drawn by `src/game/Drawing/Starfield.h`) is deep, cold space:
 a far galaxy band crossing the sky with dark dust lanes, rare wisps of nebula, now and then
 another galaxy, and five layers of crisp pixel stars. Each layer sits at its own depth and
 scrolls slower than the camera (the nearest at 0.6 of its speed, the band at 0.03), so flying

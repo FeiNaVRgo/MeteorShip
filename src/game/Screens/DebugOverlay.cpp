@@ -14,8 +14,8 @@
 
 #include "engine/ECS/World.h"
 #include "engine/Core/Log.h"
-#include "game/Components/Enemy.h"
-#include "game/Components/Projectile.h"
+#include "game/Enemies/Enemy.h"
+#include "game/Combat/Projectile.h"
 #include "ui/Graph/Model.h"
 
 namespace ms::screens {

@@ -5,10 +5,10 @@
 
 #include "TestFramework.h"
 
-#include "game/Components/Health.h"
-#include "game/Components/Enemy.h"
-#include "game/Components/Player.h"
-#include "game/Systems/Queries.h"
+#include "game/Combat/Health.h"
+#include "game/Enemies/Enemy.h"
+#include "game/Ship/Player.h"
+#include "game/Combat/Queries.h"
 #include "engine/ECS/ECS.h"
 
 using namespace ms;

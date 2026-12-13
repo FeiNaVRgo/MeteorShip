@@ -15,12 +15,12 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "game/Components/Damage.h"
-#include "game/Components/Enemy.h"
-#include "game/Components/HealthBar.h"
+#include "game/Combat/Damage.h"
+#include "game/Enemies/Enemy.h"
+#include "game/Combat/HealthBar.h"
 #include "engine/Graphics/Light.h"
-#include "game/Components/Pickup.h"
-#include "game/Components/Player.h"
+#include "game/Inventory/Pickup.h"
+#include "game/Ship/Player.h"
 #include "game/Content/ActionTable.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"

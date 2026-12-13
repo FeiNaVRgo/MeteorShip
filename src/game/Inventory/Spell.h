@@ -21,7 +21,7 @@
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "game/Components/Damage.h"
+#include "game/Combat/Damage.h"
 #include "engine/Graphics/Light.h"
 #include "game/Content/ActionTable.h"
 #include "engine/ECS/Entity.h"

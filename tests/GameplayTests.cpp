@@ -6,15 +6,15 @@
 #include <optional>
 
 #include "TestFramework.h"
-#include "game/Components/EnemyWeapons.h"
-#include "game/Components/Health.h"
-#include "game/Components/Projectile.h"
+#include "game/Enemies/EnemyWeapons.h"
+#include "game/Combat/Health.h"
+#include "game/Combat/Projectile.h"
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/ECS.h"
 #include "game/Inventory/Payload.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
-#include "game/Systems/Health/Damage.h"
+#include "game/Combat/DealDamage.h"
 
 using namespace ms;
 
