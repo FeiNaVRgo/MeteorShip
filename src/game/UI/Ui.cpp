@@ -240,19 +240,11 @@ namespace ms::ui {
     void Ui::handle(const sf::Event& event) {
         // while the console is open, the mouse is its own
         const bool views = !engine::ui::Console::isOpen();
-        // the loadout's drag and drop takes the left button itself; the views get the mouse too
         if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>()) {
-            if (press->button == sf::Mouse::Button::Left) {
-                pointerPressed(sf::Vector2f(press->position));
-                if (views) stage->pointerPressed(sf::Vector2f(press->position));
-            }
+            if (press->button == sf::Mouse::Button::Left && views) stage->pointerPressed(sf::Vector2f(press->position));
         } else if (const auto* release = event.getIf<sf::Event::MouseButtonReleased>()) {
-            if (release->button == sf::Mouse::Button::Left) {
-                pointerReleased(sf::Vector2f(release->position));
-                if (views) stage->pointerReleased(sf::Vector2f(release->position));
-            }
+            if (release->button == sf::Mouse::Button::Left && views) stage->pointerReleased(sf::Vector2f(release->position));
         } else if (const auto* move = event.getIf<sf::Event::MouseMoved>()) {
-            pointerMoved(sf::Vector2f(move->position));
             if (views) stage->pointerMoved(sf::Vector2f(move->position));
         } else if (const auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>()) {
             if (views) stage->wheel(sf::Vector2f(wheel->position), wheel->delta);
@@ -260,16 +252,15 @@ namespace ms::ui {
             if (views) stage->textEntered(typed->unicode);
         } else if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
             if (views) stage->keyPressed(engine::utility::enumIdentifier(key->code));
-        } else if (event.is<sf::Event::MouseLeft>()) {
-            loadoutState.pointer.reset();
-            stage->pointerLeft();
-        } else if (event.is<sf::Event::FocusLost>()) {
-            loadoutState.pointer.reset();
-            loadoutState.drag.reset();
+        } else if (event.is<sf::Event::MouseLeft>() || event.is<sf::Event::FocusLost>()) {
             stage->pointerLeft();
         }
         nuklear.handle(event);
     }
+
+    bool Ui::capturesPointer(const sf::Vector2f position) const { return stage->captures(position); }
+
+    bool Ui::consumeInteraction() { return stage->consumeInteraction(); }
 
     void Ui::endInput() {
         nuklear.endInput();

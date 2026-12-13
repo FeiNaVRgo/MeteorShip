@@ -5,13 +5,11 @@
 //
 // Game owns the Ui: it feeds it the window's events (handle), lets the current scene draw
 // its screens with it, then calls endFrame, which adds the console and the frame rate and
-// draws it all. A scene never draws: it hands Ui plain data (UiViews.h) and gets back what
-// the player pressed. Ui owns Nuklear and its fonts, the look ("pixel holo", UiDraw.h), the
-// console and the drag and drop of the loadout.
+// draws it all. Ui owns Nuklear and its fonts, the look ("pixel holo", UiDraw.h) and the
+// console.
 //
-// What is still drawn in C++ is split over a few files: Ui.cpp (frames, fonts, building
-// blocks, console), UiHud.cpp (item cards), UiLoadout.cpp (the TAB loadout and its mouse
-// handling) and UiDebug.cpp (F1). UiHudData.cpp writes the HUD's and item cards' models.
+// What is still drawn in C++: Ui.cpp (frames, fonts, building blocks, console) and
+// UiDebug.cpp (F1). UiHudData.cpp writes the HUD's and item cards' models.
 //
 // Ui is also the stage the views are shown on (UI_SCREENS.md): screens made of a view file
 // and a Lua controller, kept in a scene graph (UI/Graph), are shown, fed the mouse and
@@ -114,16 +112,13 @@ namespace ms::ui {
         // for a few seconds) written into `data`, the table the HUD's layout reads. The HUD
         // itself is assets/screens/hud.xml and scripts/lua/ui/hud.lua.
         void hudData(const CombatHudView& view, const sol::table& data);
-        // the TAB loadout (call every frame, open or not); returns what was dragged out of it
-        // and let go away from it since the last call, for the scene to throw into space
-        std::vector<ThrowRequest> loadout(const LoadoutView& view);
         // a line under the HUD ("Moved Spark."), shown for a few seconds
         void showMessage(std::string message);
 
         // F1: the chunk tags (behind everything), the numbers and the chunk map
         void debugOverlay(const DebugView& numbers, std::span<const ChunkLabel> labels, const ChunkMapView& map);
 
-        // the mouse is over the loadout or a view: the game doesn't fire through it
+        // the mouse is over a view, or drags something: the game doesn't fire through it
         [[nodiscard]] bool capturesPointer(sf::Vector2f position) const override;
         bool consumeInteraction() override;
 
@@ -142,33 +137,6 @@ namespace ms::ui {
         enum class Look { Glass, Solid, None };
         enum class ButtonStyle { Primary, Secondary, Danger, Tab, TabActive };
 
-        // the loadout's drag and drop, from the window's mouse events
-        struct SlotHit {
-            inventory::SlotAddress address;
-            sf::FloatRect rect;
-        };
-        struct Drag {
-            inventory::SlotAddress source;
-            sf::Vector2f pressedAt;
-            bool moving = false;
-        };
-        struct LoadoutState {
-            inventory::Inventory* inventory = nullptr; // the one shown last frame
-            bool shown = false;   // open last frame
-            bool enabled = false;
-            std::optional<sf::FloatRect> blocker;
-            sf::FloatRect panel;
-            std::vector<SlotHit> slots;                              // where they were drawn
-            std::vector<std::pair<std::size_t, sf::FloatRect>> aims; // turret A/M tags
-            std::optional<sf::Vector2f> pointer;
-            std::optional<Drag> drag;
-            bool interactionPending = false;
-            std::vector<ThrowRequest> throws;
-            // spell kinds by spell, worked out once per inventory version
-            std::uint64_t kindsVersion = ~std::uint64_t{0};
-            std::unordered_map<const void*, draw::Kind> kinds;
-        };
-
         sf::RenderWindow& window;
         Fonts fonts;
         // fonts added to the atlas, finished (ascent) once it is baked
@@ -186,7 +154,6 @@ namespace ms::ui {
         std::unordered_map<const sf::Sprite*, int> pictureNumbers;
         std::function<const engine::graphics::AnimatedSprite*(std::string_view)> pictureLookup;
         mutable std::map<std::string, engine::graphics::AnimatedSprite, std::less<>> namedPictures;
-        LoadoutState loadoutState;
         std::string message;
         float messageAge = 1e9f;
         float time = 0.f;
@@ -228,23 +195,6 @@ namespace ms::ui {
         // the hovered window's input is ours; false while another window is on top of it
         [[nodiscard]] bool hovering(struct nk_rect area) const;
 
-        // ---- cards (UiHud.cpp) ----
-        // an item's card at `position` (kept on screen), in front of the other windows
-        void itemCard(const char* name, sf::Vector2f position, const inventory::ItemInfo& info, const sf::Sprite* icon,
-                      const inventory::Turret* turret);
-        [[nodiscard]] float itemCardHeight(const inventory::ItemInfo& info, const inventory::Turret* turret) const;
-        [[nodiscard]] draw::Kind kindOf(const inventory::Spell& spell);
-
-        // ---- the loadout (UiLoadout.cpp) ----
-        void pointerPressed(sf::Vector2f position);
-        void pointerMoved(sf::Vector2f position);
-        void pointerReleased(sf::Vector2f position);
-        [[nodiscard]] std::optional<inventory::SlotAddress> slotAt(sf::Vector2f point) const;
-        [[nodiscard]] std::optional<std::size_t> aimTagAt(sf::Vector2f point) const;
-        [[nodiscard]] bool dragging() const { return loadoutState.drag && loadoutState.drag->moving; }
-        void drawSlot(nk_command_buffer* canvas, struct nk_rect box, const inventory::SlotAddress& address,
-                      const inventory::Inventory& inventory, std::optional<inventory::SlotAddress> hovered,
-                      std::optional<inventory::SlotAddress> target);
     };
 }
 

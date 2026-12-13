@@ -193,9 +193,12 @@ namespace ms::ui::graph {
                     return total;
                 }
                 case Kind::TilePane: {
-                    const auto count = managedChildren(node).size();
+                    auto count = managedChildren(node).size();
                     if (count == 0) return 0.f;
-                    // as one row unless told how wide to be
+                    // as one row, or as many tiles across as prefColumns says
+                    if (const auto columns = node.optionalNumber(Prop::PrefColumns); columns && *columns >= 1.f) {
+                        count = std::min(count, static_cast<std::size_t>(*columns));
+                    }
                     const auto [tile, tall] = tileSize(node, toolkit);
                     (void)tall;
                     return tile * static_cast<float>(count) + node.number(Prop::Hgap) * static_cast<float>(count - 1);

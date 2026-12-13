@@ -61,6 +61,8 @@ namespace ms::ui::graph {
         void keyPressed(std::string_view name);
         // a text field is being typed into: the keyboard is the UI's, not the game's
         [[nodiscard]] bool typing() const { return focused.get() != nullptr; }
+        // something is being dragged (drag and drop, UI_SCREENS.md): the mouse is the UI's
+        [[nodiscard]] bool dragging() const;
         // where the node with that fx:id in that view was laid out (window pixels), if it is shown
         [[nodiscard]] std::optional<sf::FloatRect> bounds(ViewId view, std::string_view id) const;
         // runs the handlers the input asked for
@@ -84,6 +86,7 @@ namespace ms::ui::graph {
     private:
         struct View;
         struct Pending;
+        struct Drag;
         struct Entry {
             std::filesystem::path file;
             std::filesystem::file_time_type written{};
@@ -113,6 +116,8 @@ namespace ms::ui::graph {
         NodeRef combo;     // a ComboBox whose list is open
         int comboHovered = -1;
         NodeRef focused;   // the TextField being typed into
+        std::unique_ptr<Drag> drag; // pressed on a node with onDragDetected, until let go
+        bool dropAccepted = false;  // the last onDragDropped took what was dropped
         // the node under the mouse and its parents, innermost first: all of them are hovered,
         // as in JavaFX (a row's onMouseEntered fires over its icon too)
         std::vector<NodeRef> hoverChain;
@@ -129,6 +134,9 @@ namespace ms::ui::graph {
         void expand(Node& node, View& view, int depth);
         void drawCanvas(View& view, Node& node, nk_command_buffer* canvas);
         void focus(Node* node);
+        // the drag goes over what is under the mouse now: entered / exited / over to the drop targets
+        void dragTo(sf::Vector2f position);
+        void startDrag(const sol::protected_function_result& result);
         void bind(View& view);
         void update(View& view, float seconds);
         [[nodiscard]] bool redefined(const View& view) const;

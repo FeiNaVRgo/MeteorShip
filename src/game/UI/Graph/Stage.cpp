@@ -41,6 +41,24 @@ namespace ms::ui::graph {
         std::optional<bool> truth;
         std::optional<std::string> text;
         sf::Vector2f at;
+        sol::object payload; // a drag's, for its events
+    };
+
+    // drag and drop, as in JavaFX: pressed on a node whose onDragDetected (or a parent's) is
+    // asked once the mouse has moved a few pixels; what it returns is the payload, then the
+    // drop targets (nodes with onDragOver) hear onDragEntered / onDragOver / onDragExited, the
+    // one let go over onDragDropped (true: it took it), and the source onDragDone
+    struct Stage::Drag {
+        NodeRef source;
+        sf::Vector2f pressedAt;
+        bool asked = false;   // onDragDetected queued
+        bool started = false; // it gave a payload
+        sol::object payload;
+        // what follows the mouse: a picture in a framed box
+        std::variant<int, std::string> image = 0;
+        nk_color border = draw::Cyan;
+        nk_color fill = draw::SlotFill;
+        NodeRef over; // the drop target the mouse is over
     };
 
     namespace {
@@ -579,6 +597,8 @@ namespace ms::ui::graph {
 
     void Stage::pulse(const float seconds, const sf::Vector2f size, nk_command_buffer* canvas) {
         collect();
+        // a drag whose source went away (its view closed, or was made again) is over
+        if (drag && !drag->source.get()) drag.reset();
         if (!lua) return;
         time += seconds;
         hoverTime += seconds;
@@ -630,8 +650,15 @@ namespace ms::ui::graph {
         }
         const Painter top(canvas, toolkit, {}, time);
         if (auto* open = combo.get()) top.comboList(*open, comboHovered);
+        // what is dragged, under the mouse, in front of everything
+        if (dragging() && pointer) {
+            const auto box = nk_rect(std::round(pointer->x - 18.f), std::round(pointer->y - 18.f), 36.f, 36.f);
+            nk_push_scissor(canvas, nk_rect(0.f, 0.f, size.x, size.y));
+            draw::frame(canvas, box, drag->border, drag->fill, 2.f);
+            if (const auto* picture = toolkit.picture(drag->image)) draw::sprite(canvas, draw::inset(box, 4.f), *picture);
+        }
         // the tooltip of what the mouse has rested on a moment
-        if (pointer && !combo.get() && hoverTime > 0.35f) {
+        if (pointer && !combo.get() && !dragging() && hoverTime > 0.35f) {
             for (const Node* under = hovered.get(); under; under = under->parent) {
                 if (under->tooltip.empty()) continue;
                 top.tooltip(under->tooltip, pointer->x, pointer->y, size.x, size.y);
@@ -673,6 +700,7 @@ namespace ms::ui::graph {
     }
 
     bool Stage::captures(const sf::Vector2f position) const {
+        if (dragging()) return true;
         if (const auto* open = combo.get(); open && insideRect(comboListArea(*open, toolkit), position)) return true;
         return pick(position) != nullptr;
     }
@@ -684,6 +712,56 @@ namespace ms::ui::graph {
         if (!hasHandler(node, event)) return;
         pending.push_back({.target = NodeRef(node), .event = event, .number = number, .truth = truth, .text = std::move(text),
                            .at = pointer.value_or(sf::Vector2f{})});
+    }
+
+    bool Stage::dragging() const { return drag && drag->started; }
+
+    void Stage::startDrag(const sol::protected_function_result& result) {
+        if (!drag || drag->started || !result.valid() || result.return_count() < 1) return;
+        const sol::object payload = result.get<sol::object>(0);
+        if (payload.get_type() == sol::type::lua_nil || payload.get_type() == sol::type::none) {
+            drag.reset(); // it said no
+            return;
+        }
+        drag->started = true;
+        drag->payload = payload;
+        // a second value says how it looks under the mouse: { image, border, fill }
+        if (result.return_count() >= 2) {
+            if (const sol::object look = result.get<sol::object>(1); look.get_type() == sol::type::table) {
+                const auto table = look.as<sol::table>();
+                const sol::object image = table["image"];
+                if (image.get_type() == sol::type::number) drag->image = image.as<int>();
+                else if (image.get_type() == sol::type::string) drag->image = image.as<std::string>();
+                const auto colorOf = [](const sol::object& value, const nk_color fallback) {
+                    if (value.get_type() == sol::type::string) return parseColor(value.as<std::string>()).value_or(fallback);
+                    return fallback;
+                };
+                drag->border = colorOf(table["border"], drag->border);
+                drag->fill = colorOf(table["fill"], drag->fill);
+            }
+        }
+        if (pointer) dragTo(*pointer);
+    }
+
+    void Stage::dragTo(const sf::Vector2f position) {
+        if (!dragging()) return;
+        Node* target = nullptr;
+        for (Node* at = pick(position); at; at = at->parent) {
+            if (hasHandler(*at, Event::DragOver)) {
+                target = at;
+                break;
+            }
+        }
+        const auto send = [&](Node& node, const Event event) {
+            if (!hasHandler(node, event)) return;
+            pending.push_back({.target = NodeRef(node), .event = event, .at = position, .payload = drag->payload});
+        };
+        if (Node* old = drag->over.get(); old != target) {
+            if (old) send(*old, Event::DragExited);
+            if (target) send(*target, Event::DragEntered);
+            drag->over = target ? NodeRef(*target) : NodeRef{};
+        }
+        if (target) send(*target, Event::DragOver);
     }
 
     void Stage::queueBubbling(Node& node, const Event event) {
@@ -824,6 +902,14 @@ namespace ms::ui::graph {
         Node* under = pick(position);
         hover(under);
         if (under && !under->disabled()) queueBubbling(*under, Event::MouseMoved);
+        if (drag && !drag->asked && (position - drag->pressedAt).length() >= 5.f) {
+            // far enough to be a drag: its source is asked what is dragged
+            drag->asked = true;
+            if (auto* source = drag->source.get()) {
+                pending.push_back({.target = NodeRef(*source), .event = Event::DragDetected, .at = drag->pressedAt});
+            }
+        }
+        dragTo(position);
     }
 
     void Stage::pointerPressed(const sf::Vector2f position) {
@@ -854,6 +940,15 @@ namespace ms::ui::graph {
         node->pseudo |= PseudoState::Pressed;
         node->styleDirty = true;
         queueBubbling(*node, Event::MousePressed);
+        // a drag may start from it (or from a parent that drags)
+        drag.reset();
+        for (Node* at = node; at; at = at->parent) {
+            if (!hasHandler(*at, Event::DragDetected)) continue;
+            drag = std::make_unique<Drag>();
+            drag->source = NodeRef(*at);
+            drag->pressedAt = position;
+            break;
+        }
         if (node->kind == Kind::Slider) {
             sliding = NodeRef(*node);
             const auto value = sliderValueAt(*node, position.x);
@@ -872,6 +967,31 @@ namespace ms::ui::graph {
         sliding = {};
         Node* node = pressed.get();
         pressed = {};
+        if (dragging()) {
+            // let go: dropped on the target it is over (if any), then the source hears how it went
+            dragTo(position);
+            dropAccepted = false;
+            const auto payload = drag->payload;
+            if (Node* target = drag->over.get()) {
+                if (hasHandler(*target, Event::DragDropped)) {
+                    pending.push_back({.target = NodeRef(*target), .event = Event::DragDropped, .at = position, .payload = payload});
+                }
+                if (hasHandler(*target, Event::DragExited)) {
+                    pending.push_back({.target = NodeRef(*target), .event = Event::DragExited, .at = position, .payload = payload});
+                }
+            }
+            if (Node* source = drag->source.get(); source && hasHandler(*source, Event::DragDone)) {
+                pending.push_back({.target = NodeRef(*source), .event = Event::DragDone, .at = position, .payload = payload});
+            }
+            drag.reset();
+            interaction = true;
+            if (node) {
+                node->pseudo &= static_cast<std::uint8_t>(~PseudoState::Pressed);
+                node->styleDirty = true;
+            }
+            return; // a drag isn't a click
+        }
+        drag.reset();
         if (!node) return;
         node->pseudo &= static_cast<std::uint8_t>(~PseudoState::Pressed);
         node->styleDirty = true;
@@ -935,6 +1055,9 @@ namespace ms::ui::graph {
             if (event.number) details["value"] = *event.number;
             if (event.truth) details["value"] = *event.truth;
             if (event.text) details["value"] = *event.text;
+            if (event.payload.valid()) details["payload"] = event.payload;
+            // a drag's source hears whether the drop took it
+            if (event.event == Event::DragDone) details["value"] = dropAccepted;
             // the item of the Repeat it was made for, if it was
             {
                 lua_State* state = lua->lua_state();
@@ -943,7 +1066,15 @@ namespace ms::ui::graph {
                 lua_settop(state, top);
             }
             const auto handler = function.as<sol::protected_function>();
-            if (auto result = handler(view->self, details); !result.valid()) report(view->name, "#" + name, result);
+            auto result = handler(view->self, details);
+            if (!result.valid()) {
+                report(view->name, "#" + name, result);
+                if (event.event == Event::DragDetected) drag.reset();
+                continue;
+            }
+            if (event.event == Event::DragDetected) startDrag(result);
+            if (event.event == Event::DragDropped) dropAccepted = result.return_count() >= 1 && result.get<sol::object>(0).is<bool>() &&
+                                                                  result.get<bool>(0);
         }
         // keys go to the controllers' key(self, name), the view on top first, until one says it took it
         for (const auto& key : std::exchange(keys, {})) {

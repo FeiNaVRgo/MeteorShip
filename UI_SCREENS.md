@@ -28,13 +28,14 @@ Views so far:
 | `shop` | the shop between waves |
 | `pause` | PAUSED |
 | `pickup_prompt` | "Pick up ..." over the item in reach, with its card |
+| `loadout` | TAB: every slot, drag and drop |
 | `run_report` | the run report when the ship is lost |
 
 Parts that views include (`<Include source="...">`): `pilot_portrait`, `pilot_ship`,
 `pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection) and
 `item_card`.
 
-The loadout (TAB) and F1 are still drawn by C++ in `src/game/UI`, and are being moved over.
+F1 is still drawn by C++ in `src/game/UI`, and is being moved over.
 
 **Live editing:**
 - Saving a view file or the stylesheet shows the change in the running game within half a
@@ -85,7 +86,7 @@ in decides where the node goes and how big it is.
 | `HBox` | side by side. Width left over goes to `HBox.hgrow="ALWAYS"`, and each child is stretched to the pane's height (`fillHeight`). `alignment="BASELINE_LEFT"` (or `_CENTER`, `_RIGHT`) lines up the children's text on one baseline, whatever their fonts. |
 | `Pane` | where their `layoutX` / `layoutY` say, at their preferred size. |
 | `AnchorPane` | at `AnchorPane.topAnchor` / `leftAnchor` / `rightAnchor` / `bottomAnchor` from its edges. Anchored on both sides, a child is stretched between them. |
-| `TilePane` | in rows of equal tiles (`prefTileWidth` / `prefTileHeight`, else the biggest child's size), `hgap` / `vgap` apart, wrapping. `fillWidth="true"` stretches the tiles to fill each row, and each grows as much taller as it grows wider. |
+| `TilePane` | in rows of equal tiles (`prefTileWidth` / `prefTileHeight`, else the biggest child's size), `hgap` / `vgap` apart, wrapping. `fillWidth="true"` stretches the tiles to fill each row, and each grows as much taller as it grows wider. `prefColumns` is how many tiles it asks room for in a row; with `maxWidth="USE_PREF_SIZE"` it wraps after that many. |
 | `ScrollPane` | one child, scrolled with the mouse wheel. A bar on its right shows where, when there is more than fits. |
 | `Include` | another view file's nodes, `source="pilot_stats"`, in its place. What the `<Include>` itself sets (`fx:id`, `prefWidth`, `HBox.hgrow`, bindings, handlers) goes onto the included file's outermost node. Its bindings read the including view's model, and its handlers call the including view's controller. Saving the included file remakes every view that includes it. |
 | `Repeat` | its children once per item of a list, `items="${list}"`. In the pane around it, the copies are laid out as if written there one after another. Inside a copy, `${name}` is looked up in its item first, then in the model. |
@@ -150,6 +151,8 @@ Colours are the palette's names, written in kebab case:
 - `panel-fill`, `panel-border`, `slot-fill`, `rule`
 - `better`, `worse`, `warn`
 - `backing`, `ink`, `white`, `transparent`
+- an item kind's colours: `projectile`, `modifier`, `multicast`, `trigger`, `utility`, `turret`,
+  and the same with `-fill` (`projectile-fill`)
 
 `src/game/UI/UiDraw.h` has the full palette. You can also write `#rrggbb` or `#rrggbbaa`.
 
@@ -164,6 +167,9 @@ Colours are the palette's names, written in kebab case:
 
 **Paths:** `${hull.fraction}` is the key `fraction` of the table under `hull`, and
 `${rows.1.name}` is the first row's.
+
+Inside a `Repeat` in a `Repeat`, a name the inner item doesn't have is looked up in the outer
+item, then the model. To say "none" in an item, write `false`, not nil.
 
 **Numbers** show as Lua writes them, but whole numbers lose the `.0`. **nil** shows as nothing,
 and makes a property fall back to the stylesheet.
@@ -220,6 +226,21 @@ Events a node can name a function for:
   `event.node` is the node that named the function.
 - `onScroll`
 - `onDraw` (a `Canvas`)
+- `onDragDetected`, `onDragEntered`, `onDragOver`, `onDragExited`, `onDragDropped`, `onDragDone`:
+  drag and drop, below.
+
+**Drag and drop** works as in JavaFX:
+1. Press on a node whose `onDragDetected` (or a parent's) names a function, and move the mouse a
+   few pixels. That function is asked what is dragged. It returns the payload (any Lua value; nil
+   means no drag), and optionally how it looks under the mouse: `{ image, border, fill }`.
+2. Nodes with `onDragOver` are drop targets. As the drag comes over one, it gets
+   `onDragEntered`, then `onDragOver` on every move (returning true means it would take the
+   payload), and `onDragExited` when the drag leaves.
+3. When the mouse is let go over a target, the target gets `onDragDropped`; returning true means
+   it took it. Then the source gets `onDragDone`, with `event.value` true if the drop was taken
+   and `event.x`, `event.y` where the mouse was let go.
+
+Each of these events has `event.payload`. While something is dragged, the mouse is the UI's.
 
 **Keys:** a controller's `key(self, name)` gets every key pressed while its view is shown
 (`"Escape"`, `"Enter"`, `"A"`, `"F3"`), unless a text field is being typed into. The view on top
@@ -355,12 +376,21 @@ what their buttons ask, at the start of the next frame:
 | `run.buy(offer)` | Buys the shop's offer (from 1). |
 | `run.repair()`, `run.reroll()`, `run.next_wave()` | The shop's other buttons; NEXT WAVE closes it. |
 | `run.resume()`, `run.restart()`, `run.main_menu()` | Pause's and the run report's buttons. |
+| `run.move(from, to)` | Moves an item between slots at once, swapping (onto a turret's mount: into its first free slot). Returns the status line (`Moved Spark.`, or why not) and whether it moved. |
+| `run.can_move(from, to)` | Whether that move would do anything. |
+| `run.toggle_aim(mount)` | Switches a turret between automatic and manual aim. |
+| `run.card(slot)` | The card of the item in a slot, as `item_card.xml` reads it, or nil. |
+| `run.throw(slot, x, y)` | Throws the item out towards that window point (next frame). |
+
+A slot is `{ collection = "backpack" | "mount" | "turret", index, turret }`, counting from 1;
+`turret` is the mount of a turret's spell slot. The loadout's model's slots are such tables.
 
 What the run scene writes:
 
 | View | Model |
 |---|---|
 | `shop` (every frame) | `wave`, `scrap`, `height`, `offers` (`index`, `name`, `kind`, `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
+| `loadout` (every frame) | `mounts` (each a slot with `collection = "mount"`: `full`, `empty`, `kind`, `picture`, `name`, `count`, `manual`, `aim`, `mana_text`, `mana`, `recharging`, `recharge` and `slots`), `backpack` (slots), `carried`, `shop_left`. A spell slot has `full`, `kind` (`projectile`... or `empty`), `picture`, `uses` and `used_up`. |
 | `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room`, `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |
 | `run_report` (once) | `pilot_name`, `file_number`, `portrait` (a sprite's name), `numbers`, `kills` (the most first) and `lost_to`, written as `saves.record` writes them. |
 

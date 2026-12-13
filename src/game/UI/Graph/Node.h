@@ -82,7 +82,7 @@ namespace ms::ui::graph {
         // look
         Background, Look, BorderColor, BorderWidth, CornerStep, Font, TextFill, Halo, WrapText,
         EdgeColor, PressOffset, OffColor, Tint, MarkColor, MarkSize, BarStyle, Cells, ImageScale, ImageBottom,
-        Min, Max, Step, MaxLength,
+        Min, Max, Step, MaxLength, PrefColumns,
         Count_
     };
     inline constexpr std::size_t PropCount = static_cast<std::size_t>(Prop::Count_);
@@ -111,7 +111,7 @@ namespace ms::ui::graph {
     // what a node does when used (onAction="#handler"): the controller's function names
     enum class Event : std::uint8_t {
         Action, MouseEntered, MouseExited, MousePressed, MouseReleased, MouseClicked, Scroll,
-        DragDetected, DragOver, DragDropped, DragDone, Draw, MouseMoved,
+        DragDetected, DragOver, DragDropped, DragDone, Draw, MouseMoved, DragEntered, DragExited,
         Count_
     };
     inline constexpr std::size_t EventCount = static_cast<std::size_t>(Event::Count_);

@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
@@ -115,7 +116,11 @@ namespace ms::scene_logic::scenes {
         MenuAction pendingAction = MenuAction::None;
         std::optional<ShopAction> pendingShopAction;
         // items dragged out of the loadout, to throw into space
-        std::vector<ui::ThrowRequest> pendingThrows;
+        struct Throw {
+            inventory::SlotAddress source;
+            sf::Vector2f releasedAt; // window pixels
+        };
+        std::vector<Throw> pendingThrows;
         // TAB: every slot, drag and drop (the game keeps running)
         bool loadoutOpen = false;
 
@@ -132,6 +137,11 @@ namespace ms::scene_logic::scenes {
         ui::graph::Stage::ViewId pauseView = 0;
         ui::graph::Stage::ViewId reportView = 0;
         ui::graph::Stage::ViewId promptView = 0;
+        ui::graph::Stage::ViewId loadoutView = 0; // TAB
+        // the spells' kinds for the loadout's slots ("projectile"...), worked out once per
+        // inventory version
+        std::uint64_t kindsVersion = ~std::uint64_t{0};
+        std::unordered_map<const inventory::Spell*, std::string> spellKinds;
         const void* promptItem = nullptr; // the item whose card the prompt's model has
         // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
@@ -229,7 +239,9 @@ namespace ms::scene_logic::scenes {
         void runPendingAction();
         // Lua's `run` for the views' controllers while this scene runs: run.buy(offer),
         // run.repair(), run.reroll(), run.next_wave(), run.resume(), run.restart(),
-        // run.main_menu(); each is carried out at the start of the next update
+        // run.main_menu() and run.throw(slot, x, y) are carried out at the start of the next
+        // update; run.move(from, to), run.can_move(from, to), run.toggle_aim(mount) and
+        // run.card(slot) at once (UI_SCREENS.md)
         void installRunApi();
         void removeRunApi();
 
@@ -244,6 +256,8 @@ namespace ms::scene_logic::scenes {
         void writeShop(ui::Ui& ui, const ui::HullReading& hull);
         // the run report's model: whose run, its numbers, kills and what destroyed the ship
         void writeReport();
+        // the loadout's model: every mount with its turret and spell slots, the backpack
+        void writeLoadout(ui::Ui& ui);
         // hands every queued world event to its listeners (removals, hits, deaths)
         void dispatchWorldEvents();
 

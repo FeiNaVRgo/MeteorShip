@@ -1,0 +1,78 @@
+<!-- TAB: the loadout. Every mount with its turret (A/M: aimed automatically or by hand) and
+     its spell slots in firing order, wrapping every 13; the backpack; what the colours mean.
+     Drag an item onto a slot to move it (swapping), onto a turret to put it in its first
+     free slot, out of the panel to throw it away. The card of what is dragged, else of what
+     the mouse is over, shows beside the panel. The run scene writes the slots into the model
+     every frame (UI_SCREENS.md, A run's views). Controller: scripts/lua/ui/loadout.lua. -->
+<Pane fx:controller="loadout">
+  <VBox fx:id="panel" styleClass="panel" spacing="0" layoutX="16" layoutY="16">
+    <HBox prefHeight="26" spacing="8" alignment="CENTER_LEFT" fillHeight="false">
+      <Label text="LOADOUT" font="number-large" textFill="cyan" halo="true"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <KeyCap text="TAB"/>
+      <Label text="CLOSE" styleClass="field-label"/>
+    </HBox>
+    <Region prefHeight="14"/>
+
+    <Repeat items="${mounts}">
+      <HBox spacing="12" fillHeight="false" VBox.margin="0 0 14 0">
+        <StackPane styleClass="slot mount ${state}" onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
+                   onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
+          <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+          <Label text="${aim}" visible="${full}" styleClass="aim ${aim_style}" StackPane.alignment="TOP_RIGHT"
+                 StackPane.margin="-4 -4 0 0" onMouseClicked="#toggle_aim"/>
+        </StackPane>
+        <Label text="EMPTY MOUNT" visible="${empty}" styleClass="field-label" prefHeight="48"/>
+        <VBox visible="${full}" minWidth="220">
+          <HBox prefHeight="20" spacing="10" alignment="BASELINE_LEFT">
+            <Label text="${name}" font="number" textFill="text"/>
+            <Label text="${count}" styleClass="field-label"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label text="${mana_text}" font="number" textFill="cyan"/>
+          </HBox>
+          <TilePane prefTileWidth="36" prefTileHeight="36" hgap="4" vgap="4" prefColumns="13" maxWidth="USE_PREF_SIZE" VBox.margin="6 0 0 0">
+            <Repeat items="${slots}">
+              <StackPane styleClass="slot ${state}" onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
+                         onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
+                <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+                <Label text="${uses}" visible="${uses}" styleClass="uses ${uses_style}" StackPane.alignment="BOTTOM_RIGHT"
+                       StackPane.margin="0 -3 -3 0"/>
+              </StackPane>
+            </Repeat>
+          </TilePane>
+          <Bar value="${mana}" prefHeight="4" VBox.margin="6 0 0 0"/>
+          <Bar value="${recharge}" styleClass="recharge" prefHeight="2" VBox.margin="3 0 0 0"/>
+        </VBox>
+      </HBox>
+    </Repeat>
+
+    <Region styleClass="rule"/>
+    <HBox prefHeight="14" alignment="BASELINE_LEFT" VBox.margin="12 0 8 0">
+      <Label text="BACKPACK" styleClass="field-label"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Label text="${carried}" font="number" textFill="text"/>
+    </HBox>
+    <TilePane prefTileWidth="36" prefTileHeight="36" hgap="4" vgap="4" prefColumns="12" maxWidth="USE_PREF_SIZE">
+      <Repeat items="${backpack}">
+        <StackPane styleClass="slot ${state}" onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
+                   onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
+          <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+          <Label text="${uses}" visible="${uses}" styleClass="uses ${uses_style}" StackPane.alignment="BOTTOM_RIGHT"
+                 StackPane.margin="0 -3 -3 0"/>
+        </StackPane>
+      </Repeat>
+    </TilePane>
+
+    <!-- what the colours mean, and what to do -->
+    <HBox spacing="14" alignment="CENTER_LEFT" fillHeight="false" VBox.margin="14 0 0 0">
+      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend projectile"/><Label text="Projectile" styleClass="hint"/></HBox>
+      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend modifier"/><Label text="Modifier" styleClass="hint"/></HBox>
+      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend multicast"/><Label text="Multicast" styleClass="hint"/></HBox>
+      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend trigger"/><Label text="Trigger" styleClass="hint"/></HBox>
+      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend utility"/><Label text="Utility" styleClass="hint"/></HBox>
+    </HBox>
+    <Label text="${status}" font="small" textFill="${status_color}" VBox.margin="12 0 0 0"/>
+  </VBox>
+
+  <Include fx:id="card" source="item_card" visible="${card}" mouseTransparent="true" layoutX="${card_x}" layoutY="${card_y}"/>
+</Pane>

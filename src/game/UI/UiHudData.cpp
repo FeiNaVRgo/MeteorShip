@@ -155,9 +155,8 @@ namespace ms::ui {
         out.integer("kills", view.stats.kills);
         out.integer("best", view.bestScore);
         out.boolean("loadout_open", view.loadoutOpen);
-        // the loadout panel's right edge as it was drawn last, 0 while it isn't there
-        const auto& panel = loadoutState.panel;
-        out.number("loadout_right", panel.size.x > 0.f ? panel.position.x + panel.size.x : 0.f);
+        // the loadout panel's right edge as it was laid out last, 0 while it isn't there
+        out.number("loadout_right", view.loadoutRight);
         if (!message.empty() && messageAge < MessageSeconds) out.text("message", message);
         else out.clear("message");
         lua_settop(lua, top);

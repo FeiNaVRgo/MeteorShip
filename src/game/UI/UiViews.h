@@ -63,23 +63,7 @@ namespace ms::ui {
         int bestScore = 0;
         int scrap = 0;
         bool loadoutOpen = false; // the turret strip makes way for the loadout panel
-    };
-
-    // TAB: every slot, drag and drop, cards. While it is enabled Ui takes the mouse over
-    // it (handle), so the game must not fire through it (capturesPointer).
-    struct LoadoutView {
-        inventory::Inventory& inventory;
-        bool open = false;
-        // false while the game is paused or over, or the console is open: no cards, and a
-        // drag in progress goes back where it came from
-        bool enabled = true;
-        std::optional<sf::FloatRect> blocker; // a panel over it (the shop) that keeps its clicks
-    };
-
-    // an item dragged out of the loadout and let go away from it: throw it there
-    struct ThrowRequest {
-        inventory::SlotAddress source;
-        sf::Vector2f releasedAt; // window pixels
+        float loadoutRight = 0.f; // the loadout panel's right edge, 0 while it isn't there
     };
 
     // ---- F1 ----------------------------------------------------------------------------

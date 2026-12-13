@@ -185,3 +185,36 @@
 .shop-icon { -fx-border-width: 2; -fx-padding: 4; -fx-pref-width: 40; -fx-pref-height: 40; }
 .prompt { -fx-background-color: #03060adc; -fx-padding: 0 8; -fx-pref-height: 24; -fx-spacing: 8; -fx-alignment: center-left; -fx-fill-height: false; }
 .key-cap.prompt-key { -fx-font: label-bold; -fx-background-color: cyan; -fx-text-fill: ink; }
+
+/* ---- the loadout (TAB): slots coloured by their item's kind ---- */
+
+.slot { -fx-border-width: 2; -ms-corner-step: 2; -fx-padding: 4; -fx-border-color: cyan-mid; -fx-background-color: slot-fill;
+        -fx-pref-width: 36; -fx-pref-height: 36; }
+.slot.mount { -fx-pref-width: 48; -fx-pref-height: 48; }
+.slot.empty { -ms-look: dashed; -fx-border-color: slot-empty; -fx-background-color: transparent; }
+.slot.projectile { -fx-border-color: projectile; -fx-background-color: projectile-fill; }
+.slot.modifier { -fx-border-color: modifier; -fx-background-color: modifier-fill; }
+.slot.multicast { -fx-border-color: multicast; -fx-background-color: multicast-fill; }
+.slot.trigger { -fx-border-color: trigger; -fx-background-color: trigger-fill; }
+.slot.utility { -fx-border-color: utility; -fx-background-color: utility-fill; }
+.slot:hover { -fx-border-color: cyan; -fx-background-color: cyan-deep; }
+.slot.empty:hover { -fx-border-color: slot-empty; -fx-background-color: transparent; }
+/* while dragging: where it came from, and where it may (or may not) go (the mouse is over
+   that one, so these must beat .slot.empty:hover) */
+.slot.source, .slot.source:hover { -ms-look: dashed; -fx-border-color: rule; -fx-background-color: transparent; }
+.slot.ok, .slot.ok:hover { -ms-look: none; -fx-border-color: cyan; -fx-background-color: cyan-deep; }
+.slot.refused, .slot.refused:hover { -ms-look: none; -fx-border-color: worse; -fx-background-color: #300c16; }
+.slot.source ImageView { -fx-opacity: 0.24; }
+.slot.ok ImageView, .slot.refused ImageView { -fx-opacity: 0.35; }
+.uses { -fx-font: number; -fx-text-fill: text; -fx-background-color: background; -fx-padding: 0 2; }
+.uses.out { -fx-text-fill: worse; }
+.aim { -fx-font: label-bold; -fx-text-fill: label; -fx-background-color: background; -fx-alignment: center;
+       -fx-pref-width: 14; -fx-pref-height: 14; }
+.aim.manual { -fx-text-fill: ink; -fx-background-color: cyan; }
+.bar.recharge { -ms-bar-style: fill; -ms-mark-color: text; -ms-off-color: transparent; }
+.legend { -fx-pref-width: 10; -fx-pref-height: 10; }
+.legend.projectile { -fx-background-color: projectile; }
+.legend.modifier { -fx-background-color: modifier; }
+.legend.multicast { -fx-background-color: multicast; }
+.legend.trigger { -fx-background-color: trigger; }
+.legend.utility { -fx-background-color: utility; }

@@ -73,6 +73,7 @@ namespace ms::ui::graph {
             {Prop::Max, "max", "", "max", T::Number},
             {Prop::Step, "blockIncrement", "", "step", T::Number},
             {Prop::MaxLength, "maxLength", "", "max_length", T::Number},
+            {Prop::PrefColumns, "prefColumns", "-fx-pref-columns", "pref_columns", T::Number},
         }};
 
         // other names a view file may use (JavaFX spells margins per pane)
@@ -109,6 +110,7 @@ namespace ms::ui::graph {
         constexpr std::array<std::string_view, EventCount> EventNames{
             "onAction", "onMouseEntered", "onMouseExited", "onMousePressed", "onMouseReleased", "onMouseClicked",
             "onScroll", "onDragDetected", "onDragOver", "onDragDropped", "onDragDone", "onDraw", "onMouseMoved",
+            "onDragEntered", "onDragExited",
         };
 
         struct KindInfo {
@@ -207,6 +209,17 @@ namespace ms::ui::graph {
         text = trim(text);
         if (const auto named = lookUp(Palette, text)) return named;
         if (sameName(text, "none")) return draw::Clear;
+        // an item kind's colours: "projectile", "modifier-fill"... (UiDraw.cpp's colorsOf)
+        constexpr std::pair<std::string_view, draw::Kind> ItemKinds[] = {
+            {"projectile", draw::Kind::Projectile}, {"modifier", draw::Kind::Modifier}, {"multicast", draw::Kind::Multicast},
+            {"trigger", draw::Kind::Trigger},       {"utility", draw::Kind::Utility},   {"turret", draw::Kind::Turret},
+        };
+        for (const auto& [name, kind] : ItemKinds) {
+            if (sameName(text, name)) return draw::colorsOf(kind).line;
+            if (text.size() == name.size() + 5 && sameName(text.substr(0, name.size()), name) && sameName(text.substr(name.size()), "-fill")) {
+                return draw::colorsOf(kind).fill;
+            }
+        }
         if ((text.size() != 7 && text.size() != 9) || text.front() != '#') return std::nullopt;
         std::uint32_t value = 0;
         const auto digits = text.substr(1);

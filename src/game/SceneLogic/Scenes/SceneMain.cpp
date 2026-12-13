@@ -8,6 +8,7 @@
 #include <format>
 #include <memory>
 #include <sstream>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -728,7 +729,7 @@ namespace ms::scene_logic::scenes {
         }
         connections.clear();
         removeRunApi();
-        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView}) {
+        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView}) {
             game.getUi().hide(*view);
             *view = 0;
         }
@@ -1131,8 +1132,73 @@ namespace ms::scene_logic::scenes {
         }
     }
 
+    namespace {
+        // a slot from Lua: { collection = "backpack" | "mount" | "turret", index, turret } (from 1)
+        std::optional<inventory::SlotAddress> slotOf(const sol::object& value) {
+            using inventory::SlotCollection;
+            if (value.get_type() != sol::type::table) return std::nullopt;
+            const auto table = value.as<sol::table>();
+            const auto collection = table.get_or<std::string>("collection", "");
+            const int index = table.get_or("index", 0);
+            const int turret = table.get_or("turret", 0);
+            if (index < 1) return std::nullopt;
+            const auto at = static_cast<std::size_t>(index - 1);
+            if (collection == "backpack") return inventory::SlotAddress{SlotCollection::SpellInventory, at};
+            if (collection == "mount") return inventory::SlotAddress{SlotCollection::TurretMount, at};
+            if (collection == "turret" && turret >= 1) {
+                return inventory::SlotAddress{SlotCollection::TurretSpell, at, static_cast<std::size_t>(turret - 1)};
+            }
+            return std::nullopt;
+        }
+
+        std::string_view kindName(const ui::draw::Kind kind) {
+            switch (kind) {
+                case ui::draw::Kind::Projectile: return "projectile";
+                case ui::draw::Kind::Modifier: return "modifier";
+                case ui::draw::Kind::Multicast: return "multicast";
+                case ui::draw::Kind::Trigger: return "trigger";
+                case ui::draw::Kind::Utility: return "utility";
+                case ui::draw::Kind::Turret: break;
+            }
+            return "turret";
+        }
+    }
+
     void SceneMain::installRunApi() {
         auto run = sol::state_view(game.getScripts().state()).create_named_table("run");
+        // the loadout: what is where, moved at once (drag and drop)
+        run.set_function("move", [this](const sol::object& from, const sol::object& to) -> std::tuple<std::string, bool> {
+            const auto source = slotOf(from);
+            const auto destination = slotOf(to);
+            if (!source || !destination || state != State::Playing) return {std::string(), false};
+            const auto result = inventory.moveItem(*source, *destination);
+            game.getUi().showMessage(result.message);
+            return {result.message, result.action != inventory::MoveAction::Rejected};
+        });
+        run.set_function("can_move", [this](const sol::object& from, const sol::object& to) {
+            const auto source = slotOf(from);
+            const auto destination = slotOf(to);
+            return source && destination && inventory.canMove(*source, *destination);
+        });
+        run.set_function("toggle_aim", [this](const int mount) {
+            if (mount >= 1 && state == State::Playing) (void)inventory.toggleTurretTargetMode(static_cast<std::size_t>(mount - 1));
+        });
+        run.set_function("card", [this](const sol::object& slot, sol::this_state lua) -> sol::object {
+            const auto address = slotOf(slot);
+            if (!address) return sol::make_object(lua, sol::lua_nil);
+            auto& ui = game.getUi();
+            if (address->holdsSpell()) {
+                if (const auto* spell = inventory.spellAt(*address)) {
+                    return ui.itemCardModel(lua, inventory::describe(*spell), spell->getIcon(), nullptr);
+                }
+            } else if (const auto* turret = inventory.turretAt(address->index)) {
+                return ui.itemCardModel(lua, inventory::describe(*turret), turret->getIcon(), turret);
+            }
+            return sol::make_object(lua, sol::lua_nil);
+        });
+        run.set_function("throw", [this](const sol::object& slot, const float x, const float y) {
+            if (const auto address = slotOf(slot); address && inventory.hasItem(*address)) pendingThrows.push_back({*address, {x, y}});
+        });
         run.set_function("buy", [this](const int offer) {
             if (offer >= 1) pendingShopAction = ShopAction{.kind = ShopAction::Kind::Buy, .offer = static_cast<std::size_t>(offer - 1)};
         });
@@ -1267,6 +1333,102 @@ namespace ms::scene_logic::scenes {
         model["lost_to"] = tallyTable(lua, reportLostTo);
     }
 
+    void SceneMain::writeLoadout(ui::Ui& ui) {
+        using inventory::SlotAddress;
+        using inventory::SlotCollection;
+        if (inventory.getVersion() != kindsVersion) {
+            kindsVersion = inventory.getVersion();
+            spellKinds.clear();
+        }
+        const auto writeSlot = [&](const ui::graph::TableWriter& slot, const SlotAddress& address) {
+            const auto* spell = inventory.spellAt(address);
+            slot.boolean("full", spell != nullptr);
+            // false, not nil: a nil would be looked up in the mount around the slot (its picture)
+            if (const int picture = spell ? ui.pictureNumber(spell->getIcon()) : 0; picture > 0) slot.integer("picture", picture);
+            else slot.boolean("picture", false);
+            if (spell) {
+                auto found = spellKinds.find(spell);
+                if (found == spellKinds.end()) {
+                    found = spellKinds.emplace(spell, std::string(kindName(ui::draw::kindOf(inventory::describe(*spell).kind)))).first;
+                }
+                slot.text("kind", found->second);
+            } else {
+                slot.text("kind", "empty");
+            }
+            // uses left, in the corner; red once used up
+            if (const auto uses = inventory.usesLeft(address)) {
+                slot.text("uses", std::to_string(std::max(0, *uses)));
+                slot.boolean("used_up", *uses <= 0);
+            } else {
+                slot.boolean("uses", false);
+                slot.boolean("used_up", false);
+            }
+        };
+        const auto shop = shopView != 0 ? ui.nodeBounds(shopView, "panel") : std::nullopt;
+        writeModel(ui.model(loadoutView), [&](const ui::graph::TableWriter& out) {
+            const auto mountCount = inventory.turretMountCount();
+            const auto mounts = out.table("mounts");
+            for (std::size_t i = 0; i < mountCount; ++i) {
+                const auto mount = mounts.item(static_cast<int>(i) + 1);
+                mount.text("collection", "mount");
+                mount.integer("index", static_cast<long long>(i) + 1);
+                const auto* turret = inventory.turretAt(i);
+                mount.boolean("full", turret != nullptr);
+                mount.boolean("empty", turret == nullptr);
+                const auto slots = mount.table("slots");
+                if (!turret) {
+                    mount.text("kind", "empty");
+                    mount.clear("picture");
+                    slots.resize(0);
+                    continue;
+                }
+                mount.text("kind", "turret");
+                mount.handle("picture", ui.pictureNumber(turret->getIcon()));
+                mount.text("name", turret->getName());
+                const bool manual = turret->getTargetMode() == inventory::TurretTargetMode::Manual;
+                mount.boolean("manual", manual);
+                mount.text("aim", manual ? "M" : "A");
+                const auto capacity = inventory.turretCapacity(i);
+                std::size_t filled = 0;
+                for (std::size_t s = 0; s < capacity; ++s) {
+                    const SlotAddress address{SlotCollection::TurretSpell, s, i};
+                    const auto slot = slots.item(static_cast<int>(s) + 1);
+                    slot.text("collection", "turret");
+                    slot.integer("index", static_cast<long long>(s) + 1);
+                    slot.integer("turret", static_cast<long long>(i) + 1);
+                    writeSlot(slot, address);
+                    if (inventory.hasItem(address)) ++filled;
+                }
+                slots.resize(static_cast<int>(capacity));
+                mount.text("count", std::format("{}/{}", filled, capacity));
+                const auto& stats = turret->getStats();
+                mount.text("mana_text", std::format("{:.0f}/{:.0f}", std::floor(turret->getMana()), stats.manaMax));
+                mount.number("mana", stats.manaMax > 0.f ? turret->getMana() / stats.manaMax : 0.f);
+                const bool recharging = turret->getRechargeRemaining() > 0.f && stats.rechargeTime > 0.f;
+                mount.boolean("recharging", recharging);
+                mount.number("recharge", recharging ? std::clamp(turret->getRechargeRemaining() / stats.rechargeTime, 0.f, 1.f) : 0.f);
+            }
+            mounts.resize(static_cast<int>(mountCount));
+
+            const auto backpack = out.table("backpack");
+            const auto count = inventory.spellSlotCount();
+            std::size_t carried = 0;
+            for (std::size_t s = 0; s < count; ++s) {
+                const SlotAddress address{SlotCollection::SpellInventory, s};
+                const auto slot = backpack.item(static_cast<int>(s) + 1);
+                slot.text("collection", "backpack");
+                slot.integer("index", static_cast<long long>(s) + 1);
+                writeSlot(slot, address);
+                if (inventory.hasItem(address)) ++carried;
+            }
+            backpack.resize(static_cast<int>(count));
+            out.text("carried", std::format("{}/{}", carried, count));
+            // the shop's panel, for a drop over it to count as missed
+            if (shop) out.number("shop_left", shop->position.x);
+            else out.clear("shop_left");
+        });
+    }
+
     void SceneMain::drawUI(ui::Ui& ui) {
         const bool playing = state == State::Playing;
         const bool shopShown = shopOpen && playing;
@@ -1306,19 +1468,18 @@ namespace ms::scene_logic::scenes {
                     .waveNote = waveNote,
                     .bestScore = bestScore,
                     .scrap = scrap,
-                    .loadoutOpen = loadoutOpen && playing},
+                    .loadoutOpen = loadoutOpen && playing,
+                    .loadoutRight = [&] {
+                        const auto panel = loadoutView != 0 ? ui.nodeBounds(loadoutView, "panel") : std::nullopt;
+                        return panel ? panel->position.x + panel->size.x : 0.f;
+                    }()},
                    ui.model(hud));
 
         // the shop between waves (its controller asks for what is bought through `run`)
         if (keepShown(ui, shopView, "shop", shopShown)) writeShop(ui, hull);
 
-        // the loadout takes the mouse only while playing (and not while typing in the
-        // console), and never through the shop
-        auto thrown = ui.loadout({.inventory = inventory,
-                                  .open = loadoutOpen && playing,
-                                  .enabled = playing && !engine::ui::Console::isOpen(),
-                                  .blocker = shopShown ? ui.nodeBounds(shopView, "panel") : std::nullopt});
-        pendingThrows.insert(pendingThrows.end(), thrown.begin(), thrown.end());
+        // TAB: every slot, drag and drop (its controller moves and throws through `run`)
+        if (keepShown(ui, loadoutView, "loadout", loadoutOpen && playing)) writeLoadout(ui);
 
         if (world->debugDraw) debugOverlay.draw(ui, *world, game.getMainWindow());
         // "Press E to pick up ..." over the item the ship is next to
