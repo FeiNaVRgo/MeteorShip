@@ -1,0 +1,46 @@
+<!-- The run report when the ship is lost: SHIP LOST and whose file, a mugshot beside the
+     run's numbers (one line at a time, counting up), a mark for every kill by kind, then
+     LOST TO stamped on, and RESTART / MAIN MENU. A click, Escape, Space or Enter show it all
+     at once. Controller: scripts/lua/ui/run_report.lua. -->
+<StackPane fx:controller="run_report" onMousePressed="#skip">
+  <Region styleClass="report-dark" opacity="${dark}" maxWidth="Infinity" maxHeight="Infinity"/>
+  <VBox fx:id="panel" styleClass="panel" padding="16 32" spacing="0" prefWidth="880" prefHeight="${height}" StackPane.margin="8 16">
+    <HBox prefHeight="44" alignment="BASELINE_LEFT">
+      <Label text="SHIP LOST" font="number-large" textFill="worse" halo="true"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Label text="${file}" styleClass="field-label"/>
+    </HBox>
+    <Region styleClass="rule" VBox.margin="0 0 12 0"/>
+    <HBox spacing="24" prefHeight="${numbers_height}">
+      <Canvas onDraw="#draw_mugshot" prefWidth="132" maxHeight="Infinity"/>
+      <Canvas onDraw="#draw_numbers" HBox.hgrow="ALWAYS" prefWidth="0" maxHeight="Infinity"/>
+    </HBox>
+    <HBox prefHeight="30" alignment="CENTER_LEFT" fillHeight="false" opacity="${kills_opacity}" VBox.margin="16 0 0 0">
+      <Label text="KILLS" styleClass="field-label"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Label text="${kills_text}" font="number-large" textFill="${kills_color}"/>
+    </HBox>
+    <Region styleClass="rule" VBox.margin="0 0 6 0"/>
+    <VBox prefHeight="${rows_height}">
+      <Label text="None. Nothing out there fell to this ship." visible="${no_kills}" opacity="${kills_opacity}" font="body"
+             textFill="label" prefHeight="34" VBox.margin="0 0 0 50"/>
+      <Repeat items="${rows}">
+        <HBox prefHeight="34" spacing="10" alignment="CENTER_LEFT" opacity="${opacity}">
+          <Canvas onDraw="#draw_kind" prefWidth="40" prefHeight="32"/>
+          <Label text="${label}" font="body" textFill="text-dim" prefWidth="150"/>
+          <Canvas onDraw="#draw_marks" HBox.hgrow="ALWAYS" prefWidth="0" prefHeight="34" HBox.margin="0 0 0 -10"/>
+          <Label text="${count_text}" font="number" textFill="text" alignment="CENTER_RIGHT" prefWidth="64"/>
+        </HBox>
+      </Repeat>
+      <Label text="${more_kinds}" visible="${more_kinds}" styleClass="hint" prefHeight="34" VBox.margin="0 0 0 50"/>
+    </VBox>
+    <Canvas onDraw="#draw_stamp" prefHeight="56" maxWidth="Infinity" VBox.margin="14 0 16 0"/>
+    <StackPane prefHeight="40">
+      <HBox spacing="16" alignment="CENTER" visible="${done}">
+        <Button text="RESTART" onAction="#restart" prefWidth="200"/>
+        <Button text="MAIN MENU" styleClass="secondary" onAction="#main_menu" prefWidth="200"/>
+      </HBox>
+      <Label text="CLICK TO SKIP" styleClass="field-label" opacity="${hint_opacity}" visible="${playing}"/>
+    </StackPane>
+  </VBox>
+</StackPane>

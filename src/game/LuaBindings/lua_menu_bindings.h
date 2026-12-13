@@ -13,6 +13,7 @@
 //   saves.rename(i, name)
 //   saves.run(i, slot)                nil, or { pilot, pilot_name, saved_at, wave, score, time }
 //   saves.abandon(i, slot)            the run given up (counted) and its slot emptied
+//   saves.record(i)                   nil, or the save file's record (StatIcons.h, recordTable)
 //   pilots.cards(i)                   every pilot's card, locked or not in save file i (nil: all
 //                                     unlocked); its unlock rules run first
 //   collection.list(i)                { pilots, turrets, spells }: what save file i has unlocked and found

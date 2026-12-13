@@ -1,0 +1,10 @@
+<!-- PAUSED (Escape during a run, and again to go on). Controller: scripts/lua/ui/pause.lua. -->
+<StackPane fx:controller="pause">
+  <VBox styleClass="panel" prefWidth="300">
+    <Label text="PAUSED" font="number-large" textFill="cyan" halo="true" alignment="CENTER" prefHeight="34" maxWidth="Infinity"/>
+    <Region prefHeight="4"/>
+    <Button text="RESUME" onAction="#resume" maxWidth="Infinity"/>
+    <Button text="RESTART" styleClass="secondary" onAction="#restart" maxWidth="Infinity"/>
+    <Button text="MAIN MENU" styleClass="secondary" onAction="#main_menu" maxWidth="Infinity"/>
+  </VBox>
+</StackPane>

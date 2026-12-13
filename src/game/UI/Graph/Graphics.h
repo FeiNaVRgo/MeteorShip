@@ -24,6 +24,9 @@ namespace ms::ui::graph {
         // a stepped frame: border, then the fill inside it
         void frame(float x, float y, float width, float height, nk_color border, nk_color fill, float step, float thickness) const;
         void dashed(float x, float y, float width, float height, nk_color color, float thickness) const;
+        // a box's edge only
+        void outline(float x, float y, float width, float height, nk_color color, float thickness) const;
+        void line(float x0, float y0, float x1, float y1, float thickness, nk_color color) const;
         // left end at x, sitting on `baseline`
         void text(float x, float baseline, std::string_view words, FontId font, nk_color color, bool halo) const;
         [[nodiscard]] float textWidth(std::string_view words, FontId font) const;

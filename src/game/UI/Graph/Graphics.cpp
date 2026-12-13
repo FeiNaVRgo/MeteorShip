@@ -36,6 +36,16 @@ namespace ms::ui::graph {
 
     float GraphicsContext::cap(const FontId font) const { return toolkit->font(font).cap; }
 
+    void GraphicsContext::outline(const float x, const float y, const float width, const float height, const nk_color color,
+                                  const float thickness) const {
+        draw::outline(canvas, nk_rect(area.x + x, area.y + y, width, height), fade(color, opacity), thickness);
+    }
+
+    void GraphicsContext::line(const float x0, const float y0, const float x1, const float y1, const float thickness,
+                               const nk_color color) const {
+        nk_stroke_line(canvas, area.x + x0, area.y + y0, area.x + x1, area.y + y1, thickness, fade(color, opacity));
+    }
+
     void GraphicsContext::sprite(const std::variant<int, std::string>& image, const float x, const float y, const float width,
                                  const float height, const nk_color tint, const float most, const bool bottom) const {
         if (!live) return;

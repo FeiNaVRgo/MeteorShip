@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <sol/forward.hpp>
 
@@ -60,6 +61,8 @@ namespace ms::ui::graph {
         void keyPressed(std::string_view name);
         // a text field is being typed into: the keyboard is the UI's, not the game's
         [[nodiscard]] bool typing() const { return focused.get() != nullptr; }
+        // where the node with that fx:id in that view was laid out (window pixels), if it is shown
+        [[nodiscard]] std::optional<sf::FloatRect> bounds(ViewId view, std::string_view id) const;
         // runs the handlers the input asked for
         void dispatch();
         // a node that takes the mouse is under it (the game doesn't fire through it)
@@ -133,6 +136,12 @@ namespace ms::ui::graph {
         void hover(Node* node);
         void queue(Node& node, Event event, std::optional<double> number = std::nullopt, std::optional<bool> truth = std::nullopt,
                    std::optional<std::string> text = std::nullopt);
+        // a mouse event bubbles, as in JavaFX: it goes to the nearest of the node and its
+        // parents that has a handler for it
+        void queueBubbling(Node& node, Event event);
+        // the item of the Repeat `node` was made for, pushed onto the Lua stack; false (nothing
+        // pushed) when it wasn't made for one
+        bool pushItem(View& view, const Node& node);
         View* viewOf(Node& node);
         void collect();
     };

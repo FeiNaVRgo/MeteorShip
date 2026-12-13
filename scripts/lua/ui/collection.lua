@@ -82,13 +82,6 @@ ui.controller("collection", {
         self.model.title = file and ("COLLECTION  -  " .. file.name) or "COLLECTION"
         self.lists = collection.list(index)
         for _, pilot in ipairs(self.lists.pilots) do pilot_parts.prepare(pilot.card) end
-        for _, kind in ipairs({ "turrets", "spells" }) do
-            for _, entry in ipairs(self.lists[kind]) do
-                for _, stat in ipairs(entry.item.stats) do stat.name = string.upper(stat.name) end
-                for _, spell in ipairs(entry.item.spells or {}) do spell.slot_style = spell.empty and "empty" or "" end
-                if entry.item.description == "" then entry.item.description = nil end
-            end
-        end
         self.tab_index = last_tab
         self.time = 0
         refresh(self)

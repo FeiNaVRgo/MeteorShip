@@ -586,18 +586,29 @@ namespace ms::ui::graph {
         for (std::size_t i = 0; i < views.size(); ++i) {
             View* view = views[i].get();
             if (view->closed) continue;
-            if (outdated(*view) || redefined(*view)) build(*view);
+            bool made = false;
+            if (outdated(*view) || redefined(*view)) {
+                build(*view);
+                made = true;
+            }
             if (!view->root) continue;
+            const auto arrange = [&] {
+                bind(*view);
+                if (view->builtSheet != sheetVersion) {
+                    view->root->restyle();
+                    view->builtSheet = sheetVersion;
+                }
+                applyStyles(*view->root, {&sheet});
+                layoutView(*view->root, size.x, size.y, toolkit);
+            };
+            // a view just made is laid out once before its first update, so the controller
+            // finds its nodes' sizes from the start
+            if (made) arrange();
+            if (view->closed || !view->root) continue;
             update(*view, seconds);
             // its update may have closed it (another scene opened)
             if (view->closed || !view->root) continue;
-            bind(*view);
-            if (view->builtSheet != sheetVersion) {
-                view->root->restyle();
-                view->builtSheet = sheetVersion;
-            }
-            applyStyles(*view->root, {&sheet});
-            layoutView(*view->root, size.x, size.y, toolkit);
+            arrange();
         }
         collect();
         // what the mouse is over, now everything has moved
@@ -640,7 +651,14 @@ namespace ms::ui::graph {
         }
         GraphicsContext graphics{.canvas = canvas, .toolkit = &toolkit, .area = contentArea(node), .opacity = 1.f, .live = true};
         const auto handler = function.as<sol::protected_function>();
-        if (auto result = handler(view.self, &graphics, graphics.area.w, graphics.area.h); !result.valid()) report(view.name, "#" + name, result);
+        // a canvas made by a Repeat gets its item too
+        lua_State* state = lua->lua_state();
+        const int top = lua_gettop(state);
+        const sol::object item = pushItem(view, node) ? sol::object(state, -1) : sol::make_object(state, sol::lua_nil);
+        if (auto result = handler(view.self, &graphics, graphics.area.w, graphics.area.h, item); !result.valid()) {
+            report(view.name, "#" + name, result);
+        }
+        lua_settop(state, top);
         graphics.live = false;
     }
 
@@ -666,6 +684,56 @@ namespace ms::ui::graph {
         if (!hasHandler(node, event)) return;
         pending.push_back({.target = NodeRef(node), .event = event, .number = number, .truth = truth, .text = std::move(text),
                            .at = pointer.value_or(sf::Vector2f{})});
+    }
+
+    void Stage::queueBubbling(Node& node, const Event event) {
+        for (Node* at = &node; at; at = at->parent) {
+            if (!hasHandler(*at, event)) continue;
+            queue(*at, event);
+            return;
+        }
+    }
+
+    bool Stage::pushItem(View& view, const Node& node) {
+        std::vector<std::pair<const Node*, int>> chain; // (Repeat, item number), innermost first
+        for (const Node* at = &node; at->parent; at = at->parent) {
+            if (at->parent->kind == Kind::Repeat) chain.emplace_back(at->parent, at->repeatIndex);
+        }
+        if (chain.empty() || !view.model.valid()) return false;
+        lua_State* state = lua->lua_state();
+        const int top = lua_gettop(state);
+        view.model.push(state);
+        Scope scope(state, lua_gettop(state));
+        for (auto link = chain.rbegin(); link != chain.rend(); ++link) {
+            scope.push(*link->first->repeatItems);
+            bool found = lua_type(state, -1) == LUA_TTABLE;
+            if (found) {
+                lua_rawgeti(state, -1, link->second);
+                found = lua_type(state, -1) == LUA_TTABLE;
+            }
+            if (!found) {
+                lua_settop(state, top);
+                return false;
+            }
+            scope.enter(lua_gettop(state));
+        }
+        // just the item stays, on top of where the stack was
+        lua_replace(state, top + 1);
+        lua_settop(state, top + 1);
+        return true;
+    }
+
+    std::optional<sf::FloatRect> Stage::bounds(const ViewId id, const std::string_view name) const {
+        for (const auto& view : views) {
+            if (view->id != id || view->closed || !view->root) continue;
+            const auto* node = view->root->find(name);
+            if (!node) return std::nullopt;
+            for (const Node* at = node; at; at = at->parent) {
+                if (!at->shown()) return std::nullopt;
+            }
+            return sf::FloatRect{{node->x, node->y}, {node->width, node->height}};
+        }
+        return std::nullopt;
     }
 
     void Stage::focus(Node* node) {
@@ -753,7 +821,9 @@ namespace ms::ui::graph {
                 queue(*slider, Event::Action, value);
             }
         }
-        hover(pick(position));
+        Node* under = pick(position);
+        hover(under);
+        if (under && !under->disabled()) queueBubbling(*under, Event::MouseMoved);
     }
 
     void Stage::pointerPressed(const sf::Vector2f position) {
@@ -783,7 +853,7 @@ namespace ms::ui::graph {
         pressed = NodeRef(*node);
         node->pseudo |= PseudoState::Pressed;
         node->styleDirty = true;
-        queue(*node, Event::MousePressed);
+        queueBubbling(*node, Event::MousePressed);
         if (node->kind == Kind::Slider) {
             sliding = NodeRef(*node);
             const auto value = sliderValueAt(*node, position.x);
@@ -805,7 +875,7 @@ namespace ms::ui::graph {
         if (!node) return;
         node->pseudo &= static_cast<std::uint8_t>(~PseudoState::Pressed);
         node->styleDirty = true;
-        queue(*node, Event::MouseReleased);
+        queueBubbling(*node, Event::MouseReleased);
         if (!inside(*node, position) || node->disabled()) return;
         switch (node->kind) {
             case Kind::Button: queue(*node, Event::Action); break;
@@ -817,7 +887,7 @@ namespace ms::ui::graph {
                 break;
             default: break;
         }
-        queue(*node, Event::MouseClicked);
+        queueBubbling(*node, Event::MouseClicked);
     }
 
     void Stage::pointerLeft() {
@@ -867,28 +937,10 @@ namespace ms::ui::graph {
             if (event.text) details["value"] = *event.text;
             // the item of the Repeat it was made for, if it was
             {
-                std::vector<std::pair<const Node*, int>> chain; // (Repeat, item number), innermost first
-                for (const Node* at = node; at->parent; at = at->parent) {
-                    if (at->parent->kind == Kind::Repeat) chain.emplace_back(at->parent, at->repeatIndex);
-                }
-                if (!chain.empty() && view->model.valid()) {
-                    lua_State* state = lua->lua_state();
-                    const int top = lua_gettop(state);
-                    view->model.push(state);
-                    Scope scope(state, lua_gettop(state));
-                    bool found = true;
-                    for (auto link = chain.rbegin(); link != chain.rend() && found; ++link) {
-                        scope.push(*link->first->repeatItems);
-                        found = lua_type(state, -1) == LUA_TTABLE;
-                        if (found) {
-                            lua_rawgeti(state, -1, link->second);
-                            found = lua_type(state, -1) == LUA_TTABLE;
-                            if (found) scope.enter(lua_gettop(state));
-                        }
-                    }
-                    if (found) details["item"] = sol::object(state, -1);
-                    lua_settop(state, top);
-                }
+                lua_State* state = lua->lua_state();
+                const int top = lua_gettop(state);
+                if (pushItem(*view, *node)) details["item"] = sol::object(state, -1);
+                lua_settop(state, top);
             }
             const auto handler = function.as<sol::protected_function>();
             if (auto result = handler(view->self, details); !result.valid()) report(view->name, "#" + name, result);

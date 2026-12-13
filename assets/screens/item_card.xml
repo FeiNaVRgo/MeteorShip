@@ -1,7 +1,7 @@
 <!-- An item's card: its icon, name and kind in its kind's colour, what it does, its numbers,
      and for a turret the spells it fires in order. Reads ${card}, an item from
      collection.list (UI_SCREENS.md, The menus' Lua). -->
-<VBox styleClass="item-card" borderColor="${card.line}">
+<VBox styleClass="item-card" borderColor="${card.line}" clip="true">
   <HBox spacing="10" alignment="CENTER_LEFT" fillHeight="false">
     <StackPane styleClass="card-icon" borderColor="${card.line}" background="${card.fill}">
       <ImageView image="${card.picture}" maxWidth="Infinity" maxHeight="Infinity"/>

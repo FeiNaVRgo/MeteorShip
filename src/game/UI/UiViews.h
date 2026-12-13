@@ -23,11 +23,6 @@
 #include "game/Inventory/Inventory.h"
 #include "game/SceneLogic/RunStats.h"
 
-namespace ms::inventory {
-    class Spell;
-    class Turret;
-}
-
 namespace ms::ui {
     // "m:ss"
     [[nodiscard]] std::string formatTime(float seconds);
@@ -87,137 +82,6 @@ namespace ms::ui {
         sf::Vector2f releasedAt; // window pixels
     };
 
-    // "Press E to pick up ..." over the item the ship is next to, and its card
-    struct PickupPromptView {
-        sf::Vector2f center; // the item, in window pixels
-        std::string label;
-        const inventory::Spell* spell = nullptr;
-        const inventory::Turret* turret = nullptr;
-        bool room = true; // a free slot or mount for it
-    };
-
-    struct ShopRow {
-        std::string name;
-        std::string kind;              // "Projectile", "Turret"...: its card's kind
-        const sf::Sprite* icon = nullptr;
-        int price = 0;
-        std::string blocked;           // why it can't be bought ("SOLD", "NO SLOT"); empty if it can
-    };
-
-    struct ShopView {
-        int wave = 0;
-        int scrap = 0;
-        std::span<const ShopRow> offers;
-        int repairPrice = 0;
-        int repairPercent = 0;
-        std::string repairBlocked;
-        int rerollPrice = 0;
-        bool canReroll = true;
-        std::string_view message;
-    };
-
-    struct ShopChoice {
-        enum class Kind { Buy, Repair, Reroll, Close } kind;
-        std::size_t offer = 0;
-    };
-
-    enum class RunMenuChoice { None, Resume, Restart, MainMenu };
-
-    struct RunMenuView {
-        bool gameOver = false;
-        const scene_logic::RunStats& stats;
-        int wave = 0;
-        int bestScore = 0;
-        bool newBestScore = false;
-    };
-
-    // ---- stats: the run report and a save file's record ----------------------------------
-
-    // what stands for an enemy kind or a cause of death on the stats screens
-    struct StatIcon {
-        enum class Shape { Sprite, Rock, Hole, Unknown };
-        Shape shape = Shape::Unknown;
-        const sf::Sprite* sprite = nullptr; // Sprite: drawn as big as fits its box
-        sf::Color tint = sf::Color::White;
-    };
-
-    // a number on a stats screen; it counts up from 0 when it first shows
-    struct StatNumber {
-        enum class Format { Plain, Time, Distance };
-        std::string name; // "SCRAP RECOVERED"
-        double value = 0.0;
-        Format format = Format::Plain;
-        std::string note; // "NEW BEST": after it, once it has counted up
-    };
-
-    // a kind of enemy (or what destroyed the ship) and how many times
-    struct StatTally {
-        std::string name;
-        StatIcon icon;
-        int count = 0; // the record shows a kind never killed (0) as unknown
-    };
-
-    // When the ship is lost: the run tallied line by line, a mark per kill, then what
-    // destroyed it. Ui works out when each part shows from `seconds`; what showed between
-    // `previous` and `seconds` comes back as marks, for the scene to tick to.
-    struct RunReportView {
-        float seconds = 0.f;  // since the report opened
-        float previous = 0.f; // `seconds` the frame before
-        bool showAll = false; // skipped: everything at once
-        std::string pilotId; // its file number is made from it, as on the pilot screen
-        std::string pilotName;
-        const sf::Sprite* portrait = nullptr;
-        std::span<const StatNumber> numbers;
-        std::span<const StatTally> kills; // this run's, the most first
-        StatTally lostTo;
-    };
-
-    struct RunReportResult {
-        RunMenuChoice choice = RunMenuChoice::None;
-        bool skip = false;    // clicked before it was all shown
-        int marks = 0;        // lines and tally marks that showed this frame
-        bool stamped = false; // LOST TO showed this frame
-    };
-
-    struct RecordPilotView {
-        std::string name;
-        const sf::Sprite* portrait = nullptr; // its portrait, or else its ship
-        sf::Color tint = sf::Color::White;
-        bool locked = false;
-        int runs = 0;
-        int deaths = 0;
-        int bestWave = 0;
-        float time = 0.f; // seconds flown
-    };
-
-    struct RecordRunView {
-        std::string pilotName;
-        int wave = 0;
-        int score = 0;
-        int kills = 0;
-        float time = 0.f;
-        std::string lostTo; // its name
-        std::string endedAt;
-    };
-
-    // A save file's record: its numbers down the left with a mark for every ship lost,
-    // the kills by kind, what destroyed the ships, the pilots and the last runs.
-    struct RecordView {
-        float seconds = 0.f; // since it opened, for the numbers counting up
-        std::string name;    // the save file's
-        std::string fileId;  // its file number is made from it
-        std::string created; // "2026-12-07 15:40"
-        std::span<const StatNumber> numbers;
-        int deaths = 0;
-        std::span<const StatTally> kills; // every enemy kind, never killed ones with 0
-        int totalKills = 0;
-        std::span<const StatTally> causes; // what destroyed the ships, the most first
-        std::span<const RecordPilotView> pilots;
-        std::span<const RecordRunView> runs; // the last runs, oldest first
-    };
-
-    enum class RecordChoice { None, Back };
-
     // ---- F1 ----------------------------------------------------------------------------
 
     // one system's smoothed update time
@@ -276,7 +140,6 @@ namespace ms::ui {
         std::optional<sf::Vector2i> origin; // the cell the run started in, when on the map
     };
 
-    // ---- menus -------------------------------------------------------------------------
 }
 
 #endif //METEORSHIP_UIVIEWS_H

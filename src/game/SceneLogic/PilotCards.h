@@ -12,25 +12,13 @@
 
 #include <SFML/Graphics/Color.hpp>
 
-#include "engine/Graphics/AnimatedSprite.h"
 #include "game/Scripting/Pilots.h"
 
 namespace ms {
     class Game;
 }
 
-namespace ms::engine::utility {
-    class AssetManager;
-}
-
 namespace ms::scene_logic {
-    // how a pilot looks in a small picture: its portrait, else its ship's sprite in the ship's colour
-    struct PilotLook {
-        std::optional<engine::graphics::AnimatedSprite> image;
-        sf::Color tint = sf::Color::White;
-    };
-    [[nodiscard]] PilotLook pilotLook(const engine::utility::AssetManager& assets, const scripting::PilotInfo& pilot);
-
     struct PilotCardData {
         struct Number {
             std::string name;  // "HULL"

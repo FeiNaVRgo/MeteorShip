@@ -184,6 +184,12 @@ namespace ms::scripting {
                          const sol::optional<float> thickness) {
                 drawing(g).dashed(x, y, w, h, colorArg(color, ui::draw::SlotEmpty), thickness.value_or(2.f));
             },
+            "outline", [](const GraphicsContext* g, const float x, const float y, const float w, const float h, const sol::object& color,
+                          const sol::optional<float> thickness) {
+                drawing(g).outline(x, y, w, h, colorArg(color, ui::draw::Text), thickness.value_or(2.f));
+            },
+            "line", [](const GraphicsContext* g, const float x0, const float y0, const float x1, const float y1, const float thickness,
+                       const sol::object& color) { drawing(g).line(x0, y0, x1, y1, thickness, colorArg(color, ui::draw::Text)); },
             "text", [](const GraphicsContext* g, const float x, const float baseline, const std::string& words, const sol::object& font,
                        const sol::object& color, const sol::optional<bool> halo) {
                 drawing(g).text(x, baseline, words, fontArg(font), colorArg(color, ui::draw::Text), halo.value_or(false));

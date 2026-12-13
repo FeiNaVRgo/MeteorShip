@@ -111,7 +111,7 @@ namespace ms::ui::graph {
     // what a node does when used (onAction="#handler"): the controller's function names
     enum class Event : std::uint8_t {
         Action, MouseEntered, MouseExited, MousePressed, MouseReleased, MouseClicked, Scroll,
-        DragDetected, DragOver, DragDropped, DragDone, Draw,
+        DragDetected, DragOver, DragDropped, DragDone, Draw, MouseMoved,
         Count_
     };
     inline constexpr std::size_t EventCount = static_cast<std::size_t>(Event::Count_);

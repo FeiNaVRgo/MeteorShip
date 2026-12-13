@@ -1,11 +1,16 @@
 #include "game/UI/Ui.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
+#include <format>
+#include <string>
 
 #include <lua.hpp>
 #include <sol/sol.hpp>
 
+#include "game/Inventory/ItemInfo.h"
+#include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 #include "game/UI/Graph/Model.h"
 
@@ -18,6 +23,50 @@ namespace ms::ui {
 
     namespace {
         constexpr float MessageSeconds = 4.f; // how long showMessage's line stays
+
+        std::string hex(const nk_color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
+
+        std::string upper(std::string text) {
+            for (auto& letter : text) letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
+            return text;
+        }
+    }
+
+    std::optional<sf::FloatRect> Ui::nodeBounds(const graph::Stage::ViewId view, const std::string_view id) const {
+        return stage->bounds(view, id);
+    }
+
+    sol::table Ui::itemCardModel(sol::state_view lua, const inventory::ItemInfo& info, const sf::Sprite* icon,
+                                 const inventory::Turret* turret) {
+        const auto kind = draw::kindOf(info.kind);
+        const auto colors = draw::colorsOf(kind);
+        auto card = lua.create_table();
+        card["name"] = info.name;
+        card["kind"] = std::string(draw::nameOf(kind));
+        card["line"] = hex(colors.line);
+        card["fill"] = hex(colors.fill);
+        card["title_color"] = hex(kind == draw::Kind::Turret ? draw::Cyan : colors.line);
+        if (!info.description.empty()) card["description"] = info.description;
+        if (icon) card["picture"] = pictureNumber(icon);
+        auto stats = lua.create_table();
+        for (const auto& [name, value] : info.stats) stats.add(lua.create_table_with("name", upper(name), "value", value));
+        card["stats"] = stats;
+        if (turret) {
+            // its slots in the order it fires them
+            auto spells = lua.create_table();
+            for (const auto& slot : turret->getSpells()) {
+                if (!slot) {
+                    spells.add(lua.create_table_with("empty", true, "slot_style", "empty"));
+                    continue;
+                }
+                const auto spellColors = draw::colorsOf(draw::kindOf(inventory::describe(*slot).kind));
+                auto entry = lua.create_table_with("empty", false, "slot_style", "", "line", hex(spellColors.line), "fill", hex(spellColors.fill));
+                if (const auto* spellIcon = slot->getIcon()) entry["picture"] = pictureNumber(spellIcon);
+                spells.add(entry);
+            }
+            card["spells"] = spells;
+        }
+        return card;
     }
 
     int Ui::pictureNumber(const sf::Sprite* sprite) {

@@ -1,0 +1,121 @@
+<!-- A save file's RECORD: its numbers down the left with a mark on the wall for every ship
+     lost, the kills by kind (the kinds never killed dark), what destroyed the ships, the
+     pilots, and the last runs as bars. Controller: scripts/lua/ui/record.lua. -->
+<StackPane fx:controller="record" padding="8">
+  <VBox fx:id="panel" styleClass="panel" spacing="8" prefWidth="1480" prefHeight="860">
+    <HBox prefHeight="48" spacing="18" alignment="BASELINE_LEFT">
+      <Label text="RECORD" font="number-large" textFill="cyan" halo="true" HBox.margin="0 0 0 4"/>
+      <Label text="${title}" font="number-large" textFill="text"/>
+      <Label text="${note}" styleClass="field-label"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Button text="BACK" styleClass="secondary" onAction="#back" prefWidth="120"/>
+    </HBox>
+    <HBox spacing="12" VBox.vgrow="ALWAYS" prefHeight="0">
+
+      <VBox fx:id="service" styleClass="section" prefWidth="360" clip="true">
+        <HBox styleClass="section-head">
+          <Region styleClass="section-notch"/>
+          <Label text="SERVICE" styleClass="section-title"/>
+        </HBox>
+        <Region styleClass="section-rule" VBox.margin="0 8"/>
+        <VBox VBox.margin="4 14 0 14">
+          <Repeat items="${numbers}">
+            <HBox prefHeight="26" alignment="BASELINE_LEFT">
+              <Label text="${name}" styleClass="field-label"/>
+              <Region HBox.hgrow="ALWAYS"/>
+              <Label text="${shown}" font="number" textFill="${color}"/>
+              <Label text="${note_shown}" visible="${note_shown}" font="label-bold" textFill="better" HBox.margin="0 0 0 10"/>
+            </HBox>
+          </Repeat>
+        </VBox>
+        <Region styleClass="section-rule" VBox.margin="10 8 10 8"/>
+        <HBox prefHeight="32" alignment="BASELINE_LEFT" VBox.margin="0 14">
+          <Label text="SHIPS LOST" styleClass="field-label"/>
+          <Region HBox.hgrow="ALWAYS"/>
+          <Label text="${deaths_text}" font="number-large" textFill="${deaths_color}"/>
+        </HBox>
+        <Canvas onDraw="#draw_wall" VBox.vgrow="ALWAYS" prefHeight="0" maxWidth="Infinity" VBox.margin="0 8 8 8"/>
+      </VBox>
+
+      <VBox fx:id="middle" spacing="12" prefWidth="560">
+        <VBox fx:id="kills_box" styleClass="section" prefHeight="457" clip="true">
+          <HBox styleClass="section-head">
+            <Region styleClass="section-notch"/>
+            <Label text="KILLS" styleClass="section-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label text="${kills_note}" styleClass="section-note"/>
+          </HBox>
+          <Region styleClass="section-rule" VBox.margin="0 8"/>
+          <Label text="No enemies are defined." visible="${no_kinds}" styleClass="hint" alignment="CENTER" maxWidth="Infinity"
+                 VBox.vgrow="ALWAYS" maxHeight="Infinity"/>
+          <TilePane hgap="8" vgap="8" prefTileWidth="${tile_w}" prefTileHeight="${tile_h}" VBox.margin="4 10 10 10">
+            <Repeat items="${kill_cards}">
+              <VBox styleClass="kill-card ${state}">
+                <Canvas onDraw="#draw_kind" VBox.vgrow="ALWAYS" prefHeight="0" maxWidth="Infinity" VBox.margin="0 8"/>
+                <Label text="${label}" styleClass="kill-name" maxWidth="Infinity"/>
+                <Label text="${shown}" styleClass="kill-count" maxWidth="Infinity"/>
+              </VBox>
+            </Repeat>
+          </TilePane>
+        </VBox>
+        <VBox fx:id="causes_box" styleClass="section" VBox.vgrow="ALWAYS" prefHeight="0" clip="true">
+          <HBox styleClass="section-head">
+            <Region styleClass="section-notch"/>
+            <Label text="CAUSE OF DEATH" styleClass="section-title"/>
+          </HBox>
+          <Region styleClass="section-rule" VBox.margin="0 8"/>
+          <Label text="No ship lost yet." visible="${no_causes}" styleClass="hint" alignment="CENTER" maxWidth="Infinity"
+                 VBox.vgrow="ALWAYS" maxHeight="Infinity"/>
+          <VBox VBox.margin="2 12 0 12">
+            <Repeat items="${cause_rows}">
+              <HBox prefHeight="36" spacing="8" alignment="CENTER_LEFT">
+                <Canvas onDraw="#draw_cause" prefWidth="36" prefHeight="32"/>
+                <Label text="${label}" font="body" textFill="text-dim" prefWidth="${cause_name_w}"/>
+                <Canvas onDraw="#draw_cause_marks" HBox.hgrow="ALWAYS" prefWidth="0" prefHeight="36"/>
+                <Label text="${count_text}" font="number" textFill="worse" alignment="CENTER_RIGHT" prefWidth="40"/>
+              </HBox>
+            </Repeat>
+            <Label text="${more_causes}" visible="${more_causes}" styleClass="hint"/>
+          </VBox>
+        </VBox>
+      </VBox>
+
+      <VBox fx:id="right" spacing="12" HBox.hgrow="ALWAYS" prefWidth="0">
+        <VBox fx:id="pilots_box" styleClass="section" prefHeight="457" clip="true">
+          <HBox styleClass="section-head">
+            <Region styleClass="section-notch"/>
+            <Label text="PILOTS" styleClass="section-title"/>
+          </HBox>
+          <Region styleClass="section-rule" VBox.margin="0 8"/>
+          <VBox VBox.margin="2 12 0 12">
+            <Repeat items="${pilot_rows}">
+              <HBox prefHeight="73" spacing="12" fillHeight="false">
+                <StackPane styleClass="record-portrait ${lock_style}" prefWidth="58" prefHeight="58" HBox.margin="4 0 0 0">
+                  <ImageView image="${picture}" tint="${tint}" imageBottom="true" maxWidth="Infinity" maxHeight="Infinity"/>
+                </StackPane>
+                <VBox HBox.hgrow="ALWAYS" prefWidth="0" clip="true">
+                  <Label text="${title}" font="number" textFill="${title_color}" VBox.margin="4 0 2 0"/>
+                  <Label text="${line1}" font="${line1_font}" textFill="label"/>
+                  <Label text="${line2}" visible="${line2}" font="label" textFill="slot-border"/>
+                </VBox>
+              </HBox>
+              <Region styleClass="section-rule" prefHeight="1"/>
+            </Repeat>
+          </VBox>
+        </VBox>
+        <VBox styleClass="section" VBox.vgrow="ALWAYS" prefHeight="0">
+          <HBox styleClass="section-head">
+            <Region styleClass="section-notch"/>
+            <Label text="LAST RUNS" styleClass="section-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label text="${runs_note}" styleClass="section-note"/>
+          </HBox>
+          <Region styleClass="section-rule" VBox.margin="0 8"/>
+          <Canvas onDraw="#draw_runs" onMouseMoved="#runs_hover" onMouseExited="#runs_leave" VBox.vgrow="ALWAYS" prefHeight="0"
+                  maxWidth="Infinity" VBox.margin="4 0 0 0"/>
+        </VBox>
+      </VBox>
+
+    </HBox>
+  </VBox>
+</StackPane>

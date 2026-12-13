@@ -1,0 +1,40 @@
+<!-- The shop between waves, on the right under the status column. The run scene writes its
+     offers and prices into the model every frame (UI_SCREENS.md, A run's views); what is
+     bought goes through Lua's `run`. Controller: scripts/lua/ui/shop.lua. -->
+<AnchorPane fx:controller="shop">
+  <VBox fx:id="panel" styleClass="panel" prefWidth="340" prefHeight="${height}" AnchorPane.rightAnchor="16" AnchorPane.topAnchor="${top}">
+    <HBox prefHeight="26" alignment="BASELINE_LEFT">
+      <Label text="SHOP" font="number-large" textFill="cyan" halo="true"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Label text="WAVE ${wave} CLEARED" styleClass="field-label"/>
+    </HBox>
+    <HBox prefHeight="20" alignment="CENTER_LEFT" fillHeight="false">
+      <Label text="SCRAP" styleClass="field-label"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Label text="${scrap}" font="number-large" textFill="cyan"/>
+    </HBox>
+    <Region styleClass="rule"/>
+    <Repeat items="${offers}">
+      <HBox prefHeight="40" spacing="8" alignment="CENTER_LEFT">
+        <StackPane styleClass="shop-icon" borderColor="${line}" background="${fill}">
+          <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+        </StackPane>
+        <VBox spacing="4" HBox.hgrow="ALWAYS" prefWidth="0">
+          <Label text="${name}" font="small" textFill="text"/>
+          <Label text="${kind}" styleClass="field-label"/>
+        </VBox>
+        <Button text="${button}" disable="${blocked}" onAction="#buy" prefWidth="120"/>
+      </HBox>
+    </Repeat>
+    <HBox prefHeight="40" spacing="8" alignment="CENTER_LEFT">
+      <Label text="${repair}" font="body" textFill="text" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+      <Button text="${repair_button}" styleClass="secondary" disable="${repair_blocked}" onAction="#repair" prefWidth="120"/>
+    </HBox>
+    <Label text="${message}" font="small" textFill="warn" alignment="CENTER" prefHeight="20" maxWidth="Infinity"/>
+    <HBox spacing="8">
+      <Button text="${reroll_button}" styleClass="secondary" disable="${reroll_blocked}" onAction="#reroll" HBox.hgrow="ALWAYS"
+              prefWidth="0" maxWidth="Infinity"/>
+      <Button text="NEXT WAVE" onAction="#next_wave" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+    </HBox>
+  </VBox>
+</AnchorPane>

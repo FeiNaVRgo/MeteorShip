@@ -167,3 +167,21 @@
 .card-stat-value { -fx-font: number; -fx-text-fill: text; -fx-alignment: center-right; }
 .card-spell { -fx-border-width: 1; -fx-padding: 3; -fx-pref-width: 28; -fx-pref-height: 28; }
 .card-spell.empty { -ms-look: dashed; -fx-border-color: slot-empty; -fx-border-width: 2; }
+
+/* ---- the stats screens: the run report and a save file's record ---- */
+
+.kill-card { -fx-background-color: panel-fill; -fx-border-color: rule; -fx-border-width: 2; -ms-corner-step: 2; -fx-padding: 8 0 4 0; -fx-spacing: 2; }
+.kill-card.known { -fx-background-color: slot-fill; -fx-border-color: slot-border; }
+.kill-name { -fx-font: label; -fx-text-fill: slot-border; -fx-alignment: center; -fx-pref-height: 16; }
+.kill-card.known .kill-name { -fx-text-fill: label; }
+.kill-count { -fx-font: number-large; -fx-text-fill: slot-border; -fx-alignment: center; -fx-pref-height: 24; }
+.kill-card.known .kill-count { -fx-text-fill: text; }
+.record-portrait { -fx-background-color: background; -fx-border-color: slot-border; -fx-border-width: 2; -fx-padding: 4; }
+.record-portrait.locked { -fx-border-color: rule; }
+.report-dark { -fx-background-color: #020408e4; }
+
+/* ---- a run's overlays: the shop, the pickup prompt ---- */
+
+.shop-icon { -fx-border-width: 2; -fx-padding: 4; -fx-pref-width: 40; -fx-pref-height: 40; }
+.prompt { -fx-background-color: #03060adc; -fx-padding: 0 8; -fx-pref-height: 24; -fx-spacing: 8; -fx-alignment: center-left; -fx-fill-height: false; }
+.key-cap.prompt-key { -fx-font: label-bold; -fx-background-color: cyan; -fx-text-fill: ink; }

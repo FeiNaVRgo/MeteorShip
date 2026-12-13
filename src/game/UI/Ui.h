@@ -9,9 +9,9 @@
 // the player pressed. Ui owns Nuklear and its fonts, the look ("pixel holo", UiDraw.h), the
 // console and the drag and drop of the loadout.
 //
-// The screens are split over a few files by where they show: Ui.cpp (frames, fonts,
-// building blocks, console), UiHud.cpp (the run's HUD, cards, shop, pause), UiLoadout.cpp
-// (the TAB loadout and its mouse handling), UiRecords.cpp (the stats screens) and UiDebug.cpp (F1).
+// What is still drawn in C++ is split over a few files: Ui.cpp (frames, fonts, building
+// blocks, console), UiHud.cpp (item cards), UiLoadout.cpp (the TAB loadout and its mouse
+// handling) and UiDebug.cpp (F1). UiHudData.cpp writes the HUD's and item cards' models.
 //
 // Ui is also the stage the views are shown on (UI_SCREENS.md): screens made of a view file
 // and a Lua controller, kept in a scene graph (UI/Graph), are shown, fed the mouse and
@@ -52,6 +52,7 @@ namespace sf {
 
 namespace ms::inventory {
     struct ItemInfo;
+    class Turret;
 }
 
 namespace ms::ui {
@@ -100,10 +101,12 @@ namespace ms::ui {
         [[nodiscard]] const sf::Sprite* picture(const std::variant<int, std::string>& image) const override;
         [[nodiscard]] struct nk_image dither() const override;
 
-        // ---- menus: each returns what was pressed this frame ----
-
-        // a save file's record (UiRecords.cpp)
-        RecordChoice record(const RecordView& view);
+        // where the node with that fx:id in that view was laid out, if it is shown
+        [[nodiscard]] std::optional<sf::FloatRect> nodeBounds(graph::Stage::ViewId view, std::string_view id) const;
+        // an item's card for a view's model (item_card.xml, UI_SCREENS.md): its name, kind and
+        // the kind's colours, what it does, its numbers, its picture's number, and a turret's spells
+        [[nodiscard]] sol::table itemCardModel(sol::state_view lua, const inventory::ItemInfo& info, const sf::Sprite* icon,
+                                               const inventory::Turret* turret);
 
         // ---- a run ----
 
@@ -114,20 +117,13 @@ namespace ms::ui {
         // the TAB loadout (call every frame, open or not); returns what was dragged out of it
         // and let go away from it since the last call, for the scene to throw into space
         std::vector<ThrowRequest> loadout(const LoadoutView& view);
-        void pickupPrompt(const PickupPromptView& view);
-        std::optional<ShopChoice> shop(const ShopView& view);
-        // where the shop goes, so the loadout keeps out of its clicks
-        [[nodiscard]] sf::FloatRect shopBounds() const;
-        RunMenuChoice runMenu(const RunMenuView& view);
-        // the ship was lost: the run tallied up, then RESTART / MAIN MENU (UiRecords.cpp)
-        RunReportResult runReport(const RunReportView& view);
         // a line under the HUD ("Moved Spark."), shown for a few seconds
         void showMessage(std::string message);
 
         // F1: the chunk tags (behind everything), the numbers and the chunk map
         void debugOverlay(const DebugView& numbers, std::span<const ChunkLabel> labels, const ChunkMapView& map);
 
-        // the mouse is over the loadout or the shop: the game doesn't fire through it
+        // the mouse is over the loadout or a view: the game doesn't fire through it
         [[nodiscard]] bool capturesPointer(sf::Vector2f position) const override;
         bool consumeInteraction() override;
 
@@ -191,7 +187,6 @@ namespace ms::ui {
         std::function<const engine::graphics::AnimatedSprite*(std::string_view)> pictureLookup;
         mutable std::map<std::string, engine::graphics::AnimatedSprite, std::less<>> namedPictures;
         LoadoutState loadoutState;
-        std::size_t shopOffers = 4; // rows the shop showed last, for its size
         std::string message;
         float messageAge = 1e9f;
         float time = 0.f;
@@ -232,20 +227,6 @@ namespace ms::ui {
         void spacer(float height);
         // the hovered window's input is ours; false while another window is on top of it
         [[nodiscard]] bool hovering(struct nk_rect area) const;
-
-        // ---- the stats screens' frames (UiRecords.cpp) ----
-        // a framed part of a screen with its title (and a note on the right) along the top
-        void section(struct nk_rect area, std::string_view title, std::string_view note = {});
-
-        // ---- the stats screens' parts (UiRecords.cpp) ----
-        // an enemy kind or a cause of death in `box`; `dark` shows it as an unknown shape
-        void statIcon(const StatIcon& icon, struct nk_rect box, bool dark = false);
-        // `count` tally marks from (x, top), `height` tall, in groups of five (four strokes
-        // and one across them), wrapping onto new lines `lineGap` apart past `right`; returns
-        // how many fit before `bottom`
-        int tallyMarks(float x, float top, float right, float bottom, float height, float lineGap, int count, nk_color color);
-        // how many marks tallyMarks fits in that space
-        [[nodiscard]] static int tallyCapacity(float width, float height, float markHeight, float lineGap);
 
         // ---- cards (UiHud.cpp) ----
         // an item's card at `position` (kept on screen), in front of the other windows

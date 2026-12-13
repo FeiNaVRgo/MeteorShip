@@ -108,7 +108,7 @@ namespace ms::ui::graph {
 
         constexpr std::array<std::string_view, EventCount> EventNames{
             "onAction", "onMouseEntered", "onMouseExited", "onMousePressed", "onMouseReleased", "onMouseClicked",
-            "onScroll", "onDragDetected", "onDragOver", "onDragDropped", "onDragDone", "onDraw",
+            "onScroll", "onDragDetected", "onDragOver", "onDragDropped", "onDragDone", "onDraw", "onMouseMoved",
         };
 
         struct KindInfo {

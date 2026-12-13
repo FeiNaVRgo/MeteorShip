@@ -1,0 +1,18 @@
+<!-- "Pick up ..." over the item in the ship's reach, with E, and the item's card beside it:
+     on the right, or on the left where the right would run off the window or over the shop.
+     The row is centred on the item (both sides as wide, one of them the card), so the
+     strip needs no measuring. Controller: scripts/lua/ui/pickup_prompt.lua. -->
+<Pane fx:controller="pickup_prompt" mouseTransparent="true">
+  <HBox layoutX="${row_x}" layoutY="${row_y}" prefWidth="2400" spacing="8" alignment="TOP_CENTER" fillHeight="false">
+    <StackPane prefWidth="272" alignment="TOP_LEFT">
+      <Include fx:id="left_card" source="item_card" visible="${card_left}" translateY="${card_shift}"/>
+    </StackPane>
+    <HBox fx:id="strip" styleClass="prompt">
+      <KeyCap text="E" styleClass="prompt-key" visible="${room}"/>
+      <Label text="${line}" font="body" textFill="${line_color}"/>
+    </HBox>
+    <StackPane prefWidth="272" alignment="TOP_LEFT">
+      <Include fx:id="right_card" source="item_card" visible="${card_right}" translateY="${card_shift}"/>
+    </StackPane>
+  </HBox>
+</Pane>

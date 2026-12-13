@@ -16,6 +16,7 @@
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/PilotCards.h"
 #include "game/SceneLogic/Saves/Profiles.h"
+#include "game/SceneLogic/Scenes/StatIcons.h"
 #include "game/SceneLogic/Saves/Stats.h"
 #include "game/SceneLogic/Saves/Unlocks.h"
 #include "game/Scripting/Pilots.h"
@@ -27,7 +28,6 @@ namespace ms::scripting {
     namespace {
         namespace saves = scene_logic::saves;
 
-        std::string hex(const nk_color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
         std::string hex(const sf::Color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
 
         // a save file's place from Lua's number (from 1); -1 when there is none such
@@ -63,38 +63,6 @@ namespace ms::scripting {
             return table;
         }
 
-        // what an item's card shows (the card view, item_card.xml)
-        sol::table itemCard(sol::state_view lua, ui::Ui& ui, const inventory::ItemInfo& info, const sf::Sprite* icon,
-                            const inventory::Turret* turret) {
-            const auto kind = ui::draw::kindOf(info.kind);
-            const auto colors = ui::draw::colorsOf(kind);
-            auto table = lua.create_table();
-            table["name"] = info.name;
-            table["kind"] = std::string(ui::draw::nameOf(kind));
-            table["line"] = hex(colors.line);
-            table["fill"] = hex(colors.fill);
-            table["title_color"] = hex(kind == ui::draw::Kind::Turret ? ui::draw::Cyan : colors.line);
-            table["description"] = info.description;
-            if (icon) table["picture"] = ui.pictureNumber(icon);
-            auto stats = lua.create_table();
-            for (const auto& [name, value] : info.stats) stats.add(lua.create_table_with("name", name, "value", value));
-            table["stats"] = stats;
-            if (turret) {
-                auto spells = lua.create_table();
-                for (const auto& slot : turret->getSpells()) {
-                    if (!slot) {
-                        spells.add(lua.create_table_with("empty", true));
-                        continue;
-                    }
-                    const auto spellColors = ui::draw::colorsOf(ui::draw::kindOf(inventory::describe(*slot).kind));
-                    auto entry = lua.create_table_with("empty", false, "line", hex(spellColors.line), "fill", hex(spellColors.fill));
-                    if (const auto* spellIcon = slot->getIcon()) entry["picture"] = ui.pictureNumber(spellIcon);
-                    spells.add(entry);
-                }
-                table["spells"] = spells;
-            }
-            return table;
-        }
     }
 
     void lua_menu_bind(sol::state& lua, Game& game) {
@@ -148,6 +116,11 @@ namespace ms::scripting {
             profiles.eraseRun(place(number), slotOf(slot));
         });
 
+        // a save file's record (the record view): StatIcons.h's recordTable
+        saveFiles.set_function("record", [&game](const int number, sol::this_state state) {
+            return scene_logic::scenes::recordTable(game, state, place(number));
+        });
+
         sol::table pilotTable = lua["pilots"].get_or_create<sol::table>();
         pilotTable.set_function("cards", [&game](const sol::optional<int> number, sol::this_state state) {
             const int index = number ? place(*number) : -1;
@@ -198,7 +171,7 @@ namespace ms::scripting {
                 const auto hint = catalog.lockedHint(scene_logic::LootDrop::Kind::Turret, id);
                 auto entry = view.create_table_with("name", turret->getName(), "state", stateOf(saves::TurretKind, id, hint), "detail",
                                                     std::string(hint));
-                entry["item"] = itemCard(view, ui, inventory::describe(*turret), turret->getIcon(), turret);
+                entry["item"] = ui.itemCardModel(view, inventory::describe(*turret), turret->getIcon(), turret);
                 turrets.add(entry);
             }
             result["turrets"] = turrets;
@@ -210,7 +183,7 @@ namespace ms::scripting {
                 const auto hint = catalog.lockedHint(scene_logic::LootDrop::Kind::Spell, id);
                 auto entry = view.create_table_with("name", spell->getName(), "state", stateOf(saves::SpellKind, id, hint), "detail",
                                                     std::string(hint));
-                entry["item"] = itemCard(view, ui, inventory::describe(*spell), spell->getIcon(), nullptr);
+                entry["item"] = ui.itemCardModel(view, inventory::describe(*spell), spell->getIcon(), nullptr);
                 spells.add(entry);
             }
             result["spells"] = spells;

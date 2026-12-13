@@ -87,17 +87,14 @@ namespace ms::scene_logic::scenes {
         std::string lostTo;    // what destroyed it
         // enemies destroyed lately and what they were, for the shots still flying from them
         std::deque<std::pair<engine::ecs::Entity, std::string>> fallen;
-        // the run report, once the ship is lost
-        float reportTime = 0.f;
-        float reportPrevious = 0.f;
-        bool reportSkipped = false;
-        float tickCooldown = 0.f;
+        // the run report, once the ship is lost (the view run_report.xml; its controller
+        // plays it out)
         StatIcons icons;
-        std::vector<ui::StatNumber> reportNumbers;
-        std::vector<ui::StatTally> reportKills;
-        ui::StatTally reportLostTo;
-        std::optional<engine::graphics::AnimatedSprite> reportPortrait;
-        std::string reportPilot; // the pilot's name
+        std::vector<StatNumber> reportNumbers;
+        std::vector<StatTally> reportKills;
+        StatTally reportLostTo;
+        std::string reportPortrait; // the pilot's picture, a sprite's name
+        std::string reportPilot;    // the pilot's name
         // the Steam overlay was open last frame (it pauses the run when it opens)
         bool overlayWasOpen = false;
 
@@ -108,10 +105,15 @@ namespace ms::scene_logic::scenes {
         int shopWave = 0;        // the wave whose shop was last opened
         std::string shopMessage; // the last thing the shop said ("Bought ...")
 
-        // buttons pressed in drawUI are carried out at the start of the next update,
-        // so the scene is never torn down while Nuklear is still drawing it
-        ui::RunMenuChoice pendingAction = ui::RunMenuChoice::None;
-        std::optional<ui::ShopChoice> pendingShopAction;
+        // what the views asked for through Lua's `run` (installRunApi), carried out at the
+        // start of the next update, so the scene is never torn down while a view's Lua runs
+        enum class MenuAction { None, Resume, Restart, MainMenu };
+        struct ShopAction {
+            enum class Kind { Buy, Repair, Reroll, Close } kind;
+            std::size_t offer = 0;
+        };
+        MenuAction pendingAction = MenuAction::None;
+        std::optional<ShopAction> pendingShopAction;
         // items dragged out of the loadout, to throw into space
         std::vector<ui::ThrowRequest> pendingThrows;
         // TAB: every slot, drag and drop (the game keeps running)
@@ -124,6 +126,13 @@ namespace ms::scene_logic::scenes {
         // the HUD over the world: the view assets/screens/hud.xml (controller
         // scripts/lua/ui/hud.lua), its model fed the run's readings every frame (drawUI)
         ui::graph::Stage::ViewId hud = 0;
+        // the views over the run while they are wanted (drawUI): the shop between waves,
+        // pause, the run report, and "Pick up ..." over the item in reach with its card
+        ui::graph::Stage::ViewId shopView = 0;
+        ui::graph::Stage::ViewId pauseView = 0;
+        ui::graph::Stage::ViewId reportView = 0;
+        ui::graph::Stage::ViewId promptView = 0;
+        const void* promptItem = nullptr; // the item whose card the prompt's model has
         // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
         // reused every frame by drawEnemyIndicators and drawUI
@@ -218,12 +227,23 @@ namespace ms::scene_logic::scenes {
         bool deliver(const ShopItem& item);
         void runShopAction();
         void runPendingAction();
+        // Lua's `run` for the views' controllers while this scene runs: run.buy(offer),
+        // run.repair(), run.reroll(), run.next_wave(), run.resume(), run.restart(),
+        // run.main_menu(); each is carried out at the start of the next update
+        void installRunApi();
+        void removeRunApi();
 
         void drawWorld(float elapsedTime);
         // arrows on the window edge pointing at enemies outside the view
         void drawEnemyIndicators();
+        // shows the view while it is wanted and hides it once it isn't; true while it is shown
+        static bool keepShown(ui::Ui& ui, ui::graph::Stage::ViewId& view, std::string_view name, bool wanted);
         // "Press E to pick up ..." and the item's card, next to the item the ship can reach
-        void drawPickupPrompt(ui::Ui& ui) const;
+        void drawPickupPrompt(ui::Ui& ui);
+        // the shop's model: its offers, what can be bought, repair, reroll, its last message
+        void writeShop(ui::Ui& ui, const ui::HullReading& hull);
+        // the run report's model: whose run, its numbers, kills and what destroyed the ship
+        void writeReport();
         // hands every queued world event to its listeners (removals, hits, deaths)
         void dispatchWorldEvents();
 

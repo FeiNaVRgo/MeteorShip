@@ -13,7 +13,6 @@
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/SceneLogic/Catalog.h"
-#include "game/SceneLogic/Scenes/SceneRecord.h"
 #include "game/SceneLogic/Scenes/SceneScreen.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/UI/Ui.h"
@@ -116,9 +115,8 @@ namespace ms {
         content::DefinitionLoader{scripts, assetManager}.loadScreens();
         profiles.load();
         sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
-        sceneManager.addScene<scene_logic::scenes::SceneRecord>(*this, "record");
         // scenes that are only a view (assets/screens) and its controller (scripts/lua/ui)
-        for (const char* screen : {"main_menu", "settings", "graphics_settings", "save_files", "run_slots", "pilot_select", "collection"}) {
+        for (const char* screen : {"main_menu", "settings", "graphics_settings", "save_files", "run_slots", "pilot_select", "collection", "record"}) {
             sceneManager.addScene<scene_logic::scenes::SceneScreen>(*this, screen);
         }
         sceneManager.changeScene("main_menu");

@@ -23,14 +23,18 @@ Views so far:
 | `run_slots` | a save file's run slots, and its name |
 | `pilot_select` | choosing who flies |
 | `collection` | COLLECTION, with a pilot's file over it |
+| `record` | a save file's RECORD |
 | `hud` | the HUD over a run |
+| `shop` | the shop between waves |
+| `pause` | PAUSED |
+| `pickup_prompt` | "Pick up ..." over the item in reach, with its card |
+| `run_report` | the run report when the ship is lost |
 
 Parts that views include (`<Include source="...">`): `pilot_portrait`, `pilot_ship`,
 `pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection) and
 `item_card`.
 
-The record, the run report, the shop, pause, the loadout (TAB) and F1 are still drawn by C++ in
-`src/game/UI`, and are being moved over.
+The loadout (TAB) and F1 are still drawn by C++ in `src/game/UI`, and are being moved over.
 
 **Live editing:**
 - Saving a view file or the stylesheet shows the change in the running game within half a
@@ -210,7 +214,10 @@ Events a node can name a function for:
 - `onAction`
 - `onMouseEntered`, `onMouseExited`: as in JavaFX, the mouse is over a node while it is over
   anything inside it, so a row's `onMouseEntered` comes once, wherever in the row the mouse goes.
-- `onMousePressed`, `onMouseReleased`, `onMouseClicked`
+- `onMousePressed`, `onMouseReleased`, `onMouseClicked`, `onMouseMoved`: these bubble, as in
+  JavaFX. One goes to the nearest of the node under the mouse and its parents that names a
+  function for it, so `onMousePressed` on the outermost node hears every click in the view.
+  `event.node` is the node that named the function.
 - `onScroll`
 - `onDraw` (a `Canvas`)
 
@@ -240,13 +247,16 @@ end,
 ```
 
 `g` draws in the canvas's own pixels, (0, 0) its top-left corner; what falls outside it is cut
-off. It is only good while `onDraw` runs.
+off. It is only good while `onDraw` runs. A canvas inside a `Repeat` also gets its item, as a
+fifth argument: `draw_kind = function(self, g, w, h, card)`.
 
 | Lua | What it draws |
 |---|---|
 | `g:rect(x, y, w, h, color)` | A filled box. |
 | `g:frame(x, y, w, h, border, fill [, step [, thickness]])` | A frame with stepped corners. |
 | `g:dashed(x, y, w, h, color [, thickness])` | A dashed outline. |
+| `g:outline(x, y, w, h, color [, thickness])` | A box's edge. |
+| `g:line(x0, y0, x1, y1, thickness, color)` | A line. |
 | `g:text(x, baseline, text, font, color [, halo])` | Text standing on `baseline`. `g:text_width(text, font)` and `g:cap(font)` measure. |
 | `g:sprite(image, x, y, w, h, tint [, most [, bottom]])` | A picture (its number or a sprite's name) as big as fits at a whole-number scale, no bigger than `most`, standing on the box's bottom if `bottom`. |
 | `g:push_clip(x, y, w, h)` / `g:pop_clip(old)` | Cuts what follows to a box; `push_clip` returns what `pop_clip` puts back. |
@@ -321,14 +331,41 @@ Save files and run slots count from 1.
 | `saves.rename(i, name)` | |
 | `saves.run(i, slot)` | nil, or `pilot` (its id), `pilot_name`, `saved_at`, `wave`, `score`, `time`. |
 | `saves.abandon(i, slot)` | Gives the run up: counted as abandoned, its slot emptied. |
+| `saves.record(i)` | nil, or the save file's record: `name`, `file_number`, `created`, `deaths`, `numbers`, `kills` (every enemy kind, the most killed first; never killed ones with `count` 0), `total_kills`, `causes` (what destroyed the ships), `pilots` (`name`, `picture`, `tint`, `locked`, `runs`, `deaths`, `best_wave`, `time`) and `runs` (the last ones, oldest first: `pilot_name`, `wave`, `score`, `kills`, `time`, `lost_to`, `ended_at`). A number is `name`, `value`, `format` (`plain`, `time`, `distance`) and maybe `note`; a kind or cause is `name`, `count` and `icon` (`shape`: `sprite` with its `image`, `rock`, `hole` or `unknown`; `tint`). |
 | `game.run_setup` | `pilot`, `profile`, `slot`, `resume`: what the next run is. |
 | `pilots.cards([i])` | Every pilot's card, locked or not in save file `i` (none: all unlocked). Its unlock rules run first. A card: `id`, `name`, `description`, `file_number`, `portrait` and `ship` (sprite names, or nil), `ship_tint`, `ship_name`, `ship_numbers` (`name`, `value`), `stats` (`name`, `percent`), `abilities` (`name`, `detail`, `key`), `kit`, `locked`, `locked_hint`. |
 | `collection.list([i])` | `pilots`, `turrets`, `spells`: lists of `name`, `state` (`locked`, `unlocked`, `found`) and `detail` (what unlocks it, or a pilot's description). A pilot also has `picture`, `tint` and `card`; a turret or spell `item`, for `item_card.xml`: `name`, `kind`, `line`, `fill`, `title_color`, `description`, `picture`, `stats` (`name`, `value`), and a turret's `spells` (`empty`, `line`, `fill`, `picture`). |
 
 `require("ui.parts.pilot_parts")` (`scripts/lua/ui/parts/pilot_parts.lua`) makes a card ready
-for the `pilot_*` parts (`prepare`) and draws their two canvases. Each script runs in an
+for the `pilot_*` parts (`prepare`) and draws their two canvases. `require("ui.parts.stats")`
+has what the record and the run report share: number formats, the ease numbers count up with,
+tally marks in fives and the kinds' icons. Each script runs in an
 environment of its own, so code that controllers share goes in a module like this one; files in
 `scripts/lua/ui` itself are all run as controllers.
+
+## A run's views
+
+The run scene shows its views as it needs them: the HUD for the whole run, the shop between
+waves, PAUSED, the pickup prompt while an item is in reach, and the run report once the ship is
+lost. It writes what they show into their models; while a run is on, Lua's `run` carries out
+what their buttons ask, at the start of the next frame:
+
+| Lua | What it does |
+|---|---|
+| `run.buy(offer)` | Buys the shop's offer (from 1). |
+| `run.repair()`, `run.reroll()`, `run.next_wave()` | The shop's other buttons; NEXT WAVE closes it. |
+| `run.resume()`, `run.restart()`, `run.main_menu()` | Pause's and the run report's buttons. |
+
+What the run scene writes:
+
+| View | Model |
+|---|---|
+| `shop` (every frame) | `wave`, `scrap`, `height`, `offers` (`index`, `name`, `kind`, `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
+| `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room`, `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |
+| `run_report` (once) | `pilot_name`, `file_number`, `portrait` (a sprite's name), `numbers`, `kills` (the most first) and `lost_to`, written as `saves.record` writes them. |
+
+The run report's controller plays it out itself, and sounds its ticks and stamp with
+`effects.trigger("report_tick")` and `effects.trigger("report_stamp")`.
 
 ## What the settings screens use
 

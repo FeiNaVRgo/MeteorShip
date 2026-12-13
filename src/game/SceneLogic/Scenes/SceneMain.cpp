@@ -1,6 +1,7 @@
 #include "game/SceneLogic/Scenes/SceneMain.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -9,6 +10,9 @@
 #include <sstream>
 #include <utility>
 #include <vector>
+
+#include <lua.hpp>
+#include <sol/sol.hpp>
 
 #include "engine/Components/Body.h"
 #include "engine/Components/ChunkMember.h"
@@ -32,6 +36,10 @@
 #include "game/SceneLogic/Saves/RunState.h"
 #include "game/SceneLogic/Saves/Stats.h"
 #include "game/SceneLogic/PilotCards.h"
+#include "game/Inventory/ItemInfo.h"
+#include "game/Inventory/Spell.h"
+#include "game/Inventory/Turret.h"
+#include "game/UI/Graph/Model.h"
 #include "engine/nuklear_config.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/Enemy.h"
@@ -191,12 +199,6 @@ namespace ms::scene_logic::scenes {
         });
         listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
             using Key = sf::Keyboard::Key;
-            // the run report: Escape, Space or Enter show all of it at once
-            if (state == State::GameOver &&
-                (key.code == Key::Escape || key.code == Key::Space || key.code == Key::Enter)) {
-                reportSkipped = true;
-                return;
-            }
             switch (key.code) {
                 case Key::F1:
                     world->debugDraw = !world->debugDraw;
@@ -229,6 +231,7 @@ namespace ms::scene_logic::scenes {
         game.startPostEffects();
         simulation.reset();
         hud = game.getUi().show("hud");
+        installRunApi();
         state = State::Playing;
         stats = {};
         newBestScore = false;
@@ -237,7 +240,7 @@ namespace ms::scene_logic::scenes {
         shopOpen = false;
         shopWave = 0;
         shopMessage.clear();
-        pendingAction = ui::RunMenuChoice::None;
+        pendingAction = MenuAction::None;
         pendingShopAction.reset();
         runCounters.clear();
         damageDealt = damageTaken = distanceFlown = 0.f;
@@ -245,14 +248,11 @@ namespace ms::scene_logic::scenes {
         lastHitBy.clear();
         lostTo.clear();
         fallen.clear();
-        reportTime = reportPrevious = tickCooldown = 0.f;
-        reportSkipped = false;
         overlayWasOpen = false;
         reportNumbers.clear();
         reportKills.clear();
         reportLostTo = {};
-        reportPortrait.reset();
-        icons.clear();
+        reportPortrait.clear();
 
         // the save file and slot the menus chose; a saved run to carry on with, if asked
         auto& setup = game.getRunSetup();
@@ -618,12 +618,16 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::buildReport() {
-        using Format = ui::StatNumber::Format;
+        using Format = StatNumber::Format;
         namespace counter = saves::counter;
         const auto pilot = scripting::readPilot(game.getScripts().state(), pilotId);
         reportPilot = pilot ? pilot->name : pilotId;
-        reportPortrait.reset();
-        if (pilot) reportPortrait = pilotLook(game.getAssetManager(), *pilot).image;
+        reportPortrait.clear();
+        if (pilot) {
+            // its portrait, else its ship
+            const auto card = describePilot(game, *pilot, -1);
+            reportPortrait = card.portrait.empty() ? card.ship : card.portrait;
+        }
         const auto value = [this](const std::string_view key) { return static_cast<double>(saves::counterValue(runCounters, key)); };
         reportNumbers = {
             {.name = "TIME ADRIFT", .value = stats.timeSurvived, .format = Format::Time},
@@ -723,8 +727,12 @@ namespace ms::scene_logic::scenes {
             (void)game.getProfiles().save(runProfile);
         }
         connections.clear();
-        game.getUi().hide(hud);
-        hud = 0;
+        removeRunApi();
+        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView}) {
+            game.getUi().hide(*view);
+            *view = 0;
+        }
+        promptItem = nullptr;
         world->clear();
         // the run's entities are all gone, and so are their ecs:state tables
         game.getScripts().forgetEntityState([](engine::ecs::Entity) { return false; });
@@ -792,9 +800,6 @@ namespace ms::scene_logic::scenes {
                 return state == State::Playing;
             });
         } else if (state == State::GameOver) {
-            reportPrevious = reportTime;
-            reportTime += elapsedTime;
-            tickCooldown -= elapsedTime;
             // the world is frozen, but explosions, flashes and shader effects still play
             // out and clean up after themselves
             simulation.run(elapsedTime, [this](const float deltaTime) {
@@ -1003,7 +1008,7 @@ namespace ms::scene_logic::scenes {
         const auto action = *std::exchange(pendingShopAction, std::nullopt);
         if (!shopOpen || state != State::Playing) return;
 
-        using Kind = ui::ShopChoice::Kind;
+        using Kind = ShopAction::Kind;
         switch (action.kind) {
             case Kind::Buy: {
                 if (!shop.canBuy(action.offer, scrap)) return;
@@ -1050,17 +1055,17 @@ namespace ms::scene_logic::scenes {
     }
 
     void SceneMain::runPendingAction() {
-        switch (std::exchange(pendingAction, ui::RunMenuChoice::None)) {
-            case ui::RunMenuChoice::None:
+        switch (std::exchange(pendingAction, MenuAction::None)) {
+            case MenuAction::None:
                 break;
-            case ui::RunMenuChoice::Resume:
+            case MenuAction::Resume:
                 setPaused(false);
                 break;
-            case ui::RunMenuChoice::Restart:
+            case MenuAction::Restart:
                 destroy();
                 init();
                 break;
-            case ui::RunMenuChoice::MainMenu:
+            case MenuAction::MainMenu:
                 game.getSceneManager().changeScene("main_menu");
                 break;
         }
@@ -1103,24 +1108,163 @@ namespace ms::scene_logic::scenes {
         graphics::drawOffscreenIndicators(game.getMainWindow(), world->getCamera(), indicatorPositions);
     }
 
-    void SceneMain::drawPickupPrompt(ui::Ui& ui) const {
-        if (state != State::Playing || engine::ui::Console::isOpen()) return;
-        const auto* reach = playerReach();
-        if (!reach || !reach->inReach) return;
-        auto& ecs = world->getECS();
-        const auto* pickup = ecs.tryGetComponent<components::Pickup>(*reach->inReach);
-        const auto* transform = ecs.tryGetComponent<engine::components::Transform>(*reach->inReach);
-        if (!pickup || pickup->taken || !transform) return;
+    namespace {
+        std::string hex(const nk_color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
 
+        std::string upper(std::string text) {
+            for (auto& letter : text) letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
+            return text;
+        }
+
+        // fills the view's model through a writer of raw sets (Graph/Model.h)
+        template<typename Fill>
+        void writeModel(const sol::table& model, Fill&& fill) {
+            if (!model.valid()) return;
+            lua_State* lua = model.lua_state();
+            const int top = lua_gettop(lua);
+            model.push();
+            {
+                const ui::graph::TableWriter out(lua, lua_gettop(lua));
+                fill(out);
+            }
+            lua_settop(lua, top);
+        }
+    }
+
+    void SceneMain::installRunApi() {
+        auto run = sol::state_view(game.getScripts().state()).create_named_table("run");
+        run.set_function("buy", [this](const int offer) {
+            if (offer >= 1) pendingShopAction = ShopAction{.kind = ShopAction::Kind::Buy, .offer = static_cast<std::size_t>(offer - 1)};
+        });
+        run.set_function("repair", [this] { pendingShopAction = ShopAction{.kind = ShopAction::Kind::Repair}; });
+        run.set_function("reroll", [this] { pendingShopAction = ShopAction{.kind = ShopAction::Kind::Reroll}; });
+        run.set_function("next_wave", [this] { pendingShopAction = ShopAction{.kind = ShopAction::Kind::Close}; });
+        run.set_function("resume", [this] { pendingAction = MenuAction::Resume; });
+        run.set_function("restart", [this] { pendingAction = MenuAction::Restart; });
+        run.set_function("main_menu", [this] { pendingAction = MenuAction::MainMenu; });
+    }
+
+    void SceneMain::removeRunApi() { sol::state_view(game.getScripts().state())["run"] = sol::lua_nil; }
+
+    bool SceneMain::keepShown(ui::Ui& ui, ui::graph::Stage::ViewId& view, const std::string_view name, const bool wanted) {
+        if (wanted && view == 0) {
+            view = ui.show(name);
+        } else if (!wanted && view != 0) {
+            ui.hide(view);
+            view = 0;
+        }
+        return view != 0;
+    }
+
+    void SceneMain::drawPickupPrompt(ui::Ui& ui) {
+        const components::Pickup* pickup = nullptr;
+        const engine::components::Transform* transform = nullptr;
+        if (state == State::Playing && !engine::ui::Console::isOpen()) {
+            if (const auto* reach = playerReach(); reach && reach->inReach) {
+                auto& ecs = world->getECS();
+                pickup = ecs.tryGetComponent<components::Pickup>(*reach->inReach);
+                transform = ecs.tryGetComponent<engine::components::Transform>(*reach->inReach);
+                if (pickup && (pickup->taken || !transform)) pickup = nullptr;
+            }
+        }
+        if (!keepShown(ui, promptView, "pickup_prompt", pickup != nullptr)) {
+            promptItem = nullptr;
+            return;
+        }
+        auto model = ui.model(promptView);
+        // its card, made again only when it is another item
+        const void* item = pickup->spell ? static_cast<const void*>(pickup->spell.get()) : static_cast<const void*>(pickup->turret.get());
+        if (item != promptItem) {
+            promptItem = item;
+            const sol::state_view lua(model.lua_state());
+            if (pickup->spell) {
+                model["card"] = ui.itemCardModel(lua, inventory::describe(*pickup->spell), pickup->spell->getIcon(), nullptr);
+            } else if (pickup->turret) {
+                model["card"] = ui.itemCardModel(lua, inventory::describe(*pickup->turret), pickup->turret->getIcon(), pickup->turret.get());
+            } else {
+                model["card"] = sol::lua_nil;
+            }
+        }
         const auto center = sf::Vector2f(game.getMainWindow().mapCoordsToPixel(transform->getPosition(), world->getCamera()));
         const bool room = pickup->spell    ? inventory.hasFreeSpellSlot()
                         : pickup->turret   ? inventory.hasFreeTurretMount()
                                            : true;
-        ui.pickupPrompt({.center = center,
-                         .label = pickup->label,
-                         .spell = pickup->spell.get(),
-                         .turret = pickup->turret.get(),
-                         .room = room});
+        const auto shop = shopView != 0 ? ui.nodeBounds(shopView, "panel") : std::nullopt;
+        writeModel(model, [&](const ui::graph::TableWriter& out) {
+            out.number("x", center.x);
+            out.number("y", center.y);
+            out.text("label", pickup->label.empty() ? std::string_view("it") : std::string_view(pickup->label));
+            out.boolean("room", room);
+            // the shop's left edge, for the card to keep clear of
+            if (shop) out.number("shop_left", shop->position.x);
+            else out.clear("shop_left");
+        });
+    }
+
+    void SceneMain::writeShop(ui::Ui& ui, const ui::HullReading& hull) {
+        writeModel(ui.model(shopView), [&](const ui::graph::TableWriter& out) {
+            out.integer("wave", shopWave);
+            out.integer("scrap", scrap);
+            const auto& offers = shop.getOffers();
+            // as tall as its rows
+            out.number("height", 220.0 + 48.0 * static_cast<double>(offers.size()));
+            const auto list = out.table("offers");
+            for (std::size_t i = 0; i < offers.size(); ++i) {
+                const auto& [item, sold] = offers[i];
+                const bool spell = item.kind == ShopItemKind::Spell;
+                std::string kind = "Turret";
+                const sf::Sprite* icon = nullptr;
+                if (spell) {
+                    if (const auto* found = catalog.findSpell(item.id)) {
+                        kind = inventory::describe(*found).kind;
+                        icon = found->getIcon();
+                    }
+                } else if (const auto* found = catalog.findTurret(item.id)) {
+                    icon = found->getIcon();
+                }
+                std::string blocked;
+                if (sold) blocked = "SOLD";
+                else if (!(spell ? inventory.hasFreeSpellSlot() : inventory.hasFreeTurretMount())) blocked = spell ? "NO SLOT" : "NO MOUNT";
+                else if (scrap < item.price) blocked = std::format("NEED {}", item.price);
+                const auto colors = ui::draw::colorsOf(ui::draw::kindOf(kind));
+                const auto row = list.item(static_cast<int>(i) + 1);
+                row.integer("index", static_cast<long long>(i) + 1);
+                row.text("name", item.name);
+                row.text("kind", upper(kind));
+                row.text("line", hex(colors.line));
+                row.text("fill", hex(colors.fill));
+                row.handle("picture", ui.pictureNumber(icon));
+                row.text("button", blocked.empty() ? std::format("BUY {}", item.price) : blocked);
+                row.boolean("blocked", !blocked.empty());
+            }
+            list.resize(static_cast<int>(offers.size()));
+            out.text("repair", std::format("Hull repair +{}%", std::lround(Shop::RepairFraction * 100.f)));
+            const std::string repairBlocked = hull.full()                  ? "FULL"
+                                            : scrap < Shop::RepairPrice ? std::format("NEED {}", Shop::RepairPrice)
+                                                                        : "";
+            out.text("repair_button", repairBlocked.empty() ? std::format("FIX {}", Shop::RepairPrice) : repairBlocked);
+            out.boolean("repair_blocked", !repairBlocked.empty());
+            out.text("reroll_button", std::format("REROLL {}", shop.rerollPrice()));
+            out.boolean("reroll_blocked", scrap < shop.rerollPrice());
+            out.text("message", shopMessage);
+        });
+    }
+
+    void SceneMain::writeReport() {
+        auto model = game.getUi().model(reportView);
+        if (!model.valid()) return;
+        sol::state_view lua(model.lua_state());
+        model["pilot_name"] = reportPilot;
+        model["file_number"] = ui::draw::fileNumber(pilotId);
+        if (reportPortrait.empty()) model["portrait"] = sol::lua_nil;
+        else model["portrait"] = reportPortrait;
+        auto numbers = lua.create_table();
+        for (const auto& number : reportNumbers) numbers.add(numberTable(lua, number));
+        model["numbers"] = numbers;
+        auto kills = lua.create_table();
+        for (const auto& tally : reportKills) kills.add(tallyTable(lua, tally));
+        model["kills"] = kills;
+        model["lost_to"] = tallyTable(lua, reportLostTo);
     }
 
     void SceneMain::drawUI(ui::Ui& ui) {
@@ -1165,75 +1309,26 @@ namespace ms::scene_logic::scenes {
                     .loadoutOpen = loadoutOpen && playing},
                    ui.model(hud));
 
+        // the shop between waves (its controller asks for what is bought through `run`)
+        if (keepShown(ui, shopView, "shop", shopShown)) writeShop(ui, hull);
+
         // the loadout takes the mouse only while playing (and not while typing in the
         // console), and never through the shop
         auto thrown = ui.loadout({.inventory = inventory,
                                   .open = loadoutOpen && playing,
                                   .enabled = playing && !engine::ui::Console::isOpen(),
-                                  .blocker = shopShown ? std::optional(ui.shopBounds()) : std::nullopt});
+                                  .blocker = shopShown ? ui.nodeBounds(shopView, "panel") : std::nullopt});
         pendingThrows.insert(pendingThrows.end(), thrown.begin(), thrown.end());
 
         if (world->debugDraw) debugOverlay.draw(ui, *world, game.getMainWindow());
         // "Press E to pick up ..." over the item the ship is next to
         drawPickupPrompt(ui);
 
-        if (shopShown) {
-            std::vector<ui::ShopRow> offers;
-            for (const auto& [item, sold] : shop.getOffers()) {
-                const bool spell = item.kind == ShopItemKind::Spell;
-                ui::ShopRow row{.name = item.name, .kind = "Turret", .price = item.price};
-                if (spell) {
-                    if (const auto* found = catalog.findSpell(item.id)) {
-                        row.kind = inventory::describe(*found).kind;
-                        row.icon = found->getIcon();
-                    }
-                } else if (const auto* found = catalog.findTurret(item.id)) {
-                    row.icon = found->getIcon();
-                }
-                if (sold) row.blocked = "SOLD";
-                else if (!(spell ? inventory.hasFreeSpellSlot() : inventory.hasFreeTurretMount())) row.blocked = spell ? "NO SLOT" : "NO MOUNT";
-                else if (scrap < item.price) row.blocked = std::format("NEED {}", item.price);
-                offers.push_back(std::move(row));
-            }
-            const std::string repairBlocked = hull.full() ? "FULL"
-                                            : scrap < Shop::RepairPrice ? std::format("NEED {}", Shop::RepairPrice)
-                                                                        : "";
-            if (auto choice = ui.shop({.wave = shopWave,
-                                       .scrap = scrap,
-                                       .offers = offers,
-                                       .repairPrice = Shop::RepairPrice,
-                                       .repairPercent = static_cast<int>(std::lround(Shop::RepairFraction * 100.f)),
-                                       .repairBlocked = repairBlocked,
-                                       .rerollPrice = shop.rerollPrice(),
-                                       .canReroll = scrap >= shop.rerollPrice(),
-                                       .message = shopMessage})) {
-                pendingShopAction = choice;
-            }
-        }
-
-        if (state == State::GameOver) {
-            const auto report = ui.runReport({.seconds = reportTime,
-                                              .previous = reportPrevious,
-                                              .showAll = reportSkipped,
-                                              .pilotId = pilotId,
-                                              .pilotName = reportPilot,
-                                              .portrait = reportPortrait ? &reportPortrait->sprite : nullptr,
-                                              .numbers = reportNumbers,
-                                              .kills = reportKills,
-                                              .lostTo = reportLostTo});
-            if (report.choice != ui::RunMenuChoice::None) pendingAction = report.choice;
-            if (report.skip) reportSkipped = true;
-            // a tick for every line and mark (not too many at once), a thud for the stamp
-            if (report.marks > 0 && tickCooldown <= 0.f) {
-                systems::triggerAction(*world, "report_tick", engine::ecs::NullEntity);
-                tickCooldown = 0.04f;
-            }
-            if (report.stamped) systems::triggerAction(*world, "report_stamp", engine::ecs::NullEntity);
-        } else if (!playing) {
-            const auto choice = ui.runMenu({.gameOver = false, .stats = stats,
-                                            .wave = director.waveNumber(), .bestScore = bestScore, .newBestScore = newBestScore});
-            if (choice != ui::RunMenuChoice::None) pendingAction = choice;
-        }
+        (void)keepShown(ui, pauseView, "pause", state == State::Paused);
+        // the ship was lost: the report, played out by its controller (it sounds its own
+        // ticks and the stamp, and RESTART / MAIN MENU go through `run`)
+        const bool reportWasShown = reportView != 0;
+        if (keepShown(ui, reportView, "run_report", state == State::GameOver) && !reportWasShown) writeReport();
     }
 
     void SceneMain::dispatchWorldEvents() {

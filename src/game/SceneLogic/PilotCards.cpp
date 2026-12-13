@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Utility/AssetManager.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Json.h"
 #include "engine/Utility/Log.h"
@@ -84,14 +83,6 @@ namespace ms::scene_logic {
         }
 
         int percentOf(const float value) { return static_cast<int>(std::lround((value - 1.f) * 100.f)); }
-    }
-
-    PilotLook pilotLook(const engine::utility::AssetManager& assets, const scripting::PilotInfo& pilot) {
-        const auto ship = readShipFile(pilot.ship);
-        const bool portrait = !pilot.portrait.empty();
-        PilotLook look{.image = std::nullopt, .tint = portrait ? sf::Color::White : ship.tint};
-        if (const auto* found = assets.findSprite(portrait ? pilot.portrait : ship.sprite)) look.image = found->createInstance();
-        return look;
     }
 
     PilotCardData describePilot(Game& game, scripting::PilotInfo pilot, const int profile) {
