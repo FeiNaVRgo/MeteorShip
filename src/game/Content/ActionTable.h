@@ -19,8 +19,8 @@
 #include <SFML/Graphics/Glsl.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "engine/Components/Light.h"
-#include "engine/Utility/StringMap.h"
+#include "engine/Graphics/Light.h"
+#include "engine/Core/StringMap.h"
 
 namespace ms::engine::utility::json {
     class Reader;

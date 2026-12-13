@@ -1,5 +1,5 @@
 #include "game/LuaBindings/lua_game_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <optional>
 #include <stdexcept>
@@ -17,8 +17,8 @@
 #include "game/Scripting/Unlocks.h"
 #include "game/SceneLogic/SceneManager.h"
 #include "game/SceneLogic/Scenes/SceneBase.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/Log.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Core/Log.h"
 
 namespace ms::scripting {
     void lua_game_bind(sol::state& lua, Game& game) {

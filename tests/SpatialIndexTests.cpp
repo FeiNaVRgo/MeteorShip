@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Systems/Spatial/BroadPhase.h"
-#include "engine/Systems/Spatial/SpatialIndex.h"
+#include "engine/Spatial/BroadPhase.h"
+#include "engine/Spatial/SpatialIndex.h"
 
 using namespace ms;
 using engine::systems::ChunkCoord;

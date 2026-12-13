@@ -8,7 +8,7 @@
 
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
-#include "engine/Utility/Reflection.h"
+#include "engine/Core/Reflection.h"
 
 namespace ms::inventory {
     namespace {

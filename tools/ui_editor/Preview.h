@@ -28,7 +28,7 @@
 #include <SFML/System/Vector2.hpp>
 #include <sol/forward.hpp>
 
-#include "engine/Utility/AssetManager.h"
+#include "engine/Assets/AssetManager.h"
 #include "ui/Graph/Node.h"
 #include "ui/Look.h"
 #include "ui/Nuklear/NuklearUi.h"

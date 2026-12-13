@@ -18,7 +18,7 @@
 #include <sol/sol.hpp>
 
 #include "game/Inventory/Spell.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::scripting {
     // true for "keep", false for "destroy", nullopt for no answer (nil, or a call that

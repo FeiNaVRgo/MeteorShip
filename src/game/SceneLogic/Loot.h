@@ -18,8 +18,8 @@
 #include <string_view>
 #include <vector>
 
-#include "engine/Utility/Random.h"
-#include "engine/Utility/StringMap.h"
+#include "engine/Core/Random.h"
+#include "engine/Core/StringMap.h"
 #include "game/Content/Definitions.h"
 
 namespace ms::scene_logic {

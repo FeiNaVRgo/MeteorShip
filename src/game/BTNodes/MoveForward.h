@@ -4,7 +4,7 @@
 #include <behaviortree_cpp/action_node.h>
 
 #include "game/BTNodes/EntityNode.h"
-#include "engine/Components/Rigidbody.h"
+#include "engine/Physics/Rigidbody.h"
 
 namespace ms::bt_nodes {
     // steers the entity to `speed` along its nose (Rigidbody::steer, so knockback shows)

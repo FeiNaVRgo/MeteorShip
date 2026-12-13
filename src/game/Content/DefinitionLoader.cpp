@@ -24,10 +24,10 @@
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Log.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Log.h"
 
 namespace ms::content {
     namespace {

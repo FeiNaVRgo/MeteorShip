@@ -9,8 +9,8 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 
 #include "engine/Graphics/OpenGl.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
 #include "ui_editor/Editor.h"
 #include "ui_editor/ImGuiSfml.h"
 

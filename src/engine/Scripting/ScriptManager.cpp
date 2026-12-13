@@ -8,9 +8,9 @@
 #include <stdexcept>
 #include <utility>
 
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Random.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Random.h"
 
 namespace ms::engine::scripting {
     namespace {

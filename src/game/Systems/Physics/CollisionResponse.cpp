@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <cmath>
 
-#include "engine/Components/Immovable.h"
+#include "engine/Physics/Immovable.h"
 #include "game/Components/Player.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 
 namespace ms::systems {

@@ -7,9 +7,9 @@
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/Sprite.hpp>
 
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Math.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Math.h"
 
 namespace ms::engine::graphics {
     namespace {

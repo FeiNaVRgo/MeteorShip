@@ -6,12 +6,12 @@
 #include <vector>
 
 #include "game/Components/ActionEffects.h"
-#include "engine/Components/Drawable.h"
+#include "engine/Graphics/Drawable.h"
 #include "game/Components/Health.h"
 #include "game/Components/Pickup.h"
 #include "game/Components/Player.h"
-#include "engine/Components/ShaderEffects.h"
-#include "engine/Components/Transform.h"
+#include "engine/Graphics/ShaderEffects.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
 #include "engine/Graphics/RenderPipeline.h"
@@ -19,7 +19,7 @@
 #include "engine/Scripting/LuaScripts.h"
 #include "game/Systems/Drawing/Effects.h"
 #include "game/Systems/Queries.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::systems {
     namespace {

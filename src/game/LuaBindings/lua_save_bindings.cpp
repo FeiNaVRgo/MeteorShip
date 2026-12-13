@@ -1,6 +1,6 @@
 // lua_save_bind: see lua_save_bindings.h
 #include "game/LuaBindings/lua_save_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <stdexcept>
 #include <string>

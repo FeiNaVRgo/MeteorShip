@@ -6,9 +6,9 @@
 
 #include "engine/Platform/Steam.h"
 #include "ui/Console.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Math.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Math.h"
 #include "game/LuaBindings/lua_bindings.h"
 #include "game/SceneLogic/Scenes/SceneMain.h"
 #include "game/Content/DefinitionLoader.h"

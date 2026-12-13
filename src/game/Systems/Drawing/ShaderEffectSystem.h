@@ -4,8 +4,8 @@
 #include <algorithm>
 #include <vector>
 
-#include "engine/Components/ChunkMember.h"
-#include "engine/Components/ShaderEffects.h"
+#include "engine/Spatial/ChunkMember.h"
+#include "engine/Graphics/ShaderEffects.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Queries.h"

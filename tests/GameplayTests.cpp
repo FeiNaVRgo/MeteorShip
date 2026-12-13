@@ -9,7 +9,7 @@
 #include "game/Components/EnemyWeapons.h"
 #include "game/Components/Health.h"
 #include "game/Components/Projectile.h"
-#include "engine/Components/Rigidbody.h"
+#include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/ECS.h"
 #include "game/Inventory/Payload.h"
 #include "game/Inventory/Spell.h"

@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Components/ChunkMember.h"
-#include "engine/Components/Drawable.h"
+#include "engine/Spatial/ChunkMember.h"
+#include "engine/Graphics/Drawable.h"
 #include "game/Components/Pickup.h"
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"

@@ -1,6 +1,6 @@
 // lua_menu_bind: see lua_menu_bindings.h
 #include "game/LuaBindings/lua_menu_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
 #include <format>

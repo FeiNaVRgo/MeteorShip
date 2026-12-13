@@ -24,7 +24,7 @@
 #include <SFML/Graphics/View.hpp>
 
 #include "engine/Graphics/ShaderEffect.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::graphics {
     // The endless background of space behind the world.

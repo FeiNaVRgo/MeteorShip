@@ -1,6 +1,6 @@
 #include "game/BTNodes/IsPlayerVisible.h"
 
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::bt_nodes {
     BT::PortsList IsPlayerVisible::providedPorts() {

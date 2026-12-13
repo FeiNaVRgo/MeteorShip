@@ -1,6 +1,6 @@
 // lua_steam_bind: see lua_steam_bindings.h
 #include "game/LuaBindings/lua_steam_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <optional>
 #include <string>

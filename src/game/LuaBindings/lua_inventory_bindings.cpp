@@ -1,6 +1,6 @@
 // lua_inventory_bind: see lua_game_bindings.h
 #include "game/LuaBindings/lua_game_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <string>
 #include <stdexcept>
@@ -11,7 +11,7 @@
 #include "engine/ECS/World.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
-#include "engine/LuaBindings/lua_reflection.h"
+#include "engine/Scripting/lua_reflection.h"
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 

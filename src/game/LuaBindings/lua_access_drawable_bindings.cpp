@@ -5,9 +5,9 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/Drawable.h"
+#include "engine/Graphics/Drawable.h"
 #include "engine/Graphics/AnimatedSprite.h"
-#include "engine/LuaBindings/lua_component_refs.h"
+#include "engine/Scripting/lua_component_refs.h"
 
 namespace ms::scripting {
     void lua_drawable_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {

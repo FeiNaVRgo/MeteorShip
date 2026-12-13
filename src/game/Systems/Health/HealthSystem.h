@@ -11,7 +11,7 @@
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "engine/Events/Event.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     // Reports every entity whose health ran out. Damage itself is applied elsewhere

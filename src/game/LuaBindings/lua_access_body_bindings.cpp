@@ -5,14 +5,14 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/Body.h"
-#include "engine/Components/BoundingBox.h"
-#include "engine/Components/CollisionShape.h"
-#include "engine/Components/Hitbox.h"
-#include "engine/Components/Immovable.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
-#include "engine/LuaBindings/lua_component_refs.h"
+#include "engine/ECS/Body.h"
+#include "engine/Physics/BoundingBox.h"
+#include "engine/Physics/CollisionShape.h"
+#include "engine/Physics/Hitbox.h"
+#include "engine/Physics/Immovable.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
+#include "engine/Scripting/lua_component_refs.h"
 #include "game/Components/Gravity.h"
 
 namespace ms::scripting {

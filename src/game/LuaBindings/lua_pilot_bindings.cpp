@@ -1,6 +1,6 @@
 // lua_pilot_bind and lua_pilot_access_bind: see lua_pilot_bindings.h
 #include "game/LuaBindings/lua_pilot_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
 #include <optional>
@@ -10,11 +10,11 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
-#include "engine/LuaBindings/lua_component_refs.h"
-#include "engine/LuaBindings/lua_reflection.h"
-#include "engine/Utility/Math.h"
+#include "engine/Scripting/lua_component_refs.h"
+#include "engine/Scripting/lua_reflection.h"
+#include "engine/Core/Math.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/PilotStats.h"
 #include "game/Scripting/PilotRegistry.h"

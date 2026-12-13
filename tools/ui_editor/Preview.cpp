@@ -12,8 +12,8 @@
 
 #include "engine/Scripting/ScriptManager.h"
 #include "ui/Nuklear/Nk.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
 #include "ui/Lua/lua_ui_bindings.h"
 #include "ui/Lua/UiRegistry.h"
 #include "ui/Graph/Stage.h"

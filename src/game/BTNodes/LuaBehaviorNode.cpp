@@ -8,10 +8,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "engine/BTNodes/BTContext.h"
+#include "engine/Behavior/BTContext.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/LuaJson.h"
 #include "engine/Scripting/LuaScripts.h"

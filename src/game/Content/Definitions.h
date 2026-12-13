@@ -18,7 +18,7 @@
 #include "game/Components/Damage.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/HealthBar.h"
-#include "engine/Components/Light.h"
+#include "engine/Graphics/Light.h"
 #include "game/Components/Pickup.h"
 #include "game/Components/Player.h"
 #include "game/Content/ActionTable.h"

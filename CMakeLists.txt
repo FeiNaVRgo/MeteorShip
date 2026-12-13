@@ -27,9 +27,11 @@ find_package(sol2 CONFIG REQUIRED)
 find_package(tinyxml2 CONFIG REQUIRED)
 
 # ---- Sources ----
-# src/engine: what any game built on this engine could use: the ECS, rendering, physics,
-#             chunks and spatial index, audio, the Lua runtime and sf.* bindings.
-#             Namespace ms::engine. It uses nothing from src/ui or src/game.
+# src/engine: what any game built on this engine could use, a folder per subsystem: Core
+#             (log, maths, reflection), Files, Saves, Assets, ECS, Physics, Spatial (chunks,
+#             sectors, the spatial index), Graphics, Behavior (behavior trees), Scripting (the
+#             Lua runtime and sf.* bindings), Audio, Events, Platform. A subsystem's components
+#             and systems sit with it. Namespace ms::engine. It uses nothing from src/ui or src/game.
 # src/ui:     the UI library: views (XML + a stylesheet + Lua controllers) in a scene graph,
 #             drawn with Nuklear in the look a look file gives (UI_SCREENS.md), and the F12
 #             console. Namespace ms::ui. It uses the engine, never src/game.
@@ -49,12 +51,10 @@ file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/
 # The Lua binding files are the heaviest to compile (up to ~2.8 GB of RAM each); a parallel
 # build that lands on several at once can run the machine out of memory. With Ninja, at most
 # METEORSHIP_LUA_BINDING_JOBS of them compile at a time, whatever -j says; everything else
-# keeps building in parallel around them.
+# keeps building in parallel around them. A binding file is named for it, *_bindings.cpp,
+# wherever it sits next to what it binds.
 set(METEORSHIP_LUA_BINDING_JOBS 2 CACHE STRING "How many Lua binding files may compile at once (Ninja)")
-file(GLOB_RECURSE LUA_BINDING_SOURCES CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_LIST_DIR}/src/engine/LuaBindings/*.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/ui/Lua/*.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/LuaBindings/*.cpp")
+file(GLOB_RECURSE LUA_BINDING_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*_bindings.cpp")
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.2)
     set_property(GLOBAL APPEND PROPERTY JOB_POOLS lua_bindings=${METEORSHIP_LUA_BINDING_JOBS})
     set_source_files_properties(${LUA_BINDING_SOURCES} PROPERTIES JOB_POOL_COMPILE lua_bindings)
@@ -83,8 +83,8 @@ if(METEORSHIP_OPTIMIZE_LUA_GLUE)
 endif()
 
 # DataPath.cpp is built into each executable instead: METEORSHIP_DATA_DIR differs between them
-set(DATA_PATH_SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Utility/DataPath.cpp")
-list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/Utility/DataPath\\.cpp$")
+set(DATA_PATH_SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Files/DataPath.cpp")
+list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/Files/DataPath\\.cpp$")
 
 # Each check runs on every build (it only reads the files) and fails the build when the part
 # includes one it must not.
@@ -267,7 +267,7 @@ else()
 endif()
 
 # ---- Game data ----
-# The game finds its data through utility::dataPath (src/Utility/DataPath.h), never
+# The game finds its data through utility::dataPath (src/engine/Files/DataPath.h), never
 # through the working directory. With this option on it reads assets, scripts and
 # BTreeXML straight from this source folder, so an edited script shows up with F5
 # (hot reload) without rebuilding. Turn it off for a build you hand out: the game then

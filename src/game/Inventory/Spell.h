@@ -22,11 +22,11 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "game/Components/Damage.h"
-#include "engine/Components/Light.h"
+#include "engine/Graphics/Light.h"
 #include "game/Content/ActionTable.h"
 #include "engine/ECS/Entity.h"
 #include "engine/Graphics/AnimatedSprite.h"
-#include "engine/Utility/SharedList.h"
+#include "engine/Core/SharedList.h"
 
 namespace ms::engine {
     class World;

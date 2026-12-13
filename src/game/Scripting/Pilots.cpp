@@ -8,8 +8,8 @@
 
 #include "engine/ECS/World.h"
 #include "engine/Scripting/LuaCall.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Reflection.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Reflection.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/Damage.h"
 #include "game/Components/Player.h"

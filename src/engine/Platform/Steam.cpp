@@ -6,7 +6,7 @@
 #include <format>
 #include <vector>
 
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 #if defined(_WIN32)
     #ifndef WIN32_LEAN_AND_MEAN

@@ -11,8 +11,8 @@
 #include <lua.hpp>
 #include <sol/sol.hpp>
 
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
 #include "ui/Graph/Graphics.h"
 #include "ui/Graph/Layout.h"
 #include "ui/Graph/Model.h"

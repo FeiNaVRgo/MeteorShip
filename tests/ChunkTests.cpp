@@ -15,16 +15,16 @@
 #include <string>
 #include <vector>
 
-#include "engine/Components/ChunkMember.h"
-#include "engine/Components/Transform.h"
+#include "engine/Spatial/ChunkMember.h"
+#include "engine/ECS/Transform.h"
 #include "game/Content/DefinitionLoader.h"
 #include "engine/ECS/ECS.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Systems/Spatial/ChunkMap.h"
+#include "engine/Spatial/ChunkMap.h"
 #include "game/Systems/Spatial/ChunkSystem.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Random.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Random.h"
 
 using namespace ms;
 using engine::systems::ChunkCoord;

@@ -1,5 +1,5 @@
 // Values whose C++ destructor does nothing reach Lua without a finalizer
-// (src/engine/LuaBindings/lua_finalizers.h): a finalizer keeps garbage alive for an extra
+// (src/engine/Scripting/lua_finalizers.h): a finalizer keeps garbage alive for an extra
 // collection cycle and made the collector stall a fight for up to 44 ms (2026-12-10).
 // Types that need their destructor keep it.
 
@@ -11,8 +11,8 @@
 
 #include "TestFramework.h"
 #include "engine/ECS/ECS.h"
-#include "engine/LuaBindings/lua_component_refs.h"
-#include "engine/LuaBindings/lua_sfml_bindings.h"
+#include "engine/Scripting/lua_component_refs.h"
+#include "engine/Scripting/lua_sfml_bindings.h"
 
 using namespace ms;
 

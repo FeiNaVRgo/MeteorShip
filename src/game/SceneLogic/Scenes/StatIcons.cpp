@@ -9,7 +9,7 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Utility/AssetManager.h"
+#include "engine/Assets/AssetManager.h"
 #include "game/Game.h"
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/Saves/Stats.h"

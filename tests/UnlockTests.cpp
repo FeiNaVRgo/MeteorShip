@@ -14,10 +14,10 @@
 #include <sol/sol.hpp>
 
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Random.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Random.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/Saves/Unlocks.h"

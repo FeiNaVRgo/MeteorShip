@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::bt_nodes {
     BT::PortsList RotateTowards::providedPorts() {

@@ -10,13 +10,13 @@
 
 #include "game/Components/Health.h"
 #include "game/Components/Player.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
 #include "ui/Console.h"
 #include "game/Systems/Queries.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     // The built-in ship handling: W/S push the ship's Rigidbody forward/back, A/D turn

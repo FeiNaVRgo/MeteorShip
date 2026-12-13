@@ -1,6 +1,6 @@
 // lua_world_bind: see lua_game_bindings.h
 #include "game/LuaBindings/lua_game_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -13,9 +13,9 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/ChunkMember.h"
-#include "engine/Components/Placement.h"
-#include "engine/Components/Transform.h"
+#include "engine/Spatial/ChunkMember.h"
+#include "engine/ECS/Placement.h"
+#include "engine/ECS/Transform.h"
 #include "game/Components/Pickup.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
@@ -23,12 +23,12 @@
 #include "game/Scripting/Bodies.h"
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
-#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
+#include "engine/Physics/OpenCLCollisionDetector.h"
 #include "game/Systems/Pickup/Pickups.h"
 #include "game/Systems/Spatial/ChunkSystem.h"
 #include "game/Systems/Targeting.h"
-#include "engine/Utility/Math.h"
-#include "engine/Utility/Random.h"
+#include "engine/Core/Math.h"
+#include "engine/Core/Random.h"
 
 namespace ms::scripting {
     namespace {

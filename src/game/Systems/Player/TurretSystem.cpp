@@ -5,10 +5,10 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Window/Mouse.hpp>
 
-#include "engine/Components/Drawable.h"
+#include "engine/Graphics/Drawable.h"
 #include "game/Components/PilotStats.h"
 #include "game/Components/Player.h"
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Transform.h"
 #include "game/Components/TurretMountLayout.h"
 #include "engine/ECS/World.h"
 #include "game/Inventory/Inventory.h"
@@ -17,7 +17,7 @@
 #include "game/Systems/Targeting.h"
 #include "ui/Console.h"
 #include "ui/PointerCapture.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     void TurretSystem::update(const float elapsedTime) {

@@ -4,10 +4,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "engine/Components/Team.h"
+#include "engine/ECS/Team.h"
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Spell.h"
-#include "engine/Utility/Timing.h"
+#include "engine/Core/Timing.h"
 
 namespace ms::components {
     // Noita's Piercing Shot (https://noita.wiki.gg/wiki/Piercing_Shot): once a piercing

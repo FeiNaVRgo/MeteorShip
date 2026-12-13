@@ -8,10 +8,10 @@
 #include <array>
 #include <numbers>
 
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Math.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Random.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Math.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Random.h"
 
 namespace ms::scene_logic {
     WavePlan loadWavePlan(const std::filesystem::path& path) {

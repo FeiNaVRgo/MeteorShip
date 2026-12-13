@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "game/Content/DefinitionLoader.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::scene_logic {
     namespace {

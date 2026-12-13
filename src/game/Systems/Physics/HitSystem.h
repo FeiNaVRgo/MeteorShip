@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "engine/ECS/System.h"
-#include "engine/Systems/Spatial/BroadPhase.h"
-#include "engine/Systems/Spatial/Quadtree.h"
+#include "engine/Spatial/BroadPhase.h"
+#include "engine/Spatial/Quadtree.h"
 
 namespace ms::systems {
     // Reports a HitDetected event for every pair of entities whose hitboxes overlap.

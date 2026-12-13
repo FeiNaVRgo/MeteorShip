@@ -17,7 +17,7 @@
 #include "engine/ECS/Entity.h"
 #include "engine/Events/Event.h"
 #include "engine/Graphics/AnimatedSprite.h"
-#include "engine/Utility/Timing.h"
+#include "engine/Core/Timing.h"
 #include "game/Graphics/Starfield.h"
 #include "game/Inventory/Inventory.h"
 #include "game/SceneLogic/Catalog.h"

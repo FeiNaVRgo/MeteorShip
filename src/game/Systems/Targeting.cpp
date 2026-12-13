@@ -8,7 +8,7 @@
 #include "game/Components/Enemy.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Queries.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     engine::ecs::Entity nearestEnemy(engine::World& world, const sf::Vector2f origin, const bool onScreenOnly) {

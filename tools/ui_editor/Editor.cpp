@@ -14,9 +14,9 @@
 #include <imgui_stdlib.h>
 #include <sol/sol.hpp>
 
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Reflection.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Reflection.h"
 #include "ui/Graph/ViewFile.h"
 #include "ui_editor/ImGuiSfml.h"
 

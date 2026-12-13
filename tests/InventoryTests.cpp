@@ -12,8 +12,8 @@
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/FileIO.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Files/FileIO.h"
 
 using namespace ms;
 using inventory::MoveAction;

@@ -5,7 +5,7 @@
 
 #include <glad/glad.h>
 
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::engine::graphics {
     namespace {

@@ -1,6 +1,6 @@
 // lua_component_bind: see lua_game_bindings.h
 #include "game/LuaBindings/lua_game_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <cstdint>
 #include <optional>
@@ -10,33 +10,33 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/BehaviorTree.h"
-#include "engine/Components/Body.h"
-#include "engine/Components/BoundingBox.h"
-#include "engine/Components/CollisionShape.h"
+#include "engine/Behavior/BehaviorTree.h"
+#include "engine/ECS/Body.h"
+#include "engine/Physics/BoundingBox.h"
+#include "engine/Physics/CollisionShape.h"
 #include "game/Components/Damage.h"
-#include "engine/Components/Drawable.h"
+#include "engine/Graphics/Drawable.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/EnemyWeapons.h"
 #include "game/Components/Gravity.h"
 #include "game/Components/Health.h"
 #include "game/Components/HealthBar.h"
-#include "engine/Components/Hitbox.h"
-#include "engine/Components/Immovable.h"
+#include "engine/Physics/Hitbox.h"
+#include "engine/Physics/Immovable.h"
 #include "game/Components/Pickup.h"
 #include "game/Components/Player.h"
 #include "game/Components/Projectile.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Scene.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Scene.h"
+#include "engine/ECS/Transform.h"
 #include "game/Components/TurretMountLayout.h"
 #include "engine/ECS/World.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "game/Inventory/Spell.h"
-#include "engine/LuaBindings/lua_reflection.h"
+#include "engine/Scripting/lua_reflection.h"
 #include "game/Systems/Player/PlayerSystem.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Math.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Math.h"
 
 namespace ms::scripting {
     void lua_component_bind(sol::state& lua) {

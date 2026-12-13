@@ -2,7 +2,7 @@
 #define METEORSHIP_SAVEDATA_H
 
 // What the save files hold, as plain structs written and read field by field by
-// savestate::encode / decode (engine/Utility/SaveState/Serialization.h): the JSON keys
+// savestate::encode / decode (engine/Saves/Serialization.h): the JSON keys
 // are the member names. A field missing from a file keeps its default here, so older
 // files still load after fields are added.
 //
@@ -90,7 +90,7 @@ namespace ms::scene_logic::saves {
         std::optional<TurretSave> turret;
     };
 
-    // an EntityRecipe (engine/Systems/Spatial/ChunkMap.h)
+    // an EntityRecipe (engine/Spatial/ChunkMap.h)
     struct EntitySave {
         int kind = 0;          // EntityRecipe::Kind
         std::string id;

@@ -15,9 +15,9 @@
 #include "engine/ECS/Entity.h"
 #include "engine/ECS/System.h"
 #include "engine/Scripting/LuaScripts.h"
-#include "engine/Systems/Spatial/ChunkMap.h"
-#include "engine/Systems/Spatial/SectorMap.h"
-#include "engine/Utility/Random.h"
+#include "engine/Spatial/ChunkMap.h"
+#include "engine/Spatial/SectorMap.h"
+#include "engine/Core/Random.h"
 
 namespace ms::engine {
     class World;

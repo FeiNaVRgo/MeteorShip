@@ -6,17 +6,17 @@
 
 #include "game/Components/ActionEffects.h"
 #include "game/Components/Damage.h"
-#include "engine/Components/Light.h"
-#include "engine/Components/BoundingBox.h"
-#include "engine/Components/Drawable.h"
-#include "engine/Components/Hitbox.h"
+#include "engine/Graphics/Light.h"
+#include "engine/Physics/BoundingBox.h"
+#include "engine/Graphics/Drawable.h"
+#include "engine/Physics/Hitbox.h"
 #include "game/Components/Projectile.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Queries.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     engine::ecs::Entity spawnProjectile(

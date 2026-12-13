@@ -15,7 +15,7 @@
 #include "game/Inventory/Inventory.h"
 #include "game/SceneLogic/Loot.h"
 #include "game/SceneLogic/Shop.h"
-#include "engine/Utility/StringMap.h"
+#include "engine/Core/StringMap.h"
 
 namespace ms::content {
     class DefinitionLoader;

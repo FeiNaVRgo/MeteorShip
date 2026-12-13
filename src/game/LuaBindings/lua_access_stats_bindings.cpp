@@ -7,11 +7,11 @@
 
 #include "game/Components/Damage.h"
 #include "game/Components/Health.h"
-#include "engine/Components/Light.h"
+#include "engine/Graphics/Light.h"
 #include "game/Components/Projectile.h"
-#include "engine/Components/Scene.h"
+#include "engine/ECS/Scene.h"
 #include "game/Components/TurretMountLayout.h"
-#include "engine/LuaBindings/lua_component_refs.h"
+#include "engine/Scripting/lua_component_refs.h"
 
 namespace ms::scripting {
     void lua_stats_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {

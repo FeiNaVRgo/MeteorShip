@@ -8,7 +8,7 @@
 #include <SFML/Window/Event.hpp>
 #include <sol/sol.hpp>
 
-#include "engine/Utility/Reflection.h"
+#include "engine/Core/Reflection.h"
 #include "ui/Nuklear/Nk.h"
 #include "ui/Nuklear/NuklearStyle.h"
 

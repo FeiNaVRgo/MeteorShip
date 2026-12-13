@@ -3,11 +3,11 @@
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
-#include "engine/Components/ChunkMember.h"
-#include "engine/Components/Transform.h"
+#include "engine/Spatial/ChunkMember.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "engine/Graphics/RenderPipeline.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 #include "game/Components/Gravity.h"
 #include "game/Game.h"
 #include "game/Systems/Drawing/Actions.h"

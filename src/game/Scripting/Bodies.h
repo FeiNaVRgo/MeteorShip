@@ -13,7 +13,7 @@
 #include <SFML/System/Vector2.hpp>
 #include <sol/sol.hpp>
 
-#include "engine/Components/Placement.h"
+#include "engine/ECS/Placement.h"
 #include "engine/ECS/Entity.h"
 
 namespace ms::engine {

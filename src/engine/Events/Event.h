@@ -12,7 +12,7 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/ECS/Entity.h"
-#include "engine/Utility/TypeList.h"
+#include "engine/Core/TypeList.h"
 
 namespace ms::engine {
     class Event {

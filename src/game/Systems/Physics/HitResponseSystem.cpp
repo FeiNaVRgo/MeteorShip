@@ -7,14 +7,14 @@
 #include "game/Components/Health.h"
 #include "game/Components/Player.h"
 #include "game/Components/Projectile.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Health/Damage.h"
 #include "game/Systems/Projectiles/ProjectileSpawner.h"
 #include "game/Systems/Queries.h"
-#include "engine/Utility/Random.h"
+#include "engine/Core/Random.h"
 
 namespace ms::systems {
     namespace {

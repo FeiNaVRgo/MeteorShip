@@ -2,11 +2,11 @@
 
 #include <string>
 
-#include "engine/Components/Drawable.h"
-#include "engine/Components/Transform.h"
+#include "engine/Graphics/Drawable.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::systems {
     void spawnEffect(engine::World& world, const std::string_view spriteName, const sf::Vector2f position,

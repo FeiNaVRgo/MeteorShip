@@ -15,8 +15,8 @@
 
 #include "engine/Platform/Steam.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/SceneLogic/Saves/Profiles.h"
 #include "game/SceneLogic/Saves/Stats.h"

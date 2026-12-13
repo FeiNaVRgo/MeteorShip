@@ -1,6 +1,6 @@
 // lua_event_bind: see lua_game_bindings.h
 #include "game/LuaBindings/lua_game_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <optional>
 #include <string>
@@ -11,11 +11,11 @@
 #include "engine/Events/Event.h"
 #include "engine/Events/EventBus.h"
 #include "engine/Events/EventDispatcher.h"
-#include "engine/LuaBindings/lua_reflection.h"
+#include "engine/Scripting/lua_reflection.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/LuaScripts.h"
-#include "engine/Utility/Reflection.h"
-#include "engine/Utility/TypeList.h"
+#include "engine/Core/Reflection.h"
+#include "engine/Core/TypeList.h"
 
 namespace ms::scripting {
     namespace {

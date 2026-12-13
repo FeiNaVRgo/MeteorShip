@@ -2,11 +2,11 @@
 
 #include <exception>
 
-#include "engine/Components/ChunkMember.h"
+#include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/World.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Random.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Random.h"
 #include "game/Components/Enemy.h"
 #include "game/Game.h"
 #include "game/SceneLogic/Catalog.h"

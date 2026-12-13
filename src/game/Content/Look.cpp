@@ -5,8 +5,8 @@
 #include <exception>
 #include <vector>
 
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Log.h"
 
 namespace ms::content {
     namespace {

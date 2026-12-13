@@ -6,8 +6,8 @@
 #include <utility>
 
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Log.h"
 
 namespace ms::content {
     namespace json = engine::utility::json;

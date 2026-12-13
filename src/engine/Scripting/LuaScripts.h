@@ -16,7 +16,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Scripting/LuaCall.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::engine::scripting {
     struct LoadedScript {

@@ -5,17 +5,17 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Components/ChunkMember.h"
+#include "engine/Spatial/ChunkMember.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/EnemyWeapons.h"
 #include "game/Components/Health.h"
 #include "game/Components/Player.h"
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Queries.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     // Enemy turrets: counts their cooldowns down, and fires the shots asked for this

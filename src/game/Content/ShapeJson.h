@@ -13,8 +13,8 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "engine/Systems/Physics/CollisionGeometry.h"
-#include "engine/Utility/Json.h"
+#include "engine/Physics/CollisionGeometry.h"
+#include "engine/Files/Json.h"
 
 namespace ms::engine::utility::json {
     // { "x", "y", "w", "h" }, w and h above zero

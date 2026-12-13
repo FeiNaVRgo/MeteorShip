@@ -5,16 +5,16 @@
 #include <limits>
 #include <memory>
 
-#include "engine/Components/Body.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Body.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/LuaJson.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Random.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Random.h"
 #include "game/Components/ActionEffects.h"
 #include "game/Content/ActionTable.h"
 #include "game/Systems/Drawing/Actions.h"

@@ -5,12 +5,12 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/BehaviorTree.h"
+#include "engine/Behavior/BehaviorTree.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/EnemyWeapons.h"
 #include "game/Components/HealthBar.h"
 #include "game/Components/Player.h"
-#include "engine/LuaBindings/lua_component_refs.h"
+#include "engine/Scripting/lua_component_refs.h"
 
 namespace ms::scripting {
     void lua_actor_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {

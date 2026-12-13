@@ -9,10 +9,10 @@
 
 #include <SFML/Graphics/Image.hpp>
 
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/FileIO.h"
-#include "engine/Utility/Json.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Files/FileIO.h"
+#include "engine/Files/Json.h"
+#include "engine/Core/Log.h"
 #include "ui/Graph/Node.h"
 #include "ui/Nuklear/Nk.h"
 

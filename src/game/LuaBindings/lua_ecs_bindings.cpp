@@ -10,7 +10,7 @@
 #include <sol/sol.hpp>
 
 #include "game/Components/Damage.h"
-#include "engine/Components/Rigidbody.h"
+#include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/World.h"
 #include "engine/Events/Event.h"
 #include "game/Game.h"

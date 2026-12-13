@@ -38,7 +38,7 @@
 #include <SFML/System/Vector2.hpp>
 #include <SFML/System/Vector3.hpp>
 
-#include "engine/Utility/StringMap.h"
+#include "engine/Core/StringMap.h"
 
 namespace ms::engine::graphics {
     class UniformTable {

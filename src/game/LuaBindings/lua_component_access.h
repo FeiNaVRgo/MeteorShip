@@ -1,13 +1,13 @@
 #ifndef METEORSHIP_LUA_COMPONENT_ACCESS_H
 #define METEORSHIP_LUA_COMPONENT_ACCESS_H
 
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include "engine/ECS/ECS.h"
 
 namespace ms::scripting {
     // ecs:get_/add_/has_/remove_<component>, and the live reference Lua gets for each
-    // component (LuaBindings/lua_component_refs.h). Each component costs a few hundred MB
+    // component (engine/Scripting/lua_component_refs.h). Each component costs a few hundred MB
     // to compile, so they are bound in groups with a .cpp each; lua_ecs_bind runs them in
     // this order. Put a new component in the smallest group, or start a new one.
     void lua_body_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType);      // rigidbody, bounding_box, collision_shape, hitbox, transform, body, immovable, gravity_well, horizon, gravity_lens

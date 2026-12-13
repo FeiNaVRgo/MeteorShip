@@ -14,12 +14,12 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/View.hpp>
 #include "engine/ECS/ECS.h"
-#include "engine/Components/Placement.h"
+#include "engine/ECS/Placement.h"
 #include "engine/Events/EventDispatcher.h"
-#include "engine/Systems/Spatial/ChunkMap.h"
-#include "engine/Systems/Spatial/SectorMap.h"
-#include "engine/Systems/Spatial/SpatialIndex.h"
-#include "engine/Utility/DebugStats.h"
+#include "engine/Spatial/ChunkMap.h"
+#include "engine/Spatial/SectorMap.h"
+#include "engine/Spatial/SpatialIndex.h"
+#include "engine/Core/DebugStats.h"
 
 namespace ms {
     // the game's application class; the engine only hands it back (World::getGame)

@@ -4,16 +4,16 @@
 #include <cmath>
 #include <vector>
 
-#include "engine/Components/BoundingBox.h"
-#include "engine/Components/ChunkMember.h"
+#include "engine/Physics/BoundingBox.h"
+#include "engine/Spatial/ChunkMember.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/Projectile.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/World.h"
 #include "game/Systems/Drawing/Actions.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     // Deals with what is too far away to matter. Projectiles that left the active chunks

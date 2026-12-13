@@ -19,7 +19,7 @@
 #include <SFML/Window/Event.hpp>
 
 #include "engine/Events/Event.h"
-#include "engine/Utility/TypeList.h"
+#include "engine/Core/TypeList.h"
 
 namespace ms::engine {
     // the SFML window events games can subscribe to

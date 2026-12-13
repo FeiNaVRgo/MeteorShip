@@ -8,7 +8,7 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::engine::scripting {
     // Logs the error held by a failed result (once per `what`) and returns false.

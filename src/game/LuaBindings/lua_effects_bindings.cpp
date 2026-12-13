@@ -1,5 +1,5 @@
 #include "game/LuaBindings/lua_effects_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -9,14 +9,14 @@
 
 #include <sol/sol.hpp>
 
-#include "engine/Components/Light.h"
-#include "engine/Components/ShaderEffects.h"
+#include "engine/Graphics/Light.h"
+#include "engine/Graphics/ShaderEffects.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Drawing/Effects.h"
-#include "engine/Utility/Reflection.h"
-#include "engine/LuaBindings/lua_reflection.h"
+#include "engine/Core/Reflection.h"
+#include "engine/Scripting/lua_reflection.h"
 
 namespace ms::scripting {
     namespace detail {

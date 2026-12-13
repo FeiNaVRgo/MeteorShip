@@ -12,7 +12,7 @@
 #include <SFML/Graphics/View.hpp>
 #include <SFML/System/Vector2.hpp>
 
-#include "engine/Utility/Random.h"
+#include "engine/Core/Random.h"
 
 namespace ms::scene_logic {
     enum class SpawnPattern {

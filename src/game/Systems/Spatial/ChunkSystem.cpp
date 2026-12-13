@@ -8,14 +8,14 @@
 
 #include "game/Components/Enemy.h"
 #include "game/Components/Health.h"
-#include "engine/Components/Body.h"
+#include "engine/ECS/Body.h"
 #include "game/Components/Pickup.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/Log.h"
-#include "engine/Utility/Math.h"
+#include "engine/Core/Log.h"
+#include "engine/Core/Math.h"
 
 namespace ms::systems {
     void ChunkContext::checkOpen(const char* what) const {

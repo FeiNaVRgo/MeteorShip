@@ -16,9 +16,9 @@
 #include "game/Scripting/BodyRegistry.h"
 #include "engine/Scripting/LuaJson.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Systems/Spatial/SectorMap.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
+#include "engine/Spatial/SectorMap.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
 
 using namespace ms;
 using engine::systems::ChunkCoord;

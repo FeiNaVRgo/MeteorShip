@@ -12,8 +12,8 @@
 #include "game/Components/Enemy.h"
 #include "game/Components/Health.h"
 #include "game/Components/Player.h"
-#include "engine/Components/Team.h"
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Team.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 
 namespace ms::systems {

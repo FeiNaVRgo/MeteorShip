@@ -20,9 +20,9 @@
 #include <behaviortree_cpp/tree_node.h>
 #include <SFML/System/Vector2.hpp>
 
-#include "engine/BTNodes/BTContext.h"
+#include "engine/Behavior/BTContext.h"
 #include "game/Components/Player.h"
-#include "engine/Components/Transform.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 
 namespace ms::bt_nodes {

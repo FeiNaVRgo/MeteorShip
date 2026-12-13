@@ -9,11 +9,11 @@
 #include <behaviortree_cpp/bt_factory.h>
 
 #include "TestFramework.h"
-#include "engine/BTNodes/BTContext.h"
-#include "engine/Components/BehaviorTree.h"
-#include "engine/Components/ChunkMember.h"
+#include "engine/Behavior/BTContext.h"
+#include "engine/Behavior/BehaviorTree.h"
+#include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/ECS.h"
-#include "engine/Systems/Behavior/TreeTicking.h"
+#include "engine/Behavior/TreeTicking.h"
 
 using namespace ms;
 

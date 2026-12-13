@@ -10,9 +10,9 @@
 #include <vector>
 
 #include "TestFramework.h"
-#include "engine/Systems/Physics/CollisionGeometry.h"
-#include "engine/Systems/Physics/OpenCLCollisionDetector.h"
-#include "engine/Utility/DataPath.h"
+#include "engine/Physics/CollisionGeometry.h"
+#include "engine/Physics/OpenCLCollisionDetector.h"
+#include "engine/Files/DataPath.h"
 
 namespace {
     using ms::engine::systems::SatContact;

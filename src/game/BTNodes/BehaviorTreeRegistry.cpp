@@ -12,9 +12,9 @@
 #include "game/BTNodes/MoveForward.h"
 #include "game/BTNodes/MoveTowards.h"
 #include "game/BTNodes/RotateTowards.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/FileIO.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Files/FileIO.h"
+#include "engine/Core/Log.h"
 
 namespace ms::bt_nodes {
     namespace {

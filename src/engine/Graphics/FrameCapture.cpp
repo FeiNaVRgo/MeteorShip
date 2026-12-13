@@ -10,7 +10,7 @@
 #include <SFML/Graphics/Texture.hpp>
 
 #include "engine/Graphics/RenderPipeline.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::engine::graphics {
     void captureFrame(sf::RenderWindow& window, RenderPipeline& pipeline, const std::filesystem::path& folder) {

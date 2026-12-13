@@ -6,8 +6,8 @@
 #include "TestFramework.h"
 #include "game/Content/DefinitionLoader.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
 
 using namespace ms;
 

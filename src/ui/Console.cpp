@@ -7,7 +7,7 @@
 #include <sol/sol.hpp>
 
 #include "ui/Nuklear/Nk.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 #include "ui/Nuklear/nuklear_config.h"
 
 namespace ms::ui {

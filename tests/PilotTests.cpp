@@ -11,8 +11,8 @@
 #include <sol/sol.hpp>
 
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/AssetManager.h"
-#include "engine/Utility/DataPath.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Files/DataPath.h"
 #include "game/Components/Abilities.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Inventory/Inventory.h"

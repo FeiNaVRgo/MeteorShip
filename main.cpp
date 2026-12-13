@@ -2,8 +2,8 @@
 
 #include "game/Game.h"
 #include "engine/Platform/Steam.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Log.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Core/Log.h"
 
 // the game's Steam app id, from CMake (METEORSHIP_STEAM_APP_ID); 0 while developing
 #ifndef METEORSHIP_STEAM_APP_ID

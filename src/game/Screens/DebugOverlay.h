@@ -11,7 +11,7 @@
 
 #include <sol/forward.hpp>
 
-#include "engine/Utility/Math.h"
+#include "engine/Core/Math.h"
 
 namespace sf {
     class RenderWindow;

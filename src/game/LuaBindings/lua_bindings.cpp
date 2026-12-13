@@ -5,8 +5,8 @@
 #include "game/LuaBindings/lua_menu_bindings.h"
 #include "game/LuaBindings/lua_settings_bindings.h"
 #include "game/LuaBindings/lua_steam_bindings.h"
-#include "engine/LuaBindings/lua_image_bindings.h"
-#include "engine/LuaBindings/lua_sfml_bindings.h"
+#include "engine/Scripting/lua_image_bindings.h"
+#include "engine/Scripting/lua_sfml_bindings.h"
 #include "ui/Lua/lua_ui_bindings.h"
 
 namespace ms::scripting {

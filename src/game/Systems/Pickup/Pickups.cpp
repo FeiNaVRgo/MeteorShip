@@ -4,8 +4,8 @@
 #include <string>
 #include <utility>
 
-#include "engine/Components/Drawable.h"
-#include "engine/Components/Transform.h"
+#include "engine/Graphics/Drawable.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
 

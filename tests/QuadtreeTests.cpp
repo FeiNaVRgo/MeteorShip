@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Systems/Spatial/Quadtree.h"
+#include "engine/Spatial/Quadtree.h"
 
 using namespace ms;
 

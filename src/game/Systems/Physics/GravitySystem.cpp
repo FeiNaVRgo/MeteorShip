@@ -2,9 +2,9 @@
 
 #include <algorithm>
 
-#include "engine/Components/ChunkMember.h"
-#include "engine/Components/Rigidbody.h"
-#include "engine/Components/Transform.h"
+#include "engine/Spatial/ChunkMember.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "game/Components/ActionEffects.h"
 #include "game/Components/Enemy.h"

@@ -1,6 +1,6 @@
 // lua_ui_bind: see lua_ui_bindings.h
 #include "ui/Lua/lua_ui_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
 #include <cstdint>

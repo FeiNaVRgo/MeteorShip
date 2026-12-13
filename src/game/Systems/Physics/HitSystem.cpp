@@ -2,11 +2,11 @@
 
 #include <algorithm>
 
-#include "engine/Components/BoundingBox.h"
-#include "engine/Components/Hitbox.h"
-#include "engine/Components/Transform.h"
+#include "engine/Physics/BoundingBox.h"
+#include "engine/Physics/Hitbox.h"
+#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
-#include "engine/Systems/Physics/CollisionGeometry.h"
+#include "engine/Physics/CollisionGeometry.h"
 
 namespace ms::systems {
     namespace {

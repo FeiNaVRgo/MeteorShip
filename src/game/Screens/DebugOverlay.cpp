@@ -13,7 +13,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/ECS/World.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/Projectile.h"
 #include "ui/Graph/Model.h"

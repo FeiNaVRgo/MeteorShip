@@ -18,7 +18,7 @@
 #include "engine/ECS/EntityManager.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/View.h"
-#include "engine/Utility/Timing.h"
+#include "engine/Core/Timing.h"
 
 namespace ms::engine::ecs {
     // An entity put away whole (BasicECS::storeEntity): its components, taken out of every

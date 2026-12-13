@@ -10,8 +10,8 @@
 #include "game/Content/ActionTable.h"
 #include "game/Scripting/HookAnswer.h"
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/DataPath.h"
-#include "engine/Utility/Json.h"
+#include "engine/Files/DataPath.h"
+#include "engine/Files/Json.h"
 
 using namespace ms;
 

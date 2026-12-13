@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Utility/Random.h"
+#include "engine/Core/Random.h"
 
 namespace ms::scene_logic {
     enum class ShopItemKind { Spell, Turret };

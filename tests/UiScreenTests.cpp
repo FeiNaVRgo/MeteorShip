@@ -20,7 +20,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/Utility/DataPath.h"
+#include "engine/Files/DataPath.h"
 #include "ui/Lua/UiRegistry.h"
 #include "ui/Graph/Css.h"
 #include "ui/Graph/Layout.h"

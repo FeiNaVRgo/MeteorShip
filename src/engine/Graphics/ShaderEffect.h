@@ -36,7 +36,7 @@
 
 #include "engine/ECS/Entity.h"
 #include "engine/Graphics/ShaderUniforms.h"
-#include "engine/Utility/Log.h"
+#include "engine/Core/Log.h"
 
 namespace ms::engine::graphics {
     using UniformValue = std::variant<float, sf::Vector2f, sf::Vector3f, sf::Glsl::Vec4, const sf::Texture*>;

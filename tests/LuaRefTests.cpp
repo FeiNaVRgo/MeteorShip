@@ -1,4 +1,4 @@
-// What Lua gets for components and their parts (src/engine/LuaBindings/lua_component_refs.h):
+// What Lua gets for components and their parts (src/engine/Scripting/lua_component_refs.h):
 // add_ keeps what is there (ECS audit, ECS5), and nothing Lua keeps points into a pool
 // (ECS6). Test components stand in for the game's.
 
@@ -11,7 +11,7 @@
 #include <sol/sol.hpp>
 
 #include "TestFramework.h"
-#include "engine/LuaBindings/lua_component_refs.h"
+#include "engine/Scripting/lua_component_refs.h"
 #include "engine/ECS/ECS.h"
 
 using namespace ms;

@@ -1,6 +1,6 @@
 // lua_settings_bind: see lua_settings_bindings.h
 #include "game/LuaBindings/lua_settings_bindings.h"
-#include "engine/LuaBindings/sol_optional_compat.h"
+#include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -10,7 +10,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Graphics/GpuChoice.h"
-#include "engine/Utility/SaveState/Settings/SettingsData.h"
+#include "engine/Saves/SettingsData.h"
 #include "game/Game.h"
 
 namespace ms::scripting {
