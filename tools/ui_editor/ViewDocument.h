@@ -6,7 +6,7 @@
 // wrapped onto further lines, comments), so saving an edit changes only what was edited.
 //
 // The preview is made from a copy of the text with each element on a line of its own, so an
-// element's `line` there names it: the stage's nodes carry that line (graph::Node::viewLine),
+// element's `line` there names it: the stage's nodes carry that line (ui::graph::Node::viewLine),
 // which is how a node in the preview finds its element.
 
 #include <cstddef>

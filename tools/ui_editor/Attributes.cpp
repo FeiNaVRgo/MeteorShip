@@ -5,9 +5,11 @@
 #include <sstream>
 
 namespace ms::ui_editor {
+    namespace graph = ui::graph;
+
     namespace {
-        using ui::graph::Kind;
-        using ui::graph::ValueType;
+        using graph::Kind;
+        using graph::ValueType;
 
         Input inputOf(const ValueType type) {
             switch (type) {
@@ -41,7 +43,7 @@ namespace ms::ui_editor {
         Entry make(std::string name, const Group group, const Input input, const std::string_view where, std::string help) {
             Entry entry{.info = {.name = std::move(name), .group = group, .input = input, .prop = std::nullopt, .help = std::move(help)},
                         .where = words(where)};
-            if (const auto* property = ui::graph::propByXml(entry.info.name)) {
+            if (const auto* property = graph::propByXml(entry.info.name)) {
                 entry.info.prop = property->prop;
                 if (input == Input::Text) entry.info.input = inputOf(property->type);
             }
@@ -139,26 +141,26 @@ namespace ms::ui_editor {
                 add("mouseTransparent", Behaviour, Input::Text, "", "It lets the mouse through to the game.");
 
                 // the controller's functions it calls
-                for (std::size_t i = 0; i < ui::graph::EventCount; ++i) {
-                    const auto event = static_cast<ui::graph::Event>(i);
+                for (std::size_t i = 0; i < graph::EventCount; ++i) {
+                    const auto event = static_cast<graph::Event>(i);
                     std::string where;
                     std::string help;
                     switch (event) {
-                        case ui::graph::Event::Action:
+                        case graph::Event::Action:
                             where = "Button ToggleButton CheckBox Slider ComboBox TextField";
                             help = "Clicked, ticked, moved, picked, or Enter typed.";
                             break;
-                        case ui::graph::Event::Draw:
+                        case graph::Event::Draw:
                             where = "Canvas";
                             help = "Draws it every frame: function(self, g, width, height).";
                             break;
-                        case ui::graph::Event::DragDetected: help = "Pressed and moved: returns what is dragged."; break;
-                        case ui::graph::Event::DragOver: help = "A drag over it: true if it would take it."; break;
-                        case ui::graph::Event::DragDropped: help = "Let go over it: true if it took it."; break;
-                        case ui::graph::Event::DragDone: help = "Its drag is over (event.value: taken)."; break;
+                        case graph::Event::DragDetected: help = "Pressed and moved: returns what is dragged."; break;
+                        case graph::Event::DragOver: help = "A drag over it: true if it would take it."; break;
+                        case graph::Event::DragDropped: help = "Let go over it: true if it took it."; break;
+                        case graph::Event::DragDone: help = "Its drag is over (event.value: taken)."; break;
                         default: help = "The mouse (these bubble up to the nearest parent that names a function)."; break;
                     }
-                    add(std::string(ui::graph::eventXmlName(event)), Events, Input::Handler, where, help);
+                    add(std::string(graph::eventXmlName(event)), Events, Input::Handler, where, help);
                 }
                 return all;
             }();
@@ -223,8 +225,8 @@ namespace ms::ui_editor {
                 if (word == "root" && root) return true;
                 if (word == "boxes" && isBox(kind)) return true;
                 if (word == "texts" && showsText(kind)) return true;
-                if (word == ui::graph::kindName(kind)) return true;
-                if (word.starts_with("in:") && parent && word.substr(3) == ui::graph::kindName(*parent)) return true;
+                if (word == graph::kindName(kind)) return true;
+                if (word.starts_with("in:") && parent && word.substr(3) == graph::kindName(*parent)) return true;
             }
             return false;
         }
@@ -245,12 +247,12 @@ namespace ms::ui_editor {
 
     std::vector<std::string> choicesFor(const Input input) {
         switch (input) {
-            case Input::Boolean: return ui::graph::valueNames(ValueType::Boolean);
-            case Input::Color: return ui::graph::valueNames(ValueType::Color);
-            case Input::Pos: return ui::graph::valueNames(ValueType::Pos);
-            case Input::Font: return ui::graph::valueNames(ValueType::Font);
-            case Input::Look: return ui::graph::valueNames(ValueType::Look);
-            case Input::BarStyle: return ui::graph::valueNames(ValueType::BarStyle);
+            case Input::Boolean: return graph::valueNames(ValueType::Boolean);
+            case Input::Color: return graph::valueNames(ValueType::Color);
+            case Input::Pos: return graph::valueNames(ValueType::Pos);
+            case Input::Font: return graph::valueNames(ValueType::Font);
+            case Input::Look: return graph::valueNames(ValueType::Look);
+            case Input::BarStyle: return graph::valueNames(ValueType::BarStyle);
             case Input::Number: return {"Infinity", "USE_PREF_SIZE"};
             default: return {};
         }
@@ -316,30 +318,30 @@ namespace ms::ui_editor {
         return "";
     }
 
-    std::string valueText(const ui::graph::Value& value, const ValueType type) {
+    std::string valueText(const graph::Value& value, const ValueType type) {
         if (std::holds_alternative<std::monostate>(value)) return {};
         if (const auto* amount = std::get_if<float>(&value)) return number(*amount);
         if (const auto* truth = std::get_if<bool>(&value)) return *truth ? "true" : "false";
-        if (const auto* insets = std::get_if<ui::graph::Insets>(&value)) {
+        if (const auto* insets = std::get_if<graph::Insets>(&value)) {
             const auto& i = *insets;
             if (i.top == i.right && i.right == i.bottom && i.bottom == i.left) return number(i.top);
             if (i.top == i.bottom && i.left == i.right) return number(i.top) + " " + number(i.right);
             return std::format("{} {} {} {}", number(i.top), number(i.right), number(i.bottom), number(i.left));
         }
         if (const auto* color = std::get_if<nk_color>(&value)) {
-            for (const auto& name : ui::graph::valueNames(ValueType::Color)) {
-                const auto named = ui::graph::parseColor(name);
+            for (const auto& name : graph::valueNames(ValueType::Color)) {
+                const auto named = graph::parseColor(name);
                 if (named && named->r == color->r && named->g == color->g && named->b == color->b && named->a == color->a) return name;
             }
             return color->a == 255 ? std::format("#{:02x}{:02x}{:02x}", color->r, color->g, color->b)
                                    : std::format("#{:02x}{:02x}{:02x}{:02x}", color->r, color->g, color->b, color->a);
         }
         // a position or a choice: the name that reads as it
-        for (const auto& name : ui::graph::valueNames(type)) {
-            const auto parsed = ui::graph::parseValue(type, name);
+        for (const auto& name : graph::valueNames(type)) {
+            const auto parsed = graph::parseValue(type, name);
             if (!parsed) continue;
-            if (const auto* pos = std::get_if<ui::graph::Pos>(&value); pos && std::holds_alternative<ui::graph::Pos>(*parsed) &&
-                                                                         std::get<ui::graph::Pos>(*parsed) == *pos) {
+            if (const auto* pos = std::get_if<graph::Pos>(&value); pos && std::holds_alternative<graph::Pos>(*parsed) &&
+                                                                         std::get<graph::Pos>(*parsed) == *pos) {
                 return name;
             }
             if (const auto* choice = std::get_if<int>(&value); choice && std::holds_alternative<int>(*parsed) && std::get<int>(*parsed) == *choice) {

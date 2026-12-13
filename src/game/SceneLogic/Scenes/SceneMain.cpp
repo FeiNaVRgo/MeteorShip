@@ -27,7 +27,7 @@
 #include "engine/Systems/Physics/CollisionSystem.h"
 #include "engine/Systems/Physics/MovementSystem.h"
 #include "engine/Systems/Spatial/SpatialIndexSystem.h"
-#include "engine/UI/Console.h"
+#include "ui/Console.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
@@ -40,8 +40,8 @@
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
-#include "game/UI/Graph/Model.h"
-#include "engine/nuklear_config.h"
+#include "ui/Graph/Model.h"
+#include "ui/Nuklear/nuklear_config.h"
 #include "game/Components/Abilities.h"
 #include "game/Components/Enemy.h"
 #include "game/Components/Health.h"
@@ -73,7 +73,8 @@
 #include "game/Systems/Spatial/ChunkSystem.h"
 #include "game/Systems/Spatial/CullingSystem.h"
 #include "game/Inventory/ItemInfo.h"
-#include "game/UI/Ui.h"
+#include "game/Screens/ItemLook.h"
+#include "game/Screens/Ui.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
@@ -756,7 +757,7 @@ namespace ms::scene_logic::scenes {
         return world->getECS().tryGetComponent<components::PickupReach>(player);
     }
 
-    ui::HullReading SceneMain::playerHull() const {
+    screens::HullReading SceneMain::playerHull() const {
         const auto* health = playerHealth();
         if (!health) return {};
         return {.current = health->current, .max = health->max, .dead = health->dead, .present = true};
@@ -963,7 +964,7 @@ namespace ms::scene_logic::scenes {
         state = State::GameOver;
         simulation.reset();
         engine::logging::info("Player ship destroyed: score {}, {} kills, survived {}, wave {}", stats.score, stats.kills,
-                              ui::formatTime(stats.timeSurvived), waves.getDirector().waveNumber());
+                              screens::formatTime(stats.timeSurvived), waves.getDirector().waveNumber());
         newBestScore = stats.score > bestScore;
         bestScore = std::max(bestScore, stats.score);
         if (lostTo.empty()) lostTo = lastHitBy.empty() ? std::string(saves::UnknownCause) : lastHitBy;
@@ -1117,7 +1118,7 @@ namespace ms::scene_logic::scenes {
             return text;
         }
 
-        // fills the view's model through a writer of raw sets (Graph/Model.h)
+        // fills the view's model through a writer of raw sets (ui/Graph/Model.h)
         template<typename Fill>
         void writeModel(const sol::table& model, Fill&& fill) {
             if (!model.valid()) return;
@@ -1151,14 +1152,14 @@ namespace ms::scene_logic::scenes {
             return std::nullopt;
         }
 
-        std::string_view kindName(const ui::draw::Kind kind) {
+        std::string_view kindName(const screens::ItemKind kind) {
             switch (kind) {
-                case ui::draw::Kind::Projectile: return "projectile";
-                case ui::draw::Kind::Modifier: return "modifier";
-                case ui::draw::Kind::Multicast: return "multicast";
-                case ui::draw::Kind::Trigger: return "trigger";
-                case ui::draw::Kind::Utility: return "utility";
-                case ui::draw::Kind::Turret: break;
+                case screens::ItemKind::Projectile: return "projectile";
+                case screens::ItemKind::Modifier: return "modifier";
+                case screens::ItemKind::Multicast: return "multicast";
+                case screens::ItemKind::Trigger: return "trigger";
+                case screens::ItemKind::Utility: return "utility";
+                case screens::ItemKind::Turret: break;
             }
             return "turret";
         }
@@ -1212,7 +1213,7 @@ namespace ms::scene_logic::scenes {
 
     void SceneMain::removeRunApi() { sol::state_view(game.getScripts().state())["run"] = sol::lua_nil; }
 
-    bool SceneMain::keepShown(ui::Ui& ui, ui::graph::Stage::ViewId& view, const std::string_view name, const bool wanted) {
+    bool SceneMain::keepShown(screens::Ui& ui, ui::graph::Stage::ViewId& view, const std::string_view name, const bool wanted) {
         if (wanted && view == 0) {
             view = ui.show(name);
         } else if (!wanted && view != 0) {
@@ -1222,10 +1223,10 @@ namespace ms::scene_logic::scenes {
         return view != 0;
     }
 
-    void SceneMain::drawPickupPrompt(ui::Ui& ui) {
+    void SceneMain::drawPickupPrompt(screens::Ui& ui) {
         const components::Pickup* pickup = nullptr;
         const engine::components::Transform* transform = nullptr;
-        if (state == State::Playing && !engine::ui::Console::isOpen()) {
+        if (state == State::Playing && !ui::Console::isOpen()) {
             if (const auto* reach = playerReach(); reach && reach->inReach) {
                 auto& ecs = world->getECS();
                 pickup = ecs.tryGetComponent<components::Pickup>(*reach->inReach);
@@ -1267,7 +1268,7 @@ namespace ms::scene_logic::scenes {
         });
     }
 
-    void SceneMain::writeShop(ui::Ui& ui, const ui::HullReading& hull) {
+    void SceneMain::writeShop(screens::Ui& ui, const screens::HullReading& hull) {
         writeModel(ui.model(shopView), [&](const ui::graph::TableWriter& out) {
             out.integer("wave", shopWave);
             out.integer("scrap", scrap);
@@ -1292,7 +1293,7 @@ namespace ms::scene_logic::scenes {
                 if (sold) blocked = "SOLD";
                 else if (!(spell ? inventory.hasFreeSpellSlot() : inventory.hasFreeTurretMount())) blocked = spell ? "NO SLOT" : "NO MOUNT";
                 else if (scrap < item.price) blocked = std::format("NEED {}", item.price);
-                const auto colors = ui::draw::colorsOf(ui::draw::kindOf(kind));
+                const auto colors = screens::colorsOf(screens::kindOf(kind));
                 const auto row = list.item(static_cast<int>(i) + 1);
                 row.integer("index", static_cast<long long>(i) + 1);
                 row.text("name", item.name);
@@ -1321,7 +1322,7 @@ namespace ms::scene_logic::scenes {
         if (!model.valid()) return;
         sol::state_view lua(model.lua_state());
         model["pilot_name"] = reportPilot;
-        model["file_number"] = ui::draw::fileNumber(pilotId);
+        model["file_number"] = screens::fileNumber(pilotId);
         if (reportPortrait.empty()) model["portrait"] = sol::lua_nil;
         else model["portrait"] = reportPortrait;
         auto numbers = lua.create_table();
@@ -1333,7 +1334,7 @@ namespace ms::scene_logic::scenes {
         model["lost_to"] = tallyTable(lua, reportLostTo);
     }
 
-    void SceneMain::writeLoadout(ui::Ui& ui) {
+    void SceneMain::writeLoadout(screens::Ui& ui) {
         using inventory::SlotAddress;
         using inventory::SlotCollection;
         if (inventory.getVersion() != kindsVersion) {
@@ -1349,7 +1350,7 @@ namespace ms::scene_logic::scenes {
             if (spell) {
                 auto found = spellKinds.find(spell);
                 if (found == spellKinds.end()) {
-                    found = spellKinds.emplace(spell, std::string(kindName(ui::draw::kindOf(inventory::describe(*spell).kind)))).first;
+                    found = spellKinds.emplace(spell, std::string(kindName(screens::kindOf(inventory::describe(*spell).kind)))).first;
                 }
                 slot.text("kind", found->second);
             } else {
@@ -1429,7 +1430,7 @@ namespace ms::scene_logic::scenes {
         });
     }
 
-    void SceneMain::drawUI(ui::Ui& ui) {
+    void SceneMain::drawUI(screens::Ui& ui) {
         const bool playing = state == State::Playing;
         const bool shopShown = shopOpen && playing;
         const auto hull = playerHull();

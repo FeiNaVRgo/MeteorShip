@@ -21,8 +21,9 @@
 #include "game/SceneLogic/Saves/Unlocks.h"
 #include "game/Scripting/Pilots.h"
 #include "game/Scripting/Unlocks.h"
-#include "game/UI/Ui.h"
-#include "game/UI/UiDraw.h"
+#include "game/Screens/Ui.h"
+#include "game/Screens/ItemLook.h"
+#include "ui/Draw.h"
 
 namespace ms::scripting {
     namespace {
@@ -39,7 +40,7 @@ namespace ms::scripting {
             table["id"] = card.pilot.id;
             table["name"] = card.pilot.name;
             table["description"] = card.pilot.description;
-            table["file_number"] = ui::draw::fileNumber(card.pilot.id);
+            table["file_number"] = screens::fileNumber(card.pilot.id);
             if (!card.portrait.empty()) table["portrait"] = card.portrait;
             if (!card.ship.empty()) table["ship"] = card.ship;
             table["ship_tint"] = hex(card.shipTint);

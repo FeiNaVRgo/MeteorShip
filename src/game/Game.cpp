@@ -5,7 +5,7 @@
 #include <filesystem>
 
 #include "engine/Platform/Steam.h"
-#include "engine/UI/Console.h"
+#include "ui/Console.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Math.h"
@@ -15,7 +15,7 @@
 #include "game/SceneLogic/Catalog.h"
 #include "game/SceneLogic/Scenes/SceneScreen.h"
 #include "game/Systems/Drawing/Actions.h"
-#include "game/UI/Ui.h"
+#include "game/Screens/Ui.h"
 
 // the game's Steam app id, from CMake (METEORSHIP_STEAM_APP_ID); 0 while developing
 #ifndef METEORSHIP_STEAM_APP_ID
@@ -67,7 +67,7 @@ namespace ms {
         // while the console is open, keys and clicks only go to it, so typing
         // doesn't steer the ship or pause the game
         bool consoleTakes(const sf::Event& event) {
-            return engine::ui::Console::isOpen() &&
+            return ui::Console::isOpen() &&
                    (event.is<sf::Event::KeyPressed>() || event.is<sf::Event::KeyReleased>() ||
                     event.is<sf::Event::TextEntered>() || event.is<sf::Event::MouseButtonPressed>() ||
                     event.is<sf::Event::MouseButtonReleased>());
@@ -82,7 +82,7 @@ namespace ms {
           mainWindow(windowMode(settings->window), "MeteorShip", sf::Style::Default, windowState(settings->window),
                      contextSettings),
           openGl(engine::graphics::loadOpenGl(mainWindow)),
-          ui(std::make_unique<ui::Ui>(mainWindow)),
+          ui(std::make_unique<screens::Ui>(mainWindow)),
           profiles(saveDirs.saves, saveDirs.backups),
           sceneManager(worldBox.getWorlds()),
           behaviorTrees(*this) {
@@ -198,7 +198,7 @@ namespace ms {
             return true;
         }
         if (key->code == sf::Keyboard::Key::F12 ||
-            (engine::ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
+            (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape)) {
             ui->toggleConsole();
             return true;
         }

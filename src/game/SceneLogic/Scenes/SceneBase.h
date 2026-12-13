@@ -11,14 +11,14 @@ namespace ms {
     class Game;
 }
 
-namespace ms::ui {
+namespace ms::screens {
     class Ui;
 }
 
 namespace ms::scene_logic::scenes {
     // A screen of the game with its own world. The scene manager calls init() when it
     // becomes current and destroy() when another one takes over. Its UI is drawn with the
-    // game's one ui::Ui (drawUI): the scene hands it what to show and gets back what was
+    // game's one screens::Ui (drawUI): the scene hands it what to show and gets back what was
     // pressed, which it carries out in its next update.
     class SceneBase {
         std::string name;
@@ -39,7 +39,7 @@ namespace ms::scene_logic::scenes {
         [[nodiscard]] const std::string& getName() const { return name; }
         [[nodiscard]] std::shared_ptr<engine::World> getWorld() const { return world; }
         // the scene's screens, every frame after its update
-        virtual void drawUI(ui::Ui&) {}
+        virtual void drawUI(screens::Ui&) {}
 
         virtual void init() {}
         virtual void destroy() {}

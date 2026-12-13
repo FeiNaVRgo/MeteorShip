@@ -8,7 +8,7 @@
 #include <string>
 
 #include "game/SceneLogic/Scenes/SceneBase.h"
-#include "game/UI/Graph/Stage.h"
+#include "ui/Graph/Stage.h"
 
 namespace ms::scene_logic::scenes {
     class SceneScreen : public SceneBase {

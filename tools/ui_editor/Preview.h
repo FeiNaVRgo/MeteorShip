@@ -1,9 +1,9 @@
 #ifndef METEORSHIP_UI_EDITOR_PREVIEW_H
 #define METEORSHIP_UI_EDITOR_PREVIEW_H
 
-// The view being edited, shown as the game shows it: the game's own stage (graph::Stage),
-// fonts and pictures (UiToolkit), stylesheet and the view's Lua controller, drawn by Nuklear
-// into a texture the editor's panels show.
+// The view being edited, shown as the game shows it: the ui library's stage (ui::graph::Stage)
+// with the game's look (ui::Look, assets/screens/look.json), stylesheet and the view's Lua
+// controller, drawn by Nuklear into a texture the editor's panels show.
 //
 // The controllers run in a Lua state of the preview's own. What they would ask of the game
 // (saves, pilots, run, settings, a scene change...) is answered by stand-ins:
@@ -28,10 +28,10 @@
 #include <SFML/System/Vector2.hpp>
 #include <sol/forward.hpp>
 
-#include "engine/UI/NuklearUi.h"
 #include "engine/Utility/AssetManager.h"
-#include "game/UI/Graph/Node.h"
-#include "game/UI/UiToolkit.h"
+#include "ui/Graph/Node.h"
+#include "ui/Look.h"
+#include "ui/Nuklear/NuklearUi.h"
 
 namespace sf {
     class RenderWindow;
@@ -96,8 +96,8 @@ namespace ms::ui_editor {
         struct Live;
 
         sf::RenderWindow& window;
-        ui::UiToolkit kit;
-        engine::ui::NuklearUi nuklear;
+        ui::Look look;
+        ui::NuklearUi nuklear;
         engine::utility::AssetManager assets;
         std::unique_ptr<Live> live;
 

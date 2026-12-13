@@ -3,7 +3,7 @@
 
 // Every attribute a view file can give a node (UI_SCREENS.md), as the UI editor's inspector
 // lists them: what kind of value each takes, which group it is shown in, and which kinds of
-// node it matters for. The properties come from the scene graph's own table (graph::info),
+// node it matters for. The properties come from the scene graph's own table (ui::graph::info),
 // so a property added there shows up here.
 
 #include <optional>
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include "game/UI/Graph/Node.h"
+#include "ui/Graph/Node.h"
 
 namespace ms::ui_editor {
     enum class Group { Identity, Content, Layout, Look, Behaviour, Events };

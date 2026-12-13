@@ -2,6 +2,7 @@
 // model's bindings, ui.controller, and the shipped views with their controllers.
 
 #include "TestFramework.h"
+#include "UiLook.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -20,11 +21,11 @@
 
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Utility/DataPath.h"
-#include "game/Scripting/UiRegistry.h"
-#include "game/UI/Graph/Css.h"
-#include "game/UI/Graph/Layout.h"
-#include "game/UI/Graph/Model.h"
-#include "game/UI/Graph/ViewFile.h"
+#include "ui/Lua/UiRegistry.h"
+#include "ui/Graph/Css.h"
+#include "ui/Graph/Layout.h"
+#include "ui/Graph/Model.h"
+#include "ui/Graph/ViewFile.h"
 
 using namespace ms;
 using namespace ms::ui::graph;
@@ -83,6 +84,7 @@ namespace {
 }
 
 TEST(ui_view_files_build_nodes) {
+    test::useGameLook();
     const auto root = view(R"(
         <StackPane fx:controller="menu" xmlns:fx="http://javafx.com/fxml">
           <VBox fx:id="panel" styleClass="panel wide" prefWidth="600" padding="8 16" spacing="4" alignment="TOP_CENTER">
@@ -130,6 +132,7 @@ TEST(ui_view_files_build_nodes) {
 }
 
 TEST(ui_view_files_refuse_what_they_cant_build) {
+    test::useGameLook();
     CHECK(refused("<VBox><Buton/></VBox>", "line 1: <Buton> is not a kind of node"));
     CHECK(refused("<VBox><Label><Label/></Label></VBox>", "<Label> can't hold other nodes"));
     CHECK(refused("<VBox prefWidth='wide'/>", "can't be read"));
@@ -150,6 +153,7 @@ TEST(ui_view_files_refuse_what_they_cant_build) {
 }
 
 TEST(ui_stylesheets_match_by_specificity_and_state) {
+    test::useGameLook();
     std::vector<std::string> warnings;
     const auto sheet = parseStylesheet(R"(
         /* comments are left out */
@@ -193,6 +197,7 @@ TEST(ui_stylesheets_match_by_specificity_and_state) {
 }
 
 TEST(ui_panes_lay_out_like_javafx) {
+    test::useGameLook();
     FakeToolkit toolkit;
     auto root = view(R"(
         <StackPane>
@@ -226,6 +231,7 @@ TEST(ui_panes_lay_out_like_javafx) {
 }
 
 TEST(ui_repeats_and_styles_follow_the_model) {
+    test::useGameLook();
     sol::state lua;
     lua.open_libraries(sol::lib::base);
     lua.script(R"(model = { rows = { { name = "A" }, { name = "B" } }, title = "T", hidden = false })");
@@ -250,6 +256,7 @@ TEST(ui_repeats_and_styles_follow_the_model) {
 }
 
 TEST(ui_model_reads_and_writes_raw_tables) {
+    test::useGameLook();
     sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::math);
     lua.script(R"(data = { name = "Vex", count = 80, part = 0.25, whole = 80.0, off = false, list = { "CPU", 3 } })");
@@ -284,10 +291,53 @@ TEST(ui_model_reads_and_writes_raw_tables) {
     lua_settop(state, top - 1);
 }
 
+TEST(ui_look_files_give_fonts_colours_and_roles) {
+    const auto look = ui::parseLook(R"({
+        "_comment": "a test look",
+        "fonts": { "body": { "file": "a.ttf", "size": 18, "cap": 9 }, "mono": { "size": 13 } },
+        "glyphs": ["0020-007E", "2212"],
+        "colors": { "sky": "#102030", "glow": "#ffffff80" },
+        "roles": { "accent": "glow", "text": "#e0e0e0" },
+        "dither": "sky"
+    })", "test");
+    const auto& body = look.fonts[static_cast<std::size_t>(FontId::Body)];
+    CHECK(body.file == "a.ttf" && body.size == 18.f && body.cap == 9.f);
+    // a font left out is body's; mono has no file (Nuklear's own)
+    CHECK(look.fonts[static_cast<std::size_t>(FontId::Title)].file == "a.ttf");
+    CHECK(look.fonts[static_cast<std::size_t>(FontId::Mono)].file.empty());
+    CHECK((look.glyphs == std::vector<nk_rune>{0x20, 0x7E, 0x2212, 0x2212, 0}));
+    const auto sky = look.theme.find("SKY");
+    CHECK(sky && sky->r == 0x10 && sky->g == 0x20 && sky->b == 0x30 && sky->a == 255);
+    CHECK(look.theme.accent.a == 0x80 && look.theme.text.r == 0xe0);
+    CHECK(look.dither.b == 0x30);
+}
+
+TEST(ui_look_files_refuse_what_they_dont_know) {
+    const auto refuses = [](const char* json, const std::string_view part) {
+        try {
+            (void)ui::parseLook(json, "test");
+        } catch (const std::exception& error) {
+            if (std::string_view(error.what()).find(part) != std::string_view::npos) return true;
+            std::printf("  refused for: %s\n", error.what());
+        }
+        return false;
+    };
+    CHECK(refuses(R"({ "roles": { "acent": "#ffffff" } })", "no role 'acent'"));
+    CHECK(refuses(R"({ "fonts": { "heading": { "size": 20 } } })", "no font 'heading'"));
+    CHECK(refuses(R"({ "fonts": { "body": { "file": "a.ttf", "sise": 20 } } })", "no 'sise'"));
+    CHECK(refuses(R"({ "colors": { "sky": "blue" } })", "colors.sky"));
+    CHECK(refuses(R"({ "roles": { "text": "nothing-named-so" } })", "roles.text"));
+    CHECK(refuses(R"({ "glyphs": ["00FF-0020"] })", "ends before it starts"));
+    CHECK(refuses(R"({ "colour": {} })", "no 'colour'"));
+    // the shipped look reads cleanly and names every colour the views use
+    CHECK(ui::readLook().theme.find("panel-fill").has_value());
+}
+
 TEST(ui_controller_accepts_only_what_it_can_use) {
+    test::useGameLook();
     sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::table);
-    scripting::installUiRegistry(lua);
+    ui::installUiRegistry(lua);
     const auto defines = [&](const std::string& code) { return lua.safe_script(code, sol::script_pass_on_error).valid(); };
     CHECK(defines("ui.controller('menu', { initialize = function(self) end, play = function(self, event) end, ROWS = 3 })"));
     CHECK(!defines("ui.controller('bad name', {})"));
@@ -296,11 +346,12 @@ TEST(ui_controller_accepts_only_what_it_can_use) {
     CHECK(!defines("ui.controller('x', { model = {} })"));
     CHECK(!defines("ui.controller('x', { 'unnamed' })"));
     CHECK(lua["ui"]["controllers"]["menu"].valid() && !lua["ui"]["controllers"]["x"].valid());
-    scripting::installUiRegistry(lua);
+    ui::installUiRegistry(lua);
     CHECK(lua["ui"]["controllers"]["menu"].valid());
 }
 
 TEST(ui_shipped_views_read_cleanly_and_match_their_controllers) {
+    test::useGameLook();
     const auto folder = engine::utility::dataPath("assets/screens");
     std::vector<std::string> warnings;
     (void)parseStylesheet(fileText(folder / "style.css"), warnings);
@@ -308,7 +359,7 @@ TEST(ui_shipped_views_read_cleanly_and_match_their_controllers) {
     CHECK(warnings.empty());
 
     engine::scripting::ScriptManager scripts;
-    scripting::installUiRegistry(scripts.state());
+    ui::installUiRegistry(scripts.state());
     int views = 0;
     for (const auto& entry : std::filesystem::directory_iterator(folder)) {
         if (entry.path().extension() != ".xml") continue;

@@ -15,8 +15,8 @@
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Queries.h"
 #include "game/Systems/Targeting.h"
-#include "engine/UI/Console.h"
-#include "engine/UI/PointerCapture.h"
+#include "ui/Console.h"
+#include "ui/PointerCapture.h"
 #include "engine/Utility/Math.h"
 
 namespace ms::systems {
@@ -63,7 +63,7 @@ namespace ms::systems {
     }
 
     bool TurretSystem::isFiring() {
-        const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !engine::ui::Console::isOpen();
+        const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !ui::Console::isOpen();
         const auto mouse = sf::Vector2f(sf::Mouse::getPosition(getWorld().getMainWindow()));
         // a click that started on the UI doesn't fire until the button is let go
         if (mouseDown && pointerCapture.capturesPointer(mouse)) suppressFiringUntilRelease = true;

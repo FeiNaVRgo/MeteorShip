@@ -23,21 +23,27 @@ find_package(unofficial-nuklear CONFIG REQUIRED)
 find_package(behaviortree_cpp CONFIG REQUIRED)
 find_package(unofficial-lua CONFIG REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
-# the UI's view files (assets/screens/*.xml); BehaviorTree.CPP brings it along already
+# the UI's view files (assets/screens/*.xml, src/ui); BehaviorTree.CPP brings it along already
 find_package(tinyxml2 CONFIG REQUIRED)
 
 # ---- Sources ----
 # src/engine: what any game built on this engine could use: the ECS, rendering, physics,
-#             chunks and spatial index, audio, the Lua runtime and sf.* bindings, the UI kit.
-#             Namespace ms::engine. It never uses anything from src/game.
+#             chunks and spatial index, audio, the Lua runtime and sf.* bindings.
+#             Namespace ms::engine. It uses nothing from src/ui or src/game.
+# src/ui:     the UI library: views (XML + a stylesheet + Lua controllers) in a scene graph,
+#             drawn with Nuklear in the look a look file gives (UI_SCREENS.md), and the F12
+#             console. Namespace ms::ui. It uses the engine, never src/game.
 # src/game:   MeteorShip itself: its components and systems, content, inventory, scenes,
-#             the Game class and the Lua API that scripts use. Namespace ms; it names engine
-#             things as engine::... (engine::World, engine::ecs::Entity).
-# Includes start at src/ and say which side they come from: "engine/ECS/World.h",
-# "game/Inventory/Spell.h". The check_engine_includes target stops the build when an
-# engine file includes anything from src/game.
+#             screens, the Game class and the Lua API that scripts use. Namespace ms; it names
+#             the others as engine::... and ui::... (engine::World, ui::graph::Stage).
+# Includes start at src/ and say which part they come from: "engine/ECS/World.h",
+# "ui/Graph/Stage.h", "game/Inventory/Spell.h". The check_*_includes targets stop the build
+# when a part includes one it must not (engine <- ui <- game; the UI editor uses engine and
+# ui only), so each stays usable without the ones above it.
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.cpp")
 file(GLOB_RECURSE ENGINE_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/engine/*.h")
+file(GLOB_RECURSE UI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/ui/*.cpp")
+file(GLOB_RECURSE UI_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/ui/*.h")
 file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.cpp")
 file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/*.h")
 # The Lua binding files are the heaviest to compile (up to ~2.8 GB of RAM each); a parallel
@@ -47,6 +53,7 @@ file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/
 set(METEORSHIP_LUA_BINDING_JOBS 2 CACHE STRING "How many Lua binding files may compile at once (Ninja)")
 file(GLOB_RECURSE LUA_BINDING_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_LIST_DIR}/src/engine/LuaBindings/*.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/ui/Lua/*.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/src/game/LuaBindings/*.cpp")
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.2)
     set_property(GLOBAL APPEND PROPERTY JOB_POOLS lua_bindings=${METEORSHIP_LUA_BINDING_JOBS})
@@ -61,16 +68,17 @@ endif()
 # second: a fight with 20 enemies took 7.3 ms a frame with -Og against 10.3 ms without
 # (debug build, 2026-12-09). -Og stays debuggable and compiles no slower than -O0.
 # The UI's scene graph (UI_SCREENS.md) joins them: it binds, lays out and draws every frame,
-# and so do the drawing pieces under it and Nuklear itself (its vertex conversion was the UI's
-# biggest cost in a Debug build).
+# and so do the drawing pieces under it, the game's HUD readings and Nuklear itself (its
+# vertex conversion was the UI's biggest cost in a Debug build).
 option(METEORSHIP_OPTIMIZE_LUA_GLUE "Compile the Lua binding files with -Og in Debug builds" ON)
 if(METEORSHIP_OPTIMIZE_LUA_GLUE)
     set_property(SOURCE ${LUA_BINDING_SOURCES} "${CMAKE_CURRENT_LIST_DIR}/src/game/BTNodes/LuaBehaviorNode.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Stage.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Model.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Layout.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Paint.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Css.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Node.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiHudData.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiDraw.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/engine/nuklear_impl.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Stage.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Model.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Layout.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Paint.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Css.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Node.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Theme.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Draw.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Screens/UiHudData.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/ui/Nuklear/nuklear_impl.cpp"
             APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-Og>")
 endif()
 
@@ -78,18 +86,24 @@ endif()
 set(DATA_PATH_SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Utility/DataPath.cpp")
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/Utility/DataPath\\.cpp$")
 
-# A static library (libMeteorShipEngine.a): compiled once, and each executable that links
-# it (the game, the unit tests) takes only the engine objects it uses.
+# Each check runs on every build (it only reads the files) and fails the build when the part
+# includes one it must not.
+function(meteorship_check_includes target folder forbidden)
+    add_custom_target(${target}
+            COMMAND ${CMAKE_COMMAND} "-DLAYER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/${folder}" "-DLAYER_NAME=${folder}"
+                    "-DFORBIDDEN=${forbidden}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckLayerIncludes.cmake"
+            VERBATIM)
+endfunction()
+
+# Static libraries (libMeteorShipEngine.a, libMeteorShipUi.a): compiled once, and each
+# executable that links them (the game, the unit tests, the UI editor) takes only the objects
+# it uses. Static on purpose: every third-party library is linked statically (vcpkg's
+# x64-linux), and a shared library would carry its own copy of Lua, SFML and glad next to
+# the game's.
 add_library(MeteorShipEngine STATIC ${ENGINE_INCLUDE} ${ENGINE_SOURCES})
 target_include_directories(MeteorShipEngine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(MeteorShipEngine PUBLIC -freflection)
-
-# Runs on every build (it only reads the engine's files) and fails it when engine code
-# includes game code, so the engine stays usable without src/game.
-add_custom_target(check_engine_includes
-        COMMAND ${CMAKE_COMMAND} "-DENGINE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src/engine"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckEngineIncludes.cmake"
-        VERBATIM)
+meteorship_check_includes(check_engine_includes src/engine "game,ui")
 add_dependencies(MeteorShipEngine check_engine_includes)
 
 target_compile_definitions(MeteorShipEngine PUBLIC
@@ -102,11 +116,9 @@ target_link_libraries(MeteorShipEngine PUBLIC
         SFML::Network SFML::Graphics SFML::Window SFML::Audio SFML::System
         Boost::json
         Boost::signals2
-        nuklear
         BT::behaviortree_cpp
         unofficial::lua::lua
         sol2::sol2
-        tinyxml2::tinyxml2
         # dlopen, for the Steamworks library (engine/Platform/Steam.cpp)
         ${CMAKE_DL_LIBS}
 )
@@ -118,23 +130,11 @@ else()
     message(STATUS "OpenCL not found: collision detection will run on the CPU only")
 endif()
 
-# The UI's views (UI_SCREENS.md): the scene graph, its look and fonts, and the ui.* Lua that
-# controllers use. A library of its own, so the game, the tests and the UI editor share it.
-set(VIEW_SOURCES
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Css.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Graphics.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Layout.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Model.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Node.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Paint.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/Stage.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/Graph/ViewFile.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiDraw.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/UI/UiToolkit.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/src/game/LuaBindings/lua_ui_bindings.cpp")
-list(REMOVE_ITEM GAME_SOURCES ${VIEW_SOURCES})
-add_library(MeteorShipViews STATIC ${VIEW_SOURCES})
-target_link_libraries(MeteorShipViews PUBLIC MeteorShipEngine)
+# The UI library (src/ui, UI_SCREENS.md): the game, the tests and the UI editor share it.
+add_library(MeteorShipUi STATIC ${UI_INCLUDE} ${UI_SOURCES})
+target_link_libraries(MeteorShipUi PUBLIC MeteorShipEngine nuklear tinyxml2::tinyxml2)
+meteorship_check_includes(check_ui_includes src/ui "game")
+add_dependencies(MeteorShipUi check_ui_includes)
 
 add_executable(${PROJECT_NAME}
         "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
@@ -142,7 +142,7 @@ add_executable(${PROJECT_NAME}
         ${GAME_SOURCES}
         "${DATA_PATH_SOURCE}"
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipViews MeteorShipEngine)
+target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipUi MeteorShipEngine)
 
 # Steam (engine/Platform/Steam.h, STEAM.md): nothing of it is needed to build. The game's
 # app id goes into the two files that start Steam only, so changing it rebuilds just them.
@@ -184,7 +184,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/Attributes.cpp"
             "${DATA_PATH_SOURCE}"
     )
-    target_link_libraries(MeteorShipTests PRIVATE MeteorShipViews MeteorShipEngine)
+    target_link_libraries(MeteorShipTests PRIVATE MeteorShipUi MeteorShipEngine)
     target_include_directories(MeteorShipTests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/tools")
     # the tests read the OpenCL kernel straight from the source folder
     target_compile_definitions(MeteorShipTests PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -202,7 +202,8 @@ endif()
 
 # ---- The UI editor (tools/ui_editor, UI_SCREENS.md): views edited with a live preview ----
 # A tool for making the game, not part of it: it reads and writes the source folder's view
-# files. Its own panels are Dear ImGui; the preview is the game's own stage, fonts and Lua.
+# files. Its own panels are Dear ImGui; the preview is the ui library's stage, in the look and
+# with the Lua controllers of the game's data folder. It uses engine and ui, never src/game.
 option(METEORSHIP_BUILD_UI_EDITOR "Build the UI editor (MeteorShipUiEditor)" ON)
 if(METEORSHIP_BUILD_UI_EDITOR)
     find_package(imgui CONFIG REQUIRED)
@@ -210,7 +211,9 @@ if(METEORSHIP_BUILD_UI_EDITOR)
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/*.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/*.h")
     add_executable(MeteorShipUiEditor ${UI_EDITOR_SOURCES} "${DATA_PATH_SOURCE}")
-    target_link_libraries(MeteorShipUiEditor PRIVATE MeteorShipViews MeteorShipEngine imgui::imgui)
+    target_link_libraries(MeteorShipUiEditor PRIVATE MeteorShipUi MeteorShipEngine imgui::imgui)
+    meteorship_check_includes(check_ui_editor_includes tools/ui_editor "game")
+    add_dependencies(MeteorShipUiEditor check_ui_editor_includes)
     target_include_directories(MeteorShipUiEditor PRIVATE "${CMAKE_CURRENT_LIST_DIR}/tools")
     # always the source folder: the files it edits are the ones in git
     target_compile_definitions(MeteorShipUiEditor PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

@@ -14,7 +14,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
-#include "game/UI/Graph/Node.h"
+#include "ui/Graph/Node.h"
 #include "ui_editor/Attributes.h"
 #include "ui_editor/Preview.h"
 #include "ui_editor/ViewDocument.h"

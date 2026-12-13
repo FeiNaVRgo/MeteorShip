@@ -19,7 +19,7 @@ namespace ms::inventory {
     class Turret;
 }
 
-namespace ms::engine::ui {
+namespace ms::ui {
     class PointerCapture;
 }
 namespace ms::systems {
@@ -36,7 +36,7 @@ namespace ms::systems {
         };
 
         inventory::Inventory& inventory;
-        engine::ui::PointerCapture& pointerCapture;
+        ui::PointerCapture& pointerCapture;
         bool suppressFiringUntilRelease = false;
         std::vector<std::optional<engine::ecs::Entity>> turretEntities;
         // the inventory version the turret sprites were last copied from (M9)
@@ -63,7 +63,7 @@ namespace ms::systems {
                                                            sf::Vector2f mountPosition, sf::Vector2f mouseTarget) const;
 
     public:
-        TurretSystem(inventory::Inventory& inventory, engine::ui::PointerCapture& ui) : inventory(inventory), pointerCapture(ui) {}
+        TurretSystem(inventory::Inventory& inventory, ui::PointerCapture& ui) : inventory(inventory), pointerCapture(ui) {}
 
         void update(float elapsedTime) override;
         void reset() override;

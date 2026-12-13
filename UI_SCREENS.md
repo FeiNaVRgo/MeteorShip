@@ -12,6 +12,11 @@ The game's UI works like JavaFX. Each screen is a **view**:
 No screen draws anything itself. The game turns the view file into a scene graph once, then lays
 it out, styles it and draws it every frame.
 
+All of this is the UI library, `src/ui` (namespace `ms::ui`): the scene graph (`src/ui/Graph`),
+the `ui.*` Lua that controllers use (`src/ui/Lua`), Nuklear, which draws it, and the F12
+console. It knows nothing of MeteorShip: the game's fonts and colours are data, the look file
+`assets/screens/look.json` (see The look). The game and the UI editor both use the library.
+
 Views so far:
 
 | View | What it is |
@@ -37,8 +42,8 @@ Parts that views include (`<Include source="...">`): `pilot_portrait`, `pilot_sh
 `pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection) and
 `item_card`.
 
-Every screen is a view. Only the F12 console is still drawn in C++ (`src/engine/UI/Console`): it is
-an engine tool, there before any view file can be read.
+Every screen is a view. Only the F12 console is still drawn in C++ (`src/ui/Console`): it is
+a tool of the UI library, there before any view file can be read.
 
 **Live editing:**
 - Saving a view file or the stylesheet shows the change in the running game within half a
@@ -150,7 +155,7 @@ A value set in the view file, by a binding or from Lua beats the stylesheet.
 | `tint`, `imageScale`, `imageBottom` | `-ms-tint`... | An image's colour, its largest scale, and whether it stands on its box's bottom. |
 | `clip` | `-ms-clip` | What is in it is cut at its edges. |
 
-Colours are the palette's names, written in kebab case:
+Colours are the names the look file gives them (The look), written in kebab case:
 - `cyan`, `cyan-mid`, `cyan-deep`
 - `text`, `text-dim`, `label`
 - `panel-fill`, `panel-border`, `slot-fill`, `rule`
@@ -159,7 +164,7 @@ Colours are the palette's names, written in kebab case:
 - an item kind's colours: `projectile`, `modifier`, `multicast`, `trigger`, `utility`, `turret`,
   and the same with `-fill` (`projectile-fill`)
 
-`src/game/UI/UiDraw.h` has the full palette. You can also write `#rrggbb` or `#rrggbbaa`.
+`assets/screens/look.json` has the full list. You can also write `#rrggbb` or `#rrggbbaa`.
 
 ### Bindings
 
@@ -287,8 +292,8 @@ fifth argument: `draw_kind = function(self, g, w, h, card)`.
 | `g:sprite(image, x, y, w, h, tint [, most [, bottom]])` | A picture (its number or a sprite's name) as big as fits at a whole-number scale, no bigger than `most`, standing on the box's bottom if `bottom`. |
 | `g:push_clip(x, y, w, h)` / `g:pop_clip(old)` | Cuts what follows to a box; `push_clip` returns what `pop_clip` puts back. |
 
-Colours are a palette name, `#rrggbbaa`, or a number `0xRRGGBBAA`, which is cheapest. To make
-numbers: `ui.color("cyan")`, `ui.rgba(r, g, b [, a])`, `ui.scale(color, by)` (brighter or
+Colours are a name from the look file, `#rrggbbaa`, or a number `0xRRGGBBAA`, which is
+cheapest. To make numbers: `ui.color("cyan")`, `ui.rgba(r, g, b [, a])`, `ui.scale(color, by)` (brighter or
 darker), `ui.fade(color, by)` (alpha). `ui.hash(n)` is the same well-mixed number for the same
 `n` every time: noise that doesn't flicker.
 
@@ -321,6 +326,35 @@ Every control has its kind's class, as in JavaFX: `.button`, `.label`, `.check-b
 **Precedence:** the more specific rule wins (ids, then classes and pseudo-classes, then kinds),
 then the later one. A node's `style="..."` beats the stylesheet, and a value set in the view
 file, by a binding or from Lua beats that.
+
+## The look
+
+`assets/screens/look.json` is the UI's look: the fonts and colours views are drawn in. The game
+and the UI editor read it when they start, so a change shows after a restart.
+
+- **`fonts`:** a font for each font name views use (`body`, `small`, `label`, `label-bold`,
+  `number`, `number-large`, `title`, `mono`). Each has its `file`, its `size` as Nuklear counts
+  it, and its `cap`, how tall a capital is in pixels (text is centred on it). A font without a
+  file is Nuklear's own, which is monospaced. A name left out gets `body`'s font.
+- **`glyphs`:** the letters baked into the fonts, as hex codes and ranges (`"0020-00FF"`).
+- **`colors`:** the names views, the stylesheet and Lua may use, each `#rrggbb` or `#rrggbbaa`.
+- **`roles`:** what a node is drawn in when nothing gives it a colour. Each is a colour's name or
+  `#rrggbb`:
+  - `text`, and `text-dim` for tooltips;
+  - `halo`, around text with `halo`;
+  - `accent`, `accent-mid`, `accent-deep`: checks, handles, lit bars, the caret, the row under
+    the mouse;
+  - `border`;
+  - `panel`, behind lists and tooltips, and `field`, inside a check box;
+  - `off`, the unlit part of a bar;
+  - `empty`, a canvas's dashed lines;
+  - `ink` (text on the accent) and `rule` (thin lines), for the console.
+- **`dither`:** the colour of the glass look's checkerboard.
+
+C++ asks the look for a colour by name (`look.color("warn")`). An item kind's colours are
+`projectile` and `projectile-fill` and the like (`src/game/Screens/ItemLook`).
+
+If the file can't be read, the log says why and the UI is drawn plain: Nuklear's font, greys.
 
 ## The HUD's readings
 
@@ -434,8 +468,8 @@ started in.
   control), or drag it into the tree. Drag a node in the tree to move it: onto the top or bottom
   of a row puts it before or after that node, onto its middle puts it inside. Right-click a node
   for more: add, wrap in a pane, change its kind, copy, paste, duplicate, delete.
-- **Middle:** the view, as the game draws it: the game's stage, fonts, pictures, stylesheet
-  and the view's own controller. **Select** mode: a click picks the node under the mouse; the
+- **Middle:** the view, as the game draws it: the ui library's stage, the look file's fonts and
+  colours, the game's pictures and stylesheet, and the view's own controller. **Select** mode: a click picks the node under the mouse; the
   selected node has an orange box (every copy of it, inside a `Repeat`), the node under the
   mouse a cyan one. **Use** mode: clicks, drags, the wheel and keys go to the view, as in the
   game. The size box is the game window's size the view is laid out for (Fit or a zoom only

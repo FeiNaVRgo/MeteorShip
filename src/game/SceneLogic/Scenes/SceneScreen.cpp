@@ -3,7 +3,7 @@
 #include <utility>
 
 #include "game/Game.h"
-#include "game/UI/Ui.h"
+#include "game/Screens/Ui.h"
 
 namespace ms::scene_logic::scenes {
     SceneScreen::SceneScreen(Game& game, std::string name) : SceneBase(game, std::move(name)) {}

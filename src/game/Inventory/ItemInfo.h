@@ -3,7 +3,7 @@
 
 // What an item's card says (hovering a slot in the inventory, or standing next to one
 // lying in space): its name, what kind of thing it is, a line about it, and every stat
-// it sets, as text. Only the words and numbers; ui::ItemCard lays them out.
+// it sets, as text. Only the words and numbers; screens::ItemCard lays them out.
 
 #include <string>
 #include <vector>

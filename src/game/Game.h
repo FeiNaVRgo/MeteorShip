@@ -32,7 +32,7 @@ namespace ms::scene_logic {
     class Catalog;
 }
 
-namespace ms::ui {
+namespace ms::screens {
     class Ui;
 }
 
@@ -64,7 +64,7 @@ namespace ms {
         engine::graphics::OpenGlInfo openGl;
         // everything on screen that isn't the world: menus, HUD, console (made after
         // OpenGL is loaded, gone before the window closes)
-        std::unique_ptr<ui::Ui> ui;
+        std::unique_ptr<screens::Ui> ui;
         engine::EventBus events;
         engine::utility::AssetManager assetManager;
         // owns render textures, so it must go before the window closes (declared after it)
@@ -118,7 +118,7 @@ namespace ms {
 
         sf::RenderWindow& getMainWindow() { return mainWindow; }
         // the one UI: scenes draw their screens with it
-        ui::Ui& getUi() { return *ui; }
+        screens::Ui& getUi() { return *ui; }
         scene_logic::SceneManager& getSceneManager() { return sceneManager; }
         scene_logic::RunSetup& getRunSetup() { return runSetup; }
         scene_logic::saves::Profiles& getProfiles() { return profiles; }

@@ -10,7 +10,7 @@
 
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
-#include "engine/UI/Console.h"
+#include "ui/Console.h"
 #include "game/Components/Abilities.h"
 #include "game/Systems/Drawing/Actions.h"
 #include "game/Systems/Queries.h"
@@ -35,7 +35,7 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& ecs = world.getECS();
             // SFML reads the keyboard whichever window has it, so typing elsewhere would count
-            const bool typing = engine::ui::Console::isOpen() || !world.getMainWindow().hasFocus();
+            const bool typing = ui::Console::isOpen() || !world.getMainWindow().hasFocus();
             // collected first: uses run Lua, which may add entities while the view walks
             calls.clear();
             ecs.view<components::Abilities>().each([&](const engine::ecs::Entity ship, components::Abilities& abilities) {

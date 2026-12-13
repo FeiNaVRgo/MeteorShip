@@ -11,16 +11,17 @@
 #include <sol/sol.hpp>
 
 #include "engine/Scripting/ScriptManager.h"
-#include "engine/UI/Nk.h"
+#include "ui/Nuklear/Nk.h"
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
-#include "game/LuaBindings/lua_ui_bindings.h"
-#include "game/Scripting/UiRegistry.h"
-#include "game/UI/Graph/Stage.h"
-#include "game/UI/Graph/ViewFile.h"
-#include "game/UI/UiDraw.h"
+#include "ui/Lua/lua_ui_bindings.h"
+#include "ui/Lua/UiRegistry.h"
+#include "ui/Graph/Stage.h"
+#include "ui/Graph/ViewFile.h"
 
 namespace ms::ui_editor {
+    namespace graph = ui::graph;
+
     namespace {
         constexpr const char* ControllerFolder = "scripts/lua/ui";
         constexpr const char* SampleFolder = "tools/ui_editor/samples";
@@ -65,21 +66,21 @@ namespace ms::ui_editor {
 
     struct Preview::Live {
         struct Shown {
-            ui::graph::Stage::ViewId id = 0;
+            graph::Stage::ViewId id = 0;
             std::string name;
             sol::protected_function update; // its sample's, as the scene writes its model every frame
         };
         // declared first, so it closes last
         std::unique_ptr<engine::scripting::ScriptManager> scripts;
-        std::unique_ptr<ui::graph::Stage> stage;
+        std::unique_ptr<graph::Stage> stage;
         std::vector<Shown> shown; // under it, then the view itself
     };
 
     Preview::Preview(sf::RenderWindow& target)
-        : window(target), nuklear(target, [this](nk_font_atlas& atlas) { kit.addFonts(atlas); }) {
-        kit.fontsBaked();
-        if (const auto* body = kit.font(ui::graph::FontId::Body).handle) nk_style_set_font(nuklear.context(), body);
-        // the layer the views are drawn in draws nothing itself (as ui::Ui's)
+        : window(target), nuklear(target, [this](nk_font_atlas& atlas) { look.addFonts(atlas); }) {
+        look.fontsBaked();
+        if (const auto* body = look.font(graph::FontId::Body).handle) nk_style_set_font(nuklear.context(), body);
+        // the layer the views are drawn in draws nothing itself (as the game's)
         auto& layer = nuklear.context()->style.window;
         layer.fixed_background = nk_style_item_color(ui::draw::Clear);
         layer.background = ui::draw::Clear;
@@ -88,7 +89,7 @@ namespace ms::ui_editor {
         // hard edges: the look is pixel art
         nuklear.setAntiAliasing(false);
         assets.loadAssets();
-        kit.setPictures([this](const std::string_view sprite) { return assets.findSprite(sprite); });
+        look.setPictures([this](const std::string_view sprite) { return assets.findSprite(sprite); });
         makeLua();
         scriptsWritten = newestScript();
     }
@@ -108,15 +109,15 @@ namespace ms::ui_editor {
         live = std::make_unique<Live>();
         live->scripts = std::make_unique<engine::scripting::ScriptManager>();
         auto& lua = live->scripts->state();
-        scripting::lua_ui_bind(lua);
-        scripting::installUiRegistry(lua);
+        ui::lua_ui_bind(lua);
+        ui::installUiRegistry(lua);
         // what the stand-ins have to say
         sol::table editor = lua.create_named_table("editor");
         editor.set_function("note", [this](const std::string& words) {
             noted.push_back(words);
             if (noted.size() > MostNotes) noted.erase(noted.begin());
         });
-        live->stage = std::make_unique<ui::graph::Stage>(kit);
+        live->stage = std::make_unique<graph::Stage>(look);
         live->stage->setLua(lua);
         // the stand-ins first: a controller may look a global up as it is read
         (void)runFile(lua, std::string(SampleFolder) + "/stubs.lua");
@@ -189,14 +190,14 @@ namespace ms::ui_editor {
         name = view;
         viewText = std::move(text);
         controller = view;
-        if (auto parsed = ui::graph::parseView(viewText, view)) controller = parsed->controller;
+        if (auto parsed = graph::parseView(viewText, view)) controller = parsed->controller;
         noted.clear();
         showAll();
     }
 
     void Preview::setText(std::string text) {
         viewText = std::move(text);
-        if (auto parsed = ui::graph::parseView(viewText, name)) controller = parsed->controller;
+        if (auto parsed = graph::parseView(viewText, name)) controller = parsed->controller;
         // its views are made anew from it at the next pulse
         if (live) live->stage->useText(name, viewText);
     }
@@ -237,7 +238,7 @@ namespace ms::ui_editor {
 
     // ---- what is shown ----
 
-    const ui::graph::Node* Preview::root() const {
+    const graph::Node* Preview::root() const {
         if (!live || live->shown.empty()) return nullptr;
         return live->stage->root(live->shown.back().id);
     }
@@ -293,7 +294,7 @@ namespace ms::ui_editor {
         if (!live || textureSize.x == 0) return;
         auto& stage = *live->stage;
         const sf::Vector2f area(static_cast<float>(textureSize.x), static_cast<float>(textureSize.y));
-        kit.animate(seconds);
+        look.animate(seconds);
         // included views and the stylesheet saved since
         stage.poll(seconds);
         // the handlers the mouse asked for, then the models as a scene would write them
@@ -323,8 +324,8 @@ namespace ms::ui_editor {
         glBindFramebuffer(GL_FRAMEBUFFER, frameBuffer);
         glViewport(0, 0, static_cast<GLsizei>(textureSize.x), static_cast<GLsizei>(textureSize.y));
         glDisable(GL_SCISSOR_TEST);
-        // the game's sky is near this behind its menus
-        const auto back = ui::draw::Background;
+        // the game's sky is near its look's "background" behind its menus
+        const auto back = look.theme().find("background").value_or(nk_color{0, 0, 0, 255});
         glClearColor(static_cast<float>(back.r) / 255.f, static_cast<float>(back.g) / 255.f, static_cast<float>(back.b) / 255.f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT);
         nuklear.render(textureSize.x, textureSize.y);

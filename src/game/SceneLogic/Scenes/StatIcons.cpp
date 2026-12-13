@@ -17,7 +17,7 @@
 #include "game/Scripting/Pilots.h"
 #include "game/SceneLogic/PilotCards.h"
 #include "game/SceneLogic/Saves/Profiles.h"
-#include "game/UI/UiDraw.h"
+#include "game/Screens/ItemLook.h"
 
 namespace ms::scene_logic::scenes {
     namespace {
@@ -104,7 +104,7 @@ namespace ms::scene_logic::scenes {
         const auto value = [&](const std::string_view key) { return static_cast<double>(saves::counterValue(counters, key)); };
         auto record = lua.create_table();
         record["name"] = profile->name;
-        record["file_number"] = ui::draw::fileNumber(std::format("save {} {}", index + 1, profile->created));
+        record["file_number"] = screens::fileNumber(std::format("save {} {}", index + 1, profile->created));
         record["created"] = profile->created.empty() ? std::string("-") : profile->created;
         record["deaths"] = std::max(profile->runsLost, saves::counterValue(counters, counter::Deaths));
 

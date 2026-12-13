@@ -17,13 +17,15 @@
 #include "engine/Utility/DataPath.h"
 #include "engine/Utility/Log.h"
 #include "engine/Utility/Reflection.h"
-#include "game/UI/Graph/ViewFile.h"
+#include "ui/Graph/ViewFile.h"
 #include "ui_editor/ImGuiSfml.h"
 
 namespace ms::ui_editor {
+    namespace graph = ui::graph;
+
     namespace {
-        using ui::graph::Kind;
-        using ui::graph::Node;
+        using graph::Kind;
+        using graph::Node;
 
         constexpr const char* ViewFolder = "assets/screens";
         constexpr std::size_t MostUndo = 300;
@@ -73,7 +75,7 @@ namespace ms::ui_editor {
             });
         }
 
-        std::optional<Kind> kindOf(const XmlNode& node) { return ui::graph::kindByName(node.name); }
+        std::optional<Kind> kindOf(const XmlNode& node) { return graph::kindByName(node.name); }
 
         // "VBox #panel .panel  SETTINGS"
         std::string describe(const XmlNode& node) {
@@ -104,7 +106,7 @@ namespace ms::ui_editor {
         }
 
         ImU32 colorOf(const std::string& text) {
-            const auto color = ui::graph::parseColor(text);
+            const auto color = graph::parseColor(text);
             if (!color) return 0;
             return IM_COL32(color->r, color->g, color->b, color->a);
         }
@@ -242,7 +244,7 @@ namespace ms::ui_editor {
     void Editor::updatePreview() {
         if (!document) return;
         auto text = document->previewText();
-        auto parsed = ui::graph::parseView(text, viewName);
+        auto parsed = graph::parseView(text, viewName);
         if (!parsed) {
             problem = parsed.error();
             return;
@@ -340,20 +342,20 @@ namespace ms::ui_editor {
         if (place == Place::Inside && !canHold(at)) place = Place::After;
         if (place != Place::Inside && (!at.parent || !canHold(*at.parent))) {
             if (!canHold(at)) {
-                status = std::format("A {} can't go there", ui::graph::kindName(kind));
+                status = std::format("A {} can't go there", graph::kindName(kind));
                 return nullptr;
             }
             place = Place::Inside;
         }
         checkpoint();
-        auto element = makeElement(std::string(ui::graph::kindName(kind)));
+        auto element = makeElement(std::string(graph::kindName(kind)));
         for (const auto& [key, value] : startingAttributes(kind)) element->set(key, value);
         XmlNode& parent = place == Place::Inside ? at : *at.parent;
         const auto index = place == Place::Inside ? at.children.size() : at.index() + (place == Place::After ? 1 : 0);
         selected = &document->insert(parent, index, std::move(element));
         reveal = true;
         updatePreview();
-        status = std::format("Added a {}", ui::graph::kindName(kind));
+        status = std::format("Added a {}", graph::kindName(kind));
         return selected;
     }
 
@@ -404,7 +406,7 @@ namespace ms::ui_editor {
         XmlNode& parent = *node.parent;
         const auto index = node.index();
         auto taken = document->detach(node);
-        XmlNode& box = document->insert(parent, index, makeElement(std::string(ui::graph::kindName(kind))));
+        XmlNode& box = document->insert(parent, index, makeElement(std::string(graph::kindName(kind))));
         // what the old one was held by now holds the box
         for (const char* constraint : {"HBox.hgrow", "VBox.vgrow", "VBox.margin", "HBox.margin", "StackPane.alignment", "StackPane.margin",
                                        "AnchorPane.topAnchor", "AnchorPane.leftAnchor", "AnchorPane.rightAnchor", "AnchorPane.bottomAnchor",
@@ -418,7 +420,7 @@ namespace ms::ui_editor {
         selected = &box;
         reveal = true;
         updatePreview();
-        status = std::format("Wrapped in a {}", ui::graph::kindName(kind));
+        status = std::format("Wrapped in a {}", graph::kindName(kind));
     }
 
     void Editor::copy(const XmlNode& node) {
@@ -448,11 +450,11 @@ namespace ms::ui_editor {
 
     void Editor::changeKind(XmlNode& node, const Kind kind) {
         if (!holdsChildren(kind) && !node.elements().empty()) {
-            status = std::format("A {} can't hold the nodes in this one", ui::graph::kindName(kind));
+            status = std::format("A {} can't hold the nodes in this one", graph::kindName(kind));
             return;
         }
         checkpoint();
-        node.name = ui::graph::kindName(kind);
+        node.name = graph::kindName(kind);
         updatePreview();
     }
 
@@ -761,9 +763,9 @@ namespace ms::ui_editor {
         XmlNode* target = &node;
         const auto kinds = [&](const char* label, const Place place) {
             if (!ImGui::BeginMenu(label)) return;
-            for (std::size_t i = 0; i < ui::graph::KindCount; ++i) {
+            for (std::size_t i = 0; i < graph::KindCount; ++i) {
                 const auto kind = static_cast<Kind>(i);
-                if (ImGui::MenuItem(std::string(ui::graph::kindName(kind)).c_str())) {
+                if (ImGui::MenuItem(std::string(graph::kindName(kind)).c_str())) {
                     later.emplace_back([this, kind, target, place] { insertKind(kind, *target, place); });
                 }
             }
@@ -775,7 +777,7 @@ namespace ms::ui_editor {
             kinds("Add after", Place::After);
             if (ImGui::BeginMenu("Wrap in")) {
                 for (const Kind kind : {Kind::VBox, Kind::HBox, Kind::StackPane, Kind::AnchorPane, Kind::Pane, Kind::TilePane, Kind::ScrollPane}) {
-                    if (ImGui::MenuItem(std::string(ui::graph::kindName(kind)).c_str())) {
+                    if (ImGui::MenuItem(std::string(graph::kindName(kind)).c_str())) {
                         later.emplace_back([this, kind, target] { wrap(*target, kind); });
                     }
                 }
@@ -783,9 +785,9 @@ namespace ms::ui_editor {
             }
         }
         if (ImGui::BeginMenu("Change kind to")) {
-            for (std::size_t i = 0; i < ui::graph::KindCount; ++i) {
+            for (std::size_t i = 0; i < graph::KindCount; ++i) {
                 const auto kind = static_cast<Kind>(i);
-                if (ImGui::MenuItem(std::string(ui::graph::kindName(kind)).c_str(), nullptr, node.name == ui::graph::kindName(kind))) {
+                if (ImGui::MenuItem(std::string(graph::kindName(kind)).c_str(), nullptr, node.name == graph::kindName(kind))) {
                     later.emplace_back([this, kind, target] { changeKind(*target, kind); });
                 }
             }
@@ -812,7 +814,7 @@ namespace ms::ui_editor {
             const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
             bool first = true;
             for (const Kind kind : kinds) {
-                const std::string name(ui::graph::kindName(kind));
+                const std::string name(graph::kindName(kind));
                 const float width = ImGui::CalcTextSize(name.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.f;
                 if (!first && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width < right) ImGui::SameLine();
                 first = false;
@@ -1080,9 +1082,9 @@ namespace ms::ui_editor {
         // its kind, which can change
         ImGui::SetNextItemWidth(-1.f);
         if (ImGui::BeginCombo("##kind", node.name.c_str())) {
-            for (std::size_t i = 0; i < ui::graph::KindCount; ++i) {
+            for (std::size_t i = 0; i < graph::KindCount; ++i) {
                 const auto option = static_cast<Kind>(i);
-                const std::string name(ui::graph::kindName(option));
+                const std::string name(graph::kindName(option));
                 if (ImGui::Selectable(name.c_str(), node.name == name) && node.name != name) {
                     later.emplace_back([this, target = &node, option] { changeKind(*target, option); });
                 }
@@ -1165,7 +1167,7 @@ namespace ms::ui_editor {
         if (built) {
             if (attribute.prop) {
                 const auto index = static_cast<std::size_t>(*attribute.prop);
-                const auto type = ui::graph::info(*attribute.prop).type;
+                const auto type = graph::info(*attribute.prop).type;
                 if (!set && !std::holds_alternative<std::monostate>(built->set[index])) hint = valueText(built->set[index], type) + "  (the controller's)";
                 else if (!set && !std::holds_alternative<std::monostate>(built->styled[index])) hint = valueText(built->styled[index], type) + "  (stylesheet)";
                 if (set && value.find("${") != std::string::npos) now = valueText(built->valueOf(*attribute.prop), type);
@@ -1214,7 +1216,7 @@ namespace ms::ui_editor {
         if (color) {
             ImGui::SameLine(0.f, 2.f);
             const auto shown = value.empty() ? hint.substr(0, hint.find(' ')) : value;
-            const auto parsed = ui::graph::parseColor(shown);
+            const auto parsed = graph::parseColor(shown);
             const ImVec4 swatch = parsed ? ImVec4(parsed->r / 255.f, parsed->g / 255.f, parsed->b / 255.f, parsed->a / 255.f) : ImVec4(0, 0, 0, 0);
             if (ImGui::ColorButton("##swatch", swatch, ImGuiColorEditFlags_AlphaPreviewHalf)) ImGui::OpenPopup("picker");
             if (ImGui::BeginPopup("picker")) {

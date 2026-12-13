@@ -14,7 +14,7 @@
 #include "engine/Components/Transform.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
-#include "engine/UI/Console.h"
+#include "ui/Console.h"
 #include "game/Systems/Queries.h"
 #include "engine/Utility/Math.h"
 
@@ -55,7 +55,7 @@ namespace ms::systems {
     public:
         void update(const float deltaTime) override {
             // keys typed into the console don't fly the ship
-            if (engine::ui::Console::isOpen()) return;
+            if (ui::Console::isOpen()) return;
             auto& world = getWorld();
             auto& ecs = world.getECS();
             // collected first: a controller may add entities (effects, shots), which

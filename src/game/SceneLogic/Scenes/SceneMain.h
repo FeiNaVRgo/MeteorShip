@@ -29,9 +29,9 @@
 #include "game/SceneLogic/Scenes/StatIcons.h"
 #include "game/SceneLogic/Shop.h"
 #include "game/SceneLogic/WaveSpawner.h"
-#include "game/UI/DebugOverlay.h"
-#include "game/UI/Graph/Stage.h"
-#include "game/UI/UiViews.h"
+#include "game/Screens/DebugOverlay.h"
+#include "ui/Graph/Stage.h"
+#include "game/Screens/UiViews.h"
 
 namespace ms::components {
     struct Health;
@@ -127,7 +127,7 @@ namespace ms::scene_logic::scenes {
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::scoped_connection> connections;
         graphics::Starfield starfield;
-        ui::DebugOverlay debugOverlay;
+        screens::DebugOverlay debugOverlay;
         // the HUD over the world: the view assets/screens/hud.xml (controller
         // scripts/lua/ui/hud.lua), its model fed the run's readings every frame (drawUI)
         ui::graph::Stage::ViewId hud = 0;
@@ -148,7 +148,7 @@ namespace ms::scene_logic::scenes {
         bool captureRequested = false;
         // reused every frame by drawEnemyIndicators and drawUI
         std::vector<sf::Vector2f> indicatorPositions;
-        std::vector<ui::AbilityReading> abilityReadings;
+        std::vector<screens::AbilityReading> abilityReadings;
 
         // the world's systems, in the order they run; the world keeps them
         void registerSystems();
@@ -163,7 +163,7 @@ namespace ms::scene_logic::scenes {
         [[nodiscard]] components::Health* playerHealth() const;
         [[nodiscard]] std::optional<sf::Vector2f> playerPosition() const;
         [[nodiscard]] components::PickupReach* playerReach() const;
-        [[nodiscard]] ui::HullReading playerHull() const;
+        [[nodiscard]] screens::HullReading playerHull() const;
 
         // the pilot the menus chose (RunSetup), else the first one; its id, empty without any
         [[nodiscard]] std::string choosePilot() const;
@@ -250,15 +250,15 @@ namespace ms::scene_logic::scenes {
         // arrows on the window edge pointing at enemies outside the view
         void drawEnemyIndicators();
         // shows the view while it is wanted and hides it once it isn't; true while it is shown
-        static bool keepShown(ui::Ui& ui, ui::graph::Stage::ViewId& view, std::string_view name, bool wanted);
+        static bool keepShown(screens::Ui& ui, ui::graph::Stage::ViewId& view, std::string_view name, bool wanted);
         // "Press E to pick up ..." and the item's card, next to the item the ship can reach
-        void drawPickupPrompt(ui::Ui& ui);
+        void drawPickupPrompt(screens::Ui& ui);
         // the shop's model: its offers, what can be bought, repair, reroll, its last message
-        void writeShop(ui::Ui& ui, const ui::HullReading& hull);
+        void writeShop(screens::Ui& ui, const screens::HullReading& hull);
         // the run report's model: whose run, its numbers, kills and what destroyed the ship
         void writeReport();
         // the loadout's model: every mount with its turret and spell slots, the backpack
-        void writeLoadout(ui::Ui& ui);
+        void writeLoadout(screens::Ui& ui);
         // hands every queued world event to its listeners (removals, hits, deaths)
         void dispatchWorldEvents();
 
@@ -268,7 +268,7 @@ namespace ms::scene_logic::scenes {
         void init() override;
         void destroy() override;
         void update(float elapsedTime) override;
-        void drawUI(ui::Ui& ui) override;
+        void drawUI(screens::Ui& ui) override;
     };
 }
 
