@@ -5,9 +5,9 @@
 #include "TestFramework.h"
 #include "game/Run/Shop.h"
 
-using ms::scene_logic::Shop;
-using ms::scene_logic::ShopItem;
-using ms::scene_logic::ShopItemKind;
+using ms::run::Shop;
+using ms::run::ShopItem;
+using ms::run::ShopItemKind;
 
 namespace {
     Shop shopWith(const int itemCount) {

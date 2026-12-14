@@ -13,10 +13,10 @@
 #include "game/Saves/UnlockRegistry.h"
 #include "game/Saves/UnlockRules.h"
 
-namespace ms::scripting {
+namespace ms::saves {
     namespace {
         void checkKind(const std::string& kind, const char* what) {
-            if (!scene_logic::saves::isKnownKind(kind)) {
+            if (!saves::isKnownKind(kind)) {
                 throw std::runtime_error(std::string(what) + ": the kind must be \"pilot\", \"turret\" or \"spell\", not \"" +
                                          kind + "\"");
             }
@@ -50,12 +50,12 @@ namespace ms::scripting {
             },
             "has_unlocked", [](const SaveFileRef& save, const std::string& kind, const std::string& id) {
                 checkKind(kind, "save:has_unlocked");
-                return scene_logic::saves::hasUnlocked(save.get(), kind, id);
+                return saves::hasUnlocked(save.get(), kind, id);
             },
             // whether the player has ever had it in this save file
             "has_found", [](const SaveFileRef& save, const std::string& kind, const std::string& id) {
                 checkKind(kind, "save:has_found");
-                return scene_logic::saves::hasFound(save.get(), kind, id);
+                return saves::hasFound(save.get(), kind, id);
             });
     }
 }

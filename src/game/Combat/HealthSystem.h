@@ -13,7 +13,7 @@
 #include "engine/Events/Event.h"
 #include "engine/Core/Math.h"
 
-namespace ms::systems {
+namespace ms::combat {
     // Reports every entity whose health ran out. Damage itself is applied elsewhere
     // (HitResponseSystem, Lua), so any damage source kills. Enemies and other
     // entities get EntityDied and are removed; the player gets EntityDied and
@@ -25,10 +25,10 @@ namespace ms::systems {
         void update(const float deltaTime) override {
             auto& world = getWorld();
             recovered.clear();
-            world.getECS().view<components::Health>().each(
-                [&world, deltaTime, this](const engine::ecs::Entity entity, components::Health& health) {
+            world.getECS().view<Health>().each(
+                [&world, deltaTime, this](const engine::ecs::Entity entity, Health& health) {
                     const bool wasInvulnerable = health.invulnerableFor > 0.f;
-                    engine::utility::countDown(health.invulnerableFor, deltaTime);
+                    engine::core::countDown(health.invulnerableFor, deltaTime);
                     if (wasInvulnerable && health.invulnerableFor <= 0.f && !health.dead) recovered.push_back(entity);
                     if (health.dead || !health.isDepleted()) {
                         return;
@@ -36,14 +36,14 @@ namespace ms::systems {
                     health.dead = true;
                     auto& dispatcher = world.getEventDispatcher();
                     dispatcher.push(engine::Event::EntityDied{.entity = entity, .killer = health.lastAttacker});
-                    if (world.getECS().hasComponent<components::Player>(entity)) {
+                    if (world.getECS().hasComponent<ship::Player>(entity)) {
                         dispatcher.push(engine::Event::PlayerDied{.entity = entity});
                     } else {
                         world.queueRemoval(entity);
                     }
                 });
             // after the view, because effects add entities
-            for (const auto entity : recovered) triggerAction(world, "invulnerable_end", entity);
+            for (const auto entity : recovered) drawing::triggerAction(world, "invulnerable_end", entity);
         }
 
         void reset() override { recovered.clear(); }

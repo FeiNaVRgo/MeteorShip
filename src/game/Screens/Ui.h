@@ -115,7 +115,7 @@ namespace ms::screens {
         sf::RenderWindow& window;
         // the fonts (baked into nuklear's atlas as it is made), colours, dither and pictures
         ui::Look look;
-        ui::NuklearUi nuklear;
+        ui::nuklear::NuklearUi nuklear;
         nk_context* ctx = nullptr;
         ui::Console console;
         // the views and their scene graphs

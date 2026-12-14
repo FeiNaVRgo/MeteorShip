@@ -12,22 +12,22 @@
 #include "game/Game.h"
 #include "game/Drawing/Actions.h"
 
-namespace ms::systems {
+namespace ms::drawing {
     void drawGravityLenses(engine::World& world) {
         auto& pipeline = world.getRenderPipeline();
         auto& assets = world.getGame().getAssetManager();
         const sf::View& camera = pipeline.camera();
-        const sf::FloatRect view = engine::utility::visibleArea(camera);
+        const sf::FloatRect view = engine::core::visibleArea(camera);
         const sf::Vector2f viewSize = camera.getSize();
         world.getECS()
-            .view<components::GravityLens, components::GravityWell, engine::components::Transform>(
-                engine::ecs::exclude<engine::components::Dormant>)
-            .each([&](const engine::ecs::Entity, const components::GravityLens& lens, const components::GravityWell& well,
-                      const engine::components::Transform& transform) {
+            .view<world::GravityLens, world::GravityWell, engine::ecs::Transform>(
+                engine::ecs::exclude<engine::spatial::Dormant>)
+            .each([&](const engine::ecs::Entity, const world::GravityLens& lens, const world::GravityWell& well,
+                      const engine::ecs::Transform& transform) {
                 if (lens.radius <= 0.f || lens.reach <= lens.radius || well.radius <= 0.f) return;
                 const sf::Vector2f position = transform.getPosition();
                 const float reach = well.radius * lens.reach;
-                if (!engine::utility::centeredRect(position, {2.f * reach, 2.f * reach}).findIntersection(view)) return;
+                if (!engine::core::centeredRect(position, {2.f * reach, 2.f * reach}).findIntersection(view)) return;
                 const auto effect = makeShaderEffect(assets, lens.shader, 0.f);
                 if (!effect.shader) return;
 

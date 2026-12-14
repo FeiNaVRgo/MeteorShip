@@ -26,7 +26,7 @@ namespace {
     sol::state pilotState() {
         sol::state lua;
         lua.open_libraries(sol::lib::base, sol::lib::table, sol::lib::string, sol::lib::math);
-        scripting::installPilotRegistry(lua);
+        pilots::installPilotRegistry(lua);
         return lua;
     }
 
@@ -47,7 +47,7 @@ TEST(pilots_define_refuses_what_it_cant_use) {
     CHECK(!defines(lua, "pilots.define('bad_kit', { loadout = { turrets = 'repeater' } })"));
     CHECK(!defines(lua, "pilots.define('bad_hook', { on_kill = 5 })"));
     // only the one that was fine is there
-    CHECK(scripting::listPilots(lua).size() == 1);
+    CHECK(pilots::listPilots(lua).size() == 1);
 }
 
 TEST(pilots_read_back_with_defaults_in_the_order_defined) {
@@ -67,13 +67,13 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
         pilots.define("zed", { name = "Zed" }) -- defined again: keeps its place
     )lua"));
 
-    const auto pilots = scripting::listPilots(lua);
+    const auto pilots = pilots::listPilots(lua);
     CHECK(pilots.size() == 2);
     CHECK(pilots[0].id == "zed" && pilots[1].id == "amy");
 
     const auto& zed = pilots[0];
     CHECK(zed.name == "Zed");
-    CHECK(zed.ship == scripting::DefaultShip);
+    CHECK(zed.ship == pilots::DefaultShip);
     CHECK(zed.locked.empty());
     CHECK(zed.shipStats.hull == 1.f && zed.stats.damage == 1.f);
     CHECK(zed.abilities.empty());
@@ -92,7 +92,7 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
     CHECK((amy.turrets == std::vector<std::string>{"repeater"}));
     CHECK(amy.spells && amy.spells->empty());
 
-    CHECK(!scripting::readPilot(lua, "nobody"));
+    CHECK(!pilots::readPilot(lua, "nobody"));
 }
 
 TEST(pilot_stats_change_the_ship) {
@@ -103,39 +103,39 @@ TEST(pilot_stats_change_the_ship) {
     ship.handling.maxSpeed = 200.f;
     ship.handling.turnRate = 180.f;
     ship.pickups.magnetRadius = 50.f;
-    scripting::applyPilotStats(ship, {.hull = 1.5f, .speed = 0.5f, .handling = 2.f, .pickupRange = 2.f});
+    pilots::applyPilotStats(ship, {.hull = 1.5f, .speed = 0.5f, .handling = 2.f, .pickupRange = 2.f});
     CHECK(ship.health == 150.f);
     CHECK(ship.handling.thrust == 150.f && ship.handling.reverseThrust == 50.f && ship.handling.maxSpeed == 100.f);
     CHECK(ship.handling.turnRate == 360.f);
     CHECK(ship.pickups.magnetRadius == 100.f);
     // never so little hull that the ship is lost before it starts
-    scripting::applyPilotStats(ship, {.hull = 0.f});
+    pilots::applyPilotStats(ship, {.hull = 0.f});
     CHECK(ship.health == 1.f);
 }
 
 TEST(ability_readiness_follows_its_cooldown) {
-    components::Ability ability{.name = "Dash", .cooldown = 4.f};
+    ship::Ability ability{.name = "Dash", .cooldown = 4.f};
     CHECK(ability.ready() && ability.readiness() == 1.f);
     ability.remaining = 1.f;
     CHECK(!ability.ready() && ability.readiness() == 0.75f);
-    components::Abilities abilities{.list = {ability}};
+    ship::Abilities abilities{.list = {ability}};
     CHECK(abilities.find("Dash") != nullptr && abilities.find("Blink") == nullptr);
 }
 
 TEST(shipped_pilots_load_with_their_ships) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
-    scripting::installPilotRegistry(scripts.state());
-    engine::utility::AssetManager assets; // ships name their sprite; nothing is looked up
+    pilots::installPilotRegistry(scripts.state());
+    engine::assets::AssetManager assets; // ships name their sprite; nothing is looked up
     const content::DefinitionLoader loader{scripts, assets};
     const auto ids = loader.loadPilots();
     const std::set<std::string> defined(ids.begin(), ids.end());
     for (const char* id : {"rook", "vex", "bastion"}) CHECK(defined.contains(id));
     CHECK(ids.front() == "rook"); // the select screen's first card
 
-    for (const auto& pilot : scripting::listPilots(scripts.state())) {
+    for (const auto& pilot : pilots::listPilots(scripts.state())) {
         // the ship it flies loads, with a mount for every turret in its kit
-        const auto ship = loader.loadShip(engine::utility::dataPath("assets/ships/" + pilot.ship + ".json"),
+        const auto ship = loader.loadShip(engine::files::dataPath("assets/ships/" + pilot.ship + ".json"),
                                           inventory::DefaultTurretMountCount);
         CHECK(ship.turretMounts.size() >= pilot.turrets.value_or(std::vector<std::string>{}).size());
         for (const auto& ability : pilot.abilities) CHECK(ability.key.has_value());

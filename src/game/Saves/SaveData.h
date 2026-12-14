@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     inline constexpr int ProfileCount = 5;
     inline constexpr int SlotCount = 3;
 
@@ -125,7 +125,7 @@ namespace ms::scene_logic::saves {
         Vec2 velocity;
         float health = 0.f;
         float invulnerable = 0.f;
-        // components::PilotStats as they were (an ability running may have changed them;
+        // pilots::PilotStats as they were (an ability running may have changed them;
         // its on_end runs when `active` runs out again)
         float damage = 1.f;
         float fireRate = 1.f;

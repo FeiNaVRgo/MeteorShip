@@ -14,7 +14,7 @@
     #include <windows.h>
 #endif
 
-namespace ms::engine::utility {
+namespace ms::engine::files {
     std::filesystem::path executableFolder() {
 #if defined(_WIN32)
         std::wstring buffer(MAX_PATH, L'\0');

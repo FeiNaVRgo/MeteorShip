@@ -18,7 +18,7 @@
 //   effects.sound(name [, volume])                             a sound from assets/sounds
 //   effects.screen_uniform(id, uniform, value)                              -> bool
 //   effects.on(action, function(entity, x, y, action, details) ... end)    -> id
-//     (details: systems::ActionDetails as a table, see SHADERS.md)
+//     (details: drawing::ActionDetails as a table, see SHADERS.md)
 //   effects.every_frame(function(dt) ... end)                               -> id
 //   effects.off(id)
 //   effects.reload()   shaders, actions.json and look.json again (like F5, without scripts)
@@ -32,7 +32,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::scripting {
+namespace ms::drawing {
     void lua_effects_bind(sol::state& lua, Game& game);
 }
 

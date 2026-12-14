@@ -9,7 +9,7 @@
 
 #include "game/Saves/SaveData.h"
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     inline constexpr std::string_view PilotKind = "pilot";
     inline constexpr std::string_view TurretKind = "turret";
     inline constexpr std::string_view SpellKind = "spell";

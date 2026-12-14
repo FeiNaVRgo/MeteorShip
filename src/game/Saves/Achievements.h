@@ -14,20 +14,20 @@
 namespace ms::engine::platform {
     class Steam;
 }
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     class Profiles;
 }
 
-namespace ms::scripting {
+namespace ms::saves {
     // The names of the achievements whose rules say the save file has earned them, leaving
     // out those `skip` says to (already unlocked). A rule that fails is logged once and
     // counts as not yet.
-    [[nodiscard]] std::vector<std::string> earnedAchievements(sol::state_view lua, scene_logic::saves::Profiles& profiles,
+    [[nodiscard]] std::vector<std::string> earnedAchievements(sol::state_view lua, Profiles& profiles,
                                                               int index, const std::function<bool(std::string_view)>& skip);
 
     // Unlocks on Steam what the save file has earned and Steam hasn't unlocked yet; does
     // nothing (no rule runs) while Steam isn't there. Returns how many it unlocked.
-    int checkAchievements(sol::state_view lua, scene_logic::saves::Profiles& profiles, int index,
+    int checkAchievements(sol::state_view lua, Profiles& profiles, int index,
                           engine::platform::Steam& steam);
 }
 

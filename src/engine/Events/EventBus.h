@@ -23,7 +23,7 @@
 
 namespace ms::engine {
     // the SFML window events games can subscribe to
-    using SfmlEventTypes = utility::TypeList<
+    using SfmlEventTypes = core::TypeList<
         sf::Event::Closed, sf::Event::Resized, sf::Event::FocusLost, sf::Event::FocusGained,
         sf::Event::TextEntered, sf::Event::KeyPressed, sf::Event::KeyReleased, sf::Event::MouseWheelScrolled,
         sf::Event::MouseButtonPressed, sf::Event::MouseButtonReleased, sf::Event::MouseMoved,
@@ -33,20 +33,20 @@ namespace ms::engine {
         sf::Event::TouchMoved, sf::Event::TouchEnded, sf::Event::SensorChanged>;
 
     // everything the game's bus carries: window events, then game events
-    using AllEventTypes = utility::ConcatTypeLists<SfmlEventTypes, Event::Types>;
+    using AllEventTypes = core::ConcatTypeLists<SfmlEventTypes, Event::Types>;
 
     template<typename List>
     class BasicEventBus;
 
     template<typename... Events>
-    class BasicEventBus<utility::TypeList<Events...>> {
+    class BasicEventBus<core::TypeList<Events...>> {
         template<typename E>
         using Signal = boost::signals2::signal<void(const E&)>;
 
         std::tuple<Signal<Events>...> signals;
 
     public:
-        using Types = utility::TypeList<Events...>;
+        using Types = core::TypeList<Events...>;
 
         template<typename E>
         static constexpr bool carries = Types::template contains<E>;

@@ -53,7 +53,7 @@ namespace ms::engine::scripting {
                 const sol::protected_function_result text = toString(arg);
                 line += text.valid() && text.get_type() == sol::type::string ? text.get<std::string>() : "?";
             }
-            logging::info("[lua] {}", line);
+            log::info("[lua] {}", line);
         });
         lua.set_function("require", [this](const std::string& name) { return requireModule(name); });
 
@@ -61,7 +61,7 @@ namespace ms::engine::scripting {
         // covers scripts too (L12). Same arguments as Lua's own.
         sol::table math = lua["math"];
         math.set_function("random", [](const sol::variadic_args args, sol::this_state state) -> sol::object {
-            auto& random = utility::random();
+            auto& random = core::random();
             if (args.size() == 0) {
                 return sol::make_object(state, std::uniform_real_distribution<double>(0.0, 1.0)(random.engine()));
             }
@@ -75,12 +75,12 @@ namespace ms::engine::scripting {
             return sol::make_object(state, random.integer<lua_Integer>(low, high));
         });
         math.set_function("randomseed", [](const sol::optional<lua_Integer> seed) {
-            utility::random().reseed(seed ? static_cast<std::uint64_t>(*seed) : utility::Random::freshSeed());
+            core::random().reseed(seed ? static_cast<std::uint64_t>(*seed) : core::Random::freshSeed());
         });
     }
 
     ScriptManager::RunResult ScriptManager::runFile(const std::string& relativePath, const std::string& what) {
-        const auto file = utility::modDataPath(relativePath);
+        const auto file = files::modDataPath(relativePath);
         if (!std::filesystem::is_regular_file(file)) throw std::runtime_error(what + ": no file " + relativePath);
         sol::protected_function run;
         {
@@ -119,7 +119,7 @@ namespace ms::engine::scripting {
     }
 
     std::shared_ptr<LoadedScript> ScriptManager::load(const std::string& path) {
-        const auto key = utility::normalizedDataKey(path);
+        const auto key = files::normalizedDataKey(path);
         if (const auto found = scripts.find(key); found != scripts.end()) return found->second;
         if (const auto failed = failedScripts.find(key); failed != failedScripts.end()) {
             throw std::runtime_error(failed->second);
@@ -188,19 +188,19 @@ namespace ms::engine::scripting {
         modules.clear();
         modulesLoading.clear();
         failedScripts.clear();
-        logging::resetOnce();
+        log::resetOnce();
         std::size_t failed = 0;
         for (const auto& script : loadOrder) {
             try {
                 runScript(*script);
             } catch (const std::exception& error) {
                 ++failed;
-                logging::error("{} (the old version stays active)", error.what());
+                log::error("{} (the old version stays active)", error.what());
             }
             // cached functions look again, and hooks that were switched off after an error come back
             ++script->version;
         }
         ++globalScope->version;
-        logging::info("Reloaded {} Lua scripts, {} failed", loadOrder.size() - failed, failed);
+        log::info("Reloaded {} Lua scripts, {} failed", loadOrder.size() - failed, failed);
     }
 }

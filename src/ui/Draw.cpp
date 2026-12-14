@@ -153,7 +153,7 @@ namespace ms::ui::draw {
                 const Fit fit) {
         const auto place = spriteRect(box, sprite, fit);
         if (place.w <= 0.f || place.h <= 0.f) return;
-        const auto image = subImage(sprite);
+        const auto image = nuklear::subImage(sprite);
         nk_draw_image(canvas, place, &image, tint);
     }
 

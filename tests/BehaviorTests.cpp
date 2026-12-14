@@ -19,10 +19,10 @@ using namespace ms;
 
 namespace {
     // a tree with a blackboard like the game's enemies have
-    engine::components::BehaviorTree makeTree(BT::BehaviorTreeFactory& factory, const std::string& body,
+    engine::behavior::BehaviorTree makeTree(BT::BehaviorTreeFactory& factory, const std::string& body,
                                       const engine::ecs::Entity entity) {
         auto blackboard = BT::Blackboard::create();
-        blackboard->set("bt_context", engine::bt_nodes::BTContext{.entity = entity});
+        blackboard->set("bt_context", engine::behavior::BTContext{.entity = entity});
         const auto xml = R"(<root BTCPP_format="4"><BehaviorTree ID="Main">)" + body + "</BehaviorTree></root>";
         return {.BTTree = std::make_shared<BT::Tree>(factory.createTreeFromText(xml, blackboard)),
                 .blackboard = blackboard};
@@ -30,7 +30,7 @@ namespace {
 
     engine::ecs::Entity withTree(engine::ecs::ECS& ecs, BT::BehaviorTreeFactory& factory, const std::string& body) {
         const auto entity = ecs.createEntity();
-        ecs.addComponent<engine::components::BehaviorTree>(entity, makeTree(factory, body, entity));
+        ecs.addComponent<engine::behavior::BehaviorTree>(entity, makeTree(factory, body, entity));
         return entity;
     }
 }
@@ -52,14 +52,14 @@ TEST(trees_spawned_by_a_tree_tick_from_the_next_step) {
     });
     withTree(ecs, factory, "<Spawn/>");
 
-    std::vector<engine::systems::DueTree> due;
-    engine::systems::tickBehaviorTrees(ecs, 0.1f, due);
+    std::vector<engine::behavior::DueTree> due;
+    engine::behavior::tickBehaviorTrees(ecs, 0.1f, due);
     CHECK(spawnerTicks == 1);
     CHECK(spawnedTicks == 0);
-    engine::systems::tickBehaviorTrees(ecs, 0.1f, due);
+    engine::behavior::tickBehaviorTrees(ecs, 0.1f, due);
     CHECK(spawnerTicks == 2);
     CHECK(spawnedTicks == 64);
-    CHECK(ecs.count<engine::components::BehaviorTree>() == 129);
+    CHECK(ecs.count<engine::behavior::BehaviorTree>() == 129);
     CHECK(due.empty());
 }
 
@@ -74,16 +74,16 @@ TEST(a_tree_removed_or_put_to_sleep_by_an_earlier_one_does_not_tick) {
         return BT::NodeStatus::SUCCESS;
     });
     factory.registerSimpleAction("Interfere", [&](BT::TreeNode&) {
-        ecs.removeComponent<engine::components::BehaviorTree>(removed);
-        ecs.addComponent<engine::components::Dormant>(asleep);
+        ecs.removeComponent<engine::behavior::BehaviorTree>(removed);
+        ecs.addComponent<engine::spatial::Dormant>(asleep);
         return BT::NodeStatus::SUCCESS;
     });
     withTree(ecs, factory, "<Interfere/>"); // first in the pool, so it ticks first
     removed = withTree(ecs, factory, "<Count/>");
     asleep = withTree(ecs, factory, "<Count/>");
 
-    std::vector<engine::systems::DueTree> due;
-    engine::systems::tickBehaviorTrees(ecs, 0.1f, due);
+    std::vector<engine::behavior::DueTree> due;
+    engine::behavior::tickBehaviorTrees(ecs, 0.1f, due);
     CHECK(ticks == 0);
 }
 
@@ -93,7 +93,7 @@ TEST(a_tree_that_removes_itself_finishes_its_tick_and_then_goes) {
     int ticks = 0;
     engine::ecs::Entity self = engine::ecs::NullEntity;
     factory.registerSimpleAction("RemoveSelf", [&](BT::TreeNode&) {
-        ecs.removeComponent<engine::components::BehaviorTree>(self);
+        ecs.removeComponent<engine::behavior::BehaviorTree>(self);
         return BT::NodeStatus::SUCCESS;
     });
     factory.registerSimpleAction("Count", [&](BT::TreeNode&) {
@@ -101,12 +101,12 @@ TEST(a_tree_that_removes_itself_finishes_its_tick_and_then_goes) {
         return BT::NodeStatus::SUCCESS;
     });
     self = withTree(ecs, factory, "<Sequence><RemoveSelf/><Count/></Sequence>");
-    const std::weak_ptr<BT::Tree> tree = ecs.getComponent<engine::components::BehaviorTree>(self).BTTree;
+    const std::weak_ptr<BT::Tree> tree = ecs.getComponent<engine::behavior::BehaviorTree>(self).BTTree;
 
-    std::vector<engine::systems::DueTree> due;
-    engine::systems::tickBehaviorTrees(ecs, 0.1f, due);
+    std::vector<engine::behavior::DueTree> due;
+    engine::behavior::tickBehaviorTrees(ecs, 0.1f, due);
     CHECK(ticks == 1);
-    CHECK(!ecs.hasComponent<engine::components::BehaviorTree>(self));
+    CHECK(!ecs.hasComponent<engine::behavior::BehaviorTree>(self));
     CHECK(tree.expired());
 }
 
@@ -115,14 +115,14 @@ TEST(trees_get_the_step_time_and_empty_ones_are_skipped) {
     engine::ecs::ECS ecs;
     float seen = 0.f;
     factory.registerSimpleAction("ReadTime", [&](BT::TreeNode& node) {
-        seen = std::as_const(node).config().blackboard->get<engine::bt_nodes::BTContext>("bt_context").deltaTime;
+        seen = std::as_const(node).config().blackboard->get<engine::behavior::BTContext>("bt_context").deltaTime;
         return BT::NodeStatus::SUCCESS;
     });
     // what ecs:add_behavior_tree(e) makes from Lua: no tree, no blackboard
-    ecs.addComponent<engine::components::BehaviorTree>(ecs.createEntity());
+    ecs.addComponent<engine::behavior::BehaviorTree>(ecs.createEntity());
     withTree(ecs, factory, "<ReadTime/>");
 
-    std::vector<engine::systems::DueTree> due;
-    engine::systems::tickBehaviorTrees(ecs, 0.25f, due);
+    std::vector<engine::behavior::DueTree> due;
+    engine::behavior::tickBehaviorTrees(ecs, 0.25f, due);
     CHECK(seen == 0.25f);
 }

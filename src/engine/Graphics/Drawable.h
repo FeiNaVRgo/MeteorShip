@@ -11,7 +11,7 @@
 
 #include "engine/Graphics/AnimatedSprite.h"
 
-namespace ms::engine::components {
+namespace ms::engine::graphics {
     struct Drawable {
         std::optional<sf::VertexArray> vertices;
         std::optional<sf::Texture> texture;

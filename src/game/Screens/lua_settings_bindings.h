@@ -28,7 +28,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::scripting {
+namespace ms::screens {
     void lua_settings_bind(sol::state& lua, Game& game);
 }
 

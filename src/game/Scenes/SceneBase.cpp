@@ -4,7 +4,7 @@
 
 #include "game/Game.h"
 
-namespace ms::scene_logic::scenes {
+namespace ms::scenes {
     SceneBase::SceneBase(Game& game, std::string name)
         : name(std::move(name)), game(game),
           world(std::make_shared<engine::World>(game, game.getMainWindow(), game.getRenderPipeline(),

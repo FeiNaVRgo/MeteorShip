@@ -14,18 +14,18 @@ namespace ms::ui {
     void Console::toggle() {
         openFlag = !openFlag;
         focusInput = openFlag;
-        seenErrors = engine::logging::errorCount();
+        seenErrors = engine::log::errorCount();
     }
 
     void Console::drawErrorBadge(nk_context* ctx, const sf::Vector2u windowSize, const ConsoleStyle& style) const {
-        const auto errors = engine::logging::errorCount();
+        const auto errors = engine::log::errorCount();
         if (errors <= seenErrors) return;
         const auto text = std::format("{} new error{} - F12 to see", errors - seenErrors,
                                       errors - seenErrors == 1 ? "" : "s");
-        const Panel<place::TopCenter> badge{
+        const nuklear::Panel<nuklear::place::TopCenter> badge{
             .name = "ErrorBadge", .size = {220.f, 30.f}, .placement = {.gap = 8.f},
             .style = {.background = style.badgeBackground, .flags = NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR}};
-        StyleScope font(ctx);
+        nuklear::StyleScope font(ctx);
         if (style.font) font.font(style.font);
         badge.draw(ctx, windowSize, [&] {
             nk_layout_row_dynamic(ctx, 16.f, 1);
@@ -37,7 +37,7 @@ namespace ms::ui {
         // drop the newline or control characters the text box may have kept
         std::erase_if(command, [](const char c) { return static_cast<unsigned char>(c) < 32; });
         if (command.empty()) return;
-        engine::logging::info("> {}", command);
+        engine::log::info("> {}", command);
         if (history.empty() || history.back() != command) history.push_back(command);
         historyCursor = history.size();
 
@@ -47,14 +47,14 @@ namespace ms::ui {
         if (!chunk.valid()) chunk = lua.load(command, "=console");
         if (!chunk.valid()) {
             const sol::error error = chunk;
-            engine::logging::error("{}", error.what());
+            engine::log::error("{}", error.what());
             return;
         }
         sol::protected_function function = chunk;
         const auto result = function();
         if (!result.valid()) {
             const sol::error error = result;
-            engine::logging::error("{}", error.what());
+            engine::log::error("{}", error.what());
             return;
         }
         if (result.return_count() > 0) {
@@ -62,7 +62,7 @@ namespace ms::ui {
             if (value.get_type() != sol::type::lua_nil && value.get_type() != sol::type::none) {
                 const sol::protected_function tostring = lua["tostring"];
                 const auto text = tostring(value);
-                if (text.valid()) engine::logging::info("= {}", text.get<std::string>());
+                if (text.valid()) engine::log::info("= {}", text.get<std::string>());
             }
         }
     }
@@ -72,7 +72,7 @@ namespace ms::ui {
             drawErrorBadge(ctx, windowSize, style);
             return;
         }
-        seenErrors = engine::logging::errorCount();
+        seenErrors = engine::log::errorCount();
         constexpr auto name = "Console";
         constexpr float lineHeight = 16.f;
         constexpr float inputHeight = 28.f;
@@ -96,15 +96,15 @@ namespace ms::ui {
         }
 
         // stays above the scene's own windows so clicks and keys land here
-        const Panel<place::At, focus::Always> panel{
+        const nuklear::Panel<nuklear::place::At, nuklear::focus::Always> panel{
             .name = name, .size = {width, height}, .placement = {.position = {12.f, 12.f}},
             .style = {.background = style.background, .flags = NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR}};
-        StyleScope look(ctx);
+        nuklear::StyleScope look(ctx);
         if (style.font) look.font(style.font);
         look.color(&ctx->style.window.border_color, style.border);
         panel.draw(ctx, windowSize, [&] {
             // as many of the newest log lines as fit above the input line
-            const auto lines = engine::logging::recentLines();
+            const auto lines = engine::log::recentLines();
             const auto rows = static_cast<std::size_t>(
                 std::max(1.f, (height - inputHeight - 24.f) / (lineHeight + ctx->style.window.spacing.y)));
             const std::size_t first = lines.size() > rows ? lines.size() - rows : 0;
@@ -117,8 +117,8 @@ namespace ms::ui {
                 }
                 const auto& line = lines[index];
                 const struct nk_color color =
-                    line.level == engine::logging::Level::Error ? style.error
-                    : line.level == engine::logging::Level::Warn ? style.warning
+                    line.level == engine::log::Level::Error ? style.error
+                    : line.level == engine::log::Level::Warn ? style.warning
                     : style.text;
                 nk_label_colored(ctx, line.text.c_str(), NK_TEXT_LEFT, color);
             }

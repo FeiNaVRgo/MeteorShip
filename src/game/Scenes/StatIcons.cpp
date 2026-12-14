@@ -19,7 +19,7 @@
 #include "game/Saves/Profiles.h"
 #include "game/Screens/ItemLook.h"
 
-namespace ms::scene_logic::scenes {
+namespace ms::scenes {
     namespace {
         std::string hex(const sf::Color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
     }
@@ -63,7 +63,7 @@ namespace ms::scene_logic::scenes {
         }
         // a body kind: its "name", and its "icon" in its "icon_color"
         const sol::state_view lua(game.getScripts().state());
-        if (const auto kind = scripting::bodyKind(lua, id)) {
+        if (const auto kind = world::bodyKind(lua, id)) {
             if (const sol::optional<std::string> name = (*kind)["name"]; name && !name->empty()) tally.name = *name;
             if (const sol::optional<sol::table> color = (*kind)["icon_color"]) {
                 const auto channel = [&](const int index) {
@@ -160,8 +160,8 @@ namespace ms::scene_logic::scenes {
         record["causes"] = causes;
 
         auto pilots = lua.create_table();
-        for (const auto& pilot : scripting::listPilots(game.getScripts().state())) {
-            const auto card = describePilot(game, pilot, index);
+        for (const auto& pilot : pilots::listPilots(game.getScripts().state())) {
+            const auto card = pilots::describePilot(game, pilot, index);
             auto entry = lua.create_table();
             entry["name"] = pilot.name;
             entry["picture"] = card.portrait.empty() ? card.ship : card.portrait;

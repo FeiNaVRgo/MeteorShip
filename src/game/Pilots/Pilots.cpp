@@ -16,7 +16,7 @@
 #include "game/Content/Definitions.h"
 #include "game/Lua/HookAnswer.h"
 
-namespace ms::scripting {
+namespace ms::pilots {
     namespace {
         using Key = sf::Keyboard::Key;
 
@@ -49,11 +49,11 @@ namespace ms::scripting {
                 const int value = key.as<int>();
                 if (value >= 0 && value < static_cast<int>(sf::Keyboard::KeyCount)) return static_cast<Key>(value);
             } else if (key.get_type() == sol::type::string) {
-                if (const auto found = engine::utility::enumFromName<Key>(key.as<std::string>())) return found;
+                if (const auto found = engine::core::enumFromName<Key>(key.as<std::string>())) return found;
             } else {
                 return defaultAbilityKey(index);
             }
-            engine::logging::writeOnce<engine::logging::Level::Warn>(
+            engine::log::writeOnce<engine::log::Level::Warn>(
                 where + " key", "{}: no key '{}'; it can't be used", where,
                 key.get_type() == sol::type::string ? key.as<std::string>() : std::to_string(key.as<int>()));
             return std::nullopt;
@@ -174,67 +174,67 @@ namespace ms::scripting {
         auto& ecs = world.getECS();
         const std::string where = "pilot '" + info->id + "'";
 
-        ecs.addComponent<components::PilotStats>(ship, info->stats);
+        ecs.addComponent<PilotStats>(ship, info->stats);
 
-        components::Abilities abilities;
+        ship::Abilities abilities;
         for (auto& [ability, abilityTable] : readAbilities(*table, info->id)) {
             if (!ability.key) continue; // nothing to use it with
             const auto use = hook(abilityTable, "use");
             if (!use) continue;
             const std::string what = where + " ability '" + ability.name + "'";
-            components::Ability part{.name = ability.name, .key = *ability.key, .cooldown = ability.cooldown,
+            ship::Ability part{.name = ability.name, .key = *ability.key, .cooldown = ability.cooldown,
                                      .duration = ability.duration};
             // false, and only false, says it wasn't used after all
-            part.use = [function = *use, what](components::AbilityContext& context) {
+            part.use = [function = *use, what](ship::AbilityContext& context) {
                 const auto result = call(function, context);
                 if (!engine::scripting::checkLuaResult(result, what)) return false;
-                return booleanAnswer(result, what).value_or(true);
+                return lua::booleanAnswer(result, what).value_or(true);
             };
             if (const auto end = hook(abilityTable, "on_end")) {
-                part.end = [function = *end, what = what + " on_end"](components::AbilityContext& context) {
+                part.end = [function = *end, what = what + " on_end"](ship::AbilityContext& context) {
                     (void)engine::scripting::checkLuaResult(call(function, context), what);
                 };
             }
             abilities.list.push_back(std::move(part));
         }
-        if (!abilities.list.empty()) ecs.addComponent<components::Abilities>(ship, std::move(abilities));
+        if (!abilities.list.empty()) ecs.addComponent<ship::Abilities>(ship, std::move(abilities));
 
-        const auto pilotHook = [&](const char* key) -> std::function<void(components::PilotContext&)> {
+        const auto pilotHook = [&](const char* key) -> std::function<void(ship::PilotContext&)> {
             const auto function = hook(*table, key);
             if (!function) return {};
-            return [function = *function, what = where + " " + key](components::PilotContext& context) {
+            return [function = *function, what = where + " " + key](ship::PilotContext& context) {
                 (void)engine::scripting::checkLuaResult(call(function, context), what);
             };
         };
-        components::PilotHooks hooks{.onKill = pilotHook("on_kill"), .onWaveStarted = pilotHook("on_wave_started")};
-        if (hooks.onKill || hooks.onWaveStarted) ecs.addComponent<components::PilotHooks>(ship, std::move(hooks));
+        ship::PilotHooks hooks{.onKill = pilotHook("on_kill"), .onWaveStarted = pilotHook("on_wave_started")};
+        if (hooks.onKill || hooks.onWaveStarted) ecs.addComponent<ship::PilotHooks>(ship, std::move(hooks));
 
         // its on_damage runs after the ship's own, on what that left: the ship's shield
         // first, then the pilot's knack for taking a hit
         if (const auto onDamage = hook(*table, "on_damage")) {
-            const auto* existing = ecs.tryGetComponent<components::OnDamage>(ship);
-            auto shipHook = existing ? existing->hook : std::function<void(components::DamageContext&)>{};
-            ecs.addComponent<components::OnDamage>(
-                ship, components::OnDamage{[shipHook = std::move(shipHook), function = *onDamage,
-                                            what = where + " on_damage"](components::DamageContext& context) {
+            const auto* existing = ecs.tryGetComponent<combat::OnDamage>(ship);
+            auto shipHook = existing ? existing->hook : std::function<void(combat::DamageContext&)>{};
+            ecs.addComponent<combat::OnDamage>(
+                ship, combat::OnDamage{[shipHook = std::move(shipHook), function = *onDamage,
+                                            what = where + " on_damage"](combat::DamageContext& context) {
                     if (shipHook) shipHook(context);
                     if (!(context.amount > 0.f)) return;
                     const auto result = call(function, context);
                     if (!engine::scripting::checkLuaResult(result, what)) return;
-                    if (const auto amount = numberAnswer(result, what)) context.amount = std::max(0.f, *amount);
+                    if (const auto amount = lua::numberAnswer(result, what)) context.amount = std::max(0.f, *amount);
                 }});
         }
 
         if (const auto controller = hook(*table, "controller")) {
-            if (auto* player = ecs.tryGetComponent<components::Player>(ship)) {
-                player->controller = [function = *controller, what = where + " controller"](components::ShipContext& context) {
+            if (auto* player = ecs.tryGetComponent<ship::Player>(ship)) {
+                player->controller = [function = *controller, what = where + " controller"](ship::ShipContext& context) {
                     return engine::scripting::checkLuaResult(call(function, context), what);
                 };
             }
         }
 
         if (const auto onStart = hook(*table, "on_start"); onStart && runStarts) {
-            components::PilotContext context{.world = world, .ship = ship};
+            ship::PilotContext context{.world = world, .ship = ship};
             (void)engine::scripting::checkLuaResult(call(*onStart, context), where + " on_start");
         }
     }

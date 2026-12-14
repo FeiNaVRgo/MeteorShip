@@ -17,7 +17,7 @@
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
 
-namespace ms::systems {
+namespace ms::enemies {
     // Enemy turrets: counts their cooldowns down, and fires the shots asked for this
     // step (EnemyWeapons::requestShot, from behavior trees and Lua).
     //
@@ -34,20 +34,20 @@ namespace ms::systems {
             auto& world = getWorld();
             auto& ecs = world.getECS();
 
-            const auto player = livingPlayer(ecs);
-            const auto target = player ? positionOf(ecs, *player) : std::nullopt;
-            const auto visible = engine::utility::visibleArea(world.getCamera());
+            const auto player = combat::livingPlayer(ecs);
+            const auto target = player ? combat::positionOf(ecs, *player) : std::nullopt;
+            const auto visible = engine::core::visibleArea(world.getCamera());
 
             shooters.clear();
             recharged.clear();
-            ecs.view<components::Enemy, components::EnemyWeapons, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
-                [&](const engine::ecs::Entity entity, components::Enemy&, components::EnemyWeapons& weapons,
-                    const engine::components::Transform& transform) {
+            ecs.view<Enemy, EnemyWeapons, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, Enemy&, EnemyWeapons& weapons,
+                    const engine::ecs::Transform& transform) {
                     for (std::size_t i = 0; i < weapons.turrets.size(); ++i) {
                         if (weapons.turrets[i].updateCooldown(deltaTime)) recharged.emplace_back(entity, i);
                     }
                     // a destroyed enemy doesn't shoot, whatever its script asked for
-                    if (isDead(ecs, entity)) {
+                    if (combat::isDead(ecs, entity)) {
                         weapons.requested.clear();
                         return;
                     }
@@ -57,9 +57,9 @@ namespace ms::systems {
 
             // after the view, because shooting and effects create entities
             for (const auto& [entity, turret] : recharged) {
-                const auto* weapons = ecs.tryGetComponent<components::EnemyWeapons>(entity);
+                const auto* weapons = ecs.tryGetComponent<EnemyWeapons>(entity);
                 if (!weapons || turret >= weapons->turrets.size()) continue;
-                triggerAction(world, "recharge", entity, std::nullopt,
+                drawing::triggerAction(world, "recharge", entity, std::nullopt,
                               {.effects = weapons->turrets[turret].getEffects()});
             }
             for (const auto entity : shooters) fireRequested(entity);
@@ -71,26 +71,26 @@ namespace ms::systems {
         }
 
     private:
-        static void autoAim(components::EnemyWeapons& weapons, const sf::Vector2f position, const sf::Vector2f target,
+        static void autoAim(EnemyWeapons& weapons, const sf::Vector2f position, const sf::Vector2f target,
                             const sf::FloatRect& visible) {
             if (!visible.contains(position)) return;
             const auto toTarget = target - position;
             const float distanceSquared = toTarget.lengthSquared();
             if (distanceSquared <= 0.f || distanceSquared > weapons.range * weapons.range) return;
-            weapons.requestAll(engine::utility::angleFromDirection(toTarget).asRadians());
+            weapons.requestAll(engine::core::angleFromDirection(toTarget).asRadians());
         }
 
         void fireRequested(const engine::ecs::Entity entity) {
             auto& world = getWorld();
             auto& ecs = world.getECS();
-            auto* weapons = ecs.tryGetComponent<components::EnemyWeapons>(entity);
+            auto* weapons = ecs.tryGetComponent<EnemyWeapons>(entity);
             if (!weapons) return;
             // taken first: a shot's hooks may ask for more, which wait for the next step
             const auto shots = std::exchange(weapons->requested, {});
             for (const auto& [turret, angle] : shots) {
                 // looked up again for every shot: shooting adds entities, which may move components
-                weapons = ecs.tryGetComponent<components::EnemyWeapons>(entity);
-                const auto origin = positionOf(ecs, entity);
+                weapons = ecs.tryGetComponent<EnemyWeapons>(entity);
+                const auto origin = combat::positionOf(ecs, entity);
                 if (!weapons || !origin) return;
                 if (turret < weapons->turrets.size()) weapons->turrets[turret].shoot(world, entity, *origin, angle);
             }

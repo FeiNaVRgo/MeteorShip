@@ -18,7 +18,7 @@
 #include "engine/Core/Reflection.h"
 #include "engine/Scripting/lua_reflection.h"
 
-namespace ms::scripting {
+namespace ms::drawing {
     namespace detail {
         inline engine::World& currentWorld(Game& game) {
             const auto world = game.getCurrentWorld();
@@ -64,7 +64,7 @@ namespace ms::scripting {
         inline engine::graphics::ShaderEffect luaEffect(Game& game, engine::World& world, const std::string& name,
                                                 const float defaultDuration, const sol::optional<sol::table>& options) {
             const float duration = options ? options->get_or("duration", defaultDuration) : defaultDuration;
-            auto effect = systems::makeShaderEffect(world, name, std::max(duration, 0.f));
+            auto effect = drawing::makeShaderEffect(world, name, std::max(duration, 0.f));
             if (!options) return effect;
             if (const sol::optional<sol::table> uniforms = (*options)["uniforms"]) {
                 for (const auto& [key, value] : *uniforms) {
@@ -92,8 +92,8 @@ namespace ms::scripting {
 
     void lua_effects_bind(sol::state& lua, Game& game) {
         using namespace detail;
-        engine::scripting::bind_reflected_enum<engine::components::LightFade>(lua, "LightFade");
-        engine::scripting::new_reflected_usertype_snake_case<engine::components::Light>(lua, "Light", sol::constructors<sol::types<>>());
+        engine::scripting::bind_reflected_enum<engine::graphics::LightFade>(lua, "LightFade");
+        engine::scripting::new_reflected_usertype_snake_case<engine::graphics::Light>(lua, "Light", sol::constructors<sol::types<>>());
 
         auto effects = lua.create_named_table("effects");
 
@@ -123,7 +123,7 @@ namespace ms::scripting {
 
         effects["screen_uniform"] = [&game](const int id, const std::string& uniform, const sol::object& value) {
             auto& pipeline = game.getRenderPipeline();
-            const auto converted = luaUniform(game, value);
+            const auto converted = detail::luaUniform(game, value);
             if (!converted) throw std::runtime_error("effects: uniform '" + uniform + "' has an unusable value");
             return pipeline.setScreenUniform(id, uniform, *converted);
         };
@@ -137,39 +137,39 @@ namespace ms::scripting {
                                      sol::optional<float> x, sol::optional<float> y) {
             std::optional<sf::Vector2f> position;
             if (x && y) position = sf::Vector2f(*x, *y);
-            systems::triggerAction(currentWorld(game), action, entity.value_or(engine::ecs::NullEntity), position);
+            drawing::triggerAction(detail::currentWorld(game), action, entity.value_or(engine::ecs::NullEntity), position);
         };
 
         effects["shader"] = [&game](const engine::ecs::Entity entity, const std::string& name,
                                     sol::optional<sol::table> options) {
-            auto& world = currentWorld(game);
-            return systems::addEntityShader(world, entity, luaEffect(game, world, name, 0.3f, options));
+            auto& world = detail::currentWorld(game);
+            return drawing::addEntityShader(world, entity, detail::luaEffect(game, world, name, 0.3f, options));
         };
 
         effects["material"] = [&game](const engine::ecs::Entity entity, const std::string& name,
                                       sol::optional<sol::table> options) {
-            auto& world = currentWorld(game);
-            return systems::setEntityMaterial(world, entity, luaEffect(game, world, name, 0.f, options));
+            auto& world = detail::currentWorld(game);
+            return drawing::setEntityMaterial(world, entity, detail::luaEffect(game, world, name, 0.f, options));
         };
 
         effects["material_uniform"] = [&game](const engine::ecs::Entity entity, const std::string& uniform,
                                               const sol::object& value) {
-            auto& world = currentWorld(game);
-            auto* shaders = world.getECS().tryGetComponent<engine::components::ShaderEffects>(entity);
+            auto& world = detail::currentWorld(game);
+            auto* shaders = world.getECS().tryGetComponent<engine::graphics::ShaderEffects>(entity);
             if (!shaders || !shaders->material) return false;
-            const auto converted = luaUniform(game, value);
+            const auto converted = detail::luaUniform(game, value);
             if (!converted) throw std::runtime_error("effects: uniform '" + uniform + "' has an unusable value");
             shaders->material->setUniform(uniform, *converted);
             return true;
         };
 
         effects["clear"] = [&game](const engine::ecs::Entity entity) {
-            systems::clearEntityShaders(currentWorld(game), entity);
+            drawing::clearEntityShaders(detail::currentWorld(game), entity);
         };
 
         effects["screen"] = [&game](const std::string& name, sol::optional<sol::table> options) {
-            auto& world = currentWorld(game);
-            auto effect = luaEffect(game, world, name, 0.5f, options);
+            auto& world = detail::currentWorld(game);
+            auto effect = detail::luaEffect(game, world, name, 0.5f, options);
             bool stack = false;
             if (options) {
                 const sol::optional<float> x = (*options)["x"];
@@ -178,7 +178,7 @@ namespace ms::scripting {
                 if (const sol::optional<engine::ecs::Entity> follow = (*options)["follow"]) effect.follow = *follow;
                 stack = options->get_or("stack", false);
             }
-            return systems::addScreenShader(world, std::move(effect), stack);
+            return drawing::addScreenShader(world, std::move(effect), stack);
         };
 
         effects["stop_screen"] = [&game](const int id) {
@@ -186,32 +186,32 @@ namespace ms::scripting {
         };
 
         effects["flash"] = [&game](const float x, const float y, sol::optional<sol::table> options) {
-            engine::components::Light light{.intensity = 2.f, .radius = 150.f};
+            engine::graphics::Light light{.intensity = 2.f, .radius = 150.f};
             float duration = 0.3f;
             if (options) {
-                light.color = luaColor((*options)["color"].get<sol::object>(), light.color);
+                light.color = detail::luaColor((*options)["color"].get<sol::object>(), light.color);
                 light.radius = options->get_or("radius", light.radius);
                 light.intensity = options->get_or("intensity", light.intensity);
                 light.flicker = options->get_or("flicker", light.flicker);
                 duration = options->get_or("duration", duration);
                 if (const sol::optional<std::string> fade = (*options)["fade"]) {
-                    const auto parsed = engine::utility::enumFromName<engine::components::LightFade>(*fade);
+                    const auto parsed = engine::core::enumFromName<engine::graphics::LightFade>(*fade);
                     if (!parsed) throw std::runtime_error("effects.flash: fade must be quadratic, linear or none");
                     light.fade = *parsed;
                 }
             }
-            return systems::flashLight(currentWorld(game), {x, y}, light, duration);
+            return drawing::flashLight(detail::currentWorld(game), {x, y}, light, duration);
         };
 
         effects["sprite"] = [&game](const std::string& name, const float x, const float y,
                                     sol::optional<sol::table> options) {
             const float scale = options ? options->get_or("scale", 1.f) : 1.f;
             const float glow = options ? options->get_or("glow", 1.f) : 1.f;
-            systems::spawnEffect(currentWorld(game), name, {x, y}, scale, glow);
+            drawing::spawnEffect(detail::currentWorld(game), name, {x, y}, scale, glow);
         };
 
         effects["sound"] = [&game](const std::string& name, sol::optional<float> volume) {
-            systems::playSound(currentWorld(game), name, volume.value_or(1.f));
+            drawing::playSound(detail::currentWorld(game), name, volume.value_or(1.f));
         };
     }
 }

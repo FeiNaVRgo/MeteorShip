@@ -169,19 +169,19 @@ TEST(add_timer_gives_the_target_its_timer) {
 
 TEST(damage_from_a_projectile_is_credited_to_its_shooter) {
     engine::ecs::ECS ecs;
-    ecs.registerComponent<components::Projectile>();
+    ecs.registerComponent<combat::Projectile>();
     const auto shooter = ecs.createEntity();
     const auto bullet = ecs.createEntity();
-    ecs.addComponent<components::Projectile>(bullet).owner = shooter;
+    ecs.addComponent<combat::Projectile>(bullet).owner = shooter;
 
-    CHECK(systems::responsibleFor(ecs, bullet) == shooter);
+    CHECK(combat::responsibleFor(ecs, bullet) == shooter);
     // anything else (an enemy ramming, a Lua script naming itself) is its own source
-    CHECK(systems::responsibleFor(ecs, shooter) == shooter);
-    CHECK(systems::responsibleFor(ecs, engine::ecs::NullEntity) == engine::ecs::NullEntity);
+    CHECK(combat::responsibleFor(ecs, shooter) == shooter);
+    CHECK(combat::responsibleFor(ecs, engine::ecs::NullEntity) == engine::ecs::NullEntity);
 }
 
 TEST(steering_sets_a_target_instead_of_the_velocity) {
-    engine::components::Rigidbody body{.velocity = {50.f, 0.f}, .maxAcceleration = 100.f};
+    engine::physics::Rigidbody body{.velocity = {50.f, 0.f}, .maxAcceleration = 100.f};
     body.steer({0.f, 30.f});
     CHECK(body.steering);
     CHECK(body.desiredVelocity == sf::Vector2f(0.f, 30.f));
@@ -192,7 +192,7 @@ TEST(steering_sets_a_target_instead_of_the_velocity) {
 }
 
 TEST(health_ignores_damage_while_invulnerable_or_dead) {
-    components::Health health{.current = 10.f, .max = 10.f, .invulnerabilityTime = 0.5f};
+    combat::Health health{.current = 10.f, .max = 10.f, .invulnerabilityTime = 0.5f};
     CHECK(health.applyDamage(4.f));
     CHECK(health.current == 6.f);
     CHECK(!health.applyDamage(4.f)); // invulnerable for 0.5 s
@@ -204,7 +204,7 @@ TEST(health_ignores_damage_while_invulnerable_or_dead) {
 }
 
 TEST(enemy_turret_takes_one_shot_request_per_step) {
-    components::EnemyWeapons weapons{.turrets = {inventory::Turret{"A"}, inventory::Turret{"B"}}};
+    enemies::EnemyWeapons weapons{.turrets = {inventory::Turret{"A"}, inventory::Turret{"B"}}};
     CHECK(weapons.ready(0));
     CHECK(weapons.requestShot(0, 1.5f));
     // asked once already: a second request in the same step is refused
@@ -219,7 +219,7 @@ TEST(enemy_turret_takes_one_shot_request_per_step) {
 }
 
 TEST(enemy_shot_request_rejects_bad_turrets_and_angles) {
-    components::EnemyWeapons weapons{.turrets = {inventory::Turret{"A"}}};
+    enemies::EnemyWeapons weapons{.turrets = {inventory::Turret{"A"}}};
     CHECK(!weapons.requestShot(1, 0.f)); // no second turret
     CHECK(!weapons.requestShot(0, std::numeric_limits<float>::quiet_NaN()));
     CHECK(!weapons.requestShot(0, std::numeric_limits<float>::infinity()));
@@ -230,10 +230,10 @@ TEST(enemy_shot_request_rejects_bad_turrets_and_angles) {
 TEST(modifier_changes_the_damage_type_of_shots_after_it) {
     inventory::ProjectileStats bolt{.damage = 10.f, .lifeTime = 1.f};
     CHECK(!bolt.damageType); // projectile damage unless something says otherwise
-    bolt.combine({.damageType = components::DamageType::Fire});
-    CHECK(bolt.damageType == components::DamageType::Fire);
+    bolt.combine({.damageType = combat::DamageType::Fire});
+    CHECK(bolt.damageType == combat::DamageType::Fire);
     bolt.combine({.damage = 2.f}); // a modifier without a type keeps it
-    CHECK(bolt.damageType == components::DamageType::Fire);
+    CHECK(bolt.damageType == combat::DamageType::Fire);
     CHECK(bolt.damage == 12.f);
 }
 
@@ -272,27 +272,27 @@ TEST(turret_reports_the_step_its_recharge_finishes) {
 
 namespace {
     // ages a projectile by whole simulation steps, as ProjectileSystem does
-    void fly(components::Projectile& projectile, const int steps) {
-        for (int step = 0; step < steps; ++step) projectile.age += engine::utility::SimulationStep;
+    void fly(combat::Projectile& projectile, const int steps) {
+        for (int step = 0; step < steps; ++step) projectile.age += engine::core::SimulationStep;
     }
 }
 
 TEST(piercing_shot_hurts_everyone_from_its_fifth_step) {
-    components::Projectile shot;
+    combat::Projectile shot;
     shot.piercing = true;
-    fly(shot, components::PiercingFriendlyFireSteps - 1);
+    fly(shot, combat::PiercingFriendlyFireSteps - 1);
     CHECK(!shot.piercingFriendlyFire());
     fly(shot, 1);
     CHECK(shot.piercingFriendlyFire());
 
-    components::Projectile plain; // without piercing, never
+    combat::Projectile plain; // without piercing, never
     fly(plain, 600);
     CHECK(!plain.piercingFriendlyFire());
 }
 
 TEST(a_target_takes_a_projectiles_damage_once) {
     constexpr engine::ecs::Entity target = 7;
-    components::Projectile shot;
+    combat::Projectile shot;
     CHECK(shot.claimDamage(target));
     fly(shot, 1);
     CHECK(!shot.claimDamage(target));
@@ -303,7 +303,7 @@ TEST(a_target_takes_a_projectiles_damage_once) {
 
 TEST(piercing_shot_hurts_a_target_every_step_it_is_inside) {
     constexpr engine::ecs::Entity target = 7;
-    components::Projectile shot;
+    combat::Projectile shot;
     shot.piercing = true;
     CHECK(shot.claimDamage(target));
     CHECK(!shot.claimDamage(target)); // never twice in one step (a hit and its own blast)
@@ -315,9 +315,9 @@ TEST(piercing_shot_hurts_a_target_every_step_it_is_inside) {
 
 TEST(damage_every_spaces_out_a_piercing_shots_damage) {
     constexpr engine::ecs::Entity target = 7;
-    components::Projectile shot;
+    combat::Projectile shot;
     shot.piercing = true;
-    shot.damageEvery = 3.f * engine::utility::SimulationStep;
+    shot.damageEvery = 3.f * engine::core::SimulationStep;
     CHECK(shot.claimDamage(target));
     int hits = 0;
     for (int step = 0; step < 9; ++step) {

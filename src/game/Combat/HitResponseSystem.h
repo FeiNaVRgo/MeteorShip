@@ -14,7 +14,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::systems {
+namespace ms::combat {
     // What a HitDetected means: an enemy touching the player hurts it and knocks it
     // back; a projectile hitting something deals damage, explodes, releases a collision
     // trigger's payload, runs its hooks and (unless it pierces) dies. A piercing shot

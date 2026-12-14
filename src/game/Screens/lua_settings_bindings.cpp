@@ -13,9 +13,9 @@
 #include "engine/Saves/SettingsData.h"
 #include "game/Game.h"
 
-namespace ms::scripting {
+namespace ms::screens {
     namespace {
-        using Graphics = engine::utility::SettingsData::Graphics;
+        using Graphics = engine::saves::SettingsData::Graphics;
 
         // the one `settings` object scripts see
         struct SettingsAccess {
@@ -85,7 +85,7 @@ namespace ms::scripting {
                 return wanted && !setup.chosen.empty() && wanted->pciAddress != setup.chosen;
             }),
             "opencl", sol::readonly_property([](const SettingsAccess&) {
-                return engine::systems::OpenCLCollisionDetector::builtWithOpenCL();
+                return engine::physics::OpenCLCollisionDetector::builtWithOpenCL();
             }),
             "collision_gpus", [](const SettingsAccess& access) {
                 return sol::as_table(access.game->getCollisionDetector().getAvailableDeviceNames());

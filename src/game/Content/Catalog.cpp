@@ -6,10 +6,10 @@
 #include "game/Content/DefinitionLoader.h"
 #include "engine/Core/Log.h"
 
-namespace ms::scene_logic {
+namespace ms::content {
     namespace {
         template<typename T>
-        const T* find(const engine::utility::StringMap<T>& map, const std::string_view id) {
+        const T* find(const engine::core::StringMap<T>& map, const std::string_view id) {
             const auto found = map.find(id);
             return found == map.end() ? nullptr : &found->second;
         }
@@ -25,7 +25,7 @@ namespace ms::scene_logic {
                 catalog.enemyOnly.insert(definition.id);
                 continue;
             }
-            catalog.shopItems.push_back({ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
+            catalog.shopItems.push_back({run::ShopItemKind::Spell, definition.id, definition.spell.getName(), definition.price});
             catalog.loot.addSpell(definition.id, definition.type, definition.spawn);
             catalog.playerSpells.push_back(definition.id);
             if (!definition.locked.empty()) catalog.lockedHints.insert_or_assign("spell:" + definition.id, definition.locked);
@@ -40,9 +40,9 @@ namespace ms::scene_logic {
             for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
                 const auto* spell = catalog.findSpell(definition.spells[slot]);
                 if (!spell) {
-                    engine::logging::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
+                    engine::log::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
                 } else if (!armed.setSpell(slot, *spell)) {
-                    engine::logging::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
+                    engine::log::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
                     break;
                 }
             }
@@ -52,7 +52,7 @@ namespace ms::scene_logic {
                 catalog.enemyOnly.insert(definition.id);
                 continue;
             }
-            catalog.shopItems.push_back({ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
+            catalog.shopItems.push_back({run::ShopItemKind::Turret, definition.id, definition.turret.getName(), definition.price});
             catalog.loot.addTurret(definition.id, definition.spawn);
             catalog.playerTurrets.push_back(definition.id);
             if (!definition.locked.empty()) catalog.lockedHints.insert_or_assign("turret:" + definition.id, definition.locked);
@@ -68,7 +68,7 @@ namespace ms::scene_logic {
                 enemy.lootTable = table.id;
                 catalog.loot.addTable(std::move(table));
             } else if (!enemy.lootTable.empty() && !catalog.loot.hasTable(enemy.lootTable)) {
-                engine::logging::warn("Enemy '{}' names unknown loot table '{}'", enemy.id, enemy.lootTable);
+                engine::log::warn("Enemy '{}' names unknown loot table '{}'", enemy.id, enemy.lootTable);
             }
         }
         catalog.checkLoot();
@@ -87,7 +87,7 @@ namespace ms::scene_logic {
                         const std::vector<std::string>& spells) const {
         const auto playerMay = [this](const std::string& id, const std::string_view kind) {
             if (!enemyOnly.contains(id)) return true;
-            engine::logging::writeOnce<engine::logging::Level::Warn>(
+            engine::log::writeOnce<engine::log::Level::Warn>(
                 "kit enemy only " + id, "The {} '{}' is enemy_only; it isn't put in the starting kit", kind, id);
             return false;
         };
@@ -95,28 +95,28 @@ namespace ms::scene_logic {
         for (const auto& id : turrets) {
             const auto* turret = findTurret(id);
             if (!turret) {
-                engine::logging::writeOnce<engine::logging::Level::Warn>("kit turret " + id,
+                engine::log::writeOnce<engine::log::Level::Warn>("kit turret " + id,
                                                                           "The starting kit names unknown turret '{}'", id);
                 continue;
             }
             if (!playerMay(id, "turret")) continue;
             if (mount >= inventory.turretMountCount()) {
-                engine::logging::writeOnce<engine::logging::Level::Warn>(
+                engine::log::writeOnce<engine::log::Level::Warn>(
                     "kit mounts", "The starting kit has more turrets than the ship has mounts; '{}' and later are left out", id);
                 break;
             }
-            if (!inventory.setTurret(mount++, *turret)) engine::logging::warn("Failed to mount turret '{}'", id);
+            if (!inventory.setTurret(mount++, *turret)) engine::log::warn("Failed to mount turret '{}'", id);
         }
         for (const auto& id : spells) {
             const auto* spell = findSpell(id);
             if (!spell) {
-                engine::logging::writeOnce<engine::logging::Level::Warn>("kit spell " + id,
+                engine::log::writeOnce<engine::log::Level::Warn>("kit spell " + id,
                                                                           "The starting kit names unknown spell '{}'", id);
                 continue;
             }
             if (!playerMay(id, "spell")) continue;
             if (!inventory.storeSpell(*spell)) {
-                engine::logging::writeOnce<engine::logging::Level::Warn>(
+                engine::log::writeOnce<engine::log::Level::Warn>(
                     "kit spells", "Spell inventory is full; '{}' and later starting spells are left out", id);
                 break;
             }
@@ -141,7 +141,7 @@ namespace ms::scene_logic {
                 }
             }();
             if (!problem.empty()) {
-                engine::logging::warn("Loot table '{}': '{}' {}; that line never drops anything", table, entry.id, problem);
+                engine::log::warn("Loot table '{}': '{}' {}; that line never drops anything", table, entry.id, problem);
             }
         };
         loot.forEachTable([&](const content::LootTableDefinition& table) {
@@ -149,9 +149,9 @@ namespace ms::scene_logic {
         });
     }
 
-    std::string_view Catalog::lockedHint(const LootDrop::Kind kind, const std::string_view id) const {
-        if (kind == LootDrop::Kind::Scrap) return {};
-        const auto key = std::string(kind == LootDrop::Kind::Spell ? "spell:" : "turret:") + std::string(id);
+    std::string_view Catalog::lockedHint(const run::LootDrop::Kind kind, const std::string_view id) const {
+        if (kind == run::LootDrop::Kind::Scrap) return {};
+        const auto key = std::string(kind == run::LootDrop::Kind::Spell ? "spell:" : "turret:") + std::string(id);
         const auto found = lockedHints.find(key);
         return found == lockedHints.end() ? std::string_view{} : std::string_view(found->second);
     }
@@ -164,7 +164,7 @@ namespace ms::scene_logic {
         const auto it = std::ranges::find(enemies, id, &content::EnemyDefinition::id);
         if (it != enemies.end()) return &*it;
         if (enemies.empty()) return nullptr;
-        engine::logging::writeOnce<engine::logging::Level::Warn>("wave enemy " + std::string(id),
+        engine::log::writeOnce<engine::log::Level::Warn>("wave enemy " + std::string(id),
                                                  "Waves ask for unknown enemy '{}'; spawning '{}' instead", id,
                                                  enemies.front().id);
         return &enemies.front();

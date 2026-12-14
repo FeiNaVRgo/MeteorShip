@@ -107,7 +107,7 @@ namespace ms::engine::scripting {
             sol::constructors<sol::types<>>(),
             "load_from_file", [](Texture& texture, const std::string& path) {
                 // only files inside the game folder; a bad path raises a Lua error
-                return texture.loadFromFile(utility::modDataPath(path));
+                return texture.loadFromFile(files::modDataPath(path));
             },
             "size", &Texture::getSize,
             "set_smooth", &Texture::setSmooth,

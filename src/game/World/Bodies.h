@@ -23,7 +23,7 @@ namespace ms::engine::scripting {
     class ScriptManager;
 }
 
-namespace ms::scripting {
+namespace ms::world {
     // How far a body reaches at scale 1 when its kind doesn't say ("radius"), in px
     inline constexpr float DefaultBodyRadius = 32.f;
 
@@ -46,7 +46,7 @@ namespace ms::scripting {
     // makes the same body. Its kind's effects become its own (ActionEffects), and "spawn"
     // runs on it. NullEntity, logged once, when the kind is unknown or make fails.
     engine::ecs::Entity spawnBody(engine::World& world, engine::scripting::ScriptManager& scripts, const std::string& kind,
-                                  sf::Vector2f position, engine::components::Placement placement);
+                                  sf::Vector2f position, engine::ecs::Placement placement);
 
     // Runs the kind's on_death for a body whose health ran out (nothing for anything else).
     void bodyDied(engine::World& world, engine::scripting::ScriptManager& scripts, engine::ecs::Entity entity,

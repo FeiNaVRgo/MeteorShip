@@ -5,9 +5,9 @@
 
 #include "game/Enemies/Behavior/EntityNode.h"
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     // turns the entity's nose towards the player by at most `speed` degrees per second
-    class RotateTowards : public EntityNode<RotateTowards, BT::SyncActionNode, engine::components::Transform> {
+    class RotateTowards : public EntityNode<RotateTowards, BT::SyncActionNode, engine::ecs::Transform> {
     public:
         using EntityNode::EntityNode;
         static BT::PortsList providedPorts();

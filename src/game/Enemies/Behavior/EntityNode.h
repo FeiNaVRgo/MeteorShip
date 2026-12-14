@@ -25,7 +25,7 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     // what a node sees of the world on one tick
     struct NodeScope {
         engine::World& world;
@@ -39,8 +39,8 @@ namespace ms::bt_nodes {
 
         // the player's position, when the context names a live player (that isn't self)
         [[nodiscard]] std::optional<sf::Vector2f> playerPosition() const {
-            if (!player || *player == self || !ecs.hasComponent<components::Player>(*player)) return std::nullopt;
-            const auto* transform = ecs.tryGetComponent<engine::components::Transform>(*player);
+            if (!player || *player == self || !ecs.hasComponent<ship::Player>(*player)) return std::nullopt;
+            const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(*player);
             return transform ? std::optional(transform->getPosition()) : std::nullopt;
         }
     };
@@ -52,12 +52,12 @@ namespace ms::bt_nodes {
 
         // the bt_context port every entity node reads, plus the node's own
         static BT::PortsList ports(BT::PortsList own = {}) {
-            own.insert(BT::InputPort<engine::bt_nodes::BTContext>("bt_context"));
+            own.insert(BT::InputPort<engine::behavior::BTContext>("bt_context"));
             return own;
         }
 
         BT::NodeStatus tick() override {
-            const auto context = this->template getInput<engine::bt_nodes::BTContext>("bt_context");
+            const auto context = this->template getInput<engine::behavior::BTContext>("bt_context");
             if (!context || !std::isfinite(context->deltaTime) || context->deltaTime < 0.f) return BT::NodeStatus::FAILURE;
             const auto world = context->world.lock();
             if (!world) return BT::NodeStatus::FAILURE;

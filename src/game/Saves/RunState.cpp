@@ -17,9 +17,9 @@
 #include "game/Content/Catalog.h"
 #include "game/World/ChunkSystem.h"
 
-namespace ms::scene_logic::saves {
-    namespace savestate = engine::utility::savestate;
-    using engine::systems::EntityRecipe;
+namespace ms::saves {
+    namespace savestate = engine::saves;
+    using engine::spatial::EntityRecipe;
 
     namespace {
         // life as the save writes it: none for "stays"
@@ -43,10 +43,10 @@ namespace ms::scene_logic::saves {
         return saved;
     }
 
-    std::optional<inventory::Spell> loadSpell(const Catalog& catalog, const SpellSave& saved) {
+    std::optional<inventory::Spell> loadSpell(const content::Catalog& catalog, const SpellSave& saved) {
         const auto* known = catalog.findSpell(saved.id);
         if (!known) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>(
+            engine::log::writeOnce<engine::log::Level::Warn>(
                 "saved spell " + saved.id, "The saved run has spell '{}', which no definition has any more; it is left out",
                 saved.id);
             return std::nullopt;
@@ -57,10 +57,10 @@ namespace ms::scene_logic::saves {
         return spell;
     }
 
-    std::optional<inventory::Turret> loadTurret(const Catalog& catalog, const TurretSave& saved) {
+    std::optional<inventory::Turret> loadTurret(const content::Catalog& catalog, const TurretSave& saved) {
         const auto* known = catalog.findTurret(saved.id);
         if (!known) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>(
+            engine::log::writeOnce<engine::log::Level::Warn>(
                 "saved turret " + saved.id, "The saved run has turret '{}', which no definition has any more; it is left out",
                 saved.id);
             return std::nullopt;
@@ -90,7 +90,7 @@ namespace ms::scene_logic::saves {
         }
     }
 
-    void loadInventory(const Catalog& catalog, const RunSave& run, inventory::Inventory& inventory) {
+    void loadInventory(const content::Catalog& catalog, const RunSave& run, inventory::Inventory& inventory) {
         auto loadout = inventory.saveLoadout();
         for (std::size_t slot = 0; slot < loadout.spells.size() && slot < run.spells.size(); ++slot) {
             if (run.spells[slot]) loadout.spells[slot] = loadSpell(catalog, *run.spells[slot]);
@@ -102,19 +102,19 @@ namespace ms::scene_logic::saves {
     }
 
     std::optional<EntityRecipe> describeForSave(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
-        if (auto recipe = systems::ChunkSystem::describe(ecs, entity)) return recipe;
-        const auto* transform = ecs.tryGetComponent<engine::components::Transform>(entity);
+        if (auto recipe = world::ChunkSystem::describe(ecs, entity)) return recipe;
+        const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity);
         if (!transform) return std::nullopt;
         EntityRecipe recipe{.position = transform->getPosition(), .rotation = transform->getRotation().asDegrees()};
-        if (const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(entity)) {
+        if (const auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(entity)) {
             recipe.velocity = body->velocity;
             recipe.spin = body->spin;
         }
 
         // a body its kind keeps whole in memory: made again from its kind and seed (what a
         // script changed on it since, such as a black hole's growth, starts over)
-        if (const auto* body = ecs.tryGetComponent<engine::components::Body>(entity)) {
-            const auto* health = ecs.tryGetComponent<components::Health>(entity);
+        if (const auto* body = ecs.tryGetComponent<engine::ecs::Body>(entity)) {
+            const auto* health = ecs.tryGetComponent<combat::Health>(entity);
             if (body->kind.empty() || (health && health->dead)) return std::nullopt;
             recipe.kind = EntityRecipe::Kind::Body;
             recipe.id = body->kind;
@@ -124,7 +124,7 @@ namespace ms::scene_logic::saves {
             return recipe;
         }
 
-        const auto* pickup = ecs.tryGetComponent<components::Pickup>(entity);
+        const auto* pickup = ecs.tryGetComponent<inventory::Pickup>(entity);
         // a script's pickup does what its Lua function says, which a file can't hold
         if (!pickup || pickup->taken || pickup->onCollect) return std::nullopt;
         recipe.life = pickup->lifeLeft;
@@ -154,7 +154,7 @@ namespace ms::scene_logic::saves {
             savestate::detail::from_json_into(boost::json::parse(data), item);
             return item;
         } catch (const std::exception& error) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>("saved item", "A saved item can't be read: {}", error.what());
+            engine::log::writeOnce<engine::log::Level::Warn>("saved item", "A saved item can't be read: {}", error.what());
             return std::nullopt;
         }
     }
@@ -192,7 +192,7 @@ namespace ms::scene_logic::saves {
         return recipe;
     }
 
-    std::vector<ChunkSaveData> toSave(const std::vector<engine::systems::ChunkRecord>& records) {
+    std::vector<ChunkSaveData> toSave(const std::vector<engine::spatial::ChunkRecord>& records) {
         std::vector<ChunkSaveData> chunks;
         chunks.reserve(records.size());
         for (const auto& record : records) {
@@ -203,11 +203,11 @@ namespace ms::scene_logic::saves {
         return chunks;
     }
 
-    std::vector<engine::systems::ChunkRecord> fromSave(const std::vector<ChunkSaveData>& chunks) {
-        std::vector<engine::systems::ChunkRecord> records;
+    std::vector<engine::spatial::ChunkRecord> fromSave(const std::vector<ChunkSaveData>& chunks) {
+        std::vector<engine::spatial::ChunkRecord> records;
         records.reserve(chunks.size());
         for (const auto& chunk : chunks) {
-            engine::systems::ChunkRecord record{.coord = {chunk.x, chunk.y}, .generator = chunk.generator, .recipes = {}};
+            engine::spatial::ChunkRecord record{.coord = {chunk.x, chunk.y}, .generator = chunk.generator, .recipes = {}};
             for (const auto& entity : chunk.entities) {
                 // a kind this build doesn't know (a newer save) is left out
                 if (entity.kind < 0 || entity.kind > static_cast<int>(EntityRecipe::Kind::Item)) continue;

@@ -17,7 +17,7 @@
 
 #include <sol/sol.hpp>
 
-namespace ms::ui {
+namespace ms::ui::lua {
     // Makes ui.controllers and ui.controller, unless a script state already has them.
     inline void installUiRegistry(sol::state_view lua) {
         lua.script(R"lua(

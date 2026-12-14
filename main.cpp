@@ -31,10 +31,10 @@ extern "C" {
 int main()
 {
     // before anything loads a file, so no path depends on the working directory
-    ms::engine::utility::initDataRoot();
+    ms::engine::files::initDataRoot();
     // a release build started without Steam: Steam starts it again, this one leaves
     if (ms::engine::platform::Steam::restartThroughSteam(
-            {.appId = METEORSHIP_STEAM_APP_ID, .folder = ms::engine::utility::executableFolder()})) {
+            {.appId = METEORSHIP_STEAM_APP_ID, .folder = ms::engine::files::executableFolder()})) {
         return 0;
     }
     try {
@@ -42,7 +42,7 @@ int main()
         game.run();
     } catch (const std::exception& error) {
         // startup failures (no OpenGL, missing assets...) end up here
-        ms::engine::logging::error("Fatal: {}", error.what());
+        ms::engine::log::error("Fatal: {}", error.what());
 #if defined(_WIN32)
         MessageBoxA(nullptr, error.what(), "MeteorShip failed to start", MB_OK | MB_ICONERROR);
 #endif

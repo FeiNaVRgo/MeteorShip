@@ -5,8 +5,8 @@
 #include "game/Saves/Profiles.h"
 #include "game/Saves/UnlockRules.h"
 
-namespace ms::scripting {
-    std::vector<std::string> earnedAchievements(sol::state_view lua, scene_logic::saves::Profiles& profiles, const int index,
+namespace ms::saves {
+    std::vector<std::string> earnedAchievements(sol::state_view lua, Profiles& profiles, const int index,
                                                 const std::function<bool(std::string_view)>& skip) {
         std::vector<std::string> earned;
         if (!profiles.get(index)) return earned;
@@ -38,7 +38,7 @@ namespace ms::scripting {
         return earned;
     }
 
-    int checkAchievements(sol::state_view lua, scene_logic::saves::Profiles& profiles, const int index,
+    int checkAchievements(sol::state_view lua, Profiles& profiles, const int index,
                           engine::platform::Steam& steam) {
         if (!steam.available()) return 0;
         int unlocked = 0;

@@ -2,7 +2,7 @@
 #define METEORSHIP_LOG_H
 
 // Small logger: every line goes to stderr and to the log file opened with
-// logging::open (normally <save dir>/logs/game.log). The windowed MinGW build has
+// log::open (normally <save dir>/logs/game.log). The windowed MinGW build has
 // no console, so the file is the only place errors show up.
 
 #include <chrono>
@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace ms::engine::logging {
+namespace ms::engine::log {
     enum class Level { Info, Warn, Error };
 
     struct Line {
@@ -98,7 +98,7 @@ namespace ms::engine::logging {
     }
 
     // True the first time a key is seen, so something that fails every tick logs one
-    // message instead of flooding the log:  if (logging::once(key)) logging::warn(...);
+    // message instead of flooding the log:  if (log::once(key)) log::warn(...);
     inline bool once(const std::string_view key) {
         auto& s = detail::state();
         const std::lock_guard lock(s.mutex);

@@ -8,7 +8,7 @@
 #include <type_traits>
 #include <variant>
 
-namespace ms::engine::utility {
+namespace ms::engine::core {
     template<typename... Ts>
     struct TypeList {
         static constexpr std::size_t size = sizeof...(Ts);

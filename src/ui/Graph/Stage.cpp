@@ -85,9 +85,9 @@ namespace ms::ui::graph {
         }
 
         void logOnce(const std::string& message, const bool error = true) {
-            if (!engine::logging::once(message)) return;
-            if (error) engine::logging::error("{}", message);
-            else engine::logging::warn("{}", message);
+            if (!engine::log::once(message)) return;
+            if (error) engine::log::error("{}", message);
+            else engine::log::warn("{}", message);
         }
 
         void report(const std::string_view view, const std::string_view what, const sol::protected_function_result& result) {
@@ -353,19 +353,19 @@ namespace ms::ui::graph {
         entry.written = writtenAt(entry.file);
         const auto xml = entry.text ? entry.text : slurp(entry.file);
         if (!xml) {
-            engine::logging::error("UI view '{}': no file {}", name, shown);
+            engine::log::error("UI view '{}': no file {}", name, shown);
             return false;
         }
         // the editor's text (useText): the editor shows its problems itself, as it is typed
         const bool quiet = entry.text.has_value();
         auto view = parseView(*xml, name);
         if (!view) {
-            if (!quiet) engine::logging::error("UI view {}: {}{}", shown, view.error(), entry.view ? " (the last version that worked stays)" : "");
+            if (!quiet) engine::log::error("UI view {}: {}{}", shown, view.error(), entry.view ? " (the last version that worked stays)" : "");
             return false;
         }
         if (!quiet) {
-            for (const auto& warning : view->warnings) engine::logging::warn("UI view {}: {}", shown, warning);
-            if (entry.view) engine::logging::info("UI view {} read again", shown);
+            for (const auto& warning : view->warnings) engine::log::warn("UI view {}: {}", shown, warning);
+            if (entry.view) engine::log::info("UI view {} read again", shown);
         }
         entry.view = std::make_shared<const ViewFile>(std::move(*view));
         ++entry.version;
@@ -380,12 +380,12 @@ namespace ms::ui::graph {
             fresh.text = std::move(text);
             if (validName(name)) {
                 try {
-                    fresh.file = engine::utility::modDataPath(folder + "/" + std::string(name) + ".xml");
+                    fresh.file = engine::files::modDataPath(folder + "/" + std::string(name) + ".xml");
                 } catch (const std::exception& error) {
-                    engine::logging::error("UI view '{}': {}", name, error.what());
+                    engine::log::error("UI view '{}': {}", name, error.what());
                 }
             } else {
-                engine::logging::error("UI view '{}': a view's name is letters, digits and _", name);
+                engine::log::error("UI view '{}': a view's name is letters, digits and _", name);
             }
             found = entries.emplace(std::string(name), std::move(fresh)).first;
             if (!found->second.file.empty() || found->second.text) (void)read(found->first, found->second);
@@ -395,7 +395,7 @@ namespace ms::ui::graph {
 
     void Stage::readStyle() {
         const auto shown = folder + "/style.css";
-        if (styleEntry.file.empty()) styleEntry.file = engine::utility::dataPath(shown);
+        if (styleEntry.file.empty()) styleEntry.file = engine::files::dataPath(shown);
         styleEntry.written = writtenAt(styleEntry.file);
         const auto css = slurp(styleEntry.file);
         if (!css) {
@@ -404,8 +404,8 @@ namespace ms::ui::graph {
         } else {
             std::vector<std::string> warnings;
             sheet = parseStylesheet(*css, warnings);
-            for (const auto& warning : warnings) engine::logging::warn("UI stylesheet {}: {}", shown, warning);
-            if (styleEntry.version > 0) engine::logging::info("UI stylesheet {} read again", shown);
+            for (const auto& warning : warnings) engine::log::warn("UI stylesheet {}: {}", shown, warning);
+            if (styleEntry.version > 0) engine::log::info("UI stylesheet {} read again", shown);
         }
         ++styleEntry.version;
         ++changes;

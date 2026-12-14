@@ -21,10 +21,10 @@
 #include "engine/Files/DataPath.h"
 
 using namespace ms;
-using engine::systems::ChunkCoord;
-using engine::systems::ChunkRange;
-using engine::systems::SectorMap;
-using engine::systems::StructurePiece;
+using engine::spatial::ChunkCoord;
+using engine::spatial::ChunkRange;
+using engine::spatial::SectorMap;
+using engine::spatial::StructurePiece;
 
 namespace {
     constexpr float Size = 100.f;
@@ -36,7 +36,7 @@ namespace {
 }
 
 TEST(sectors_are_whole_squares_of_chunks) {
-    const SectorMap sectors{engine::systems::ChunkGrid(Size)};
+    const SectorMap sectors{engine::spatial::ChunkGrid(Size)};
     CHECK((sectors.sectorOf({0, 0}) == ChunkCoord{0, 0}));
     CHECK((sectors.sectorOf({Side - 1, Side}) == ChunkCoord{0, 1}));
     CHECK((sectors.sectorOf({-1, -Side}) == ChunkCoord{-1, -1}));
@@ -54,9 +54,9 @@ TEST(sectors_are_whole_squares_of_chunks) {
 }
 
 TEST(each_sector_is_planned_once) {
-    SectorMap sectors{engine::systems::ChunkGrid(Size)};
+    SectorMap sectors{engine::spatial::ChunkGrid(Size)};
     int plans = 0;
-    const SectorMap::Plan plan = [&](const ChunkCoord, engine::systems::Sector&) { ++plans; };
+    const SectorMap::Plan plan = [&](const ChunkCoord, engine::spatial::Sector&) { ++plans; };
     // chunks reaching into four sectors
     const auto& first = sectors.planAround({{-1, -1}, {1, 1}}, plan);
     CHECK(first.size() == 4);
@@ -69,11 +69,11 @@ TEST(each_sector_is_planned_once) {
 }
 
 TEST(a_structure_keeps_to_its_reach_and_covers_its_footprint) {
-    SectorMap sectors{engine::systems::ChunkGrid(Size)};
+    SectorMap sectors{engine::spatial::ChunkGrid(Size)};
     // centre in chunk (3, 3) of sector (0, 0): it may reach chunks 1 to 5
     const sf::Vector2f center{3.5f * Size, 3.5f * Size};
-    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, engine::systems::Sector& sector) {
-        engine::systems::Structure structure{.id = "field", .center = center};
+    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, engine::spatial::Sector& sector) {
+        engine::spatial::Structure structure{.id = "field", .center = center};
         structure.pieces.push_back(rock(center));
         structure.pieces.push_back(rock({1.5f * Size, 3.5f * Size}));      // chunk 1: in
         structure.pieces.push_back(rock({0.5f * Size, 3.5f * Size}));      // chunk 0: out of reach
@@ -94,10 +94,10 @@ TEST(a_structure_keeps_to_its_reach_and_covers_its_footprint) {
 }
 
 TEST(a_plan_cant_put_pieces_in_another_sector) {
-    SectorMap sectors{engine::systems::ChunkGrid(Size)};
-    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, engine::systems::Sector& sector) {
+    SectorMap sectors{engine::spatial::ChunkGrid(Size)};
+    sectors.planAround({{0, 0}, {0, 0}}, [&](const ChunkCoord, engine::spatial::Sector& sector) {
         // a centre the plan put on the sector's edge, pieces over it
-        engine::systems::Structure structure{.id = "edge", .center = {7.5f * Size, 3.5f * Size}};
+        engine::spatial::Structure structure{.id = "edge", .center = {7.5f * Size, 3.5f * Size}};
         structure.pieces.push_back(rock({7.5f * Size, 3.5f * Size}));
         structure.pieces.push_back(rock({8.5f * Size, 3.5f * Size}));
         sector.structures.push_back(std::move(structure));
@@ -108,14 +108,14 @@ TEST(a_plan_cant_put_pieces_in_another_sector) {
 }
 
 TEST(shipped_bodies_and_structures_load) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
-    scripting::installBodyRegistry(scripts.state());
+    world::installBodyRegistry(scripts.state());
     // the game binds GravityWell in full (lua_component_bind); this is what the kinds use
-    scripts.state().new_usertype<components::GravityWell>("GravityWell", sol::constructors<sol::types<>>(),
-        "strength", &components::GravityWell::strength, "radius", &components::GravityWell::radius,
-        "reach", &components::GravityWell::reach, "falloff", &components::GravityWell::falloff);
-    engine::utility::AssetManager assets;
+    scripts.state().new_usertype<world::GravityWell>("GravityWell", sol::constructors<sol::types<>>(),
+        "strength", &world::GravityWell::strength, "radius", &world::GravityWell::radius,
+        "reach", &world::GravityWell::reach, "falloff", &world::GravityWell::falloff);
+    engine::assets::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     const auto kinds = loader.loadBodies();
     const std::set<std::string> ids(kinds.begin(), kinds.end());
@@ -131,7 +131,7 @@ TEST(shipped_bodies_and_structures_load) {
     const sol::protected_function gravity = defined["black_hole"]["gravity"];
     const auto made = gravity(1.5);
     CHECK(made.valid());
-    const components::GravityWell well = made.get<components::GravityWell>();
+    const world::GravityWell well = made.get<world::GravityWell>();
     CHECK(well.radius > 0.f && well.reach > well.radius && well.orbitSpeed(well.radius * 4.f) > 0.f);
 
     const auto structures = loader.loadStructures();
@@ -147,7 +147,7 @@ TEST(shipped_bodies_and_structures_load) {
 
 TEST(bodies_define_checks_the_kind) {
     engine::scripting::ScriptManager scripts;
-    scripting::installBodyRegistry(scripts.state());
+    world::installBodyRegistry(scripts.state());
     auto& lua = scripts.state();
     CHECK(lua.safe_script("bodies.define('pebble', { radius = 4, make = function(body) end })", sol::script_pass_on_error).valid());
     CHECK(lua["bodies"]["kinds"]["pebble"]["id"].get<std::string>() == "pebble");
@@ -155,7 +155,7 @@ TEST(bodies_define_checks_the_kind) {
     CHECK(!lua.safe_script("bodies.define('flat', { radius = 0, make = function() end })", sol::script_pass_on_error).valid());
     CHECK(!lua.safe_script("bodies.define(7, { make = function() end })", sol::script_pass_on_error).valid());
     // installing again keeps what was defined
-    scripting::installBodyRegistry(lua);
+    world::installBodyRegistry(lua);
     CHECK(lua["bodies"]["kinds"]["pebble"].get_type() == sol::type::table);
 }
 
@@ -185,7 +185,7 @@ TEST(a_lua_table_reads_as_json) {
 }
 
 TEST(a_gravity_well_pulls_harder_closer_and_nothing_past_its_reach) {
-    const components::GravityWell well{.strength = 800.f, .radius = 50.f, .reach = 1000.f, .falloff = 1.f};
+    const world::GravityWell well{.strength = 800.f, .radius = 50.f, .reach = 1000.f, .falloff = 1.f};
     CHECK(std::abs(well.pullAt(50.f) - 800.f) < 0.01f);
     CHECK(std::abs(well.pullAt(10.f) - 800.f) < 0.01f);  // no stronger inside the body
     CHECK(std::abs(well.pullAt(500.f) - 80.f) < 0.01f);  // 1/r
@@ -195,7 +195,7 @@ TEST(a_gravity_well_pulls_harder_closer_and_nothing_past_its_reach) {
     CHECK(well.pullAt(900.f) > 0.f && well.pullAt(900.f) < 800.f * 50.f / 900.f);
     CHECK(well.pullAt(999.f) < 0.1f);
     CHECK(well.pullAt(1000.f) == 0.f && well.pullAt(5000.f) == 0.f);
-    const components::GravityWell steep{.strength = 800.f, .radius = 50.f, .reach = 1000.f, .falloff = 2.f};
+    const world::GravityWell steep{.strength = 800.f, .radius = 50.f, .reach = 1000.f, .falloff = 2.f};
     CHECK(std::abs(steep.pullAt(500.f) - 8.f) < 0.01f); // 1/r²
     // in a flat world a circle takes the same speed at every distance
     CHECK(std::abs(well.orbitSpeed(200.f) - well.orbitSpeed(600.f)) < 0.01f);

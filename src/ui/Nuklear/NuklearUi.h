@@ -17,7 +17,7 @@ namespace sf {
     class RenderWindow;
 }
 
-namespace ms::ui {
+namespace ms::ui::nuklear {
     class NuklearUi {
         sf::RenderWindow& window;
         nk_context* ctx = nullptr;

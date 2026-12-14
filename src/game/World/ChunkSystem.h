@@ -25,13 +25,13 @@ namespace ms::engine {
 namespace ms::engine::scripting {
     class ScriptManager;
 }
-namespace ms::systems {
+namespace ms::world {
     // What a chunk generator's Lua function gets (Lua: ChunkContext, see
     // CUSTOM_ENTITIES.md). It only works during that call: spawning or adopting through
     // it later raises a Lua error.
     struct ChunkContext {
         engine::World* world = nullptr;
-        engine::systems::ChunkCoord coord;
+        engine::spatial::ChunkCoord coord;
         sf::FloatRect bounds;
         std::string generator;
         int distance = 0; // chunks from where the run started
@@ -47,13 +47,13 @@ namespace ms::systems {
     // What a structure's plan function gets (Lua: StructurePlan, see CUSTOM_ENTITIES.md):
     // the structure being laid out, to add pieces to. Like ChunkContext, only during the call.
     struct StructurePlan {
-        engine::systems::Structure* structure = nullptr;
+        engine::spatial::Structure* structure = nullptr;
         float reach = 0.f; // px around the centre that pieces surely fit in
         bool open = true;
 
         // throws std::runtime_error when the plan call is over
         void checkOpen(const char* what) const;
-        void add(engine::systems::StructurePiece piece) const;
+        void add(engine::spatial::StructurePiece piece) const;
     };
 
     // Runs the chunks' lives every step (ChunkMap::update, around the camera).
@@ -80,18 +80,18 @@ namespace ms::systems {
         std::unordered_map<std::string, engine::scripting::LuaFunctionRef> functions; // by generator id
         std::unordered_map<std::string, engine::scripting::LuaFunctionRef> plans;     // by structure id
         // makes an Item recipe's pickup again (the game knows what its `data` means)
-        std::function<engine::ecs::Entity(const engine::systems::EntityRecipe&)> makeItem;
-        engine::systems::ChunkMap::Generate generateHook;
-        engine::systems::SectorMap::Plan planHook;
+        std::function<engine::ecs::Entity(const engine::spatial::EntityRecipe&)> makeItem;
+        engine::spatial::ChunkMap::Generate generateHook;
+        engine::spatial::SectorMap::Plan planHook;
         bool recipesSet = false;
 
-        void planSector(engine::systems::SectorCoord coord, engine::systems::Sector& sector);
-        void generate(engine::systems::ChunkCoord coord, engine::systems::Chunk& chunk);
+        void planSector(engine::spatial::SectorCoord coord, engine::spatial::Sector& sector);
+        void generate(engine::spatial::ChunkCoord coord, engine::spatial::Chunk& chunk);
         // one of a structure's pieces, in the keeping of the chunk being generated
-        void spawnPiece(const engine::systems::StructurePiece& piece);
+        void spawnPiece(const engine::spatial::StructurePiece& piece);
         // an enemy, a body, scrap or (a saved run's) item made again from its recipe, in a
         // random stream of its own
-        engine::ecs::Entity make(const engine::systems::EntityRecipe& recipe, engine::systems::ChunkCoord coord, std::size_t index);
+        engine::ecs::Entity make(const engine::spatial::EntityRecipe& recipe, engine::spatial::ChunkCoord coord, std::size_t index);
         engine::scripting::LuaFunctionRef* functionOf(const content::ChunkGeneratorDefinition& generator);
         engine::scripting::LuaFunctionRef* planOf(const content::StructureDefinition& structure);
 
@@ -99,7 +99,7 @@ namespace ms::systems {
         // makeItem: the pickup an Item recipe (a saved run's) holds, or NullEntity
         ChunkSystem(engine::scripting::ScriptManager& scripts, const std::vector<content::ChunkGeneratorDefinition>& generators,
                     const std::vector<content::StructureDefinition>& structures,
-                    std::function<engine::ecs::Entity(const engine::systems::EntityRecipe&)> makeItem = {});
+                    std::function<engine::ecs::Entity(const engine::spatial::EntityRecipe&)> makeItem = {});
 
         void update(float) override;
 
@@ -108,13 +108,13 @@ namespace ms::systems {
         // or for scrap lying until collected; nullopt for anything else, which is kept whole. What a recipe leaves out (Lua state, a tree halfway
         // through, status effects) starts over when the enemy is made again, as it would
         // for a new one, and its on_spawn runs again.
-        [[nodiscard]] static std::optional<engine::systems::EntityRecipe> describe(engine::ecs::ECS& ecs, engine::ecs::Entity entity);
+        [[nodiscard]] static std::optional<engine::spatial::EntityRecipe> describe(engine::ecs::ECS& ecs, engine::ecs::Entity entity);
 
         // The generator (or structure) something this far from the start gets, drawn from
         // `random` by weight among those that fit (nullptr when none fits).
         template<std::ranges::forward_range Definitions>
         static const std::ranges::range_value_t<Definitions>* pick(const Definitions& generators, const int distance,
-                                                                   engine::utility::Random& random) {
+                                                                   engine::core::Random& random) {
             float total = 0.f;
             for (const auto& generator : generators) {
                 if (generator.fits(distance)) total += generator.weight;

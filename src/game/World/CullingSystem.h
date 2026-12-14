@@ -15,7 +15,7 @@
 #include "game/Drawing/Actions.h"
 #include "engine/Core/Math.h"
 
-namespace ms::systems {
+namespace ms::world {
     // Deals with what is too far away to matter. Projectiles that left the active chunks
     // around the camera are removed. An enemy left far behind (Enemy::farDistance
     // screens from the camera centre, per axis) is brought back to just outside the
@@ -38,13 +38,13 @@ namespace ms::systems {
             returned.clear();
             despawned.clear();
 
-            ecs.view<components::Projectile, engine::components::BoundingBox>().each(
-                [&](const engine::ecs::Entity entity, const components::Projectile&, const engine::components::BoundingBox& box) {
+            ecs.view<combat::Projectile, engine::physics::BoundingBox>().each(
+                [&](const engine::ecs::Entity entity, const combat::Projectile&, const engine::physics::BoundingBox& box) {
                     if (!active.findIntersection(box.bounds)) world.queueRemoval(entity);
                 });
-            ecs.view<components::Enemy, engine::components::Transform>().each(
-                [&](const engine::ecs::Entity entity, const components::Enemy& enemy, engine::components::Transform& transform) {
-                    if (ecs.hasComponent<engine::components::ChunkMember>(entity)) return;
+            ecs.view<enemies::Enemy, engine::ecs::Transform>().each(
+                [&](const engine::ecs::Entity entity, const enemies::Enemy& enemy, engine::ecs::Transform& transform) {
+                    if (ecs.hasComponent<engine::spatial::ChunkMember>(entity)) return;
                     const auto offset = transform.getPosition() - camera.getCenter();
                     const auto far = camera.getSize() * enemy.farDistance;
                     if (std::abs(offset.x) <= far.x && std::abs(offset.y) <= far.y) return;
@@ -57,8 +57,8 @@ namespace ms::systems {
                     returned.push_back(entity);
                 });
             // after the view, because effects add entities; "despawn" runs while it is still there
-            for (const auto entity : returned) triggerAction(world, "return", entity);
-            for (const auto entity : despawned) triggerAction(world, "despawn", entity);
+            for (const auto entity : returned) drawing::triggerAction(world, "return", entity);
+            for (const auto entity : despawned) drawing::triggerAction(world, "despawn", entity);
         }
 
         void reset() override {
@@ -68,14 +68,14 @@ namespace ms::systems {
 
     private:
         // just outside the view in the direction it went, facing the middle, at rest
-        static void bringBack(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, engine::components::Transform& transform,
+        static void bringBack(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, engine::ecs::Transform& transform,
                               const sf::View& camera, const sf::Vector2f offset) {
             if (offset == sf::Vector2f{}) return;
             const auto direction = offset.normalized();
             const auto half = camera.getSize() / 2.f + sf::Vector2f(ReturnMargin, ReturnMargin);
-            transform.setPosition(camera.getCenter() + direction * engine::utility::distanceToRectEdge(direction, half));
-            transform.setRotation(engine::utility::rotationFromDirection(-direction));
-            if (auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(entity)) body->velocity = {};
+            transform.setPosition(camera.getCenter() + direction * engine::core::distanceToRectEdge(direction, half));
+            transform.setRotation(engine::core::rotationFromDirection(-direction));
+            if (auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(entity)) body->velocity = {};
         }
     };
 }

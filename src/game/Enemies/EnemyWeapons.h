@@ -8,7 +8,7 @@
 
 #include "game/Inventory/Turret.h"
 
-namespace ms::components {
+namespace ms::enemies {
     // Turrets an enemy fires (enemy JSON "turrets"). Each enemy has its own copies, so
     // cooldowns and mana are per enemy.
     //

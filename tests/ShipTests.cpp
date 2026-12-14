@@ -14,10 +14,10 @@ using namespace ms;
 namespace {
     // a ship fixture, loaded the way SceneMain does (one turret mount)
     content::ShipDefinition loadShip(engine::scripting::ScriptManager& scripts, const std::string& name) {
-        engine::utility::initDataRoot();
-        engine::utility::AssetManager assets; // ships name their sprite; nothing is looked up
+        engine::files::initDataRoot();
+        engine::assets::AssetManager assets; // ships name their sprite; nothing is looked up
         return content::DefinitionLoader{scripts, assets}.loadShip(
-            engine::utility::dataPath("tests/data/ships/" + name + ".json"), 1);
+            engine::files::dataPath("tests/data/ships/" + name + ".json"), 1);
     }
 }
 
@@ -48,9 +48,9 @@ TEST(ship_resistances_scale_damage_by_type) {
     engine::scripting::ScriptManager scripts;
     const auto ship = loadShip(scripts, "resistant");
     CHECK(ship.resistances.has_value());
-    CHECK(ship.resistances->factorFor(components::DamageType::Fire) == 0.5f);
-    CHECK(ship.resistances->factorFor(components::DamageType::Explosion) == 0.f);
-    CHECK(ship.resistances->factorFor(components::DamageType::Frost) == 1.f); // not listed: full damage
+    CHECK(ship.resistances->factorFor(combat::DamageType::Fire) == 0.5f);
+    CHECK(ship.resistances->factorFor(combat::DamageType::Explosion) == 0.f);
+    CHECK(ship.resistances->factorFor(combat::DamageType::Frost) == 1.f); // not listed: full damage
     CHECK(!loadShip(scripts, "plain").resistances);
     // a damage type that doesn't exist is a mistake in the file
     CHECK_THROWS(loadShip(scripts, "bad_resistance"));
@@ -62,8 +62,8 @@ TEST(ship_on_damage_and_pickup_settings_load) {
     CHECK(static_cast<bool>(ship.onDamage));
     CHECK(ship.pickups.pickupRadius == 50.f);
     CHECK(ship.pickups.magnetRadius == 300.f);
-    CHECK(ship.pickups.magnetSpeed == components::PickupTuning{}.magnetSpeed); // not given: the default
+    CHECK(ship.pickups.magnetSpeed == inventory::PickupTuning{}.magnetSpeed); // not given: the default
     const auto plain = loadShip(scripts, "plain");
     CHECK(!plain.onDamage);
-    CHECK(plain.pickups.pickupRadius == components::PickupTuning{}.pickupRadius);
+    CHECK(plain.pickups.pickupRadius == inventory::PickupTuning{}.pickupRadius);
 }

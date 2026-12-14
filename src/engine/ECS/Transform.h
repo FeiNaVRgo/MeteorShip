@@ -8,12 +8,12 @@
 #include <SFML/Graphics/Transformable.hpp>
 #include "engine/Saves/Serialization.h"
 
-namespace ms::engine::components {
+namespace ms::engine::ecs {
     struct Transform : public sf::Transformable {};
 }
 
-namespace ms::engine::utility::savestate {
-    inline boost::json::value tag_invoke(to_json_tag, const components::Transform& t) {
+namespace ms::engine::saves {
+    inline boost::json::value tag_invoke(to_json_tag, const ecs::Transform& t) {
         return boost::json::object{
             {"position", encode(t.getPosition())},
             {"rotation", t.getRotation().asDegrees()},
@@ -22,9 +22,9 @@ namespace ms::engine::utility::savestate {
         };
     }
 
-    inline components::Transform tag_invoke(from_json_tag, std::type_identity<components::Transform>,
+    inline ecs::Transform tag_invoke(from_json_tag, std::type_identity<ecs::Transform>,
                                         const boost::json::value& jv) {
-        components::Transform t;
+        ecs::Transform t;
         t.setPosition(decode_field<sf::Vector2f>(jv, "position"));
         t.setRotation(sf::degrees(decode_field<float>(jv, "rotation")));
         t.setScale(decode_field<sf::Vector2f>(jv, "scale"));

@@ -29,7 +29,7 @@ namespace ms::engine::graphics {
             states.shader = shader;
             states.blendMode = blend;
             const sf::View previous = target.getView();
-            target.setView(utility::pixelView(targetSize));
+            target.setView(core::pixelView(targetSize));
             target.draw(sprite, states);
             target.setView(previous);
         }
@@ -43,7 +43,7 @@ namespace ms::engine::graphics {
         bool makeTarget(sf::RenderTexture& target, const sf::Vector2u targetSize, const char* name,
                         const bool smooth = true) {
             if (!target.resize(targetSize)) {
-                logging::error("could not create the {} render target ({}x{})", name, targetSize.x, targetSize.y);
+                log::error("could not create the {} render target ({}x{})", name, targetSize.x, targetSize.y);
                 return false;
             }
             target.setSmooth(smooth);
@@ -76,7 +76,7 @@ namespace ms::engine::graphics {
         }
     }
 
-    void RenderPipeline::init(utility::AssetManager& assets) {
+    void RenderPipeline::init(assets::AssetManager& assets) {
         const auto find = [&assets](const std::string_view name) {
             sf::Shader* shader = assets.findShader(name);
             return Program{shader, assets.uniformsOf(shader)};
@@ -88,9 +88,9 @@ namespace ms::engine::graphics {
         normalShader = find("normal_encode");
         if (!bloomDown.shader || !bloomUp.shader || !composite.shader || !lightShader.shader) {
             bloomDown = bloomUp = composite = lightShader = Program{};
-            logging::warn("post-processing shaders missing from assets/shaders/post; bloom and lighting are off");
+            log::warn("post-processing shaders missing from assets/shaders/post; bloom and lighting are off");
         }
-        if (!normalShader.shader) logging::warn("no normal_encode shader; normal maps are off");
+        if (!normalShader.shader) log::warn("no normal_encode shader; normal maps are off");
     }
 
     bool RenderPipeline::resize(const sf::Vector2u newSize, const sf::Vector2u newGridSize) {
@@ -191,7 +191,7 @@ namespace ms::engine::graphics {
             part.setPosition(low);
             sf::RenderStates states;
             states.blendMode = sf::BlendNone;
-            copy.setView(utility::pixelView(screen));
+            copy.setView(core::pixelView(screen));
             copy.draw(part, states);
         }
         copy.display();
@@ -422,6 +422,6 @@ namespace ms::engine::graphics {
         view = static_cast<DebugView>((static_cast<int>(view) + 1) % static_cast<int>(DebugView::Count));
         constexpr const char* names[] = {"final", "scene only", "emissive buffer", "bloom only", "light buffer",
                                          "normal buffer"};
-        logging::info("render view: {}", names[static_cast<int>(view)]);
+        log::info("render view: {}", names[static_cast<int>(view)]);
     }
 }

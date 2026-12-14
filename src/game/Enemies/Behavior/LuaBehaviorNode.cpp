@@ -17,7 +17,7 @@
 #include "engine/Scripting/LuaScripts.h"
 #include "engine/Scripting/ScriptManager.h"
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     namespace {
         sol::table parseJsonParameters(sol::state& lua, const std::string& jsonString) {
             const auto parameters = boost::json::parse(jsonString);
@@ -61,7 +61,7 @@ namespace ms::bt_nodes {
                 if (status == "FAILURE") return BT::NodeStatus::FAILURE;
                 if (status == "RUNNING") return BT::NodeStatus::RUNNING;
             }
-            engine::logging::writeOnce<engine::logging::Level::Error>("status:" + functionName,
+            engine::log::writeOnce<engine::log::Level::Error>("status:" + functionName,
                                                       "Lua behavior function '{}' must return \"SUCCESS\", \"FAILURE\" or \"RUNNING\"",
                                                       functionName);
             return BT::NodeStatus::FAILURE;
@@ -70,7 +70,7 @@ namespace ms::bt_nodes {
         // Logs a failure of a behavior node once per node kind + function, then stays quiet.
         BT::NodeStatus reportNodeFailure(const std::string_view node, const std::string& functionName,
                                          const std::string_view message) {
-            engine::logging::writeOnce<engine::logging::Level::Error>(std::string(node) + ":" + functionName + ":" + std::string(message),
+            engine::log::writeOnce<engine::log::Level::Error>(std::string(node) + ":" + functionName + ":" + std::string(message),
                                                       "{} '{}': {}", node, functionName, message);
             return BT::NodeStatus::FAILURE;
         }
@@ -82,7 +82,7 @@ namespace ms::bt_nodes {
         // the ports both Lua node kinds read
         BT::PortsList luaNodePorts() {
             return {
-                BT::InputPort<engine::bt_nodes::BTContext>("bt_context"),
+                BT::InputPort<engine::behavior::BTContext>("bt_context"),
                 BT::InputPort<std::string>("bt_parameters"),
                 BT::InputPort<std::string>("script"),
                 BT::InputPort<std::string>("function"),
@@ -132,7 +132,7 @@ namespace ms::bt_nodes {
                     portParameters = ports.value();
                     portsRead = true;
                 }
-                const auto btContext = node.getInput<engine::bt_nodes::BTContext>("bt_context");
+                const auto btContext = node.getInput<engine::behavior::BTContext>("bt_context");
                 const auto btParameters = node.getInput<std::string>("bt_parameters");
                 if (!btContext || !btParameters) {
                     fail("missing a required input port");

@@ -9,7 +9,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     void registerLuaBehaviorNodes(BT::BehaviorTreeFactory& factory, Game& game);
 }
 

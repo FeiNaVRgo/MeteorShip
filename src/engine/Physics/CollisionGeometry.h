@@ -18,7 +18,7 @@
 #include "engine/Physics/Hitbox.h"
 #include "engine/ECS/Transform.h"
 
-namespace ms::engine::systems::collision_geometry {
+namespace ms::engine::physics::collision_geometry {
     using Polygon = std::vector<sf::Vector2f>;
     using Triangle = std::array<sf::Vector2f, 3>;
 
@@ -161,7 +161,7 @@ namespace ms::engine::systems::collision_geometry {
     }
 
     // the box in world space: centre and axes through the transform, extents scaled
-    inline components::OBB2D transformOBB(const components::OBB2D& box, const components::Transform& transform) {
+    inline physics::OBB2D transformOBB(const physics::OBB2D& box, const ecs::Transform& transform) {
         const auto& matrix = transform.getTransform();
         auto result = box;
         result.center = matrix.transformPoint(box.center);
@@ -176,9 +176,9 @@ namespace ms::engine::systems::collision_geometry {
     }
 
     // SAT between two oriented boxes
-    inline bool checkOBBIntersection2D(const components::OBB2D& a, const components::OBB2D& b) {
+    inline bool checkOBBIntersection2D(const physics::OBB2D& a, const physics::OBB2D& b) {
         const sf::Vector2f offset = b.center - a.center;
-        const auto radius = [](const components::OBB2D& box, const sf::Vector2f axis) {
+        const auto radius = [](const physics::OBB2D& box, const sf::Vector2f axis) {
             return box.extents.x * std::abs(box.axes[0].dot(axis)) + box.extents.y * std::abs(box.axes[1].dot(axis));
         };
         return std::ranges::none_of(std::array{a.axes[0], a.axes[1], b.axes[0], b.axes[1]}, [&](const sf::Vector2f axis) {

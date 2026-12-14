@@ -26,7 +26,7 @@
 #include "engine/Graphics/ShaderEffect.h"
 #include "engine/Core/Math.h"
 
-namespace ms::graphics {
+namespace ms::drawing {
     // The endless background of space behind the world.
     //
     // With a sky shader (look.json's "sky", normally assets/shaders/sky/starry_sky.frag; see
@@ -303,7 +303,7 @@ namespace ms::graphics {
             // the smooth light, small; every texel's coordinates are the screen pixel it stands for
             sky.setIfUsed("stage", 0);
             sky.setIfUsed("haze", blank);
-            sf::View hazeView = engine::utility::pixelView(sf::Vector2f(hazeSize));
+            sf::View hazeView = engine::core::pixelView(sf::Vector2f(hazeSize));
             if (hazeReady) {
                 constexpr float strip = 1.f / static_cast<float>(HazeStrips);
                 hazeView.setScissor(sf::FloatRect({0.f, static_cast<float>(nextStrip) * strip}, {1.f, strip}));
@@ -324,7 +324,7 @@ namespace ms::graphics {
             haze.display();
 
             const sf::View previous = target.getView();
-            target.setView(engine::utility::pixelView(screen));
+            target.setView(engine::core::pixelView(screen));
             sf::Sprite light(haze.getTexture());
             light.setScale({static_cast<float>(HazeDivisor), static_cast<float>(HazeDivisor)});
             target.draw(light, sf::RenderStates(addKeepingAlpha()));

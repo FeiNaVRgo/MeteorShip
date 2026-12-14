@@ -7,7 +7,7 @@
 #include "engine/ECS/World.h"
 #include "engine/Behavior/TreeTicking.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::behavior {
     // Ticks every entity's behavior tree once per step, with the step's time in its
     // context (see tickBehaviorTrees for what a tree may do while it ticks).
     class BehaviorSystem : public ecs::System {

@@ -19,7 +19,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::systems {
+namespace ms::combat {
     // a hit that takes health from above this share of the maximum to at or below it
     // triggers "low_health" on the target
     inline constexpr float LowHealthFraction = 0.3f;
@@ -32,7 +32,7 @@ namespace ms::systems {
         // NullEntity when nobody is.
         engine::ecs::Entity source = engine::ecs::NullEntity;
         // what kind of damage; reserved for resistances, every type does full damage
-        components::DamageType type = components::DamageType::Projectile;
+        DamageType type = DamageType::Projectile;
         // where it landed, for the "hit" and "crit" actions; the target's position if unset
         std::optional<sf::Vector2f> position;
         // a critical hit, which also triggers the "crit" action
@@ -42,7 +42,7 @@ namespace ms::systems {
     // The entity credited with damage dealt by `source`: a projectile's owner, or else
     // the source itself (NullEntity stays NullEntity).
     [[nodiscard]] inline engine::ecs::Entity responsibleFor(engine::ecs::ECS& ecs, const engine::ecs::Entity source) {
-        if (const auto* projectile = ecs.tryGetComponent<components::Projectile>(source)) return projectile->owner;
+        if (const auto* projectile = ecs.tryGetComponent<Projectile>(source)) return projectile->owner;
         return source;
     }
 

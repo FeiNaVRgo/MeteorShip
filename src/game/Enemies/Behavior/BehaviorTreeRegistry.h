@@ -18,7 +18,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     class BehaviorTreeRegistry {
         BT::BehaviorTreeFactory factory;
         BT::Blackboard::Ptr globalBlackboard = BT::Blackboard::create();
@@ -33,7 +33,7 @@ namespace ms::bt_nodes {
         // makes <MoveForward/> available in tree files.
         template<typename... Nodes>
         void registerNodes() {
-            (factory.registerNodeType<Nodes>(std::string(engine::utility::typeIdentifier<Nodes>())), ...);
+            (factory.registerNodeType<Nodes>(std::string(engine::core::typeIdentifier<Nodes>())), ...);
         }
 
         // Parses a behavior tree file the first time it is asked for and registers its

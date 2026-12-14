@@ -29,7 +29,7 @@ namespace ms::screens {
         if (const auto* body = look.font(ui::graph::FontId::Body).handle) nk_style_set_font(ctx, body);
         // hard edges: the look is pixel art
         nuklear.setAntiAliasing(false);
-        ui::styleNuklear(ctx, look.theme());
+        ui::nuklear::styleNuklear(ctx, look.theme());
     }
 
     Ui::~Ui() = default;
@@ -54,7 +54,7 @@ namespace ms::screens {
         } else if (const auto* typed = event.getIf<sf::Event::TextEntered>()) {
             if (views) stage->textEntered(typed->unicode);
         } else if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
-            if (views) stage->keyPressed(engine::utility::enumIdentifier(key->code));
+            if (views) stage->keyPressed(engine::core::enumIdentifier(key->code));
         } else if (event.is<sf::Event::MouseLeft>() || event.is<sf::Event::FocusLost>()) {
             stage->pointerLeft();
         }

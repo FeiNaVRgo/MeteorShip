@@ -9,7 +9,7 @@
 #include "engine/ECS/World.h"
 #include "engine/Core/Math.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::graphics {
     // Steps every animated sprite by simulation time, so animations run at the same
     // speed at any frame rate and stop while the game is paused. One-shot animations
     // (loop = false) remove their entity when they finish.
@@ -19,10 +19,10 @@ namespace ms::engine::systems {
 
         void update(const float deltaTime) override {
             auto& world = getWorld();
-            world.getECS().view<components::Drawable>(ecs::exclude<components::Dormant>).each(
-                [&world, deltaTime](const ecs::Entity entity, components::Drawable& drawable) {
-                    utility::countDown(drawable.tintFor, deltaTime);
-                    utility::countDown(drawable.blinkFor, deltaTime);
+            world.getECS().view<Drawable>(ecs::exclude<spatial::Dormant>).each(
+                [&world, deltaTime](const ecs::Entity entity, Drawable& drawable) {
+                    core::countDown(drawable.tintFor, deltaTime);
+                    core::countDown(drawable.blinkFor, deltaTime);
                     if (!drawable.sprite) return;
                     auto& sprite = *drawable.sprite;
                     const bool wasFinished = sprite.finished;

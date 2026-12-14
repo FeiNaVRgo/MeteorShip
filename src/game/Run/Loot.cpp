@@ -5,7 +5,7 @@
 
 #include "engine/Core/Log.h"
 
-namespace ms::scene_logic {
+namespace ms::run {
     namespace {
         // nested tables deeper than this are a loop (a names b names a)
         constexpr int MaxDepth = 8;
@@ -16,7 +16,7 @@ namespace ms::scene_logic {
 
         template<typename Candidates, typename Fits>
         std::optional<std::string> pick(const Candidates& candidates, const int tier, const Fits& fits,
-                                        engine::utility::Random& random) {
+                                        engine::core::Random& random) {
             // the tier asked for; failing that the nearest below, then the nearest above
             std::vector<int> order;
             for (int t = std::clamp(tier, 0, content::MaxLootTier); t >= 0; --t) order.push_back(t);
@@ -93,14 +93,14 @@ namespace ms::scene_logic {
     }
 
     std::optional<std::string> LootTables::pickSpell(const int tier, const std::string_view type, const LootContext& context,
-                                                     engine::utility::Random& random) const {
+                                                     engine::core::Random& random) const {
         return pick(spells, tier, [&](const Candidate& spell) {
             return (type.empty() || spell.type == type) && allowed(context, LootDrop::Kind::Spell, spell.id);
         }, random);
     }
 
     std::optional<std::string> LootTables::pickTurret(const int tier, const LootContext& context,
-                                                      engine::utility::Random& random) const {
+                                                      engine::core::Random& random) const {
         return pick(turrets, tier, [&](const Candidate& turret) {
             return allowed(context, LootDrop::Kind::Turret, turret.id);
         }, random);
@@ -138,7 +138,7 @@ namespace ms::scene_logic {
     }
 
     void LootTables::give(const content::LootEntry& entry, const int tier, const LootContext& context,
-                          engine::utility::Random& random, std::vector<LootDrop>& drops, const int depth) const {
+                          engine::core::Random& random, std::vector<LootDrop>& drops, const int depth) const {
         using Kind = content::LootEntry::Kind;
         switch (entry.kind) {
             case Kind::Spell: drops.push_back({LootDrop::Kind::Spell, entry.id}); return;
@@ -168,10 +168,10 @@ namespace ms::scene_logic {
     }
 
     void LootTables::rollInto(const content::LootTableDefinition& table, const LootContext& context,
-                              engine::utility::Random& random, std::vector<LootDrop>& drops, const int depth,
+                              engine::core::Random& random, std::vector<LootDrop>& drops, const int depth,
                               const std::optional<float> chance) const {
         if (depth > MaxDepth) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>(
+            engine::log::writeOnce<engine::log::Level::Warn>(
                 "loot loop " + table.id, "Loot table '{}' names tables that name it again; the loop is cut off", table.id);
             return;
         }
@@ -203,11 +203,11 @@ namespace ms::scene_logic {
     }
 
     std::vector<LootDrop> LootTables::roll(const std::string_view id, const LootContext& context,
-                                           engine::utility::Random& random, const std::optional<float> chance) const {
+                                           engine::core::Random& random, const std::optional<float> chance) const {
         std::vector<LootDrop> drops;
         const auto* table = findTable(id);
         if (!table) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>("unknown loot table " + std::string(id),
+            engine::log::writeOnce<engine::log::Level::Warn>("unknown loot table " + std::string(id),
                                                                      "No loot table '{}' (assets/loot)", id);
             return drops;
         }

@@ -16,13 +16,13 @@
 #include "game/Combat/Queries.h"
 #include "engine/Core/Random.h"
 
-namespace ms::systems {
+namespace ms::combat {
     namespace {
-        bool canProjectileHit(engine::ecs::ECS& ecs, const components::Projectile& projectile, const engine::ecs::Entity target) {
+        bool canProjectileHit(engine::ecs::ECS& ecs, const Projectile& projectile, const engine::ecs::Entity target) {
             // a piercing shot that has flown 5 steps hurts anyone, its shooter too (Noita)
             const bool piercingFire = projectile.piercingFriendlyFire();
             if (ecs.isEntityAlive(projectile.owner) && target == projectile.owner) return piercingFire;
-            if (projectile.friendlyFire || piercingFire || projectile.team == engine::components::Team::Neutral) return true;
+            if (projectile.friendlyFire || piercingFire || projectile.team == engine::ecs::Team::Neutral) return true;
             // the projectile's team outlives its shooter, so a dead enemy's shots
             // still can't hit other enemies
             return projectile.team != teamOf(ecs, target);
@@ -30,7 +30,7 @@ namespace ms::systems {
 
         // the projectile's hooks, copied: a hook may add entities and move the component
         inventory::SharedList<inventory::ProjectileModifierHook> hooksOf(engine::ecs::ECS& ecs, const engine::ecs::Entity projectile) {
-            const auto* component = ecs.tryGetComponent<components::Projectile>(projectile);
+            const auto* component = ecs.tryGetComponent<Projectile>(projectile);
             return component ? component->modifierHooks : inventory::SharedList<inventory::ProjectileModifierHook>{};
         }
 
@@ -38,7 +38,7 @@ namespace ms::systems {
         // say otherwise (B2): a shot that heals allies, one that passes through shields...
         bool mayHit(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target) {
             auto& ecs = world.getECS();
-            const auto* projectile = ecs.tryGetComponent<components::Projectile>(projectileEntity);
+            const auto* projectile = ecs.tryGetComponent<Projectile>(projectileEntity);
             if (!projectile) return false;
             inventory::ModifierContext context{.world = world, .projectileEntity = projectileEntity,
                                                .targetEntity = target,
@@ -52,21 +52,21 @@ namespace ms::systems {
         // sparks and "impact" for one target of one projectile
         void applyProjectileDamage(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target) {
             auto& ecs = world.getECS();
-            const auto* damage = ecs.tryGetComponent<components::DamageAmount>(projectileEntity);
-            const auto* health = ecs.tryGetComponent<components::Health>(target);
+            const auto* damage = ecs.tryGetComponent<DamageAmount>(projectileEntity);
+            const auto* health = ecs.tryGetComponent<Health>(target);
             if (!damage || !health) return;
-            auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
+            auto& projectile = ecs.getComponent<Projectile>(projectileEntity);
             // hits are reported every step while overlapping: a target takes the damage
             // once, or from a piercing shot every step it is inside (claimDamage)
             if (!projectile.claimDamage(target) || health->dead) return;
 
             // a critical hit, rolled per target, multiplies the damage (L6)
-            const bool critical = damage->critChance > 0.f && engine::utility::random().chance(damage->critChance);
+            const bool critical = damage->critChance > 0.f && engine::core::random().chance(damage->critChance);
             // the spell's on_damage hooks may change the amount (B3); copied first, since
             // hooks and dealDamage's effects add entities, which may move components
             inventory::ModifierContext context{
                 .world = world, .projectileEntity = projectileEntity, .targetEntity = target,
-                .amount = critical ? damage->amount * components::CritMultiplier : damage->amount,
+                .amount = critical ? damage->amount * combat::CritMultiplier : damage->amount,
                 .damageType = damage->type, .critical = critical};
             const auto position = positionOf(ecs, projectileEntity);
             inventory::invokeHooks(hooksOf(ecs, projectileEntity), &inventory::ProjectileModifierHook::onDamage,
@@ -81,7 +81,7 @@ namespace ms::systems {
             };
             if (!dealDamage(world, target, hit)) return;
             // the sparks where the shot landed are "impact" (and "crit") effects in actions.json
-            triggerAction(world, "impact", projectileEntity, hit.position,
+            drawing::triggerAction(world, "impact", projectileEntity, hit.position,
                           {.source = responsibleFor(ecs, projectileEntity), .target = target});
         }
 
@@ -89,7 +89,7 @@ namespace ms::systems {
         // radius that the shot may hit takes its damage too, once per projectile (L6).
         void explodeProjectile(engine::World& world, const engine::ecs::Entity projectileEntity) {
             auto& ecs = world.getECS();
-            const auto* damage = ecs.tryGetComponent<components::DamageAmount>(projectileEntity);
+            const auto* damage = ecs.tryGetComponent<DamageAmount>(projectileEntity);
             const auto centre = positionOf(ecs, projectileEntity);
             if (!damage || damage->radius <= 0.f || !centre) return;
             const float radius = damage->radius;
@@ -101,14 +101,14 @@ namespace ms::systems {
             // copy the candidates first: damage, effects and sounds may add entities
             if (context.explodes && ecs.isEntityAlive(projectileEntity)) {
                 for (const auto entity : world.getSpatialIndex().query(radius, *centre)) {
-                    if (entity == projectileEntity || !ecs.hasComponent<components::Health>(entity)) continue;
+                    if (entity == projectileEntity || !ecs.hasComponent<Health>(entity)) continue;
                     if (!mayHit(world, projectileEntity, entity)) continue;
                     applyProjectileDamage(world, projectileEntity, entity);
                 }
             }
             if (!ecs.isEntityAlive(projectileEntity)) return;
             // its effects (actions.json: sprite, light, sound) go off; the sprites grow with the blast
-            triggerAction(world, "explode", projectileEntity, *centre,
+            drawing::triggerAction(world, "explode", projectileEntity, *centre,
                           {.scale = std::max(1.f, radius / 16.f), .source = responsibleFor(ecs, projectileEntity),
                            .radius = radius});
         }
@@ -130,7 +130,7 @@ namespace ms::systems {
         void handleProjectileHit(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target,
                                  const sf::Vector2f hitNormal) {
             auto& ecs = world.getECS();
-            if (auto& projectile = ecs.getComponent<components::Projectile>(projectileEntity);
+            if (auto& projectile = ecs.getComponent<Projectile>(projectileEntity);
                 projectile.penetrating && !projectile.piercing && !projectile.hitEntities.insert(target).second) {
                 return;
             }
@@ -140,7 +140,7 @@ namespace ms::systems {
 
             // looked up again: the hooks above may have added entities, which moves the
             // component (ECS audit, ECS3), or changed it. Then copied, for the hooks below.
-            const auto* projectile = ecs.tryGetComponent<components::Projectile>(projectileEntity);
+            const auto* projectile = ecs.tryGetComponent<Projectile>(projectileEntity);
             if (!projectile) return;
             const auto hooks = projectile->modifierHooks;
             const auto triggerType = projectile->triggerType;
@@ -151,7 +151,7 @@ namespace ms::systems {
             if (releasesOnHit(triggerType)) releaseProjectilePayload(world, projectileEntity);
 
             inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onCollision, context);
-            if (context.survives || !ecs.hasComponent<components::Projectile>(projectileEntity)) return;
+            if (context.survives || !ecs.hasComponent<Projectile>(projectileEntity)) return;
 
             // it ends here, and an expiration trigger goes off whenever its projectile ends
             // (Noita's Expiration Trigger), not only when its life runs out
@@ -166,7 +166,7 @@ namespace ms::systems {
         // happens on the first step only.
         void handlePiercingContact(engine::World& world, const engine::ecs::Entity projectileEntity, const engine::ecs::Entity target) {
             applyProjectileDamage(world, projectileEntity, target);
-            const auto* projectile = world.getECS().tryGetComponent<components::Projectile>(projectileEntity);
+            const auto* projectile = world.getECS().tryGetComponent<Projectile>(projectileEntity);
             if (projectile && releasesOnHit(projectile->triggerType)) releaseProjectilePayload(world, projectileEntity);
         }
     }
@@ -177,13 +177,13 @@ namespace ms::systems {
         const auto playerPosition = positionOf(ecs, player);
         const auto enemyPosition = positionOf(ecs, enemy);
         // nothing more happens while the ship is invulnerable or already dead
-        if (!dealDamage(world, player, {.amount = damage, .source = enemy, .type = components::DamageType::Melee,
+        if (!dealDamage(world, player, {.amount = damage, .source = enemy, .type = DamageType::Melee,
                                         .position = playerPosition})) {
             return;
         }
         // shove the ship away from the enemy so it can escape (looked up after
         // dealDamage, whose effects may have moved the component)
-        auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(player);
+        auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(player);
         if (body && playerPosition && enemyPosition) {
             const auto away = *playerPosition - *enemyPosition;
             if (away.lengthSquared() > 0.f) body->velocity += away.normalized() * ContactKnockback;
@@ -219,25 +219,25 @@ namespace ms::systems {
         // Enemy touching the player: its on_contact once, then damage every step of the
         // contact; the player's invulnerability time keeps it from draining health 60
         // times a second.
-        if (const auto pair = oneWith<components::Player>(ecs, event.first, event.second)) {
+        if (const auto pair = oneWith<ship::Player>(ecs, event.first, event.second)) {
             const auto [player, other] = *pair;
-            if (const auto* enemy = ecs.tryGetComponent<components::Enemy>(other)) {
+            if (const auto* enemy = ecs.tryGetComponent<enemies::Enemy>(other)) {
                 currentContacts.insert(key);
                 if (newContact && !isDead(ecs, other)) {
-                    components::runEnemyHook(*enemy, &components::EnemyHooks::onContact,
+                    enemies::runEnemyHook(*enemy, &enemies::EnemyHooks::onContact,
                                              {.world = world, .entity = other, .ship = player});
                 }
                 // looked up again: the hook may have changed or removed it
-                if (const auto* still = ecs.tryGetComponent<components::Enemy>(other)) {
+                if (const auto* still = ecs.tryGetComponent<enemies::Enemy>(other)) {
                     applyContactDamage(world, player, other, still->contactDamage);
                 }
                 return;
             }
         }
-        const auto pair = oneWith<components::Projectile>(ecs, event.first, event.second);
+        const auto pair = oneWith<Projectile>(ecs, event.first, event.second);
         if (!pair) return;
         const auto [projectile, target] = *pair;
-        const auto& component = ecs.getComponent<components::Projectile>(projectile);
+        const auto& component = ecs.getComponent<Projectile>(projectile);
         // one whose life ran out this step has already ended
         if (component.pendingRemoval) return;
         const bool piercing = component.piercing;

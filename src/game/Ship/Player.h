@@ -12,7 +12,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::components {
+namespace ms::ship {
     // What a ship controller gets every step (Lua: ShipContext, with fly_default() and
     // forward() on top).
     struct ShipContext {
@@ -22,7 +22,7 @@ namespace ms::components {
     };
 
     // "controller" in player_ship.json: flies the ship each step in place of the
-    // built-in W/A/S/D handling (systems::flyWithKeyboard). Returns false when it
+    // built-in W/A/S/D handling (ship::flyWithKeyboard). Returns false when it
     // couldn't (its Lua function is missing or was switched off after an error), and
     // the built-in handling flies the ship instead, so it never becomes uncontrollable.
     using ShipController = std::function<bool(ShipContext&)>;

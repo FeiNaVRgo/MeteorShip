@@ -10,7 +10,7 @@
 #include "game/Drawing/Actions.h"
 #include "game/Combat/ProjectileSpawner.h"
 
-namespace ms::systems {
+namespace ms::combat {
     // Runs projectiles' on_update hooks, ages them, and ends them when their life or
     // their trigger timer runs out (releasing the payload where the spell says so).
     class ProjectileSystem : public engine::ecs::System {
@@ -41,15 +41,15 @@ namespace ms::systems {
             // on_update first, after a view that only collects: a hook may add or remove
             // projectiles, which must not happen while a view walks them (ECS audit, ECS2)
             updating.clear();
-            ecs.view<components::Projectile>().each([this](const engine::ecs::Entity entity,
-                                                           const components::Projectile& projectile) {
+            ecs.view<Projectile>().each([this](const engine::ecs::Entity entity,
+                                                           const Projectile& projectile) {
                 if (!projectile.pendingRemoval && hasUpdateHook(projectile.modifierHooks)) {
                     updating.push_back({entity, projectile.modifierHooks});
                 }
             });
             for (const auto& [entity, hooks] : updating) {
                 // an earlier projectile's hook may have ended this one
-                const auto* projectile = ecs.tryGetComponent<components::Projectile>(entity);
+                const auto* projectile = ecs.tryGetComponent<Projectile>(entity);
                 if (!projectile || projectile->pendingRemoval) continue;
                 inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};
                 inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onUpdate, context);
@@ -57,7 +57,7 @@ namespace ms::systems {
             updating.clear();
 
             expired.clear();
-            ecs.view<components::Projectile>().each([&](const engine::ecs::Entity entity, components::Projectile& projectile) {
+            ecs.view<Projectile>().each([&](const engine::ecs::Entity entity, Projectile& projectile) {
                 if (projectile.pendingRemoval) return;
                 const auto& hooks = projectile.modifierHooks;
                 projectile.age += deltaTime;
@@ -78,7 +78,7 @@ namespace ms::systems {
             for (const auto& [entity, hooks, releasePayload] : expired) {
                 if (!ecs.isEntityAlive(entity)) continue;
                 // its life or timer ran out (a fizzle, a fade)
-                triggerAction(world, "expire", entity);
+                drawing::triggerAction(world, "expire", entity);
                 if (!ecs.isEntityAlive(entity)) continue;
                 if (releasePayload) releaseProjectilePayload(world, entity);
                 inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};

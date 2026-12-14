@@ -9,7 +9,7 @@
 
 #include "engine/ECS/World.h"
 
-namespace ms::engine::bt_nodes {
+namespace ms::engine::behavior {
     struct BTContext {
         std::weak_ptr<World> world;
         ecs::Entity entity;

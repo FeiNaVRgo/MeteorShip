@@ -5,7 +5,7 @@
 
 #include "engine/ECS/ECS.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     // ecs:get_/add_/has_/remove_<component>, and the live reference Lua gets for each
     // component (engine/Scripting/lua_component_refs.h). Each component costs a few hundred MB
     // to compile, so they are bound in groups with a .cpp each; lua_ecs_bind runs them in

@@ -21,7 +21,7 @@
 
 namespace ms::engine::scripting {
     inline std::string to_lua_snake_case(const std::string_view name) {
-        return utility::toSnakeCase(name);
+        return core::toSnakeCase(name);
     }
 
     inline std::string reflected_lua_name(std::string_view name) {
@@ -96,7 +96,7 @@ namespace ms::engine::scripting {
 
     template<typename T>
     sol::usertype<T> bind_reflected_event(sol::state& lua, sol::table& events) {
-        const std::string event_name(utility::typeIdentifier<T>());
+        const std::string event_name(core::typeIdentifier<T>());
         const std::string type_name = event_name + "Event";
         auto usertype = new_reflected_view<T>(lua, type_name);
         events[event_name] = lua.get<sol::object>(type_name);

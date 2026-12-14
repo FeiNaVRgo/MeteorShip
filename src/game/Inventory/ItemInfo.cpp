@@ -17,7 +17,7 @@ namespace ms::inventory {
         // "bi_directional" -> "Bi directional"
         template<typename E>
         std::string displayName(const E value) {
-            std::string name = engine::utility::enumName(value);
+            std::string name = engine::core::enumName(value);
             for (auto& c : name) {
                 if (c == '_') c = ' ';
             }

@@ -12,7 +12,7 @@
 using namespace ms;
 
 TEST(quadtree_finds_what_was_inserted) {
-    engine::systems::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
+    engine::spatial::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
     tree.insert(engine::ecs::makeEntity(1, 0), sf::FloatRect({100.f, 100.f}, {10.f, 10.f}));
     tree.insert(engine::ecs::makeEntity(2, 0), sf::FloatRect({800.f, 800.f}, {10.f, 10.f}));
     const auto near = tree.query(sf::FloatRect({90.f, 90.f}, {40.f, 40.f}));
@@ -23,7 +23,7 @@ TEST(quadtree_finds_what_was_inserted) {
 }
 
 TEST(quadtree_radius_query_is_a_circle) {
-    engine::systems::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
+    engine::spatial::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
     // inside the query square but outside the circle (corner)
     tree.insert(engine::ecs::makeEntity(1, 0), sf::FloatRect({190.f, 190.f}, {4.f, 4.f}));
     // inside the circle
@@ -34,7 +34,7 @@ TEST(quadtree_radius_query_is_a_circle) {
 }
 
 TEST(quadtree_remove_forgets_the_entity) {
-    engine::systems::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
+    engine::spatial::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
     const auto entity = engine::ecs::makeEntity(3, 0);
     tree.insert(entity, sf::FloatRect({500.f, 500.f}, {10.f, 10.f}));
     tree.remove(entity);
@@ -47,7 +47,7 @@ TEST(quadtree_matches_brute_force_across_rebuilds) {
     std::mt19937 random(7);
     std::uniform_real_distribution<float> anywhere(-100.f, 1100.f), inside(0.f, 900.f), size(1.f, 80.f);
     const sf::FloatRect worldBounds({0.f, 0.f}, {1000.f, 1000.f});
-    engine::systems::Quadtree tree(worldBounds);
+    engine::spatial::Quadtree tree(worldBounds);
     int mismatches = 0;
     for (int round = 0; round < 40; ++round) {
         tree.reset(worldBounds);
@@ -95,7 +95,7 @@ TEST(quadtree_matches_brute_force_across_rebuilds) {
 }
 
 TEST(quadtree_query_into_appends_without_repeats) {
-    engine::systems::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
+    engine::spatial::Quadtree tree(sf::FloatRect({0.f, 0.f}, {1000.f, 1000.f}));
     // straddles the centre, so it sits in several leaves once the root splits
     const auto big = engine::ecs::makeEntity(100, 0);
     tree.insert(big, sf::FloatRect({400.f, 400.f}, {200.f, 200.f}));

@@ -14,7 +14,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::scene_logic::scenes {
+namespace ms::scenes {
     // "black_hole" -> "Black Hole"
     [[nodiscard]] std::string prettyName(std::string_view id);
 

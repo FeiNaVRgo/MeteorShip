@@ -5,7 +5,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::components {
+namespace ms::ship {
     struct TurretMountLayout {
         std::vector<sf::Vector2f> topLeftOffsets;
     };

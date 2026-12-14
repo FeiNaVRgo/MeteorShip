@@ -16,7 +16,7 @@
 
 #include "game/Saves/SaveData.h"
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     // "2026-12-07 15:40", local time (UTC when the time zone can't be read)
     [[nodiscard]] std::string nowText();
 

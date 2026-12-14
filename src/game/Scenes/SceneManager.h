@@ -9,11 +9,11 @@
 #include <unordered_map>
 #include <string>
 
-namespace ms::scene_logic {
+namespace ms::scenes {
     class SceneManager {
-        scenes::SceneBase* currentScene;
+        SceneBase* currentScene;
         //string or string_view?
-        std::unordered_map<std::string, std::unique_ptr<scenes::SceneBase>> scenes;
+        std::unordered_map<std::string, std::unique_ptr<SceneBase>> scenes;
         std::vector<std::shared_ptr<engine::World>>& worlds;
     public:
         SceneManager(std::vector<std::shared_ptr<engine::World>>& worlds);
@@ -21,18 +21,18 @@ namespace ms::scene_logic {
 
         void updateCurrentScene(float elapsedTime) const;
         void changeScene(std::string const& name);
-        void addScene(std::unique_ptr<scenes::SceneBase> scene);
+        void addScene(std::unique_ptr<SceneBase> scene);
         // destroys the current scene (if any); used on shutdown
         void shutdown();
 
         template<typename T, typename... Args>
         void addScene(Args&&... args) {
-            std::unique_ptr<scenes::SceneBase> scene =
+            std::unique_ptr<SceneBase> scene =
                 std::make_unique<T>(std::forward<Args>(args)...);
             addScene(std::move(scene));
         }
 
-        [[nodiscard]] scenes::SceneBase* getCurrentScene() const {return currentScene;}
+        [[nodiscard]] SceneBase* getCurrentScene() const {return currentScene;}
     };
 }
 

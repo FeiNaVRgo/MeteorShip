@@ -4,7 +4,7 @@
 
 #include "engine/Physics/CollisionGeometry.h"
 
-namespace ms::engine::components {
+namespace ms::engine::physics {
     CollisionShape::CollisionShape(std::vector<sf::Vector2f> vertices)
-        : vertices(std::move(vertices)), triangles(systems::collision_geometry::triangulate(this->vertices)) {}
+        : vertices(std::move(vertices)), triangles(collision_geometry::triangulate(this->vertices)) {}
 }

@@ -5,7 +5,7 @@
 #ifndef METEORSHIP_SCENE_H
 #define METEORSHIP_SCENE_H
 
-namespace ms::engine::components {
+namespace ms::engine::ecs {
     struct Scene {
 
     };

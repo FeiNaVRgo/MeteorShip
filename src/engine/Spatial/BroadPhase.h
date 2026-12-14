@@ -11,7 +11,7 @@
 
 #include "engine/ECS/Entity.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::spatial {
     // anything that says which entity it is and where its bounds are
     template<typename T>
     concept HasEntityBounds = requires(const T& item) {

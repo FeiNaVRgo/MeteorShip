@@ -10,7 +10,7 @@
 #include "game/Scenes/SceneBase.h"
 #include "ui/Graph/Stage.h"
 
-namespace ms::scene_logic::scenes {
+namespace ms::scenes {
     class SceneScreen : public SceneBase {
         ui::graph::Stage::ViewId view = 0;
 

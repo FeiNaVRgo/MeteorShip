@@ -19,7 +19,7 @@ namespace {
     // the one effect in {"test": [<effect>]}
     content::EffectSpec parseOne(const std::string& effect) {
         const auto value = boost::json::parse(R"({"test": [)" + effect + "]}");
-        const auto table = content::parseActionTable(engine::utility::json::Reader(value.as_object(), "test"), {});
+        const auto table = content::parseActionTable(engine::files::json::Reader(value.as_object(), "test"), {});
         return table->find("test")->second.front();
     }
 }
@@ -53,11 +53,11 @@ TEST(sprite_effect_glow_defaults_to_one_and_is_capped) {
 }
 
 TEST(shipped_actions_file_loads_with_the_moved_effects) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
-    const auto value = boost::json::parse(engine::utility::readTextFile(engine::utility::dataPath("assets/effects/actions.json"),
+    const auto value = boost::json::parse(engine::files::readTextFile(engine::files::dataPath("assets/effects/actions.json"),
                                                                 "actions"));
-    const auto table = content::parseActionTable(engine::utility::json::Reader(value.as_object(), "actions.json"),
+    const auto table = content::parseActionTable(engine::files::json::Reader(value.as_object(), "actions.json"),
                                                  {.manager = &scripts});
     const auto has = [&table](const std::string& action, const content::EffectSpec::Kind kind) {
         const auto found = table->find(action);
@@ -137,20 +137,20 @@ TEST(shader_effects_get_the_shader_defaults_back) {
 }
 
 TEST(light_fade_and_screen_follow_are_read) {
-    CHECK(parseOne(R"({"light": {"radius": 100}})").light.fade == engine::components::LightFade::Quadratic);
-    CHECK(parseOne(R"({"light": {"radius": 100, "fade": "linear"}})").light.fade == engine::components::LightFade::Linear);
-    CHECK(parseOne(R"({"light": {"radius": 100, "fade": "none"}})").light.fade == engine::components::LightFade::None);
+    CHECK(parseOne(R"({"light": {"radius": 100}})").light.fade == engine::graphics::LightFade::Quadratic);
+    CHECK(parseOne(R"({"light": {"radius": 100, "fade": "linear"}})").light.fade == engine::graphics::LightFade::Linear);
+    CHECK(parseOne(R"({"light": {"radius": 100, "fade": "none"}})").light.fade == engine::graphics::LightFade::None);
     CHECK_THROWS(parseOne(R"({"light": {"fade": "slowly"}})"));
     CHECK(parseOne(R"({"screen": "shockwave", "follow": true})").follow);
     CHECK(!parseOne(R"({"screen": "shockwave"})").follow);
 }
 
 TEST(shipped_files_have_the_pickup_looks) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
-    const auto value = boost::json::parse(engine::utility::readTextFile(engine::utility::dataPath("assets/effects/actions.json"),
+    const auto value = boost::json::parse(engine::files::readTextFile(engine::files::dataPath("assets/effects/actions.json"),
                                                                 "actions"));
-    const auto table = content::parseActionTable(engine::utility::json::Reader(value.as_object(), "actions.json"),
+    const auto table = content::parseActionTable(engine::files::json::Reader(value.as_object(), "actions.json"),
                                                  {.manager = &scripts});
     // the blink before a pickup vanishes, which PickupSystem used to draw itself
     const auto expiring = table->find("pickup_expiring");
@@ -158,7 +158,7 @@ TEST(shipped_files_have_the_pickup_looks) {
     CHECK(expiring->second.front().kind == content::EffectSpec::Kind::Blink);
     CHECK(!expiring->second.front().durationSet); // lasts as long as the pickup has left
 
-    const auto look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
+    const auto look = content::loadLook(engine::files::dataPath("assets/effects/look.json"));
     CHECK(look.pickups.scrapColor == sf::Color(255, 205, 70));
     CHECK(look.pickups.scrapGlow == 1.5f);
     CHECK(look.pickups.lootGlow == 1.5f);

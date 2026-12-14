@@ -31,7 +31,7 @@
 
 namespace ms::content {
     namespace {
-        using engine::utility::json::Reader;
+        using engine::files::json::Reader;
 
         // The colour of a sprite's bright pixels at full brightness, for a projectile's
         // automatic light (so a blue bolt lights things blue).
@@ -61,7 +61,7 @@ namespace ms::content {
         }
 
         // "light": an object, false, or (missing) a soft light in the sprite's colour
-        std::optional<engine::components::Light> projectileLight(const Reader& definition, const inventory::Spell& spell) {
+        std::optional<engine::graphics::Light> projectileLight(const Reader& definition, const inventory::Spell& spell) {
             if (auto light = optionalLight(definition)) {
                 if (light->radius <= 0.f) return std::nullopt;
                 return light;
@@ -69,7 +69,7 @@ namespace ms::content {
             const sf::Sprite* sprite = spell.getProjectileSprite() ? &spell.getProjectileSprite()->sprite
                                                                   : spell.getIcon();
             if (!sprite) return std::nullopt;
-            return engine::components::Light{.color = brightColor(*sprite), .intensity = 0.8f, .radius = 80.f};
+            return engine::graphics::Light{.color = brightColor(*sprite), .intensity = 0.8f, .radius = 80.f};
         }
 
         // "effects": its "lua" entries look in the definition's "script" unless they name another
@@ -87,7 +87,7 @@ namespace ms::content {
 
         // assets/entities/<category>, where the entity definitions are
         std::filesystem::path entityFolder(const std::string_view category) {
-            return engine::utility::dataPath("assets/entities") / category;
+            return engine::files::dataPath("assets/entities") / category;
         }
 
         std::vector<std::filesystem::path> definitionFiles(const std::filesystem::path& directory) {
@@ -110,13 +110,13 @@ namespace ms::content {
             std::vector<Definition> definitions;
             std::unordered_set<std::string> ids;
             for (const auto& path : definitionFiles(directory)) try {
-                const auto object = engine::utility::json::readObjectFile(path, "entity definition");
+                const auto object = engine::files::json::readObjectFile(path, "entity definition");
                 const Reader reader(object, path.string());
                 Definition definition = read(reader);
                 if (!ids.insert(definition.id).second) reader.fail("duplicate id '" + definition.id + "'");
                 definitions.push_back(std::move(definition));
             } catch (const std::exception& error) {
-                engine::logging::error("Skipping {}: {}", path.string(), error.what());
+                engine::log::error("Skipping {}: {}", path.string(), error.what());
             }
             return definitions;
         }
@@ -156,14 +156,14 @@ namespace ms::content {
             return spawn;
         }
 
-        const engine::graphics::AnimatedSprite& spriteAsset(const engine::utility::AssetManager& assets, const Reader& definition,
+        const engine::graphics::AnimatedSprite& spriteAsset(const engine::assets::AssetManager& assets, const Reader& definition,
                                                    const std::string_view key) {
             const auto name = definition.required<std::string>(key);
             if (const auto* sprite = assets.findSprite(name)) return *sprite;
             definition.fail("unknown sprite asset '" + name + "' in '" + std::string(key) + "'");
         }
 
-        std::optional<sf::Sprite> optionalIcon(const engine::utility::AssetManager& assets, const Reader& definition) {
+        std::optional<sf::Sprite> optionalIcon(const engine::assets::AssetManager& assets, const Reader& definition) {
             if (!definition.has("icon")) return std::nullopt;
             return spriteAsset(assets, definition, "icon").sprite;
         }
@@ -185,14 +185,14 @@ namespace ms::content {
         // as "Turret-<id>". nullopt (and logged) when the script is missing or fails; the
         // turret then has no icon. Each turret is tried, so one bad one doesn't stop the rest.
         std::optional<sf::Sprite> drawnTurretIcon(engine::scripting::ScriptManager& scripts,
-                                                  engine::utility::AssetManager& assets, const std::string& id,
+                                                  engine::assets::AssetManager& assets, const std::string& id,
                                                   const inventory::TurretStats& stats) {
             const std::string what = "draw_turret for turret '" + id + "'";
             try {
                 const auto draw = scripts.function(std::string(TurretLookScript), "draw_turret");
                 auto* function = draw.get();
                 if (function == nullptr) {
-                    engine::logging::writeOnce<engine::logging::Level::Error>(
+                    engine::log::writeOnce<engine::log::Level::Error>(
                         "draw_turret missing", "{} does not define draw_turret; turrets without an icon have none",
                         TurretLookScript);
                     return std::nullopt;
@@ -211,12 +211,12 @@ namespace ms::content {
                 if (!engine::scripting::checkLuaResult(result, what)) return std::nullopt;
                 const auto answer = result.get<sol::object>();
                 if (!answer.is<sf::Image>()) {
-                    engine::logging::error("Lua {} must return an sf.Image", what);
+                    engine::log::error("Lua {} must return an sf.Image", what);
                     return std::nullopt;
                 }
                 return assets.addSprite("Turret-" + id, answer.as<sf::Image&>()).sprite;
             } catch (const std::exception& error) {
-                engine::logging::writeOnce<engine::logging::Level::Error>(
+                engine::log::writeOnce<engine::log::Level::Error>(
                     "turret look " + id, "Lua {} failed: {}", what, error.what());
                 return std::nullopt;
             }
@@ -255,7 +255,7 @@ namespace ms::content {
                                   inventory::ModifierContext& context) {
                     // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
                     if (const auto result = function.call(what, context)) {
-                        scripting::applyHookAnswer(slotName, *result, context, what);
+                        lua::applyHookAnswer(slotName, *result, context, what);
                     }
                 };
             }
@@ -263,34 +263,34 @@ namespace ms::content {
         }
 
         // an enemy's "behavior": on_spawn / on_death / on_contact from its "script"; null without any
-        std::shared_ptr<const components::EnemyHooks> enemyHooks(engine::scripting::ScriptManager& scripts,
+        std::shared_ptr<const enemies::EnemyHooks> enemyHooks(engine::scripting::ScriptManager& scripts,
                                                                   const Reader& definition) {
             if (!definition.has("behavior")) return nullptr;
             const auto behavior = definition.child("behavior");
-            auto hooks = std::make_shared<components::EnemyHooks>();
-            for (const auto& [key, slot] : components::EnemyHooks::slots) {
+            auto hooks = std::make_shared<enemies::EnemyHooks>();
+            for (const auto& [key, slot] : enemies::EnemyHooks::slots) {
                 const auto name = behavior.optional<std::string>(key);
                 if (!name) continue;
                 // a hook that fails is switched off until F5, for every enemy of this kind
                 (*hooks).*slot = [function = scriptFunction(scripts, definition, *name, "enemy behavior"),
                                   what = "enemy hook " + std::string(key) + " (" + definition.where() + ")"](
-                                     components::EnemyContext& context) { (void)function.call(what, context); };
+                                     enemies::EnemyContext& context) { (void)function.call(what, context); };
             }
             return hooks;
         }
 
         // "behavior": { "on_damage": name } of an enemy or the ship, as an OnDamage hook:
         // the function may return the damage to take instead. Empty without one.
-        std::function<void(components::DamageContext&)> damageHook(engine::scripting::ScriptManager& scripts,
+        std::function<void(combat::DamageContext&)> damageHook(engine::scripting::ScriptManager& scripts,
                                                                   const Reader& definition) {
             if (!definition.has("behavior")) return {};
             const auto name = definition.child("behavior").optional<std::string>("on_damage");
             if (!name) return {};
             return [function = scriptFunction(scripts, definition, *name, "on_damage"),
                     what = "on_damage '" + *name + "' (" + definition.where() + ")"](
-                       components::DamageContext& context) {
+                       combat::DamageContext& context) {
                 if (const auto result = function.call(what, context)) {
-                    if (const auto amount = scripting::numberAnswer(*result, what)) {
+                    if (const auto amount = lua::numberAnswer(*result, what)) {
                         context.amount = std::max(0.f, *amount);
                     }
                 }
@@ -308,22 +308,22 @@ namespace ms::content {
             if (type == sol::type::userdata && result.get<sol::object>().is<sf::Vector2f>()) {
                 return inventory::TurretTarget{.point = result.get<sf::Vector2f>()};
             }
-            engine::logging::writeOnce<engine::logging::Level::Warn>(what + " answer",
+            engine::log::writeOnce<engine::log::Level::Warn>(what + " answer",
                                                      "{} must return an entity, an sf.Vector2f or nil", what);
             return std::nullopt;
         }
 
         // "resistances": {"fire": 0.5, "explosion": 0} -> damage multipliers by type
-        std::optional<components::Resistances> optionalResistances(const Reader& definition) {
+        std::optional<combat::Resistances> optionalResistances(const Reader& definition) {
             const auto* value = definition.find("resistances");
             if (!value) return std::nullopt;
             if (!value->is_object()) definition.fail("'resistances' must be an object like {\"fire\": 0.5}");
-            components::Resistances resistances;
+            combat::Resistances resistances;
             for (const auto& entry : value->as_object()) {
                 const std::string name(entry.key());
-                const auto type = engine::utility::json::as<components::DamageType>(boost::json::value(name),
+                const auto type = engine::files::json::as<combat::DamageType>(boost::json::value(name),
                                                                             "resistances." + name, definition.where());
-                const auto factor = engine::utility::json::as<float>(entry.value(), "resistances." + name, definition.where());
+                const auto factor = engine::files::json::as<float>(entry.value(), "resistances." + name, definition.where());
                 if (factor < 0.f) definition.fail("'resistances." + name + "' must not be negative");
                 resistances.factors[type] = factor;
             }
@@ -351,7 +351,7 @@ namespace ms::content {
                         }
                         if (angles.size() == count) return angles;
                     }
-                    engine::logging::writeOnce<engine::logging::Level::Warn>(what + " answer",
+                    engine::log::writeOnce<engine::log::Level::Warn>(what + " answer",
                                                              "{} must return a list of {} angles (radians)", what,
                                                              count);
                     return std::nullopt;
@@ -377,7 +377,7 @@ namespace ms::content {
                                          : stats.optional<float>("speed"),
                 .critChanceBonus = critChance,
                 .damage = stats.optional<float>("damage"),
-                .damageType = stats.optional<components::DamageType>("damage_type"),
+                .damageType = stats.optional<combat::DamageType>("damage_type"),
                 .damageEvery = stats.optional<float>("damage_every"),
                 .lifeTime = stats.get("life_time", makesProjectile ? 5.f : 0.f),
                 .timerLifeTime = stats.optional<float>("timer_life_time"),
@@ -414,7 +414,7 @@ namespace ms::content {
                     if (const auto name = definition.optional<std::string>("formation")) {
                         // a built-in layout ("spread", "hexagonal"...), or else a Lua function
                         // from the spell's script (B5)
-                        if (const auto type = engine::utility::enumFromName<inventory::FormationType>(*name)) {
+                        if (const auto type = engine::core::enumFromName<inventory::FormationType>(*name)) {
                             formation.emplace(*type, definition.get("spread_angle_degrees", 0.f));
                         } else {
                             formation.emplace(luaFormation(scripts, definition, *name));
@@ -463,7 +463,7 @@ namespace ms::content {
             spell.setEffects(optionalEffects(scripts, definition));
             return SpellDefinition{
                 .id = definition.required<std::string>("id"),
-                .type = engine::utility::enumName(kind),
+                .type = engine::core::enumName(kind),
                 .spell = std::move(spell),
                 .enemyOnly = definition.get("enemy_only", false),
                 .starting = definition.get("starting", false),
@@ -518,7 +518,7 @@ namespace ms::content {
                                              inventory::SpreadContext& context) -> std::optional<float> {
                     const auto result = function.call(what, context);
                     if (!result) return std::nullopt;
-                    return scripting::numberAnswer(*result, what);
+                    return lua::numberAnswer(*result, what);
                 });
             }
             if (const auto name = definition.optional<std::string>("target")) {
@@ -554,7 +554,7 @@ namespace ms::content {
                 .name = definition.required<std::string>("name"),
                 .sprite = definition.required<std::string>("sprite"),
                 .behaviorTree = definition.required<std::string>("behavior_tree"),
-                .parameters = definition.get<engine::utility::json::Object>("parameters", {}),
+                .parameters = definition.get<engine::files::json::Object>("parameters", {}),
                 .health = definition.positive("health", defaults.health),
                 .drag = definition.nonNegative("drag", defaults.drag),
                 .maxAcceleration = definition.nonNegative("max_acceleration", defaults.maxAcceleration),
@@ -571,7 +571,7 @@ namespace ms::content {
                 .collisionShape = shape_json::readCollisionShape(definition.object(), definition.where()),
                 .hitboxes = shape_json::readHitboxes(definition.object(), definition.where()),
             };
-            if (!std::filesystem::is_regular_file(engine::utility::modDataPath(enemy.behaviorTree))) {
+            if (!std::filesystem::is_regular_file(engine::files::modDataPath(enemy.behaviorTree))) {
                 definition.fail("behavior tree XML does not exist: " + enemy.behaviorTree);
             }
             if (!assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
@@ -586,7 +586,7 @@ namespace ms::content {
             enemy.effects = optionalEffects(scripts, definition);
             // the death sound moved into the "death" effects (actions.json, or the enemy's own)
             if (definition.has("death_sound")) {
-                engine::logging::warn("{}: 'death_sound' is no longer read; put {{ \"sound\": \"...\" }} in its "
+                engine::log::warn("{}: 'death_sound' is no longer read; put {{ \"sound\": \"...\" }} in its "
                               "\"effects\": {{ \"death\": [...] }} instead (see SHADERS.md)",
                               definition.where());
             }
@@ -596,7 +596,7 @@ namespace ms::content {
             enemy.hooks = enemyHooks(scripts, definition);
             enemy.onDamage = damageHook(scripts, definition);
             if (const auto* bar = definition.find("health_bar")) {
-                components::HealthBar look;
+                combat::HealthBar look;
                 if (bar->is_bool()) {
                     if (bar->as_bool()) definition.fail("'health_bar' must be false or an object");
                     look.visible = false;
@@ -624,10 +624,10 @@ namespace ms::content {
     }
 
     ShipDefinition DefinitionLoader::loadShip(const std::filesystem::path& path, const std::size_t mountCount) const {
-        const auto object = engine::utility::json::readObjectFile(path, "ship layout");
+        const auto object = engine::files::json::readObjectFile(path, "ship layout");
         const Reader ship(object, path.string());
         const ShipDefinition defaults;
-        const components::Player handling = defaults.handling;
+        const ship::Player handling = defaults.handling;
 
         ShipDefinition result{
             .sprite = ship.get("sprite", defaults.sprite),
@@ -644,7 +644,7 @@ namespace ms::content {
             .collisionShape = shape_json::readCollisionShape(object, path.string()),
             .hitboxes = shape_json::readHitboxes(object, path.string()),
         };
-        for (const auto& mount : ship.required<std::vector<engine::utility::json::Object>>("turret_mounts")) {
+        for (const auto& mount : ship.required<std::vector<engine::files::json::Object>>("turret_mounts")) {
             const Reader point(mount, path.string());
             result.turretMounts.emplace_back(point.required<float>("x"), point.required<float>("y"));
         }
@@ -672,7 +672,7 @@ namespace ms::content {
             try {
                 load();
             } catch (const std::exception& error) {
-                engine::logging::error("{}; the ship goes without its {}", error.what(), what);
+                engine::log::error("{}; the ship goes without its {}", error.what(), what);
             }
         };
         luaPart("script", [&] { loadScript(scripts, ship); });
@@ -683,14 +683,14 @@ namespace ms::content {
                 result.handling.controller =
                     [function = scriptFunction(scripts, ship, *name, "ship controller"),
                      what = "ship controller '" + *name + "' (" + ship.where() + ")"](
-                        components::ShipContext& context) { return function.call(what, context).has_value(); };
+                        ship::ShipContext& context) { return function.call(what, context).has_value(); };
             });
         }
         return result;
     }
 
     std::vector<LootTableDefinition> DefinitionLoader::loadLootTables() const {
-        return loadAll<LootTableDefinition>(engine::utility::dataPath("assets/loot"), [](const Reader& definition) {
+        return loadAll<LootTableDefinition>(engine::files::dataPath("assets/loot"), [](const Reader& definition) {
             LootTableDefinition table{
                 .id = definition.required<std::string>("id"),
                 .chance = std::clamp(definition.get("chance", 1.f), 0.f, 1.f),
@@ -709,7 +709,7 @@ namespace ms::content {
                 else definition.fail("'tier' must be \"source\", \"wave\", \"distance\", \"highest\" or a number");
             }
 
-            for (const auto& object : definition.required<std::vector<engine::utility::json::Object>>("entries")) {
+            for (const auto& object : definition.required<std::vector<engine::files::json::Object>>("entries")) {
                 const Reader line(object, definition.where());
                 LootEntry entry{.weight = line.nonNegative("weight", 1.f)};
                 int kinds = 0;
@@ -729,8 +729,8 @@ namespace ms::content {
                     if (what == "spell") {
                         entry.kind = LootEntry::Kind::AnySpell;
                         entry.id = line.get<std::string>("type", {});
-                        if (!entry.id.empty() && !engine::utility::enumFromName<SpellKind>(entry.id)) {
-                            line.fail("unknown spell type '" + entry.id + "' (" + engine::utility::enumNameList<SpellKind>() + ")");
+                        if (!entry.id.empty() && !engine::core::enumFromName<SpellKind>(entry.id)) {
+                            line.fail("unknown spell type '" + entry.id + "' (" + engine::core::enumNameList<SpellKind>() + ")");
                         }
                     } else if (what == "turret") {
                         entry.kind = LootEntry::Kind::AnyTurret;
@@ -775,7 +775,7 @@ namespace ms::content {
     }
 
     std::vector<ChunkGeneratorDefinition> DefinitionLoader::loadChunkGenerators() const {
-        return loadAll<ChunkGeneratorDefinition>(engine::utility::dataPath("assets/chunks"), [this](const Reader& definition) {
+        return loadAll<ChunkGeneratorDefinition>(engine::files::dataPath("assets/chunks"), [this](const Reader& definition) {
             loadScript(scripts, definition);
             ChunkGeneratorDefinition generator{
                 .id = definition.required<std::string>("id"),
@@ -800,7 +800,7 @@ namespace ms::content {
         // runs every .lua file in the folder (relative to the data folder), in name order,
         // each once; a script that fails is logged and skipped
         void runScriptFolder(engine::scripting::ScriptManager& scripts, const std::string_view folder) {
-            const auto directory = engine::utility::dataPath(folder);
+            const auto directory = engine::files::dataPath(folder);
             std::vector<std::filesystem::path> files;
             if (std::filesystem::is_directory(directory)) {
                 for (const auto& entry : std::filesystem::directory_iterator(directory)) {
@@ -813,7 +813,7 @@ namespace ms::content {
                 try {
                     (void)scripts.load(path);
                 } catch (const std::exception& error) {
-                    engine::logging::error("Skipping {}: {}", path, error.what());
+                    engine::log::error("Skipping {}: {}", path, error.what());
                 }
             }
         }
@@ -835,12 +835,12 @@ namespace ms::content {
     void DefinitionLoader::loadUnlockRules() const { runScriptFolder(scripts, "scripts/lua/unlocks"); }
 
     void DefinitionLoader::loadAchievements() const {
-        scripting::installAchievementRegistry(scripts.state());
+        saves::installAchievementRegistry(scripts.state());
         runScriptFolder(scripts, "scripts/lua/achievements");
     }
 
     void DefinitionLoader::loadScreens() const {
-        ui::installUiRegistry(scripts.state());
+        ui::lua::installUiRegistry(scripts.state());
         runScriptFolder(scripts, "scripts/lua/ui");
     }
 
@@ -858,7 +858,7 @@ namespace ms::content {
     }
 
     std::vector<StructureDefinition> DefinitionLoader::loadStructures() const {
-        return loadAll<StructureDefinition>(engine::utility::dataPath("assets/structures"), [this](const Reader& definition) {
+        return loadAll<StructureDefinition>(engine::files::dataPath("assets/structures"), [this](const Reader& definition) {
             loadScript(scripts, definition);
             StructureDefinition structure{
                 .id = definition.required<std::string>("id"),

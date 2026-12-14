@@ -18,7 +18,7 @@
 
 namespace ms::ui {
     namespace {
-        namespace json = engine::utility::json;
+        namespace json = engine::files::json;
 
         // Latin-1, when the file names no letters
         const std::vector<nk_rune> Latin1{0x0020, 0x00FF, 0};
@@ -164,11 +164,11 @@ namespace ms::ui {
     }
 
     LookFile readLook(const std::string_view file) {
-        const auto path = engine::utility::dataPath(file);
+        const auto path = engine::files::dataPath(file);
         try {
-            return parseLook(engine::utility::readTextFile(path, "the UI's look file"), path.string());
+            return parseLook(engine::files::readTextFile(path, "the UI's look file"), path.string());
         } catch (const std::exception& error) {
-            engine::logging::error("The UI is drawn plain: {}", error.what());
+            engine::log::error("The UI is drawn plain: {}", error.what());
             LookFile plain;
             plain.glyphs = Latin1;
             return plain;
@@ -191,11 +191,11 @@ namespace ms::ui {
                 baked = nk_font_atlas_add_default(&atlas, spec.size, &config);
             } else {
                 config.range = look.glyphs.data();
-                const auto path = engine::utility::dataPath(spec.file).string();
+                const auto path = engine::files::dataPath(spec.file).string();
                 baked = nk_font_atlas_add_from_file(&atlas, path.c_str(), spec.size, &config);
                 if (!baked) {
                     // the game still runs, in Nuklear's own font
-                    engine::logging::error("UI font {} could not be loaded; using the built-in one", path);
+                    engine::log::error("UI font {} could not be loaded; using the built-in one", path);
                     baked = nk_font_atlas_add_default(&atlas, spec.size, nullptr);
                 }
             }
@@ -221,7 +221,7 @@ namespace ms::ui {
                 if ((x < 2) != (y < 2)) tile.setPixel({x, y}, dot);
             }
         }
-        if (!ditherTexture.loadFromImage(tile)) engine::logging::warn("The UI's dither texture could not be made");
+        if (!ditherTexture.loadFromImage(tile)) engine::log::warn("The UI's dither texture could not be made");
         ditherTexture.setRepeated(true);
         ditherTexture.setSmooth(false);
     }

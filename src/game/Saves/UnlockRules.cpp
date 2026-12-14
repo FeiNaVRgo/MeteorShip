@@ -9,14 +9,14 @@
 #include "game/Saves/Profiles.h"
 #include "game/Saves/Unlocks.h"
 
-namespace ms::scripting {
-    scene_logic::saves::ProfileData& SaveFileRef::get() const {
+namespace ms::saves {
+    ProfileData& SaveFileRef::get() const {
         auto* profile = profiles ? profiles->get(index) : nullptr;
         if (!profile) throw std::runtime_error("this save file is gone");
         return *profile;
     }
 
-    int checkUnlocks(sol::state_view lua, scene_logic::saves::Profiles& profiles, const int index) {
+    int checkUnlocks(sol::state_view lua, Profiles& profiles, const int index) {
         if (!profiles.get(index)) return 0;
         const sol::optional<sol::table> rules = lua["unlocks"]["rules"];
         if (!rules) return 0;
@@ -34,7 +34,7 @@ namespace ms::scripting {
             const sol::optional<std::string> id = rule["id"];
             const sol::optional<sol::protected_function> check = rule["check"];
             if (!kind || !id || !check) continue;
-            if (scene_logic::saves::hasUnlocked(*profiles.get(index), *kind, *id)) continue;
+            if (saves::hasUnlocked(*profiles.get(index), *kind, *id)) continue;
             pending.push_back({*kind, *id, *check});
         }
         int unlocked = 0;

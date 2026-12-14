@@ -13,15 +13,15 @@
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::physics {
     class MovementSystem : public ecs::System {
     public:
         void update(float deltaTime) override {
-            getWorld().getECS().view<components::Rigidbody, components::Transform>(ecs::exclude<components::Dormant>)
+            getWorld().getECS().view<Rigidbody, ecs::Transform>(ecs::exclude<spatial::Dormant>)
                 .each(
                     [deltaTime](ecs::Entity const&,
-                                components::Rigidbody& rigidbody,
-                                components::Transform& transform)
+                                Rigidbody& rigidbody,
+                                ecs::Transform& transform)
                     {
                         if (rigidbody.steering && rigidbody.maxAcceleration > 0.f) {
                             auto change = rigidbody.desiredVelocity - rigidbody.velocity;

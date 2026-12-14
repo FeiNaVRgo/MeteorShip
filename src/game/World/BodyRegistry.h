@@ -11,7 +11,7 @@
 
 #include <sol/sol.hpp>
 
-namespace ms::scripting {
+namespace ms::world {
     // Makes the global `bodies` table, unless a script state already has one.
     inline void installBodyRegistry(sol::state_view lua) {
         lua.script(R"lua(

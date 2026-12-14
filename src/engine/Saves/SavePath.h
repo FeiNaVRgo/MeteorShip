@@ -23,7 +23,7 @@
     #include <unistd.h>
 #endif
 
-namespace ms::engine::utility
+namespace ms::engine::saves
 {
     namespace detail
     {

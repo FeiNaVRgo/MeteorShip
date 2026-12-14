@@ -49,7 +49,7 @@ namespace ms::inventory {
         for (std::size_t index = 0; index < spellOrder.size(); ++index) {
             if (spellOrder[index]) deckOrder.push_back(index);
         }
-        if (stats.shuffle) std::ranges::shuffle(deckOrder, engine::utility::random().engine());
+        if (stats.shuffle) std::ranges::shuffle(deckOrder, engine::core::random().engine());
         deckCursor = 0;
         cycleRechargeModifier = 0.f;
     }
@@ -87,20 +87,20 @@ namespace ms::inventory {
                     if (spreadAngle) {
                         angle = *spreadAngle;
                     } else if (spread > 0.f) {
-                        angle += sf::degrees(engine::utility::random().uniform(-spread, spread)).asRadians();
+                        angle += sf::degrees(engine::core::random().uniform(-spread, spread)).asRadians();
                     }
                     ++shotsFired;
                 }
                 // a utility spell runs its function and makes no projectile
-                if (ms::systems::castSpell(world, owner, origin, angle, stats.speedMultiplier, spells[i]) !=
+                if (ms::combat::castSpell(world, owner, origin, angle, stats.speedMultiplier, spells[i]) !=
                     engine::ecs::NullEntity) {
                     fired = true;
                 }
             }
         }
-        if (fired && !fireSound.empty()) ms::systems::playSound(world, fireSound, fireVolume);
+        if (fired && !fireSound.empty()) ms::drawing::playSound(world, fireSound, fireVolume);
         // at the muzzle; the turret's own "fire" effects first (a muzzle flash), then the ship's
-        if (fired) ms::systems::triggerAction(world, "fire", owner, origin, {.effects = effects});
+        if (fired) ms::drawing::triggerAction(world, "fire", owner, origin, {.effects = effects});
     }
 
     bool Turret::setSpell(const std::size_t slot, Spell spell) {

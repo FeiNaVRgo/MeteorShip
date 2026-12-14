@@ -9,7 +9,7 @@
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/ECS.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::behavior {
     // a tree due to tick this step, with a share of it so it outlives its component
     struct DueTree {
         ecs::Entity entity;
@@ -26,16 +26,16 @@ namespace ms::engine::systems {
     // replaced or put to sleep this step doesn't tick.
     inline void tickBehaviorTrees(ecs::ECS& ecs, const float deltaTime, std::vector<DueTree>& due) {
         due.clear();
-        ecs.view<components::BehaviorTree>(ecs::exclude<components::Dormant>).each(
-            [&due](const ecs::Entity entity, const components::BehaviorTree& behaviorTree) {
+        ecs.view<BehaviorTree>(ecs::exclude<spatial::Dormant>).each(
+            [&due](const ecs::Entity entity, const BehaviorTree& behaviorTree) {
                 // empty when made from Lua (ecs:add_behavior_tree) and never given a tree
                 if (behaviorTree.BTTree) due.push_back({entity, behaviorTree.BTTree});
             });
         for (const auto& [entity, tree] : due) {
-            const auto* current = ecs.tryGetComponent<components::BehaviorTree>(entity);
-            if (!current || current->BTTree != tree || ecs.hasComponent<components::Dormant>(entity)) continue;
+            const auto* current = ecs.tryGetComponent<BehaviorTree>(entity);
+            if (!current || current->BTTree != tree || ecs.hasComponent<spatial::Dormant>(entity)) continue;
             if (const auto blackboard = current->blackboard) {
-                auto context = blackboard->get<bt_nodes::BTContext>("bt_context");
+                auto context = blackboard->get<BTContext>("bt_context");
                 context.deltaTime = deltaTime;
                 blackboard->set("bt_context", context);
             }

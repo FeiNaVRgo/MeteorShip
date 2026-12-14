@@ -12,7 +12,7 @@
 
 #include <sol/sol.hpp>
 
-namespace ms::scripting {
+namespace ms::saves {
     // Makes the global `unlocks` table, unless a script state already has one.
     inline void installUnlockRegistry(sol::state_view lua) {
         lua.script(R"lua(

@@ -8,7 +8,7 @@
 
 #include <behaviortree_cpp/bt_factory.h>
 
-namespace ms::engine::components {
+namespace ms::engine::behavior {
     struct BehaviorTree {
         // Shared, not stored in the component: a tree whose Lua spawns enemies (new trees
         // move the pool) or removes this component must finish its tick where it is.

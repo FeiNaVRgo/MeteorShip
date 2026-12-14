@@ -5,7 +5,7 @@
 // behind them that Lua uses too.
 //
 // The game triggers these actions; `subject` is the entity it happens to:
-//   hit         subject took damage (systems::dealDamage: a shot, ramming, Lua's ecs:damage)
+//   hit         subject took damage (combat::dealDamage: a shot, ramming, Lua's ecs:damage)
 //   crit        subject took a critical hit (after "hit")
 //   impact      subject is the projectile that landed
 //   explode     subject is a projectile with a radius that went off
@@ -53,10 +53,10 @@ namespace ms {
     class Game;
 }
 
-namespace ms::engine::utility {
+namespace ms::engine::assets {
     class AssetManager;
 }
-namespace ms::systems {
+namespace ms::drawing {
     // What else is known when an action happens. Effects use `scale`; Lua gets the
     // rest as a table, the 5th argument of effects.on listeners and "lua" effects, with
     // only the fields that are set (Lua names in quotes).
@@ -64,7 +64,7 @@ namespace ms::systems {
         float scale = 1.f;                      // "scale": sprite effects' size (explode: grows with the blast)
         std::optional<float> amount;            // "amount": hit, crit: the damage that landed
         bool critical = false;                  // "critical": hit, crit (given with amount)
-        std::optional<components::DamageType> damageType; // "damage_type": hit, crit (ComponentDamageType)
+        std::optional<combat::DamageType> damageType; // "damage_type": hit, crit (ComponentDamageType)
         engine::ecs::Entity source = engine::ecs::NullEntity;   // "source": hit, crit, impact: who is credited; death: the killer
         engine::ecs::Entity projectile = engine::ecs::NullEntity; // "projectile": hit, crit: the shot that did it
         engine::ecs::Entity target = engine::ecs::NullEntity;   // "target": impact: what the projectile hit
@@ -83,7 +83,7 @@ namespace ms::systems {
     // logged once) when there is no such shader.
     [[nodiscard]] engine::graphics::ShaderEffect makeShaderEffect(engine::World& world, std::string_view shaderName, float duration,
                                                           const std::vector<content::UniformSpec>& uniforms = {});
-    [[nodiscard]] engine::graphics::ShaderEffect makeShaderEffect(engine::utility::AssetManager& assets, std::string_view shaderName,
+    [[nodiscard]] engine::graphics::ShaderEffect makeShaderEffect(engine::assets::AssetManager& assets, std::string_view shaderName,
                                                           float duration,
                                                           const std::vector<content::UniformSpec>& uniforms = {});
 
@@ -102,7 +102,7 @@ namespace ms::systems {
     int addScreenShader(engine::World& world, engine::graphics::ShaderEffect effect, bool stack = false);
 
     // a light at `position` that fades out over `duration` seconds
-    engine::ecs::Entity flashLight(engine::World& world, sf::Vector2f position, engine::components::Light light, float duration);
+    engine::ecs::Entity flashLight(engine::World& world, sf::Vector2f position, engine::graphics::Light light, float duration);
 }
 
 #endif //METEORSHIP_ACTIONS_H

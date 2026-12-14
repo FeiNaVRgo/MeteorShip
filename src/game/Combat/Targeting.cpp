@@ -10,10 +10,10 @@
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
 
-namespace ms::systems {
+namespace ms::combat {
     engine::ecs::Entity nearestEnemy(engine::World& world, const sf::Vector2f origin, const bool onScreenOnly) {
         auto& ecs = world.getECS();
-        const auto visible = engine::utility::visibleArea(world.getCamera());
+        const auto visible = engine::core::visibleArea(world.getCamera());
         // on screen, the search can stop at the view's edges; off screen it goes as far
         // as the active chunks around the camera
         const auto area = onScreenOnly ? visible : world.getSpatialIndex().activeBounds();
@@ -27,11 +27,11 @@ namespace ms::systems {
         std::unordered_set<engine::ecs::Entity> checked;
 
         while (true) {
-            for (const auto entity : world.getSpatialIndex().query(engine::utility::centeredRect(origin, {radius * 2.f, radius * 2.f}))) {
-                if (!checked.insert(entity).second || !ecs.hasComponent<components::Enemy>(entity)) continue;
+            for (const auto entity : world.getSpatialIndex().query(engine::core::centeredRect(origin, {radius * 2.f, radius * 2.f}))) {
+                if (!checked.insert(entity).second || !ecs.hasComponent<enemies::Enemy>(entity)) continue;
                 const auto position = positionOf(ecs, entity);
                 if (!position || (onScreenOnly && !visible.contains(*position))) continue;
-                if (const float distanceSquared = engine::utility::squaredDistance(*position, origin);
+                if (const float distanceSquared = engine::core::squaredDistance(*position, origin);
                     distanceSquared < closestDistanceSquared) {
                     closestDistanceSquared = distanceSquared;
                     closest = entity;

@@ -30,11 +30,11 @@
 namespace sf {
     class Image;
 }
-namespace ms::engine::utility::json {
+namespace ms::engine::files::json {
     class Reader;
 }
 
-namespace ms::engine::utility {
+namespace ms::engine::assets {
     class AssetManager {
         void loadFile(const std::filesystem::path& path);
         void loadSpriteSheet(const std::filesystem::path& path);
@@ -50,10 +50,10 @@ namespace ms::engine::utility {
         void rememberUniforms(const sf::Shader& shader);
         // the sheet's normal map, loaded or made once per sheet; nullptr when turned off
         const sf::Texture* normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
-                                        const sf::Texture& sheet, const utility::json::Reader& sprite);
+                                        const sf::Texture& sheet, const files::json::Reader& sprite);
         const sf::Texture& textureFor(const std::string& sheetName, const std::filesystem::path& file);
         // the sprites made by addSprite, which may be made again
-        std::unordered_set<std::string, StringHash, std::equal_to<>> drawnSprites;
+        std::unordered_set<std::string, core::StringHash, std::equal_to<>> drawnSprites;
         // fineTexture's copies, by the texture they were made from
         std::unordered_map<const sf::Texture*, sf::Texture> fineMap;
         // (Re)makes the fine copies of a sprite texture, whose pixels are `image`, and of
@@ -61,10 +61,10 @@ namespace ms::engine::utility {
         void makeFine(const sf::Texture& texture, const sf::Image& image, const sf::Texture* normals);
 
     public:
-        StringMap<sf::Shader> shaderMap;
-        StringMap<sf::Texture> textureMap; // sprite sheets and UI images
-        StringMap<sf::Texture> normalMapMap; // by sheet name
-        StringMap<graphics::AnimatedSprite> spriteMap;
+        core::StringMap<sf::Shader> shaderMap;
+        core::StringMap<sf::Texture> textureMap; // sprite sheets and UI images
+        core::StringMap<sf::Texture> normalMapMap; // by sheet name
+        core::StringMap<graphics::AnimatedSprite> spriteMap;
 
         // number of asset files that failed to load in the last loadAssets()
         std::size_t failedFiles = 0;

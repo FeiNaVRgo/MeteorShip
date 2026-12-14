@@ -18,7 +18,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::scene_logic {
+namespace ms::pilots {
     struct PilotCardData {
         struct Number {
             std::string name;  // "HULL"
@@ -33,7 +33,7 @@ namespace ms::scene_logic {
             std::string name;
             std::string detail; // "12 s cooldown, lasts 4 s"
         };
-        scripting::PilotInfo pilot;
+        PilotInfo pilot;
         std::string portrait;  // sprite names; empty for none
         std::string ship;
         sf::Color shipTint = sf::Color::White;
@@ -45,7 +45,7 @@ namespace ms::scene_logic {
         bool locked = false;     // not unlocked in the save file it was made for
     };
     // that pilot's card, locked or not in save file `profile` (from 0; -1: none, all unlocked)
-    [[nodiscard]] PilotCardData describePilot(Game& game, scripting::PilotInfo pilot, int profile);
+    [[nodiscard]] PilotCardData describePilot(Game& game, PilotInfo pilot, int profile);
 }
 
 #endif //METEORSHIP_PILOTCARDS_H

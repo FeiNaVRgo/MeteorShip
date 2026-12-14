@@ -17,7 +17,7 @@
 #include "ui/Graph/Node.h"
 #include "ui/Graph/Theme.h"
 
-namespace ms::ui {
+namespace ms::ui::lua {
     namespace {
         using namespace graph;
 

@@ -35,7 +35,7 @@ namespace {
 
     std::vector<std::filesystem::path> shippedViews() {
         std::vector<std::filesystem::path> files;
-        for (const auto& entry : std::filesystem::directory_iterator(engine::utility::dataPath("assets/screens"))) {
+        for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath("assets/screens"))) {
             if (entry.path().extension() == ".xml") files.push_back(entry.path());
         }
         return files;

@@ -13,11 +13,11 @@
 #include "engine/Spatial/SpatialIndex.h"
 
 using namespace ms;
-using engine::systems::ChunkCoord;
-using engine::systems::ChunkRange;
+using engine::spatial::ChunkCoord;
+using engine::spatial::ChunkRange;
 
 TEST(chunk_coordinates_round_down_below_zero) {
-    const engine::systems::ChunkGrid grid(100.f);
+    const engine::spatial::ChunkGrid grid(100.f);
     CHECK((grid.coordOf({0.f, 0.f}) == ChunkCoord{0, 0}));
     CHECK((grid.coordOf({99.9f, 100.f}) == ChunkCoord{0, 1}));
     // truncation would put these in chunk 0
@@ -30,7 +30,7 @@ TEST(chunk_coordinates_round_down_below_zero) {
 }
 
 TEST(chunk_range_of_a_rect_and_its_layout) {
-    const engine::systems::ChunkGrid grid(100.f);
+    const engine::spatial::ChunkGrid grid(100.f);
     const auto range = grid.rangeOf(sf::FloatRect({-150.f, 20.f}, {300.f, 100.f}));
     CHECK((range == ChunkRange{{-2, 0}, {1, 1}}));
     CHECK(range.width() == 4 && range.height() == 2 && range.count() == 8);
@@ -44,7 +44,7 @@ TEST(chunk_range_of_a_rect_and_its_layout) {
 }
 
 TEST(spatial_index_only_indexes_active_chunks) {
-    engine::systems::SpatialIndex index(100.f);
+    engine::spatial::SpatialIndex index(100.f);
     index.activate(ChunkRange{{0, 0}, {2, 1}});
     CHECK(index.activeCount() == 6);
     CHECK((index.activeBounds() == sf::FloatRect({0.f, 0.f}, {300.f, 200.f})));
@@ -59,7 +59,7 @@ TEST(spatial_index_only_indexes_active_chunks) {
 }
 
 TEST(spatial_index_returns_a_border_crossing_entity_once) {
-    engine::systems::SpatialIndex index(100.f);
+    engine::spatial::SpatialIndex index(100.f);
     index.activate(ChunkRange{{-1, -1}, {0, 0}});
     // the corner of four chunks
     const auto entity = engine::ecs::makeEntity(7, 0);
@@ -69,7 +69,7 @@ TEST(spatial_index_returns_a_border_crossing_entity_once) {
     CHECK(index.query(30.f, {0.f, 0.f}).size() == 1);
     CHECK(index.queryAll().size() == 1);
     int chunksHoldingIt = 0;
-    index.forEachChunk([&](ChunkCoord, const engine::systems::Quadtree& tree) { chunksHoldingIt += !tree.queryAll().empty(); });
+    index.forEachChunk([&](ChunkCoord, const engine::spatial::Quadtree& tree) { chunksHoldingIt += !tree.queryAll().empty(); });
     CHECK(chunksHoldingIt == 4);
 
     index.remove(entity);
@@ -80,7 +80,7 @@ TEST(spatial_index_returns_a_border_crossing_entity_once) {
 }
 
 TEST(spatial_index_broad_phase_pairs_across_chunks) {
-    engine::systems::SpatialIndex index(100.f);
+    engine::spatial::SpatialIndex index(100.f);
     index.activate(ChunkRange{{0, 0}, {1, 0}});
     struct Item {
         engine::ecs::Entity entity;
@@ -91,8 +91,8 @@ TEST(spatial_index_broad_phase_pairs_across_chunks) {
                                   {engine::ecs::makeEntity(2, 0), {{95.f, 15.f}, {20.f, 20.f}}}};
     for (const auto& item : items) index.insertNew(item.entity, item.bounds);
     std::vector<engine::ecs::Entity> scratch;
-    std::vector<engine::systems::EntityPair> pairs;
-    engine::systems::overlappingPairs(index, items, [](engine::ecs::Entity) { return true; }, scratch, pairs);
+    std::vector<engine::spatial::EntityPair> pairs;
+    engine::spatial::overlappingPairs(index, items, [](engine::ecs::Entity) { return true; }, scratch, pairs);
     CHECK(pairs.size() == 1);
 }
 
@@ -103,7 +103,7 @@ TEST(spatial_index_matches_brute_force_as_the_active_chunks_move) {
     std::mt19937 random(11);
     std::uniform_real_distribution<float> anywhere(-1500.f, 1500.f), size(1.f, 300.f);
     std::uniform_int_distribution<int> corner(-6, 3), span(0, 4);
-    engine::systems::SpatialIndex index(256.f);
+    engine::spatial::SpatialIndex index(256.f);
     int mismatches = 0;
     for (int round = 0; round < 60; ++round) {
         const ChunkCoord min{corner(random), corner(random)};

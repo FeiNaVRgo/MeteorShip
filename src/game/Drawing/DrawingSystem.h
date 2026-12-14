@@ -37,7 +37,7 @@
 #include "game/Drawing/GravityLensDrawing.h"
 #include "game/Combat/Queries.h"
 
-namespace ms::systems {
+namespace ms::drawing {
     // Draws the gravity lenses (GravityLensDrawing.h) into space, then onto the pixel
     // grid (RenderPipeline.h) every Drawable (the background ones first), health bars
     // over damaged enemies, and with F1 the bounding boxes, collision outlines,
@@ -52,7 +52,7 @@ namespace ms::systems {
     class DrawingSystem : public engine::ecs::System {
         using SpriteBatch = engine::graphics::SpriteBatch<>;
         using SpriteKey = engine::graphics::SpriteKey;
-        static constexpr float FineScale = static_cast<float>(engine::utility::AssetManager::FineScale);
+        static constexpr float FineScale = static_cast<float>(engine::assets::AssetManager::FineScale);
 
         // a run of lit sprites' normals: their normal map, the texture that gives their
         // shape, and how strongly their bumps tilt the surface
@@ -77,7 +77,7 @@ namespace ms::systems {
 
         // The sprite's colour this frame, from its "tint" and "blink" effects
         // (actions.json: the hit flash, and the ship blinking while it can't be hurt).
-        static sf::Color tint(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::components::Drawable& drawable,
+        static sf::Color tint(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::graphics::Drawable& drawable,
                               const sf::Color normal) {
             sf::Color color = normal;
             if (drawable.tintFor > 0.f) {
@@ -89,8 +89,8 @@ namespace ms::systems {
         }
 
         // true while a "blink" effect has it in its dimmed half (a wreck doesn't blink)
-        static bool blinkDim(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::components::Drawable& drawable) {
-            return drawable.blinkFor > 0.f && !isDead(ecs, entity) &&
+        static bool blinkDim(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::graphics::Drawable& drawable) {
+            return drawable.blinkFor > 0.f && !combat::isDead(ecs, entity) &&
                    static_cast<int>(drawable.blinkFor * drawable.blinkRate) % 2 == 1;
         }
 
@@ -104,7 +104,7 @@ namespace ms::systems {
         //   invulnerable  1 while it can't be hurt, else 0
         static void applyEntityUniforms(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::graphics::ShaderEffect& effect) {
             if (!effect.uses) return;
-            const auto* health = ecs.tryGetComponent<components::Health>(entity);
+            const auto* health = ecs.tryGetComponent<combat::Health>(entity);
             if (effect.usesUniform("health")) {
                 effect.setIfUsed("health", health && health->max > 0.f ? std::clamp(health->current / health->max, 0.f, 1.f)
                                                                        : 1.f);
@@ -113,12 +113,12 @@ namespace ms::systems {
                 effect.setIfUsed("invulnerable", health && health->invulnerableFor > 0.f ? 1.f : 0.f);
             }
             if (effect.usesUniform("life")) {
-                const auto* projectile = ecs.tryGetComponent<components::Projectile>(entity);
+                const auto* projectile = ecs.tryGetComponent<combat::Projectile>(entity);
                 const float total = projectile ? projectile->lifeTime + projectile->age : 0.f;
                 effect.setIfUsed("life", total > 0.f ? std::clamp(projectile->lifeTime / total, 0.f, 1.f) : 1.f);
             }
             if (effect.usesUniform("speed") || effect.usesUniform("velocity")) {
-                const auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(entity);
+                const auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(entity);
                 const sf::Vector2f velocity = body ? body->velocity : sf::Vector2f{};
                 if (effect.usesUniform("speed")) effect.setIfUsed("speed", velocity.length());
                 if (effect.usesUniform("velocity")) effect.setIfUsed("velocity", velocity);
@@ -136,7 +136,7 @@ namespace ms::systems {
         // The vertex colour normal_encode.frag reads an entity's turn from: its rotation
         // in red and green (16 bits of a full turn), blue 255 when it is mirrored, and
         // `alpha`. A flip of y is a flip of x plus half a turn.
-        static sf::Color normalColor(const engine::components::Transform& transform, const std::uint8_t alpha) {
+        static sf::Color normalColor(const engine::ecs::Transform& transform, const std::uint8_t alpha) {
             const sf::Vector2f scale = transform.getScale();
             const bool flipX = scale.x < 0.f;
             const bool flipY = scale.y < 0.f;
@@ -150,7 +150,7 @@ namespace ms::systems {
         // An entity's shader readied for its piece: the effect's uniforms, then the
         // entity's state. Called right before the piece is drawn.
         static void prepareShader(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const float time) {
-            const auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity);
+            const auto* effects = ecs.tryGetComponent<engine::graphics::ShaderEffects>(entity);
             const auto* effect = effects ? effects->current() : nullptr;
             if (!effect || !effect->shader) return;
             effect->apply(time);
@@ -207,8 +207,8 @@ namespace ms::systems {
 
         // The sprite's normal map, turned with the entity, into the normals batch. With
         // RotSprite copies of both the sprite and its normal map, from those.
-        void addNormals(const engine::utility::AssetManager& assets, const float strength,
-                        const engine::components::Transform& transform, const engine::graphics::AnimatedSprite& animated,
+        void addNormals(const engine::assets::AssetManager& assets, const float strength,
+                        const engine::ecs::Transform& transform, const engine::graphics::AnimatedSprite& animated,
                         const sf::Transform& placed, const std::uint8_t alpha) {
             const sf::Texture& albedo = animated.sprite.getTexture();
             const sf::Texture* fineAlbedo = assets.fineTexture(albedo);
@@ -239,7 +239,7 @@ namespace ms::systems {
         // emissive batch, which is what blooms. An entity with ShaderEffects is drawn
         // (both times) through its current shader. Sprites that don't glow add their
         // normals for lighting.
-        void drawEntities(engine::graphics::RenderPipeline& pipeline, const engine::utility::AssetManager& assets,
+        void drawEntities(engine::graphics::RenderPipeline& pipeline, const engine::assets::AssetManager& assets,
                           engine::ecs::ECS& ecs, const bool background) {
             using engine::graphics::RenderPipeline;
             // asked for only when a line or point shape needs drawing at once: emissive()
@@ -249,13 +249,13 @@ namespace ms::systems {
             const float time = pipeline.time();
             const bool lit = pipeline.usingNormals();
             const float strength = std::clamp(pipeline.settings.normalStrength, 0.f, 2.f);
-            ecs.view<engine::components::Transform, engine::components::Drawable>(engine::ecs::exclude<engine::components::Dormant>).each(
-                [&](const engine::ecs::Entity entity, const engine::components::Transform& transform, const engine::components::Drawable& drawable) {
+            ecs.view<engine::ecs::Transform, engine::graphics::Drawable>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, const engine::ecs::Transform& transform, const engine::graphics::Drawable& drawable) {
                     if (drawable.background != background) return;
                     const sf::Transform& placed = transform.getTransform();
                     const sf::Shader* shader = nullptr;
                     const auto piece = static_cast<std::uint32_t>(shaded.size());
-                    if (const auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity)) {
+                    if (const auto* effects = ecs.tryGetComponent<engine::graphics::ShaderEffects>(entity)) {
                         if (const auto* effect = effects->current(); effect && effect->shader) {
                             // its uniforms are set when its pieces are drawn (statesFor)
                             shaded.push_back(entity);
@@ -305,12 +305,12 @@ namespace ms::systems {
         // Health bars over damaged entities, into the objects batch: every enemy (with
         // its HealthBar's look, or the default one), and anything else with a HealthBar.
         void addHealthBars(engine::ecs::ECS& ecs) {
-            static const components::HealthBar defaultBar;
+            static const combat::HealthBar defaultBar;
             sf::VertexArray bars(sf::PrimitiveType::Triangles);
-            ecs.view<components::Health, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
-                [&](const engine::ecs::Entity entity, const components::Health& health, const engine::components::Transform& transform) {
-                    const auto* own = ecs.tryGetComponent<components::HealthBar>(entity);
-                    if (!own && !ecs.hasComponent<components::Enemy>(entity)) return;
+            ecs.view<combat::Health, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, const combat::Health& health, const engine::ecs::Transform& transform) {
+                    const auto* own = ecs.tryGetComponent<combat::HealthBar>(entity);
+                    if (!own && !ecs.hasComponent<enemies::Enemy>(entity)) return;
                     const auto& bar = own ? *own : defaultBar;
                     if (!bar.visible || health.dead || health.max <= 0.f) return;
                     if (!bar.always && health.current >= health.max) return;
@@ -326,10 +326,10 @@ namespace ms::systems {
 
         // The active chunks framed in cyan (everything on screen is in one). The HUD tags
         // them and shows the rest of the chunks on its chunk map.
-        static void drawChunks(sf::RenderTarget& target, const engine::systems::SpatialIndex& index) {
+        static void drawChunks(sf::RenderTarget& target, const engine::spatial::SpatialIndex& index) {
             const auto& grid = index.grid();
             sf::VertexArray frames(sf::PrimitiveType::Triangles);
-            index.forEachChunk([&](const engine::systems::ChunkCoord chunk, const engine::systems::Quadtree&) {
+            index.forEachChunk([&](const engine::spatial::ChunkCoord chunk, const engine::spatial::Quadtree&) {
                 engine::graphics::appendRectBorder(frames, grid.boundsOf(chunk), 2.f, sf::Color(70, 210, 255));
             });
             if (frames.getVertexCount() > 0) target.draw(frames);
@@ -341,16 +341,16 @@ namespace ms::systems {
                 engine::graphics::drawRectOutline(target, bounds, sf::Color::Red);
             });
             drawChunks(target, world.getSpatialIndex());
-            ecs.view<engine::components::BoundingBox>().each([&target](engine::ecs::Entity, const engine::components::BoundingBox& box) {
+            ecs.view<engine::physics::BoundingBox>().each([&target](engine::ecs::Entity, const engine::physics::BoundingBox& box) {
                 engine::graphics::drawRectOutline(target, box.bounds, sf::Color::Green);
             });
-            ecs.view<engine::components::CollisionShape, engine::components::Transform>().each(
-                [&target](engine::ecs::Entity, const engine::components::CollisionShape& shape, const engine::components::Transform& transform) {
+            ecs.view<engine::physics::CollisionShape, engine::ecs::Transform>().each(
+                [&target](engine::ecs::Entity, const engine::physics::CollisionShape& shape, const engine::ecs::Transform& transform) {
                     engine::graphics::drawOutline(target, shape.getVertices(), sf::Color::Yellow,
                                           sf::RenderStates(transform.getTransform()));
                 });
-            ecs.view<engine::components::Hitbox, engine::components::Transform>().each(
-                [&target](engine::ecs::Entity, const engine::components::Hitbox& hitbox, const engine::components::Transform& transform) {
+            ecs.view<engine::physics::Hitbox, engine::ecs::Transform>().each(
+                [&target](engine::ecs::Entity, const engine::physics::Hitbox& hitbox, const engine::ecs::Transform& transform) {
                     for (const auto& box : hitbox.rectangles) {
                         engine::graphics::drawOutline(target, box.corners(), sf::Color::Magenta,
                                               sf::RenderStates(transform.getTransform()));

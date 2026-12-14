@@ -6,7 +6,7 @@
 
 #include <sol/forward.hpp>
 
-namespace ms::scripting {
+namespace ms::saves {
     // Run by lua_game_bind.
     void lua_save_bind(sol::state& lua);
 }

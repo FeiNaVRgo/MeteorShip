@@ -7,7 +7,7 @@
 // ability can double the fire rate for a while. Hull, speed, handling and pickup range
 // are stats too, but they are applied to the ship once, when it is made.
 
-namespace ms::components {
+namespace ms::pilots {
     struct PilotStats {
         float damage = 1.f;       // what the ship's shots, blasts and ramming deal
         float fireRate = 1.f;     // how fast its turrets' cast delay and recharge run out

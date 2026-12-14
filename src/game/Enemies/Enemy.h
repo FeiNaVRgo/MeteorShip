@@ -17,7 +17,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::components {
+namespace ms::enemies {
     // What an enemy hook gets (Lua: EnemyContext).
     struct EnemyContext {
         engine::World& world;
@@ -34,7 +34,7 @@ namespace ms::components {
         EnemyHook onSpawn;   // once, when it has been made (before its "spawn" effects)
         EnemyHook onDeath;   // when its health runs out, before its drops and "death" effects
         EnemyHook onContact; // once per contact, when it starts touching the ship
-        // ("on_damage" is a components::OnDamage, which the ship and Lua can give anything)
+        // ("on_damage" is a combat::OnDamage, which the ship and Lua can give anything)
 
         using Slot = EnemyHook EnemyHooks::*;
         // every hook by its JSON / Lua name, so the loader can walk them

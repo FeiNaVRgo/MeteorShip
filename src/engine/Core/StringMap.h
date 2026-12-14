@@ -7,7 +7,7 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace ms::engine::utility {
+namespace ms::engine::core {
     struct StringHash {
         using is_transparent = void;
         std::size_t operator()(const std::string_view text) const noexcept { return std::hash<std::string_view>{}(text); }

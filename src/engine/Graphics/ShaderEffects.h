@@ -6,7 +6,7 @@
 
 #include "engine/Graphics/ShaderEffect.h"
 
-namespace ms::engine::components {
+namespace ms::engine::graphics {
     // Shaders an entity is drawn with. The newest timed effect wins while it runs (a
     // hit flash over a dissolve, say); otherwise the material, if any. Timed effects
     // are aged by ShaderEffectSystem and dropped when they finish.

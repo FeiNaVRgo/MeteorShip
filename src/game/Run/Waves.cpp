@@ -13,22 +13,22 @@
 #include "engine/Core/Log.h"
 #include "engine/Core/Random.h"
 
-namespace ms::scene_logic {
+namespace ms::run {
     WavePlan loadWavePlan(const std::filesystem::path& path) {
         try {
-            const auto object = engine::utility::json::readObjectFile(path, "wave file");
-            const engine::utility::json::Reader root(object, path.string());
+            const auto object = engine::files::json::readObjectFile(path, "wave file");
+            const engine::files::json::Reader root(object, path.string());
             WavePlan plan;
             plan.loopHealthScale = std::max(1.f, root.get("loop_health_scale", plan.loopHealthScale));
             plan.loopCountScale = std::max(1.f, root.get("loop_count_scale", plan.loopCountScale));
             plan.script = root.get<std::string>("script", {});
 
-            for (const auto& waveObject : root.required<std::vector<engine::utility::json::Object>>("waves")) {
-                const engine::utility::json::Reader waveReader(waveObject, path.string());
+            for (const auto& waveObject : root.required<std::vector<engine::files::json::Object>>("waves")) {
+                const engine::files::json::Reader waveReader(waveObject, path.string());
                 Wave wave;
                 wave.pause = std::max(0.f, waveReader.get("pause", wave.pause));
-                for (const auto& entryObject : waveReader.required<std::vector<engine::utility::json::Object>>("entries")) {
-                    const engine::utility::json::Reader entry(entryObject, path.string());
+                for (const auto& entryObject : waveReader.required<std::vector<engine::files::json::Object>>("entries")) {
+                    const engine::files::json::Reader entry(entryObject, path.string());
                     const WaveEntry defaults;
                     WaveEntry parsed{
                         .enemy = entry.required<std::string>("enemy"),
@@ -38,7 +38,7 @@ namespace ms::scene_logic {
                     };
                     // "ring", "edge", "formation", or a Lua function from the file's "script"
                     const auto spawn = entry.get<std::string>("spawn", "ring");
-                    if (const auto pattern = engine::utility::enumFromName<SpawnPattern>(spawn)) {
+                    if (const auto pattern = engine::core::enumFromName<SpawnPattern>(spawn)) {
                         parsed.spawn = *pattern;
                     } else if (plan.script.empty()) {
                         entry.fail("unknown spawn '" + spawn + "' (use ring, edge, formation, or a Lua function "
@@ -56,7 +56,7 @@ namespace ms::scene_logic {
         }
     }
 
-    sf::Vector2f spawnPosition(const SpawnRequest& request, const sf::View& camera, engine::utility::Random& random,
+    sf::Vector2f spawnPosition(const SpawnRequest& request, const sf::View& camera, engine::core::Random& random,
                                const SpawnLayout& layout) {
         const sf::Vector2f center = camera.getCenter();
         // half the visible rect plus the margin: anything on this rect is just off screen
@@ -71,10 +71,10 @@ namespace ms::scene_logic {
 
         switch (request.pattern) {
             case SpawnPattern::Ring: {
-                const auto direction = engine::utility::directionFromAngle(
+                const auto direction = engine::core::directionFromAngle(
                     sf::radians(random.uniform() * 2.f * std::numbers::pi_v<float>));
                 // stretch the direction until it meets the rect around the view
-                return center + direction * engine::utility::distanceToRectEdge(direction, half);
+                return center + direction * engine::core::distanceToRectEdge(direction, half);
             }
             case SpawnPattern::Edge:
                 return center + outward[side] * sideDistance + along[side] * (random.uniform(-1.f, 1.f) * sideLength);
@@ -119,7 +119,7 @@ namespace ms::scene_logic {
     void WaveDirector::startWave() {
         const auto& wave = plan.waves[waveIndex];
         const float countScale = std::pow(plan.loopCountScale, static_cast<float>(loop));
-        auto& random = engine::utility::random();
+        auto& random = engine::core::random();
         entries.clear();
         for (const auto& entry : wave.entries) {
             entries.push_back({
@@ -132,7 +132,7 @@ namespace ms::scene_logic {
         waveTime = 0.f;
         inPause = false;
         ++wavesStarted;
-        engine::logging::info("Wave {} started", wavesStarted);
+        engine::log::info("Wave {} started", wavesStarted);
     }
 
     bool WaveDirector::everythingSpawned() const {
@@ -178,7 +178,7 @@ namespace ms::scene_logic {
         if (waveIndex >= plan.waves.size()) {
             waveIndex = 0;
             ++loop;
-            engine::logging::info("All waves cleared; starting again, harder (round {})", loop + 1);
+            engine::log::info("All waves cleared; starting again, harder (round {})", loop + 1);
         }
         inPause = true;
         pauseLeft = plan.waves[waveIndex].pause;

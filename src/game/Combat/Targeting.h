@@ -10,7 +10,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::systems {
+namespace ms::combat {
     // The enemy closest to `origin`, or NullEntity. With onScreenOnly (what automatic
     // turrets use) only enemies inside the camera's view count. Searches outwards in
     // growing squares of the quadtree, so a close enemy is found without walking

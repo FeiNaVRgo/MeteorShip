@@ -22,7 +22,7 @@
 #include "engine/Core/StringMap.h"
 #include "game/Content/Definitions.h"
 
-namespace ms::scene_logic {
+namespace ms::run {
     // how many waves (from the first) and chunks (from the start) take loot up a tier
     inline constexpr int WavesPerLootTier = 2;
     inline constexpr int ChunksPerLootTier = 2;
@@ -58,17 +58,17 @@ namespace ms::scene_logic {
             content::SpawnTiers spawn;
         };
 
-        engine::utility::StringMap<content::LootTableDefinition> tables;
+        engine::core::StringMap<content::LootTableDefinition> tables;
         std::vector<Candidate> spells;  // what the player can get: no enemy_only ones
         std::vector<Candidate> turrets;
 
         void rollInto(const content::LootTableDefinition& table, const LootContext& context,
-                      engine::utility::Random& random, std::vector<LootDrop>& drops, int depth,
+                      engine::core::Random& random, std::vector<LootDrop>& drops, int depth,
                       std::optional<float> chance = std::nullopt) const;
         // whether the line can give something available at that tier
         [[nodiscard]] bool canGive(const content::LootEntry& entry, int tier, const LootContext& context, int depth) const;
         // adds the line's drop at that tier to drops (a nested table's, rolled)
-        void give(const content::LootEntry& entry, int tier, const LootContext& context, engine::utility::Random& random,
+        void give(const content::LootEntry& entry, int tier, const LootContext& context, engine::core::Random& random,
                   std::vector<LootDrop>& drops, int depth) const;
 
     public:
@@ -92,16 +92,16 @@ namespace ms::scene_logic {
         // What the table gives this time; nothing for an unknown table (logged once).
         // chance: in place of the table's own (an enemy's drop_chance).
         [[nodiscard]] std::vector<LootDrop> roll(std::string_view table, const LootContext& context,
-                                                 engine::utility::Random& random,
+                                                 engine::core::Random& random,
                                                  std::optional<float> chance = std::nullopt) const;
 
         // One spell (optionally of a type) or turret that turns up at the tier, picked by its
         // weight there, among the available ones. With none at that tier, the nearest tier
         // below that has one, then above. Nullopt when nothing at all is available.
         [[nodiscard]] std::optional<std::string> pickSpell(int tier, std::string_view type, const LootContext& context,
-                                                           engine::utility::Random& random) const;
+                                                           engine::core::Random& random) const;
         [[nodiscard]] std::optional<std::string> pickTurret(int tier, const LootContext& context,
-                                                            engine::utility::Random& random) const;
+                                                            engine::core::Random& random) const;
     };
 }
 

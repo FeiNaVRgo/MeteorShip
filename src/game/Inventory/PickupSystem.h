@@ -17,7 +17,7 @@
 #include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 
-namespace ms::systems {
+namespace ms::inventory {
     // Things lying in space: they spin, blink before they vanish ("pickup_expiring" in
     // actions.json), thrown ones glide to a stop, and magnetic ones (scrap) drift towards
     // a ship close by. Touching one collects it, except items and other `interact`
@@ -28,15 +28,15 @@ namespace ms::systems {
     // is the ship's PickupReach::tuning; the defaults while there is no ship.
     class PickupSystem : public engine::ecs::System {
     public:
-        using Tuning = components::PickupTuning;
-        using Collector = std::function<bool(const components::Pickup&)>;
+        using Tuning = PickupTuning;
+        using Collector = std::function<bool(const Pickup&)>;
 
     private:
         Collector collect;
         std::vector<engine::ecs::Entity> touched;
         std::vector<engine::ecs::Entity> expiring;
 
-        void take(const engine::ecs::Entity entity, components::Pickup& pickup) {
+        void take(const engine::ecs::Entity entity, Pickup& pickup) {
             pickup.taken = true;
             getWorld().queueRemoval(entity);
         }
@@ -46,11 +46,11 @@ namespace ms::systems {
 
         void update(const float deltaTime) override {
             auto& ecs = getWorld().getECS();
-            const auto player = livingPlayer(ecs);
-            const auto shipPosition = player ? positionOf(ecs, *player) : std::nullopt;
+            const auto player = combat::livingPlayer(ecs);
+            const auto shipPosition = player ? combat::positionOf(ecs, *player) : std::nullopt;
             // the ship's reach, read now (collecting may move the pools) and written back at the end
-            const auto reacher = ecs.first<components::PickupReach>();
-            auto* reach = ecs.tryGetComponent<components::PickupReach>(reacher);
+            const auto reacher = ecs.first<PickupReach>();
+            auto* reach = ecs.tryGetComponent<PickupReach>(reacher);
             const Tuning tuning = reach ? reach->tuning : Tuning{};
             const bool interactRequested = reach && std::exchange(reach->interactRequested, false);
 
@@ -61,8 +61,8 @@ namespace ms::systems {
             float interactableDistance = tuning.interactRadius * tuning.interactRadius;
             // the glide loses this much of its speed this step
             const float glide = std::exp(-tuning.glideDrag * deltaTime);
-            ecs.view<components::Pickup, engine::components::Transform>(engine::ecs::exclude<engine::components::Dormant>).each(
-                [&](const engine::ecs::Entity entity, components::Pickup& pickup, engine::components::Transform& transform) {
+            ecs.view<Pickup, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, Pickup& pickup, engine::ecs::Transform& transform) {
                     if (pickup.taken) return;
                     // about to vanish: "pickup_expiring" (actions.json makes it blink)
                     if (pickup.lifeLeft > tuning.blinkTime && pickup.lifeLeft - deltaTime <= tuning.blinkTime) {
@@ -100,7 +100,7 @@ namespace ms::systems {
 
             // after the view, because effects add entities
             for (const auto entity : expiring) {
-                if (ecs.isEntityAlive(entity)) triggerAction(getWorld(), "pickup_expiring", entity);
+                if (ecs.isEntityAlive(entity)) drawing::triggerAction(getWorld(), "pickup_expiring", entity);
             }
 
             // E was pressed: the interactable pickup is collected like a touched one
@@ -108,14 +108,14 @@ namespace ms::systems {
 
             // collected after the view, because collecting may add entities (sounds, effects)
             for (const auto entity : touched) {
-                const auto* pickup = ecs.tryGetComponent<components::Pickup>(entity);
+                const auto* pickup = ecs.tryGetComponent<Pickup>(entity);
                 if (!pickup || pickup->taken) continue;
-                const components::Pickup item = *pickup; // the collector may move the pools
+                const Pickup item = *pickup; // the collector may move the pools
                 if (!(item.onCollect ? collectScripted(entity, item, *player) : collect(item))) continue;
-                if (auto* stillThere = ecs.tryGetComponent<components::Pickup>(entity)) take(entity, *stillThere);
+                if (auto* stillThere = ecs.tryGetComponent<Pickup>(entity)) take(entity, *stillThere);
                 if (interactable == entity) interactable.reset();
             }
-            if (auto* stillReaching = ecs.tryGetComponent<components::PickupReach>(reacher)) {
+            if (auto* stillReaching = ecs.tryGetComponent<PickupReach>(reacher)) {
                 stillReaching->inReach = interactable;
             }
         }
@@ -127,10 +127,10 @@ namespace ms::systems {
 
     private:
         // a script's pickup: its on_collect says whether it was taken
-        bool collectScripted(const engine::ecs::Entity entity, const components::Pickup& item, const engine::ecs::Entity ship) {
+        bool collectScripted(const engine::ecs::Entity entity, const Pickup& item, const engine::ecs::Entity ship) {
             auto& world = getWorld();
-            components::PickupContext context{.world = world, .pickup = entity, .ship = ship,
-                                              .position = positionOf(world.getECS(), entity).value_or(sf::Vector2f{})};
+            PickupContext context{.world = world, .pickup = entity, .ship = ship,
+                                              .position = combat::positionOf(world.getECS(), entity).value_or(sf::Vector2f{})};
             return item.onCollect(context);
         }
     };

@@ -14,7 +14,7 @@
 
 #include "engine/Core/Random.h"
 
-namespace ms::scene_logic {
+namespace ms::run {
     enum class ShopItemKind { Spell, Turret };
 
     struct ShopItem {
@@ -46,7 +46,7 @@ namespace ms::scene_logic {
         Available available;
         [[nodiscard]] bool offerable(const ShopItem& item) const { return !available || available(item.kind, item.id); }
 
-        void rollOffers(engine::utility::Random::Engine& random);
+        void rollOffers(engine::core::Random::Engine& random);
 
     public:
         static constexpr std::size_t OfferCount = 3;
@@ -64,7 +64,7 @@ namespace ms::scene_logic {
         [[nodiscard]] bool empty() const { return catalog.empty(); }
 
         // a new visit: fresh offers, and the reroll price starts over
-        void open(engine::utility::Random::Engine& random);
+        void open(engine::core::Random::Engine& random);
         [[nodiscard]] const std::vector<ShopOffer>& getOffers() const { return offers; }
 
         [[nodiscard]] bool canBuy(std::size_t index, int scrap) const;
@@ -77,7 +77,7 @@ namespace ms::scene_logic {
         // Offers whose item the catalog no longer has are left out.
         void restore(const std::vector<ShopOffer>& saved, int rerollCount);
         // new offers in the same visit; false (nothing changes) if the scrap isn't enough
-        bool reroll(int& scrap, engine::utility::Random::Engine& random);
+        bool reroll(int& scrap, engine::core::Random::Engine& random);
     };
 }
 

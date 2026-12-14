@@ -17,7 +17,7 @@
 #include <SFML/Graphics/VertexArray.hpp>
 #include <SFML/Graphics/View.hpp>
 
-namespace ms::graphics {
+namespace ms::screens {
     struct OffscreenIndicatorStyle {
         sf::Color color{255, 80, 60};
         float edgeInset = 14.f;     // px from the window edge to the arrow's tip

@@ -10,12 +10,12 @@
 #include "engine/Core/Log.h"
 #include "engine/Saves/SaveState.h"
 
-namespace ms::engine::utility
+namespace ms::engine::saves
 {
     class Settings
     {
         SettingsData data_;
-        savestate::SaveState st_;
+        SaveState st_;
         std::filesystem::path path_;
 
         static constexpr const char* kKey = "settings";
@@ -23,10 +23,10 @@ namespace ms::engine::utility
     public:
         explicit Settings(std::filesystem::path path = "settings.json")
             : path_(std::move(path)) {
-            if (auto r = st_.bind(kKey, data_); !r) logging::warn("Settings: {}", r.error());
+            if (auto r = st_.bind(kKey, data_); !r) log::warn("Settings: {}", r.error());
             if (std::filesystem::exists(path_)) {
                 if (auto r = st_.load_from_file(path_); !r) {
-                    logging::warn("Settings: {} (using defaults where load failed)", r.error());
+                    log::warn("Settings: {} (using defaults where load failed)", r.error());
                 }
             }
         }
@@ -37,13 +37,13 @@ namespace ms::engine::utility
         Settings& operator=(Settings&&) = delete;
 
         ~Settings() {
-            if (auto r = save(); !r) logging::warn("Settings: {}", r.error());
+            if (auto r = save(); !r) log::warn("Settings: {}", r.error());
         }
 
         SettingsData*       operator->()       { return &data_; }
         const SettingsData* operator->() const { return &data_; }
 
-        std::expected<void, savestate::Error> save() const {
+        std::expected<void, Error> save() const {
             return st_.save_to_file(path_);
         }
     };

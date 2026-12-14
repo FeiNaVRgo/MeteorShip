@@ -13,7 +13,7 @@
 
 #include <sol/sol.hpp>
 
-namespace ms::scripting {
+namespace ms::saves {
     // Makes the global `achievements` table, unless a script state already has one.
     inline void installAchievementRegistry(sol::state_view lua) {
         lua.script(R"lua(

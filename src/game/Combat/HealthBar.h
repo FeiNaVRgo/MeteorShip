@@ -3,7 +3,7 @@
 
 #include <SFML/Graphics/Color.hpp>
 
-namespace ms::components {
+namespace ms::combat {
     // How an entity's health bar looks (an enemy's "health_bar" in JSON, or Lua's
     // ecs:add_health_bar). Enemies without one get the defaults below; other entities
     // with Health show a bar only when they have one.

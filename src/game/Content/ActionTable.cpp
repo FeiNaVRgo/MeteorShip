@@ -10,7 +10,7 @@
 #include "engine/Core/Log.h"
 
 namespace ms::content {
-    namespace json = engine::utility::json;
+    namespace json = engine::files::json;
 
     namespace {
         std::uint8_t colorChannel(const json::Value& value, const std::string& field, const std::string& where) {
@@ -124,7 +124,7 @@ namespace ms::content {
         return value ? parseColorValue(*value, std::string(key), object.where()) : fallback;
     }
 
-    engine::components::Light parseLight(const json::Reader& light, engine::components::Light defaults) {
+    engine::graphics::Light parseLight(const json::Reader& light, engine::graphics::Light defaults) {
         if (const auto* color = light.find("color")) defaults.color = parseColorValue(*color, "color", light.where());
         defaults.intensity = light.nonNegative("intensity", defaults.intensity);
         defaults.radius = light.nonNegative("radius", defaults.radius);
@@ -134,12 +134,12 @@ namespace ms::content {
         return defaults;
     }
 
-    std::optional<engine::components::Light> optionalLight(const json::Reader& definition) {
+    std::optional<engine::graphics::Light> optionalLight(const json::Reader& definition) {
         const auto* value = definition.find("light");
         if (!value) return std::nullopt;
         if (value->is_bool()) {
             if (value->as_bool()) definition.fail("'light' must be an object or false");
-            return engine::components::Light{.radius = 0.f};
+            return engine::graphics::Light{.radius = 0.f};
         }
         return parseLight(definition.child("light"));
     }
@@ -164,14 +164,14 @@ namespace ms::content {
     std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
                                                        const EffectScripts& scripts) {
         if (!std::filesystem::exists(path)) {
-            engine::logging::warn("no {}; actions have no effects", path.string());
+            engine::log::warn("no {}; actions have no effects", path.string());
             return std::make_shared<ActionTable>();
         }
         try {
             const auto object = json::readObjectFile(path, "action effects");
             return parseActionTable(json::Reader(object, path.string()), scripts);
         } catch (const std::exception& error) {
-            engine::logging::error("{}", error.what());
+            engine::log::error("{}", error.what());
             return std::make_shared<ActionTable>();
         }
     }

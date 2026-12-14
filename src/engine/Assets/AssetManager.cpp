@@ -17,7 +17,7 @@
 #include "engine/Files/Json.h"
 #include "engine/Core/Log.h"
 
-namespace ms::engine::utility {
+namespace ms::engine::assets {
     namespace {
         // Scale2x three times over, as indices into the original image: the result's
         // pixel i (8x the size, row by row) shows the original's pixel result[i]. Each
@@ -164,13 +164,13 @@ namespace ms::engine::utility {
         }
 
         template<typename T>
-        const T* find(const StringMap<T>& map, const std::string_view name) {
+        const T* find(const core::StringMap<T>& map, const std::string_view name) {
             const auto found = map.find(name);
             return found == map.end() ? nullptr : &found->second;
         }
 
         template<typename T>
-        const T& require(const StringMap<T>& map, const std::string_view name, const std::string_view kind) {
+        const T& require(const core::StringMap<T>& map, const std::string_view name, const std::string_view kind) {
             if (const auto* item = find(map, name)) return *item;
             throw std::runtime_error("unknown " + std::string(kind) + " asset '" + std::string(name) + "'");
         }
@@ -178,7 +178,7 @@ namespace ms::engine::utility {
 
     void AssetManager::loadAssets() {
         failedFiles = 0;
-        const auto root = dataPath("assets");
+        const auto root = files::dataPath("assets");
         for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
             if (!entry.is_regular_file()) continue;
             // one bad file is logged and skipped instead of aborting startup
@@ -186,12 +186,12 @@ namespace ms::engine::utility {
                 loadFile(entry.path());
             } catch (const std::exception& error) {
                 ++failedFiles;
-                logging::error("{}: {}", entry.path().string(), error.what());
+                log::error("{}: {}", entry.path().string(), error.what());
             }
         }
         loadShaders(root / "shaders");
         loadUiTextures(root / "UI");
-        if (failedFiles > 0) logging::warn("{} asset file(s) failed to load, see the errors above", failedFiles);
+        if (failedFiles > 0) log::warn("{} asset file(s) failed to load, see the errors above", failedFiles);
     }
 
     void AssetManager::loadFile(const std::filesystem::path& path) {
@@ -210,15 +210,15 @@ namespace ms::engine::utility {
     void AssetManager::reloadShaders() {
         reloadingShaders = true;
         const auto before = failedFiles;
-        loadShaders(dataPath("assets/shaders"));
+        loadShaders(files::dataPath("assets/shaders"));
         reloadingShaders = false;
-        logging::info("Shaders reloaded{}", failedFiles > before ? " (some failed, see above)" : "");
+        log::info("Shaders reloaded{}", failedFiles > before ? " (some failed, see above)" : "");
     }
 
     void AssetManager::loadShaders(const std::filesystem::path& folder) {
         if (!std::filesystem::is_directory(folder)) return;
         if (!sf::Shader::isAvailable()) {
-            logging::warn("Shaders are not supported by this GPU/driver; post-processing is off");
+            log::warn("Shaders are not supported by this GPU/driver; post-processing is off");
             return;
         }
         // name.vert, name.frag and name.geom in one folder are linked into one program "name"
@@ -251,13 +251,13 @@ namespace ms::engine::utility {
                                     : shader.loadFromFile(vertex, sf::Shader::Type::Vertex);
         } else {
             ++failedFiles;
-            logging::error("shader '{}': a geometry stage needs a .vert and a .frag next to it", name);
+            log::error("shader '{}': a geometry stage needs a .vert and a .frag next to it", name);
             return false;
         }
         if (!loaded) {
             // SFML has already printed the compiler's message
             ++failedFiles;
-            logging::error("shader '{}' failed to compile or link, see the GL log above", name);
+            log::error("shader '{}' failed to compile or link, see the GL log above", name);
             return false;
         }
         if (const auto found = shaderMap.find(name); found != shaderMap.end()) {
@@ -267,7 +267,7 @@ namespace ms::engine::utility {
                 found->second = std::move(shader);
                 rememberUniforms(found->second);
             } else {
-                logging::warn("two shaders are named '{}'; the second one is ignored", name);
+                log::warn("two shaders are named '{}'; the second one is ignored", name);
             }
             return true;
         }
@@ -287,7 +287,7 @@ namespace ms::engine::utility {
     }
 
     const sf::Texture* AssetManager::normalMapFor(const std::string& sheetName, const std::filesystem::path& folder,
-                                                  const sf::Texture& sheet, const json::Reader& sprite) {
+                                                  const sf::Texture& sheet, const files::json::Reader& sprite) {
         const auto* setting = sprite.find("normal_map");
         if (setting && setting->is_bool()) {
             if (setting->as_bool()) sprite.fail("'normal_map' must be a file name or false");
@@ -302,7 +302,7 @@ namespace ms::engine::utility {
         if (std::filesystem::is_regular_file(file)) {
             if (!normals.loadFromFile(file)) throw std::runtime_error("failed to load normal map " + file.string());
             if (normals.getSize() != sheet.getSize()) {
-                logging::warn("normal map {} is not the size of its sheet; it may not line up", file.string());
+                log::warn("normal map {} is not the size of its sheet; it may not line up", file.string());
             }
         } else {
             if (setting) throw std::runtime_error("normal map " + file.string() + " does not exist");
@@ -321,12 +321,12 @@ namespace ms::engine::utility {
     }
 
     void AssetManager::loadSpriteSheet(const std::filesystem::path& path) {
-        const auto json = json::parse(readTextFile(path, "file"), path.string());
+        const auto json = files::json::parse(files::readTextFile(path, "file"), path.string());
         if (!json.is_array()) return; // not a sprite sheet config (e.g. an entity definition)
 
         for (const auto& entry : json.as_array()) {
             if (!entry.is_object()) throw std::runtime_error("each sprite entry must be an object");
-            const json::Reader sprite(entry.as_object(), path.string());
+            const files::json::Reader sprite(entry.as_object(), path.string());
             const auto name = sprite.required<std::string>("name");
             const auto sheetName = sprite.get("texture", name);
             const auto& texture = textureFor(sheetName, path.parent_path() / (sheetName + ".png"));
@@ -388,7 +388,7 @@ namespace ms::engine::utility {
         }
         const auto fine = scale2xThrice(image);
         if (!fineMap[&texture].loadFromImage(fineCopy(image, fine, fineSize))) {
-            logging::warn("could not make the {}x{} RotSprite copy of a sprite; it turns without it", fineSize.x, fineSize.y);
+            log::warn("could not make the {}x{} RotSprite copy of a sprite; it turns without it", fineSize.x, fineSize.y);
             drop();
             return;
         }

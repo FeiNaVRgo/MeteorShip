@@ -14,37 +14,37 @@
 #include "game/Inventory/Inventory.h"
 #include "game/Saves/SaveData.h"
 
-namespace ms::scene_logic {
+namespace ms::content {
     class Catalog;
 }
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     [[nodiscard]] SpellSave saveSpell(const inventory::Spell& spell);
     [[nodiscard]] TurretSave saveTurret(const inventory::Turret& turret);
     // The catalog's spell or turret with the saved uses (or slots, aim and mana); nullopt,
     // logged once, for an id the catalog doesn't have (a definition that was removed).
-    [[nodiscard]] std::optional<inventory::Spell> loadSpell(const Catalog& catalog, const SpellSave& saved);
-    [[nodiscard]] std::optional<inventory::Turret> loadTurret(const Catalog& catalog, const TurretSave& saved);
+    [[nodiscard]] std::optional<inventory::Spell> loadSpell(const content::Catalog& catalog, const SpellSave& saved);
+    [[nodiscard]] std::optional<inventory::Turret> loadTurret(const content::Catalog& catalog, const TurretSave& saved);
 
     // every spell slot and turret mount
     void saveInventory(const inventory::Inventory& inventory, RunSave& run);
     // Fills an empty inventory from the run's slots; what the catalog can't make is left out.
-    void loadInventory(const Catalog& catalog, const RunSave& run, inventory::Inventory& inventory);
+    void loadInventory(const content::Catalog& catalog, const RunSave& run, inventory::Inventory& inventory);
 
     // What a saved run keeps of an entity: its chunk recipe (ChunkSystem::describe), and
     // also one for what chunks keep whole in memory: bodies whose kind says keep_whole
     // (made again from their kind and seed), spells and turrets lying in space, and scrap
     // that runs out. Nullopt for the rest (the ship, shots, a script's pickups).
-    [[nodiscard]] std::optional<engine::systems::EntityRecipe> describeForSave(engine::ecs::ECS& ecs, engine::ecs::Entity entity);
+    [[nodiscard]] std::optional<engine::spatial::EntityRecipe> describeForSave(engine::ecs::ECS& ecs, engine::ecs::Entity entity);
 
     // an Item recipe's `data`: the item, as JSON
     [[nodiscard]] std::string itemData(const ItemSave& item);
     [[nodiscard]] std::optional<ItemSave> readItemData(const std::string& data);
 
-    [[nodiscard]] EntitySave toSave(const engine::systems::EntityRecipe& recipe);
-    [[nodiscard]] engine::systems::EntityRecipe fromSave(const EntitySave& saved);
-    [[nodiscard]] std::vector<ChunkSaveData> toSave(const std::vector<engine::systems::ChunkRecord>& records);
-    [[nodiscard]] std::vector<engine::systems::ChunkRecord> fromSave(const std::vector<ChunkSaveData>& chunks);
+    [[nodiscard]] EntitySave toSave(const engine::spatial::EntityRecipe& recipe);
+    [[nodiscard]] engine::spatial::EntityRecipe fromSave(const EntitySave& saved);
+    [[nodiscard]] std::vector<ChunkSaveData> toSave(const std::vector<engine::spatial::ChunkRecord>& records);
+    [[nodiscard]] std::vector<engine::spatial::ChunkRecord> fromSave(const std::vector<ChunkSaveData>& chunks);
 }
 
 #endif //METEORSHIP_RUNSTATE_H

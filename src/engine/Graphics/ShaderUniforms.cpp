@@ -183,7 +183,7 @@ namespace ms::engine::graphics {
 
     bool UniformTable::put(Slot& slot, const Kind kind, const int components, const Data& data, const bool own) {
         if (slot.kind != kind || slot.components != components) {
-            logging::writeOnce<logging::Level::Warn>("uniform type " + slot.name + typeName(kind == Kind::Float, components),
+            log::writeOnce<log::Level::Warn>("uniform type " + slot.name + typeName(kind == Kind::Float, components),
                                                      "Shader uniform '{}' is a {} but was given a {}; the value is ignored",
                                                      slot.name, typeName(slot.kind == Kind::Float, slot.components),
                                                      typeName(kind == Kind::Float, components));

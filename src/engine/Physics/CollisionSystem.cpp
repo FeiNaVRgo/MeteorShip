@@ -18,19 +18,19 @@
 #include "engine/Spatial/BroadPhase.h"
 #include "engine/Core/Math.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::physics {
     void CollisionSystem::transformShape(const std::size_t shapeIndex) {
         const auto& shape = shapes[shapeIndex];
         const auto& transform =
-            getWorld().getECS().getComponent<components::Transform>(shape.entity).getTransform();
+            getWorld().getECS().getComponent<ecs::Transform>(shape.entity).getTransform();
         auto& transformed = transformedTriangles[shapeIndex];
         transformed.clear();
         for (const auto& triangle : shape.shape->getTriangles()) {
-            components::CollisionShape::Triangle worldTriangle;
+            CollisionShape::Triangle worldTriangle;
             for (std::size_t vertex = 0; vertex < 3; ++vertex) {
                 worldTriangle[vertex] = transform.transformPoint(triangle[vertex]);
             }
-            transformed.push_back({worldTriangle, utility::boundsOf(worldTriangle)});
+            transformed.push_back({worldTriangle, core::boundsOf(worldTriangle)});
         }
     }
 
@@ -67,12 +67,12 @@ namespace ms::engine::systems {
         shapes.clear();
         shapeIndices.clear();
         entityManager.view<
-            components::CollisionShape, components::BoundingBox, components::Transform>()
+            CollisionShape, BoundingBox, ecs::Transform>()
             .each([this](
                 const ecs::Entity entity,
-                const components::CollisionShape& shape,
-                const components::BoundingBox& boundingBox,
-                const components::Transform&) {
+                const CollisionShape& shape,
+                const BoundingBox& boundingBox,
+                const ecs::Transform&) {
                 shapeIndices.emplace(entity, shapes.size());
                 shapes.push_back({entity, boundingBox.bounds, &shape});
             });
@@ -82,7 +82,7 @@ namespace ms::engine::systems {
             const auto found = shapeIndices.find(entity);
             return found != shapeIndices.end() && !shapes[found->second].shape->getTriangles().empty();
         };
-        overlappingPairs(index, shapes | std::views::filter([](const ShapeData& shape) {
+        spatial::overlappingPairs(index, shapes | std::views::filter([](const ShapeData& shape) {
                              return !shape.shape->getTriangles().empty();
                          }),
                          collides, candidates, entityPairs);
@@ -117,7 +117,7 @@ namespace ms::engine::systems {
                 const auto& secondTriangles = transformedTriangles[pair.secondShape];
                 for (const auto& firstTriangle : firstTriangles) {
                     for (const auto& secondTriangle : secondTriangles) {
-                        if (!utility::overlaps(firstTriangle.bounds, secondTriangle.bounds)) {
+                        if (!core::overlaps(firstTriangle.bounds, secondTriangle.bounds)) {
                             continue;
                         }
                         trianglePairs.push_back({firstTriangle.vertices, secondTriangle.vertices});

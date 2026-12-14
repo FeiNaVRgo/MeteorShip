@@ -15,7 +15,7 @@ namespace ms::engine::scripting {
     inline bool checkLuaResult(const sol::protected_function_result& result, const std::string_view what) {
         if (result.valid()) return true;
         const sol::error error = result;
-        logging::writeOnce<logging::Level::Error>(what, "Lua {} failed: {}", what, error.what());
+        log::writeOnce<log::Level::Error>(what, "Lua {} failed: {}", what, error.what());
         return false;
     }
 

@@ -11,7 +11,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::scripting {
+namespace ms::lua {
     // everything Lua can reach: sf.* from the engine, then the game's API (lua_game_bindings.h)
     void lua_bind(sol::state& lua, Game& game);
 }

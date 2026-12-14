@@ -34,7 +34,7 @@
 #include <vector>
 
 
-namespace ms::engine::utility::savestate {
+namespace ms::engine::saves {
 
     using Error = std::string;
 
@@ -510,6 +510,6 @@ namespace ms::engine::utility::savestate {
         return detail::read_member<T>(detail::expect_object(jv), name);
     }
 
-} // namespace ms::utility::savestate
+} // namespace ms::engine::saves
 
 #endif // METEORSHIP_SERIALIZATION_H

@@ -17,10 +17,10 @@
 #include "engine/Physics/CollisionGeometry.h"
 #include "engine/Physics/OpenCLCollisionDetector.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::physics {
     // Pushes overlapping collision shapes apart: broad phase through the chunks' quadtrees,
     // then SAT on triangle pairs (on the GPU for big batches), resolved by the game's
-    // resolver (MeteorShip: systems::resolveCollision) over a few solver passes.
+    // resolver (MeteorShip: world::resolveCollision) over a few solver passes.
     class CollisionSystem : public ecs::System {
     public:
         // moves the pair apart (or leaves it, for pairs that pass through each other);
@@ -33,10 +33,10 @@ namespace ms::engine::systems {
         struct ShapeData {
             ecs::Entity entity;
             sf::FloatRect bounds;
-            const components::CollisionShape* shape;
+            const CollisionShape* shape;
         };
         struct TransformedTriangle {
-            components::CollisionShape::Triangle vertices;
+            CollisionShape::Triangle vertices;
             sf::FloatRect bounds;
         };
         struct CandidatePair {

@@ -17,17 +17,17 @@
 namespace ms::engine::scripting {
     class ScriptManager;
 }
-namespace ms::engine::utility {
+namespace ms::engine::assets {
     class AssetManager;
 }
 namespace ms::content {
     class DefinitionLoader {
         engine::scripting::ScriptManager& scripts;
         // not const: turrets add the sprites drawn for them
-        engine::utility::AssetManager& assets;
+        engine::assets::AssetManager& assets;
 
     public:
-        DefinitionLoader(engine::scripting::ScriptManager& scripts, engine::utility::AssetManager& assets)
+        DefinitionLoader(engine::scripting::ScriptManager& scripts, engine::assets::AssetManager& assets)
             : scripts(scripts), assets(assets) {}
 
         [[nodiscard]] std::vector<SpellDefinition> loadSpells() const;

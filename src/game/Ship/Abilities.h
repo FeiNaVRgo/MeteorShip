@@ -19,7 +19,7 @@ namespace ms::engine {
     class World;
 }
 
-namespace ms::components {
+namespace ms::ship {
     // What an ability's use and end functions get (Lua: AbilityContext).
     struct AbilityContext {
         engine::World& world;

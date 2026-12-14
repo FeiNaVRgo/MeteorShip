@@ -32,7 +32,7 @@ namespace ms::engine {
     class World;
 }
 namespace ms::inventory {
-    using engine::utility::SharedList;
+    using engine::core::SharedList;
 
     enum class TriggerType {
         None,
@@ -60,7 +60,7 @@ namespace ms::inventory {
         // on_damage: the damage about to be dealt to target_entity, crits included;
         // a hook may change it (Lua: return a number). Its type and whether it is a crit.
         float amount = 0.f;
-        components::DamageType damageType = components::DamageType::Projectile;
+        combat::DamageType damageType = combat::DamageType::Projectile;
         bool critical = false;
         // on_explode: the blast's reach (px), and whether the built-in blast damage
         // happens (Lua: return false to deal it yourself; the effects still play)
@@ -142,7 +142,7 @@ namespace ms::inventory {
         opt<float> speed;  // refer to https://noita.wiki.gg/wiki/Spells#Spell_List_By_Type
         opt<float> critChanceBonus; // percent chance of a critical hit (CritMultiplier x damage)
         opt<float> damage;
-        opt<components::DamageType> damageType; // what its hits deal (default projectile)
+        opt<combat::DamageType> damageType; // what its hits deal (default projectile)
         // s: how soon a piercing shot hurts a target it is still inside again (Noita's
         // "Does Damage Every"); without it, every step
         opt<float> damageEvery;
@@ -274,7 +274,7 @@ namespace ms::inventory {
     };
 
     // a spell that runs a function when cast (teleport, heal, add mana...) and makes no
-    // projectile; see systems::castSpell
+    // projectile; see combat::castSpell
     class Utility : public ProjectileBase {
     public:
         UtilitySpellFunc uti;
@@ -323,7 +323,7 @@ namespace ms::inventory {
         std::optional<engine::graphics::AnimatedSprite> projectileSprite;
         float projectileGlow = 3.5f;
         std::optional<sf::Vector2f> projectileSize; // "hitbox": [w, h]; else the sprite's size
-        std::optional<engine::components::Light> projectileLight;
+        std::optional<engine::graphics::Light> projectileLight;
         std::shared_ptr<const content::ActionTable> effects;
         ProjectileType type = Projectile{};
 
@@ -358,8 +358,8 @@ namespace ms::inventory {
         [[nodiscard]] const std::optional<sf::Vector2f>& getProjectileSize() const { return projectileSize; }
         void setProjectileSize(std::optional<sf::Vector2f> size) { projectileSize = size; }
         // the light its projectiles carry ("light"; by default one in the sprite's colour)
-        [[nodiscard]] const std::optional<engine::components::Light>& getProjectileLight() const { return projectileLight; }
-        void setProjectileLight(std::optional<engine::components::Light> light) { projectileLight = std::move(light); }
+        [[nodiscard]] const std::optional<engine::graphics::Light>& getProjectileLight() const { return projectileLight; }
+        void setProjectileLight(std::optional<engine::graphics::Light> light) { projectileLight = std::move(light); }
         // "effects": its projectiles' own action effects ("impact", "launch", ...)
         [[nodiscard]] const std::shared_ptr<const content::ActionTable>& getEffects() const { return effects; }
         void setEffects(std::shared_ptr<const content::ActionTable> table) { effects = std::move(table); }

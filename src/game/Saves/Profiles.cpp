@@ -14,8 +14,8 @@
 #include "engine/Saves/Serialization.h"
 #include "game/Saves/Unlocks.h"
 
-namespace ms::scene_logic::saves {
-    namespace savestate = engine::utility::savestate;
+namespace ms::saves {
+    namespace savestate = engine::saves;
 
     namespace {
         const std::optional<ProfileData> NoProfile;
@@ -23,14 +23,14 @@ namespace ms::scene_logic::saves {
         // `T` read from the file; nullopt when there is no file, or (logged) it is broken
         template<typename T>
         std::optional<T> readFile(const std::filesystem::path& path, const std::string_view what) {
-            const auto text = engine::utility::tryReadTextFile(path);
+            const auto text = engine::files::tryReadTextFile(path);
             if (!text) return std::nullopt;
             try {
                 T value{};
                 savestate::detail::from_json_into(boost::json::parse(*text), value);
                 return value;
             } catch (const std::exception& error) {
-                engine::logging::error("Could not read {} {}: {}", what, path.string(), error.what());
+                engine::log::error("Could not read {} {}: {}", what, path.string(), error.what());
                 return std::nullopt;
             }
         }
@@ -45,8 +45,8 @@ namespace ms::scene_logic::saves {
             } else {
                 text = boost::json::serialize(value);
             }
-            if (const auto error = engine::utility::writeTextFileAtomic(path, text)) {
-                engine::logging::error("Could not save: {}", *error);
+            if (const auto error = engine::files::writeTextFileAtomic(path, text)) {
+                engine::log::error("Could not save: {}", *error);
                 return false;
             }
             return true;
@@ -118,13 +118,13 @@ namespace ms::scene_logic::saves {
             std::filesystem::create_directories(backups, error);
             std::filesystem::rename(folder, kept, error);
             if (!error) {
-                engine::logging::info("Save file {} moved to {}", index + 1, kept.string());
+                engine::log::info("Save file {} moved to {}", index + 1, kept.string());
                 return;
             }
         }
         // no backups folder (or another drive): remove it
         std::filesystem::remove_all(folder, error);
-        if (error) engine::logging::error("Could not delete {}: {}", folder.string(), error.message());
+        if (error) engine::log::error("Could not delete {}: {}", folder.string(), error.message());
     }
 
     bool Profiles::save(const int index) {
@@ -150,7 +150,7 @@ namespace ms::scene_logic::saves {
     bool Profiles::unlock(const int index, const std::string_view kind, const std::string_view id) {
         auto* profile = get(index);
         if (!profile || !saves::unlock(*profile, kind, id)) return false;
-        engine::logging::info("Save file {} unlocked {} '{}'", index + 1, kind, id);
+        engine::log::info("Save file {} unlocked {} '{}'", index + 1, kind, id);
         news.push_back({.profile = index, .kind = std::string(kind), .id = std::string(id)});
         (void)save(index);
         return true;

@@ -5,9 +5,9 @@
 
 #include "game/Enemies/Behavior/EntityNode.h"
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     // SUCCESS while the player is within sight_range of the entity; also written to player_visible
-    class IsPlayerVisible : public EntityNode<IsPlayerVisible, BT::ConditionNode, engine::components::Transform> {
+    class IsPlayerVisible : public EntityNode<IsPlayerVisible, BT::ConditionNode, engine::ecs::Transform> {
     public:
         using EntityNode::EntityNode;
         static BT::PortsList providedPorts();

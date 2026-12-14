@@ -11,7 +11,7 @@
 #include "engine/ECS/Entity.h"
 #include "engine/ECS/System.h"
 
-namespace ms::engine::components {
+namespace ms::engine::ecs {
     struct Transform;
 }
 namespace ms::inventory {
@@ -22,7 +22,7 @@ namespace ms::inventory {
 namespace ms::ui {
     class PointerCapture;
 }
-namespace ms::systems {
+namespace ms::ship {
     // The player's turrets: an entity per mounted turret that follows its hardpoint,
     // aims at the mouse (manual), or in automatic mode at what its "target" function
     // picks (else the nearest visible enemy), and fires while the left button is held,

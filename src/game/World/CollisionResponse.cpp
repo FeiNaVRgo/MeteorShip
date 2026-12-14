@@ -9,14 +9,14 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 
-namespace ms::systems {
+namespace ms::world {
     bool resolveCollision(engine::World& world, const engine::Event::CollisionDetected& event) {
         auto& ecs = world.getECS();
         const auto first = event.first;
         const auto second = event.second;
         if (!ecs.isEntityAlive(first) || !ecs.isEntityAlive(second) ||
-            !ecs.hasComponent<engine::components::Transform>(first) ||
-            !ecs.hasComponent<engine::components::Transform>(second)) {
+            !ecs.hasComponent<engine::ecs::Transform>(first) ||
+            !ecs.hasComponent<engine::ecs::Transform>(second)) {
             return false;
         }
 
@@ -25,16 +25,16 @@ namespace ms::systems {
             return false;
         }
 
-        const bool firstHasBody = ecs.hasComponent<engine::components::Rigidbody>(first);
-        const bool secondHasBody = ecs.hasComponent<engine::components::Rigidbody>(second);
-        const bool firstIsPlayer = ecs.hasComponent<components::Player>(first);
-        const bool secondIsPlayer = ecs.hasComponent<components::Player>(second);
+        const bool firstHasBody = ecs.hasComponent<engine::physics::Rigidbody>(first);
+        const bool secondHasBody = ecs.hasComponent<engine::physics::Rigidbody>(second);
+        const bool firstIsPlayer = ecs.hasComponent<ship::Player>(first);
+        const bool secondIsPlayer = ecs.hasComponent<ship::Player>(second);
 
         // The ship isn't pushed around by enemies, but something Immovable (a rock) moves
         // for nobody: against one, the other side gives way, the ship too. Two immovable
         // things push each other apart.
-        const bool firstIsImmovable = ecs.hasComponent<engine::components::Immovable>(first);
-        const bool secondIsImmovable = ecs.hasComponent<engine::components::Immovable>(second);
+        const bool firstIsImmovable = ecs.hasComponent<engine::physics::Immovable>(first);
+        const bool secondIsImmovable = ecs.hasComponent<engine::physics::Immovable>(second);
         const bool againstImmovable = firstIsImmovable != secondIsImmovable;
         const auto inverseMassOf = [againstImmovable](const bool hasBody, const bool isPlayer, const bool isImmovable) {
             if (!hasBody) return 0.f;
@@ -62,14 +62,14 @@ namespace ms::systems {
         const auto correction = normal * (correctionDepth / inverseMassSum);
         const auto firstCorrection = -correction * firstInverseMass;
         const auto secondCorrection = correction * secondInverseMass;
-        ecs.getComponent<engine::components::Transform>(first).move(firstCorrection);
-        ecs.getComponent<engine::components::Transform>(second).move(secondCorrection);
+        ecs.getComponent<engine::ecs::Transform>(first).move(firstCorrection);
+        ecs.getComponent<engine::ecs::Transform>(second).move(secondCorrection);
 
         const auto firstVelocity = firstHasBody
-                                       ? ecs.getComponent<engine::components::Rigidbody>(first).velocity
+                                       ? ecs.getComponent<engine::physics::Rigidbody>(first).velocity
                                        : sf::Vector2f{};
         const auto secondVelocity = secondHasBody
-                                        ? ecs.getComponent<engine::components::Rigidbody>(second).velocity
+                                        ? ecs.getComponent<engine::physics::Rigidbody>(second).velocity
                                         : sf::Vector2f{};
         const auto relativeVelocity = secondVelocity - firstVelocity;
         const float normalVelocity =
@@ -81,11 +81,11 @@ namespace ms::systems {
         const float impulseMagnitude = -normalVelocity / inverseMassSum;
         const auto impulse = normal * impulseMagnitude;
         if (firstHasBody) {
-            ecs.getComponent<engine::components::Rigidbody>(first).velocity -=
+            ecs.getComponent<engine::physics::Rigidbody>(first).velocity -=
                 impulse * firstInverseMass;
         }
         if (secondHasBody) {
-            ecs.getComponent<engine::components::Rigidbody>(second).velocity +=
+            ecs.getComponent<engine::physics::Rigidbody>(second).velocity +=
                 impulse * secondInverseMass;
         }
         return correctedPosition;

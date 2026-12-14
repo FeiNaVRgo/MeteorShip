@@ -9,27 +9,27 @@
 #include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 
-namespace ms::systems {
+namespace ms::combat {
     bool dealDamage(engine::World& world, const engine::ecs::Entity target, const DamageInfo& damage) {
         auto& ecs = world.getECS();
         // written so that NaN fails too
         if (!(damage.amount > 0.f)) return false;
-        const auto* before = ecs.tryGetComponent<components::Health>(target);
+        const auto* before = ecs.tryGetComponent<Health>(target);
         // a dead or invulnerable target takes nothing: no resistances, no hooks
         if (!before || before->dead || before->invulnerableFor > 0.f) return false;
         const auto credited = responsibleFor(ecs, damage.source);
 
         // what the pilot of whoever dealt it adds ("stats": damage)
         float amount = damage.amount;
-        if (const auto* pilot = ecs.tryGetComponent<components::PilotStats>(credited)) amount *= std::max(0.f, pilot->damage);
+        if (const auto* pilot = ecs.tryGetComponent<pilots::PilotStats>(credited)) amount *= std::max(0.f, pilot->damage);
         // its resistances to this type ("resistances": 0 = immune, 0.5 = half...)
-        if (const auto* resistances = ecs.tryGetComponent<components::Resistances>(target)) {
+        if (const auto* resistances = ecs.tryGetComponent<Resistances>(target)) {
             amount *= std::max(0.f, resistances->factorFor(damage.type));
         }
         // then its own on_damage, which may change the amount (armour, shields, a second life)
-        if (const auto* onDamage = ecs.tryGetComponent<components::OnDamage>(target); onDamage && onDamage->hook) {
+        if (const auto* onDamage = ecs.tryGetComponent<OnDamage>(target); onDamage && onDamage->hook) {
             const auto hook = onDamage->hook; // a copy: the hook may change the entity's components
-            components::DamageContext context{.world = world, .entity = target, .amount = amount,
+            DamageContext context{.world = world, .entity = target, .amount = amount,
                                               .damageType = damage.type, .critical = damage.critical,
                                               .source = credited, .health = before->current};
             hook(context);
@@ -38,7 +38,7 @@ namespace ms::systems {
         if (!(amount > 0.f)) return false;
 
         // looked up again: the hook may have added entities, which moves components
-        auto* health = ecs.tryGetComponent<components::Health>(target);
+        auto* health = ecs.tryGetComponent<Health>(target);
         if (!health) return false;
         const float threshold = health->max * LowHealthFraction;
         const bool wasAbove = health->current > threshold;
@@ -49,21 +49,21 @@ namespace ms::systems {
 
         // read before the effects run: they add entities, which may move components
         const auto position = damage.position ? damage.position : positionOf(ecs, target);
-        const ActionDetails details{
+        const drawing::ActionDetails details{
             .amount = amount,
             .critical = damage.critical,
             .damageType = damage.type,
             .source = health->lastAttacker,
-            .projectile = ecs.hasComponent<components::Projectile>(damage.source) ? damage.source : engine::ecs::NullEntity,
+            .projectile = ecs.hasComponent<Projectile>(damage.source) ? damage.source : engine::ecs::NullEntity,
         };
 
         // for Lua's on_entity_damaged and any C++ listener, after this step
         world.getEventDispatcher().push(engine::Event::EntityDamaged{
             .entity = target, .source = details.source, .amount = amount, .critical = damage.critical});
         // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json
-        triggerAction(world, "hit", target, position, details);
-        if (damage.critical) triggerAction(world, "crit", target, position, details);
-        if (nowLow) triggerAction(world, "low_health", target, position, details);
+        drawing::triggerAction(world, "hit", target, position, details);
+        if (damage.critical) drawing::triggerAction(world, "crit", target, position, details);
+        if (nowLow) drawing::triggerAction(world, "low_health", target, position, details);
         return true;
     }
 }

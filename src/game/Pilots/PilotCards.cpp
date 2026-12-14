@@ -18,10 +18,10 @@
 #include "game/Saves/Profiles.h"
 #include "game/Saves/Unlocks.h"
 
-namespace ms::scene_logic {
+namespace ms::pilots {
     namespace {
         // the items' names, as the catalog has them
-        std::string list(const Catalog& catalog, const std::vector<std::string>& ids, const bool turrets) {
+        std::string list(const content::Catalog& catalog, const std::vector<std::string>& ids, const bool turrets) {
             std::string text;
             for (const auto& id : ids) {
                 const auto* turret = turrets ? catalog.findTurret(id) : nullptr;
@@ -60,10 +60,10 @@ namespace ms::scene_logic {
 
         ShipFile readShipFile(const std::string& ship) {
             ShipFile file{.name = prettyId(ship)};
-            const auto path = engine::utility::dataPath("assets/ships/" + ship + ".json");
+            const auto path = engine::files::dataPath("assets/ships/" + ship + ".json");
             try {
-                const auto object = engine::utility::json::readObjectFile(path, "ship layout");
-                const engine::utility::json::Reader reader(object, path.string());
+                const auto object = engine::files::json::readObjectFile(path, "ship layout");
+                const engine::files::json::Reader reader(object, path.string());
                 if (const auto color = reader.optional<std::vector<int>>("color"); color && color->size() >= 3) {
                     const auto channel = [&](const std::size_t i) { return static_cast<std::uint8_t>(std::clamp((*color)[i], 0, 255)); };
                     file.tint = sf::Color(channel(0), channel(1), channel(2), color->size() > 3 ? channel(3) : 255);
@@ -77,7 +77,7 @@ namespace ms::scene_logic {
                     file.mounts = mounts->as_array().size();
                 }
             } catch (const std::exception& error) {
-                engine::logging::writeOnce<engine::logging::Level::Warn>("pilot card ship " + ship, "{}", error.what());
+                engine::log::writeOnce<engine::log::Level::Warn>("pilot card ship " + ship, "{}", error.what());
             }
             return file;
         }
@@ -85,7 +85,7 @@ namespace ms::scene_logic {
         int percentOf(const float value) { return static_cast<int>(std::lround((value - 1.f) * 100.f)); }
     }
 
-    PilotCardData describePilot(Game& game, scripting::PilotInfo pilot, const int profile) {
+    PilotCardData describePilot(Game& game, PilotInfo pilot, const int profile) {
         PilotCardData card;
         const auto ship = readShipFile(pilot.ship);
         card.portrait = pilot.portrait;
@@ -118,7 +118,7 @@ namespace ms::scene_logic {
             if (ability.cooldown > 0.f) detail = std::format("{:g} s cooldown", ability.cooldown);
             if (ability.duration > 0.f) detail += std::format("{}lasts {:g} s", detail.empty() ? "" : ", ", ability.duration);
             if (!ability.key) detail += detail.empty() ? "no key" : ", no key";
-            card.abilities.push_back({.key = ability.key ? std::string(engine::utility::enumIdentifier(*ability.key)) : std::string{},
+            card.abilities.push_back({.key = ability.key ? std::string(engine::core::enumIdentifier(*ability.key)) : std::string{},
                                       .name = ability.name,
                                       .detail = std::move(detail)});
         }

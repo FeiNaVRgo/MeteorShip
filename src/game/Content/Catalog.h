@@ -21,26 +21,26 @@ namespace ms::content {
     class DefinitionLoader;
 }
 
-namespace ms::scene_logic {
+namespace ms::content {
     class Catalog {
-        engine::utility::StringMap<inventory::Spell> spells;
-        engine::utility::StringMap<inventory::Turret> turrets;
+        engine::core::StringMap<inventory::Spell> spells;
+        engine::core::StringMap<inventory::Turret> turrets;
         std::vector<content::EnemyDefinition> enemies;
         std::vector<content::ChunkGeneratorDefinition> chunkGenerators;
         std::vector<content::StructureDefinition> structures;
-        std::vector<ShopItem> shopItems;
+        std::vector<run::ShopItem> shopItems;
         // what the definition files mark "starting", in file order: the kit of a pilot
         // without a loadout of its own
         std::vector<std::string> startingTurrets;
         std::vector<std::string> startingSpells;
         std::set<std::string, std::less<>> enemyOnly; // spell and turret ids
         // assets/loot, and the spells and turrets "any" lines pick from
-        LootTables loot;
+        run::LootTables loot;
         // the spells and turrets the player can have (not enemy_only), in file order
         std::vector<std::string> playerSpells;
         std::vector<std::string> playerTurrets;
         // "locked": how each locked one is unlocked, by "spell:<id>" / "turret:<id>"
-        engine::utility::StringMap<std::string> lockedHints;
+        engine::core::StringMap<std::string> lockedHints;
 
         // logs what the loot tables name that the player can't get
         void checkLoot() const;
@@ -69,14 +69,14 @@ namespace ms::scene_logic {
         [[nodiscard]] const std::vector<content::ChunkGeneratorDefinition>& getChunkGenerators() const {
             return chunkGenerators;
         }
-        [[nodiscard]] const std::vector<ShopItem>& getShopItems() const { return shopItems; }
+        [[nodiscard]] const std::vector<run::ShopItem>& getShopItems() const { return shopItems; }
         // every loot table, enemies' "loot" lists among them (as "enemy:<id>")
-        [[nodiscard]] const LootTables& getLoot() const { return loot; }
+        [[nodiscard]] const run::LootTables& getLoot() const { return loot; }
         // the spells and turrets the player can have, in file order (the collection's)
         [[nodiscard]] const std::vector<std::string>& getPlayerSpells() const { return playerSpells; }
         [[nodiscard]] const std::vector<std::string>& getPlayerTurrets() const { return playerTurrets; }
         // a spell's or turret's "locked" hint; empty when it is open from the start
-        [[nodiscard]] std::string_view lockedHint(LootDrop::Kind kind, std::string_view id) const;
+        [[nodiscard]] std::string_view lockedHint(run::LootDrop::Kind kind, std::string_view id) const;
     };
 }
 

@@ -1,4 +1,4 @@
-// Loot tables (scene_logic::LootTables): spawn tiers, where a roll's tier comes from, what
+// Loot tables (run::LootTables): spawn tiers, where a roll's tier comes from, what
 // "any" lines pick, chance and rolls, nested tables, what isn't available, the shop's
 // picker, and the shipped tables.
 
@@ -22,9 +22,9 @@ using namespace ms;
 using content::LootEntry;
 using content::LootTableDefinition;
 using content::SpawnTiers;
-using scene_logic::LootContext;
-using scene_logic::LootDrop;
-using scene_logic::LootTables;
+using run::LootContext;
+using run::LootDrop;
+using run::LootTables;
 
 namespace {
     LootEntry anySpell(const float weight = 1.f, std::string type = {}) {
@@ -45,7 +45,7 @@ namespace {
     // what `count` rolls of the table give, by id
     std::multiset<std::string> rollMany(const LootTables& loot, const std::string& table, const LootContext& context,
                                         const int count = 300) {
-        engine::utility::Random random(42);
+        engine::core::Random random(42);
         std::multiset<std::string> seen;
         for (int i = 0; i < count; ++i) {
             for (const auto& drop : loot.roll(table, context, random)) seen.insert(drop.id.empty() ? "scrap" : drop.id);
@@ -54,7 +54,7 @@ namespace {
     }
 
     // the wave whose tier is `tier`
-    int waveAtTier(const int tier) { return tier * scene_logic::WavesPerLootTier + 1; }
+    int waveAtTier(const int tier) { return tier * run::WavesPerLootTier + 1; }
 }
 
 TEST(spawn_tiers_weigh_each_tier) {
@@ -66,11 +66,11 @@ TEST(spawn_tiers_weigh_each_tier) {
 }
 
 TEST(loot_tiers_grow_with_waves_and_distance) {
-    CHECK(scene_logic::lootTierOfWave(1) == 0 && scene_logic::lootTierOfWave(2) == 0);
-    CHECK(scene_logic::lootTierOfWave(3) == 1);
-    CHECK(scene_logic::lootTierOfWave(500) == content::MaxLootTier);
-    CHECK(scene_logic::lootTierOfDistance(0) == 0 && scene_logic::lootTierOfDistance(3) == 1);
-    CHECK(scene_logic::lootTierOfDistance(99) == content::MaxLootTier);
+    CHECK(run::lootTierOfWave(1) == 0 && run::lootTierOfWave(2) == 0);
+    CHECK(run::lootTierOfWave(3) == 1);
+    CHECK(run::lootTierOfWave(500) == content::MaxLootTier);
+    CHECK(run::lootTierOfDistance(0) == 0 && run::lootTierOfDistance(3) == 1);
+    CHECK(run::lootTierOfDistance(99) == content::MaxLootTier);
 
     LootTables loot;
     const LootContext waveFive{.wave = 5, .distance = 8};
@@ -104,7 +104,7 @@ TEST(what_isnt_available_never_drops) {
     loot.addTable({.id = "mixed",
                    .entries = {{.kind = LootEntry::Kind::Turret, .id = "cannon", .weight = 100.f},
                                {.kind = LootEntry::Kind::Scrap, .scrapLeast = 5, .scrapMost = 5}}});
-    const scene_logic::LootAvailability noHigh = [](const LootDrop::Kind kind, const std::string_view id) {
+    const run::LootAvailability noHigh = [](const LootDrop::Kind kind, const std::string_view id) {
         return kind == LootDrop::Kind::Spell ? id != "high" : false; // no turrets at all, and no "high"
     };
     const LootContext context{.wave = waveAtTier(3), .available = &noHigh};
@@ -122,7 +122,7 @@ TEST(chance_rolls_scrap_and_nested_tables) {
     loot.addTable({.id = "outer", .entries = {{.kind = LootEntry::Kind::Table, .id = "scrap"}}});
     loot.addTable({.id = "loop_a", .entries = {{.kind = LootEntry::Kind::Table, .id = "loop_b"}}});
     loot.addTable({.id = "loop_b", .entries = {{.kind = LootEntry::Kind::Table, .id = "loop_a"}}});
-    engine::utility::Random random(7);
+    engine::core::Random random(7);
     CHECK(loot.roll("never", {}, random).empty());
     CHECK(loot.roll("never", {}, random, 1.f).size() == 1); // an enemy's drop_chance in its place
     CHECK(loot.roll("any", {}, random, 0.f).empty());
@@ -145,15 +145,15 @@ TEST(an_old_loot_list_drops_spells_and_turrets_by_id) {
 }
 
 TEST(the_shop_offers_what_its_picker_chooses) {
-    using scene_logic::ShopItemKind;
-    scene_logic::Shop shop;
+    using run::ShopItemKind;
+    run::Shop shop;
     shop.setCatalog({{ShopItemKind::Spell, "a", "A", 10}, {ShopItemKind::Spell, "b", "B", 10},
                      {ShopItemKind::Turret, "t", "T", 50}, {ShopItemKind::Spell, "c", "C", 10}});
     shop.setPicker([](std::size_t) {
         return std::vector<std::pair<ShopItemKind, std::string>>{
             {ShopItemKind::Turret, "t"}, {ShopItemKind::Spell, "unknown"}, {ShopItemKind::Turret, "t"}, {ShopItemKind::Spell, "b"}};
     });
-    engine::utility::Random random(3);
+    engine::core::Random random(3);
     shop.open(random.engine());
     const auto& offers = shop.getOffers();
     CHECK(offers.size() == 2); // what it doesn't sell, and the repeat, are left out
@@ -162,21 +162,21 @@ TEST(the_shop_offers_what_its_picker_chooses) {
     // a picker that finds nothing: picked evenly instead
     shop.setPicker([](std::size_t) { return std::vector<std::pair<ShopItemKind, std::string>>{}; });
     shop.open(random.engine());
-    CHECK(shop.getOffers().size() == scene_logic::Shop::OfferCount);
+    CHECK(shop.getOffers().size() == run::Shop::OfferCount);
 }
 
 TEST(shipped_loot_tables_name_what_exists) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
-    engine::utility::AssetManager assets;
+    engine::assets::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     // the ids straight from the files: without sprites loaded, the loader would skip the
     // spells and turrets that name an icon
     const auto playerIds = [](const std::string& folder) {
         std::set<std::string> ids;
-        for (const auto& file : std::filesystem::directory_iterator(engine::utility::dataPath("assets/entities/" + folder))) {
-            const auto object = engine::utility::json::readObjectFile(file.path(), "definition");
-            const engine::utility::json::Reader reader(object, file.path().string());
+        for (const auto& file : std::filesystem::directory_iterator(engine::files::dataPath("assets/entities/" + folder))) {
+            const auto object = engine::files::json::readObjectFile(file.path(), "definition");
+            const engine::files::json::Reader reader(object, file.path().string());
             if (!reader.get("enemy_only", false)) ids.insert(reader.required<std::string>("id"));
         }
         return ids;

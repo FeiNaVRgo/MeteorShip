@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <string>
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     namespace {
         bool listed(const std::map<std::string, std::vector<std::string>>& lists, const std::string_view kind,
                     const std::string_view id) {

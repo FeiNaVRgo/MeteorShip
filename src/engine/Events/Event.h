@@ -44,7 +44,7 @@ namespace ms::engine {
             ecs::Entity entity;
         };
 
-        // damage landed on an entity (systems::dealDamage: shots, explosions, ramming,
+        // damage landed on an entity (MeteorShip's combat::dealDamage: shots, explosions, ramming,
         // Lua's ecs:damage); source is who is credited, NullEntity when nobody
         struct EntityDamaged {
             ecs::Entity entity;
@@ -63,7 +63,7 @@ namespace ms::engine {
             int wave;
         };
 
-        using Types = utility::TypeList<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied,
+        using Types = core::TypeList<RemoveEntity, CollisionDetected, HitDetected, EntityDied, PlayerDied,
                                         EntityDamaged, EnemySpawned, WaveStarted>;
         using events_t = Types::apply<std::variant>;
         events_t event_data;

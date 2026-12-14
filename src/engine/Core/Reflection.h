@@ -21,7 +21,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace ms::engine::utility {
+namespace ms::engine::core {
     // "BiDirectional" -> "bi_directional", "maxHP" -> "max_hp", "deltaTime" -> "delta_time"
     constexpr std::string toSnakeCase(const std::string_view name) {
         const auto upper = [](const char c) { return c >= 'A' && c <= 'Z'; };

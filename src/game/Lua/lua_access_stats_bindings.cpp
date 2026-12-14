@@ -13,14 +13,13 @@
 #include "game/Ship/TurretMountLayout.h"
 #include "engine/Scripting/lua_component_refs.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     void lua_stats_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
-        using namespace components;
-        engine::scripting::bind_component_access<TurretMountLayout>(lua, ecsType, "turret_mount_layout");
-        engine::scripting::bind_component_access<Projectile>(lua, ecsType, "projectile");
-        engine::scripting::bind_component_access<DamageAmount>(lua, ecsType, "damage_amount");
-        engine::scripting::bind_component_access<Health>(lua, ecsType, "health");
-        engine::scripting::bind_component_access<engine::components::Scene>(lua, ecsType, "scene");
-        engine::scripting::bind_component_access<engine::components::Light>(lua, ecsType, "light");
+        engine::scripting::bind_component_access<ship::TurretMountLayout>(lua, ecsType, "turret_mount_layout");
+        engine::scripting::bind_component_access<combat::Projectile>(lua, ecsType, "projectile");
+        engine::scripting::bind_component_access<combat::DamageAmount>(lua, ecsType, "damage_amount");
+        engine::scripting::bind_component_access<combat::Health>(lua, ecsType, "health");
+        engine::scripting::bind_component_access<engine::ecs::Scene>(lua, ecsType, "scene");
+        engine::scripting::bind_component_access<engine::graphics::Light>(lua, ecsType, "light");
     }
 }

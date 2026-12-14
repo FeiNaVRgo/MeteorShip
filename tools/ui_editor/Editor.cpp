@@ -168,13 +168,13 @@ namespace ms::ui_editor {
     // ---- files ----
 
     std::filesystem::path Editor::fileOf(const std::string& name) const {
-        return engine::utility::dataPath(ViewFolder) / (name + ".xml");
+        return engine::files::dataPath(ViewFolder) / (name + ".xml");
     }
 
     void Editor::scanViews() {
         views.clear();
         std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(engine::utility::dataPath(ViewFolder), error)) {
+        for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath(ViewFolder), error)) {
             if (entry.is_regular_file() && entry.path().extension() == ".xml") views.push_back(entry.path().stem().string());
         }
         if (!viewName.empty() && !onDisk && !std::ranges::contains(views, viewName)) views.push_back(viewName);
@@ -511,7 +511,7 @@ namespace ms::ui_editor {
                 // keys go to the view once it was clicked while in use
                 if (using_ && previewKeys) {
                     if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-                        preview.keyPressed(engine::utility::enumIdentifier(key->code));
+                        preview.keyPressed(engine::core::enumIdentifier(key->code));
                     } else if (const auto* typed = event->getIf<sf::Event::TextEntered>()) {
                         preview.textEntered(typed->unicode);
                     }
@@ -1327,7 +1327,7 @@ namespace ms::ui_editor {
     void Editor::logPanel() {
         ImGui::BeginChild("##log");
         if (ImGui::Button("Clear")) {
-            const auto lines = engine::logging::recentLines();
+            const auto lines = engine::log::recentLines();
             logLast = lines.empty() ? std::string{} : lines.back().text;
             preview.clearNotes();
         }
@@ -1337,7 +1337,7 @@ namespace ms::ui_editor {
         if (preview.notes().empty()) ImGui::TextDisabled("(nothing yet: use the view)");
         for (const auto& note : preview.notes()) ImGui::BulletText("%s", note.c_str());
         ImGui::SeparatorText("Log");
-        const auto lines = engine::logging::recentLines();
+        const auto lines = engine::log::recentLines();
         std::size_t from = 0;
         if (!logLast.empty()) {
             for (std::size_t i = lines.size(); i-- > 0;) {
@@ -1349,8 +1349,8 @@ namespace ms::ui_editor {
         }
         for (std::size_t i = from; i < lines.size(); ++i) {
             const auto& line = lines[i];
-            if (line.level == engine::logging::Level::Info && !showInfo) continue;
-            const auto& colour = line.level == engine::logging::Level::Error ? Bad : line.level == engine::logging::Level::Warn ? Warning : Dim;
+            if (line.level == engine::log::Level::Info && !showInfo) continue;
+            const auto& colour = line.level == engine::log::Level::Error ? Bad : line.level == engine::log::Level::Warn ? Warning : Dim;
             ImGui::PushStyleColor(ImGuiCol_Text, colour);
             ImGui::TextWrapped("%s", line.text.c_str());
             ImGui::PopStyleColor();

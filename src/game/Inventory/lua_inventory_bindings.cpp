@@ -1,5 +1,5 @@
-// lua_inventory_bind: see lua_game_bindings.h
-#include "game/Lua/lua_game_bindings.h"
+// lua_inventory_bind: see lua_inventory_bindings.h
+#include "game/Inventory/lua_inventory_bindings.h"
 #include "engine/Scripting/sol_optional_compat.h"
 
 #include <string>
@@ -15,14 +15,13 @@
 #include "game/Lua/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 
-namespace ms::scripting {
+namespace ms::inventory {
     void lua_inventory_bind(sol::state& lua) {
-        using namespace components;
-        engine::scripting::bind_reflected_enum<DamageType>(lua, "ComponentDamageType");
+        engine::scripting::bind_reflected_enum<combat::DamageType>(lua, "ComponentDamageType");
         engine::scripting::bind_reflected_enum<inventory::TriggerType>(lua, "ProjectileTriggerType");
         engine::scripting::bind_reflected_enum<inventory::FormationType>(lua, "SpellFormationType");
 
-        engine::scripting::new_reflected_usertype<DamageAmount>(lua, "DamageAmount", sol::constructors<sol::types<>>());
+        engine::scripting::new_reflected_usertype<combat::DamageAmount>(lua, "DamageAmount", sol::constructors<sol::types<>>());
         lua["DamageAmount"]["DamageType"] = lua.get<sol::object>("ComponentDamageType");
 
         auto projectileStats = engine::scripting::new_reflected_usertype_snake_case<inventory::ProjectileStats>(
@@ -49,7 +48,7 @@ namespace ms::scripting {
                                      inventory::ModifierContext& context) mutable {
                         const auto result = callback(context);
                         // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
-                        if (engine::scripting::checkLuaResult(result, what)) applyHookAnswer(slotName, result, context, what);
+                        if (engine::scripting::checkLuaResult(result, what)) lua::applyHookAnswer(slotName, result, context, what);
                     };
                 };
         }

@@ -9,7 +9,7 @@
 #include "engine/ECS/System.h"
 #include "game/World/Gravity.h"
 
-namespace ms::systems {
+namespace ms::world {
     // Every GravityWell pulls every Rigidbody within its reach towards it, each step,
     // before MovementSystem moves them: ships, enemies, shots, rocks and loot alike.
     // Neither wells nor anything frozen in a dormant chunk is pulled.
@@ -23,7 +23,7 @@ namespace ms::systems {
         struct Well {
             engine::ecs::Entity entity;
             sf::Vector2f position;
-            components::GravityWell well;
+            GravityWell well;
             bool swallows; // it has a Horizon
         };
         struct Swallowed {

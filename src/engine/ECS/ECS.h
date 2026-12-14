@@ -52,7 +52,7 @@ namespace ms::engine::ecs {
         std::vector<SystemEntry> systems;
 
         static void run(SystemEntry& entry, const float deltaTime) {
-            entry.lastUpdateSeconds = utility::measureSeconds([&] { entry.system->update(deltaTime); });
+            entry.lastUpdateSeconds = core::measureSeconds([&] { entry.system->update(deltaTime); });
         }
 
     public:

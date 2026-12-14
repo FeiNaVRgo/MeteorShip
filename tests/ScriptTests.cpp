@@ -30,7 +30,7 @@ namespace {
     std::shared_ptr<const content::ActionTable> parseTable(const std::string& text,
                                                            const content::EffectScripts& scripts) {
         const auto value = boost::json::parse(text);
-        return content::parseActionTable(engine::utility::json::Reader(value.as_object(), "test table"), scripts);
+        return content::parseActionTable(engine::files::json::Reader(value.as_object(), "test table"), scripts);
     }
 
     // the first effect of `action`
@@ -47,7 +47,7 @@ namespace {
 }
 
 TEST(scripts_with_the_same_function_name_do_not_clash) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     CHECK(callForString(scripts.function(ScriptA, "which_script")) == "a");
     CHECK(callForString(scripts.function(ScriptB, "which_script")) == "b");
@@ -56,7 +56,7 @@ TEST(scripts_with_the_same_function_name_do_not_clash) {
 }
 
 TEST(a_global_defined_later_is_still_found) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     const auto function = scripts.function("", "defined_later");
     CHECK(!function.defined());
@@ -67,7 +67,7 @@ TEST(a_global_defined_later_is_still_found) {
 }
 
 TEST(a_failing_function_is_switched_off_until_reload) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     const auto function = scripts.function(ScriptA, "fails_on_purpose");
     CHECK(function.defined());
@@ -85,7 +85,7 @@ TEST(a_failing_function_is_switched_off_until_reload) {
 }
 
 TEST(lua_effect_finds_its_function_in_the_named_script) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     const auto table = parseTable(R"({"hit": [{"lua": "describe_hit", "script": "tests/lua/effects.lua"}]})",
                                   {.manager = &scripts});
@@ -96,7 +96,7 @@ TEST(lua_effect_finds_its_function_in_the_named_script) {
 }
 
 TEST(lua_effect_uses_the_definitions_script_by_default) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     // what an enemy, ship or spell with "script": "tests/lua/effects.lua" gives its "effects"
     const auto table = parseTable(R"({"death": [{"lua": "describe_hit"}]})",
@@ -105,7 +105,7 @@ TEST(lua_effect_uses_the_definitions_script_by_default) {
 }
 
 TEST(lua_effect_without_a_script_uses_the_globals) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     // the global doesn't exist yet: allowed, because main.lua runs after actions.json loads
     const auto table = parseTable(R"({"hit": [{"lua": "global_effect"}]})", {.manager = &scripts});
@@ -117,7 +117,7 @@ TEST(lua_effect_without_a_script_uses_the_globals) {
 }
 
 TEST(lua_effect_names_its_script_errors_when_loading) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     // a function the named script doesn't define
     CHECK_THROWS(parseTable(R"({"hit": [{"lua": "no_such_function", "script": "tests/lua/effects.lua"}]})",
@@ -149,7 +149,7 @@ TEST(on_collision_answers_keep_destroy_or_nothing) {
     auto& lua = scripts.state();
     const auto answer = [&lua](const std::string& body) {
         const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();
-        return scripting::collisionAnswer(function(), "test hook");
+        return lua::collisionAnswer(function(), "test hook");
     };
     CHECK(answer("return 'keep'") == std::optional(true));
     CHECK(answer("return 'destroy'") == std::optional(false));
@@ -163,7 +163,7 @@ TEST(on_collision_answers_keep_destroy_or_nothing) {
 }
 
 TEST(require_returns_what_the_module_returns) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     // scripts/lua/turrets/targeting.lua returns a table of its functions
     CHECK(callForString(scripts.function("tests/lua/uses_module.lua", "module_kind")) == "table");
@@ -193,13 +193,13 @@ TEST(hook_answers_for_can_hit_on_damage_and_on_explode) {
         return function();
     };
     // can_hit / on_explode: true or false
-    CHECK(scripting::booleanAnswer(run("return false"), "test") == std::optional(false));
-    CHECK(scripting::booleanAnswer(run("return true"), "test") == std::optional(true));
-    CHECK(!scripting::booleanAnswer(run(""), "test").has_value());
-    CHECK(!scripting::booleanAnswer(run("return 'no'"), "test").has_value());
+    CHECK(lua::booleanAnswer(run("return false"), "test") == std::optional(false));
+    CHECK(lua::booleanAnswer(run("return true"), "test") == std::optional(true));
+    CHECK(!lua::booleanAnswer(run(""), "test").has_value());
+    CHECK(!lua::booleanAnswer(run("return 'no'"), "test").has_value());
     // on_damage: a number
-    CHECK(scripting::numberAnswer(run("return 7.5"), "test") == std::optional(7.5f));
-    CHECK(!scripting::numberAnswer(run(""), "test").has_value());
-    CHECK(!scripting::numberAnswer(run("return 'lots'"), "test").has_value());
-    CHECK(!scripting::numberAnswer(run("return 0/0"), "test").has_value());
+    CHECK(lua::numberAnswer(run("return 7.5"), "test") == std::optional(7.5f));
+    CHECK(!lua::numberAnswer(run(""), "test").has_value());
+    CHECK(!lua::numberAnswer(run("return 'lots'"), "test").has_value());
+    CHECK(!lua::numberAnswer(run("return 0/0"), "test").has_value());
 }

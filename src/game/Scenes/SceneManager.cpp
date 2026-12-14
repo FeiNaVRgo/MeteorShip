@@ -6,7 +6,7 @@
 
 #include <stdexcept>
 
-namespace ms::scene_logic {
+namespace ms::scenes {
     SceneManager::SceneManager(std::vector<std::shared_ptr<engine::World>>& worlds)
     : currentScene(nullptr),
       worlds(worlds) {}
@@ -29,7 +29,7 @@ namespace ms::scene_logic {
         currentScene = nullptr;
     }
 
-    void SceneManager::addScene(std::unique_ptr<scenes::SceneBase> scene) {
+    void SceneManager::addScene(std::unique_ptr<SceneBase> scene) {
         if (!scene) throw std::invalid_argument("Cannot register a null scene.");
         const auto name = scene->getName();
         const auto [iterator, inserted] = scenes.try_emplace(name, std::move(scene));

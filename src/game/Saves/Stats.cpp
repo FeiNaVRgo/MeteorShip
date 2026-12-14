@@ -7,7 +7,7 @@
 
 #include "game/Saves/Profiles.h"
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     std::string counterKey(const std::string_view name, const std::string_view id) {
         std::string key(name);
         if (!id.empty()) {

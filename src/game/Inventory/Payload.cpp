@@ -97,7 +97,7 @@ namespace ms::inventory {
             node->modifierHooks = state.modifierHooks;
 
             // a utility spell is cast like a shot, but runs its function instead of
-            // making a projectile (systems::castSpell); it has no trigger payload
+            // making a projectile (combat::castSpell); it has no trigger payload
             if (std::holds_alternative<Utility>(kind)) {
                 nodes.push_back(std::move(node));
                 continue;

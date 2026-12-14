@@ -5,7 +5,7 @@
 
 #include "engine/ECS/Entity.h"
 
-namespace ms::components {
+namespace ms::combat {
     struct Health {
         float current = 100.f;
         float max = 100.f;
@@ -21,7 +21,7 @@ namespace ms::components {
         float invulnerableFor = 0.f;
 
         // Only the number: returns false when the damage was ignored (dead or
-        // invulnerable). Gameplay damage goes through systems::dealDamage
+        // invulnerable). Gameplay damage goes through combat::dealDamage
         // (Combat/DealDamage.h; Lua: ecs:damage), which calls this and also credits
         // the attacker, flashes the target and runs the "hit" effects.
         bool applyDamage(const float amount) {

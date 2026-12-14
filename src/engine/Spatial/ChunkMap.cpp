@@ -8,7 +8,7 @@
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/Transform.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::spatial {
     namespace {
         // splitmix64's finaliser: spreads every input bit over the whole result
         std::uint64_t mix(std::uint64_t value) {
@@ -28,8 +28,8 @@ namespace ms::engine::systems {
         };
 
         // the entity, if it is alive and in the keeping of `coord`
-        components::ChunkMember* memberOf(ecs::ECS& ecs, const ecs::Entity entity, const ChunkCoord coord) {
-            auto* member = ecs.tryGetComponent<components::ChunkMember>(entity);
+        ChunkMember* memberOf(ecs::ECS& ecs, const ecs::Entity entity, const ChunkCoord coord) {
+            auto* member = ecs.tryGetComponent<ChunkMember>(entity);
             return member && member->home == coord ? member : nullptr;
         }
 
@@ -40,9 +40,9 @@ namespace ms::engine::systems {
         // frozen unless its chunk is active
         void matchState(ecs::ECS& ecs, const ecs::Entity entity, const ChunkState state) {
             if (state == ChunkState::Active) {
-                ecs.removeComponent<components::Dormant>(entity);
-            } else if (!ecs.hasComponent<components::Dormant>(entity)) {
-                ecs.addComponent<components::Dormant>(entity);
+                ecs.removeComponent<Dormant>(entity);
+            } else if (!ecs.hasComponent<Dormant>(entity)) {
+                ecs.addComponent<Dormant>(entity);
             }
         }
     }
@@ -255,7 +255,7 @@ namespace ms::engine::systems {
             std::erase_if(chunk.members, [&](const ecs::Entity entity) {
                 auto* member = memberOf(ecs, entity, coord);
                 if (!member) return true; // gone, or in another chunk's keeping
-                const auto* transform = ecs.tryGetComponent<components::Transform>(entity);
+                const auto* transform = ecs.tryGetComponent<ecs::Transform>(entity);
                 if (!transform) return false;
                 const auto there = grid.coordOf(transform->getPosition());
                 if (there == coord) return false;
@@ -313,10 +313,10 @@ namespace ms::engine::systems {
                 // false when it was destroyed while put away
                 if (!ecs.restoreEntity(stored)) continue;
             }
-            if (auto* member = ecs.tryGetComponent<components::ChunkMember>(entity)) {
+            if (auto* member = ecs.tryGetComponent<ChunkMember>(entity)) {
                 member->home = coord;
             } else {
-                ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = coord});
+                ecs.addComponent<ChunkMember>(entity, ChunkMember{.home = coord});
             }
             matchState(ecs, entity, chunk.state);
             chunk.members.push_back(entity);
@@ -324,25 +324,25 @@ namespace ms::engine::systems {
     }
 
     ecs::Entity ChunkMap::adopt(ecs::ECS& ecs, const ecs::Entity entity) {
-        if (!generating || !ecs.isEntityAlive(entity) || ecs.hasComponent<components::ChunkMember>(entity)) {
+        if (!generating || !ecs.isEntityAlive(entity) || ecs.hasComponent<ChunkMember>(entity)) {
             return entity;
         }
         auto& chunk = chunks.at(*generating);
         chunk.members.push_back(entity);
-        ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = *generating});
+        ecs.addComponent<ChunkMember>(entity, ChunkMember{.home = *generating});
         matchState(ecs, entity, chunk.state);
         return entity;
     }
 
     bool ChunkMap::takeIn(ecs::ECS& ecs, const ecs::Entity entity) {
-        if (!ecs.isEntityAlive(entity) || ecs.hasComponent<components::ChunkMember>(entity)) return false;
-        const auto* transform = ecs.tryGetComponent<components::Transform>(entity);
+        if (!ecs.isEntityAlive(entity) || ecs.hasComponent<ChunkMember>(entity)) return false;
+        const auto* transform = ecs.tryGetComponent<ecs::Transform>(entity);
         if (!transform) return false;
         const auto coord = grid.coordOf(transform->getPosition());
         const auto found = chunks.find(coord);
         if (found == chunks.end() || found->second.state == ChunkState::Queued) return false;
         found->second.members.push_back(entity);
-        ecs.addComponent<components::ChunkMember>(entity, components::ChunkMember{.home = coord});
+        ecs.addComponent<ChunkMember>(entity, ChunkMember{.home = coord});
         matchState(ecs, entity, found->second.state);
         return true;
     }

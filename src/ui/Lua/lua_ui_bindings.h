@@ -13,7 +13,7 @@
 
 #include <sol/forward.hpp>
 
-namespace ms::ui {
+namespace ms::ui::lua {
     void lua_ui_bind(sol::state& lua);
 }
 

@@ -21,18 +21,18 @@
 #include "game/Combat/Queries.h"
 #include "engine/Core/Log.h"
 
-namespace ms::systems {
+namespace ms::drawing {
     namespace {
         // timed shaders an entity keeps at once; the oldest makes room
         constexpr std::size_t MaxEntityEffects = 8;
 
-        engine::graphics::UniformValue resolve(engine::utility::AssetManager& assets, const content::UniformSpec& uniform) {
+        engine::graphics::UniformValue resolve(engine::assets::AssetManager& assets, const content::UniformSpec& uniform) {
             return std::visit([&](const auto& value) -> engine::graphics::UniformValue {
                 using V = std::decay_t<decltype(value)>;
                 if constexpr (std::is_same_v<V, std::string>) {
                     const auto* texture = assets.findTexture(value);
                     if (!texture) {
-                        engine::logging::writeOnce<engine::logging::Level::Warn>("uniform texture " + value,
+                        engine::log::writeOnce<engine::log::Level::Warn>("uniform texture " + value,
                                                                  "No texture '{}' for uniform '{}'", value,
                                                                  uniform.name);
                     }
@@ -57,7 +57,7 @@ namespace ms::systems {
                     return &found->second;
                 }
             }
-            if (const auto* own = ecs.tryGetComponent<components::ActionEffects>(subject); own && own->table) {
+            if (const auto* own = ecs.tryGetComponent<ActionEffects>(subject); own && own->table) {
                 if (const auto found = own->table->find(action); found != own->table->end()) {
                     keepAlive = own->table;
                     return &found->second;
@@ -65,7 +65,7 @@ namespace ms::systems {
             }
             keepAlive = world.getGame().getActions();
             if (!keepAlive) return nullptr;
-            if (ecs.hasComponent<components::Player>(subject)) {
+            if (ecs.hasComponent<ship::Player>(subject)) {
                 if (const auto found = keepAlive->find("player_" + std::string(action)); found != keepAlive->end()) {
                     return &found->second;
                 }
@@ -127,9 +127,9 @@ namespace ms::systems {
                     // until it vanishes
                     if (!spec.durationSet) {
                         auto& ecs = world.getECS();
-                        if (const auto* health = ecs.tryGetComponent<components::Health>(subject)) {
+                        if (const auto* health = ecs.tryGetComponent<combat::Health>(subject)) {
                             duration = health->invulnerableFor;
-                        } else if (const auto* pickup = ecs.tryGetComponent<components::Pickup>(subject)) {
+                        } else if (const auto* pickup = ecs.tryGetComponent<inventory::Pickup>(subject)) {
                             duration = pickup->lifeLeft;
                         } else {
                             duration = 0.f;
@@ -145,7 +145,7 @@ namespace ms::systems {
                     if (!function->defined()) {
                         // switched off after an error (already logged), or never defined
                         if (!function->isDisabled()) {
-                            engine::logging::writeOnce<engine::logging::Level::Warn>(
+                            engine::log::writeOnce<engine::log::Level::Warn>(
                                 "action lua " + spec.script + ":" + spec.name,
                                 "Action '{}' calls Lua '{}' {}, which isn't defined", action, spec.name,
                                 spec.script.empty() ? std::string("(a shared global)") : "in " + spec.script);
@@ -175,7 +175,7 @@ namespace ms::systems {
             }
         }
         if ((!effects || effects->empty()) && listeners.empty()) return;
-        if (!position) position = positionOf(world.getECS(), subject);
+        if (!position) position = combat::positionOf(world.getECS(), subject);
         // made only when some Lua will see it
         const bool luaEffects = effects && std::ranges::any_of(*effects, [](const content::EffectSpec& spec) {
             return spec.kind == content::EffectSpec::Kind::Lua;
@@ -207,7 +207,7 @@ namespace ms::systems {
         return makeShaderEffect(world.getGame().getAssetManager(), shaderName, duration, uniforms);
     }
 
-    engine::graphics::ShaderEffect makeShaderEffect(engine::utility::AssetManager& assets, const std::string_view shaderName,
+    engine::graphics::ShaderEffect makeShaderEffect(engine::assets::AssetManager& assets, const std::string_view shaderName,
                                             const float duration, const std::vector<content::UniformSpec>& uniforms) {
         engine::graphics::ShaderEffect effect;
         effect.name = std::string(shaderName);
@@ -215,7 +215,7 @@ namespace ms::systems {
         effect.shader = assets.findShader(shaderName);
         effect.uses = assets.uniformsOf(effect.shader);
         if (!effect.shader) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>("shader " + effect.name,
+            engine::log::writeOnce<engine::log::Level::Warn>("shader " + effect.name,
                                                      "No shader '{}' (or it failed to compile); the effect is skipped",
                                                      shaderName);
         }
@@ -225,9 +225,9 @@ namespace ms::systems {
 
     bool addEntityShader(engine::World& world, const engine::ecs::Entity entity, engine::graphics::ShaderEffect effect) {
         auto& ecs = world.getECS();
-        if (!effect.shader || !ecs.hasComponent<engine::components::Drawable>(entity)) return false;
-        auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity);
-        if (!effects) effects = &ecs.addComponent<engine::components::ShaderEffects>(entity);
+        if (!effect.shader || !ecs.hasComponent<engine::graphics::Drawable>(entity)) return false;
+        auto* effects = ecs.tryGetComponent<engine::graphics::ShaderEffects>(entity);
+        if (!effects) effects = &ecs.addComponent<engine::graphics::ShaderEffects>(entity);
         if (effects->timed.size() >= MaxEntityEffects) effects->timed.erase(effects->timed.begin());
         effect.elapsed = 0.f;
         effects->timed.push_back(std::move(effect));
@@ -236,9 +236,9 @@ namespace ms::systems {
 
     bool setEntityMaterial(engine::World& world, const engine::ecs::Entity entity, engine::graphics::ShaderEffect effect) {
         auto& ecs = world.getECS();
-        if (!effect.shader || !ecs.hasComponent<engine::components::Drawable>(entity)) return false;
-        auto* effects = ecs.tryGetComponent<engine::components::ShaderEffects>(entity);
-        if (!effects) effects = &ecs.addComponent<engine::components::ShaderEffects>(entity);
+        if (!effect.shader || !ecs.hasComponent<engine::graphics::Drawable>(entity)) return false;
+        auto* effects = ecs.tryGetComponent<engine::graphics::ShaderEffects>(entity);
+        if (!effects) effects = &ecs.addComponent<engine::graphics::ShaderEffects>(entity);
         effect.duration = 0.f;
         effects->material = std::move(effect);
         return true;
@@ -246,7 +246,7 @@ namespace ms::systems {
 
     void clearEntityShaders(engine::World& world, const engine::ecs::Entity entity) {
         auto& ecs = world.getECS();
-        if (ecs.hasComponent<engine::components::ShaderEffects>(entity)) ecs.removeComponent<engine::components::ShaderEffects>(entity);
+        if (ecs.hasComponent<engine::graphics::ShaderEffects>(entity)) ecs.removeComponent<engine::graphics::ShaderEffects>(entity);
     }
 
     int addScreenShader(engine::World& world, engine::graphics::ShaderEffect effect, const bool stack) {
@@ -264,15 +264,15 @@ namespace ms::systems {
         return pipeline.addScreenEffect(std::move(effect));
     }
 
-    engine::ecs::Entity flashLight(engine::World& world, const sf::Vector2f position, engine::components::Light light, const float duration) {
+    engine::ecs::Entity flashLight(engine::World& world, const sf::Vector2f position, engine::graphics::Light light, const float duration) {
         if (light.radius <= 0.f || light.intensity <= 0.f || duration <= 0.f) return engine::ecs::NullEntity;
         auto& ecs = world.getECS();
         const auto entity = ecs.createEntity();
-        ecs.addComponent<engine::components::Transform>(entity).setPosition(position);
+        ecs.addComponent<engine::ecs::Transform>(entity).setPosition(position);
         light.duration = duration;
         light.age = 0.f;
         light.removeEntity = true;
-        ecs.addComponent<engine::components::Light>(entity, light);
+        ecs.addComponent<engine::graphics::Light>(entity, light);
         return entity;
     }
 }

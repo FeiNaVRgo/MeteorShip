@@ -10,7 +10,7 @@
 
 namespace ms::content {
     namespace {
-        using engine::utility::json::Reader;
+        using engine::files::json::Reader;
 
         void readLook(const Reader& look, Look& result) {
             auto& s = result.settings;
@@ -35,7 +35,7 @@ namespace ms::content {
                 s.saturation = grade.nonNegative("saturation", s.saturation);
                 s.brightness = grade.get("brightness", s.brightness);
                 if (const auto* tint = grade.find("tint")) {
-                    const auto parts = engine::utility::json::as<std::vector<float>>(*tint, "grade.tint", grade.where());
+                    const auto parts = engine::files::json::as<std::vector<float>>(*tint, "grade.tint", grade.where());
                     if (parts.size() != 3) grade.fail("'tint' must be [r, g, b] (1 = unchanged)");
                     s.tint = {parts[0], parts[1], parts[2]};
                 }
@@ -71,14 +71,14 @@ namespace ms::content {
     Look loadLook(const std::filesystem::path& path) {
         Look look;
         if (!std::filesystem::exists(path)) {
-            engine::logging::warn("no {}; using the default look", path.string());
+            engine::log::warn("no {}; using the default look", path.string());
             return look;
         }
         try {
-            const auto object = engine::utility::json::readObjectFile(path, "look");
+            const auto object = engine::files::json::readObjectFile(path, "look");
             readLook(Reader(object, path.string()), look);
         } catch (const std::exception& error) {
-            engine::logging::error("{}", error.what());
+            engine::log::error("{}", error.what());
             return Look{};
         }
         return look;

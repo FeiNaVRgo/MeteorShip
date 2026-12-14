@@ -17,7 +17,7 @@
 #include "engine/Files/FileIO.h"
 #include "engine/Saves/Serialization.h"
 
-namespace ms::engine::utility::savestate {
+namespace ms::engine::saves {
     class SaveState {
     public:
         class EntryProxy;
@@ -306,17 +306,17 @@ namespace ms::engine::utility::savestate {
         }
 
         std::expected<void, Error> save_to_file(const std::filesystem::path& path, bool pretty = true) const {
-            if (auto error = utility::writeTextFileAtomic(path, dump(pretty))) return std::unexpected(std::move(*error));
+            if (auto error = files::writeTextFileAtomic(path, dump(pretty))) return std::unexpected(std::move(*error));
             return {};
         }
 
         std::expected<void, Error> load_from_file(const std::filesystem::path& path) {
-            const auto contents = utility::tryReadTextFile(path);
+            const auto contents = files::tryReadTextFile(path);
             if (!contents) return std::unexpected("Failed to open file for reading: " + path.string());
             return parse(*contents);
         }
     };
 
-} // namespace ms::utility::savestate
+} // namespace ms::engine::saves
 
 #endif // METEORSHIP_SAVESTATE_H

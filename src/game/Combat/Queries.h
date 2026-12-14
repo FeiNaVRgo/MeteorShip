@@ -16,33 +16,33 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 
-namespace ms::systems {
+namespace ms::combat {
     // alive in the ECS, but its health ran out (only entities with Health can be dead)
     [[nodiscard]] inline bool isDead(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
-        const auto* health = ecs.tryGetComponent<components::Health>(entity);
+        const auto* health = ecs.tryGetComponent<Health>(entity);
         return health && health->dead;
     }
 
     [[nodiscard]] inline std::optional<sf::Vector2f> positionOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
-        const auto* transform = ecs.tryGetComponent<engine::components::Transform>(entity);
+        const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity);
         return transform ? std::optional(transform->getPosition()) : std::nullopt;
     }
 
     // the player's ship while it exists and isn't destroyed
     [[nodiscard]] inline std::optional<engine::ecs::Entity> livingPlayer(engine::ecs::ECS& ecs) {
         std::optional<engine::ecs::Entity> player;
-        ecs.view<components::Player>().each([&](const engine::ecs::Entity entity, const components::Player&) {
+        ecs.view<ship::Player>().each([&](const engine::ecs::Entity entity, const ship::Player&) {
             if (!player && !isDead(ecs, entity)) player = entity;
         });
         return player;
     }
 
     // Which side something fights on; projectiles keep the team of whoever fired them.
-    [[nodiscard]] inline engine::components::Team teamOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
-        if (!ecs.isEntityAlive(entity)) return engine::components::Team::Neutral;
-        if (ecs.hasComponent<components::Player>(entity)) return engine::components::Team::Player;
-        if (ecs.hasComponent<components::Enemy>(entity)) return engine::components::Team::Enemy;
-        return engine::components::Team::Neutral;
+    [[nodiscard]] inline engine::ecs::Team teamOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
+        if (!ecs.isEntityAlive(entity)) return engine::ecs::Team::Neutral;
+        if (ecs.hasComponent<ship::Player>(entity)) return engine::ecs::Team::Player;
+        if (ecs.hasComponent<enemies::Enemy>(entity)) return engine::ecs::Team::Enemy;
+        return engine::ecs::Team::Neutral;
     }
 
     // When exactly one of the two has component A: {that one, the other}.

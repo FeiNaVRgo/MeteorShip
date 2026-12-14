@@ -33,7 +33,7 @@
 #include "engine/Files/FileIO.h"
 #include "engine/Core/Reflection.h"
 
-namespace ms::engine::utility::json {
+namespace ms::engine::files::json {
     using Value = boost::json::value;
     using Object = boost::json::object;
     using Array = boost::json::array;
@@ -127,12 +127,12 @@ namespace ms::engine::utility::json {
     };
 
     // a string naming an enumerator in snake_case: "bi_directional" for BiDirectional
-    template<ReflectableEnum E>
+    template<core::ReflectableEnum E>
     struct Decoder<E> {
         static E decode(const Value& value, const std::string_view field, const std::string_view where) {
             const auto name = Decoder<std::string>::decode(value, field, where);
-            if (const auto result = enumFromName<E>(name)) return *result;
-            fail("unknown " + std::string(field) + " '" + name + "' (use " + enumNameList<E>() + ")", where);
+            if (const auto result = core::enumFromName<E>(name)) return *result;
+            fail("unknown " + std::string(field) + " '" + name + "' (use " + core::enumNameList<E>() + ")", where);
         }
     };
 

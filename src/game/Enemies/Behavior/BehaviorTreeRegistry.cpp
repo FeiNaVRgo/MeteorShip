@@ -16,7 +16,7 @@
 #include "engine/Files/FileIO.h"
 #include "engine/Core/Log.h"
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     namespace {
         // the value of the first `name="..."` attribute at or after `from`
         std::string attribute(const std::string& xml, const std::string_view name, const std::size_t from) {
@@ -44,9 +44,9 @@ namespace ms::bt_nodes {
     }
 
     const std::string& BehaviorTreeRegistry::treeId(const std::string& path) {
-        const auto key = engine::utility::normalizedDataKey(path);
+        const auto key = engine::files::normalizedDataKey(path);
         if (const auto found = treeIds.find(key); found != treeIds.end()) return found->second;
-        const std::string xml = engine::utility::readTextFile(engine::utility::modDataPath(key), "behavior tree " + key);
+        const std::string xml = engine::files::readTextFile(engine::files::modDataPath(key), "behavior tree " + key);
 
         std::string id = mainTreeId(xml);
         if (id.empty()) throw std::runtime_error(key + " has no <BehaviorTree ID=...>");
@@ -58,7 +58,7 @@ namespace ms::bt_nodes {
         if (!std::ranges::contains(factory.registeredBehaviorTrees(), id)) {
             throw std::runtime_error(key + ": tree '" + id + "' was not registered");
         }
-        engine::logging::info("Behavior tree {} loaded (main tree '{}')", key, id);
+        engine::log::info("Behavior tree {} loaded (main tree '{}')", key, id);
         return treeIds.emplace(key, std::move(id)).first->second;
     }
 
@@ -72,8 +72,8 @@ namespace ms::bt_nodes {
     }
 
     void BehaviorTreeRegistry::writeNodeModels(const std::filesystem::path& file) const {
-        if (!engine::utility::writeTextFile(file, BT::writeTreeNodesModelXML(factory))) {
-            engine::logging::warn("Could not write {}", file.string());
+        if (!engine::files::writeTextFile(file, BT::writeTreeNodesModelXML(factory))) {
+            engine::log::warn("Could not write {}", file.string());
         }
     }
 }

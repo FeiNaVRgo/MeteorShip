@@ -20,7 +20,7 @@
 #include "game/Inventory/Spell.h"
 #include "engine/Core/Log.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     // true for "keep", false for "destroy", nullopt for no answer (nil, or a call that
     // failed). Anything else is logged once as `what` and counts as no answer.
     [[nodiscard]] inline std::optional<bool> collisionAnswer(const sol::protected_function_result& result,
@@ -33,7 +33,7 @@ namespace ms::scripting {
             if (answer == "keep") return true;
             if (answer == "destroy") return false;
         }
-        engine::logging::writeOnce<engine::logging::Level::Warn>(std::string(what) + " answer",
+        engine::log::writeOnce<engine::log::Level::Warn>(std::string(what) + " answer",
                                                  "{} returned something other than \"keep\", \"destroy\" or nothing; "
                                                  "the spell's stats decide",
                                                  what);
@@ -48,7 +48,7 @@ namespace ms::scripting {
         }
 
         inline void warnAnswer(const std::string_view what, const std::string_view expected) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>(std::string(what) + " answer", "{} must return {} or nothing",
+            engine::log::writeOnce<engine::log::Level::Warn>(std::string(what) + " answer", "{} must return {} or nothing",
                                                      what, expected);
         }
     }

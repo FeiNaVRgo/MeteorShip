@@ -6,10 +6,10 @@
 #include "game/Enemies/Behavior/EntityNode.h"
 #include "engine/Physics/Rigidbody.h"
 
-namespace ms::bt_nodes {
+namespace ms::enemies::behavior {
     // steers the entity to `speed` along its nose (Rigidbody::steer, so knockback shows)
     class MoveForward
-        : public EntityNode<MoveForward, BT::SyncActionNode, engine::components::Transform, engine::components::Rigidbody> {
+        : public EntityNode<MoveForward, BT::SyncActionNode, engine::ecs::Transform, engine::physics::Rigidbody> {
     public:
         using EntityNode::EntityNode;
         static BT::PortsList providedPorts();

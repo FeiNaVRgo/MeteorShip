@@ -153,7 +153,7 @@ TEST(numbers_on_cards_drop_trailing_zeros) {
 TEST(a_projectile_card_shows_its_own_numbers) {
     const inventory::Spell spell{"Spark", inventory::Projectile{inventory::ProjectileStats{
         .uses = 5, .manaDrain = 10.f, .castDelay = 0.05f, .speed = 500.f, .damage = 3.f,
-        .damageType = components::DamageType::Fire, .lifeTime = 1.5f, .Piercing = true}}};
+        .damageType = combat::DamageType::Fire, .lifeTime = 1.5f, .Piercing = true}}};
     const auto info = inventory::describe(spell);
     CHECK(info.name == "Spark");
     CHECK(info.kind == "Projectile");
@@ -214,14 +214,14 @@ TEST(a_turret_card_shows_every_stat_and_its_mana) {
 }
 
 TEST(shipped_spells_and_turrets_have_card_descriptions) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     for (const auto* category : {"spells", "turrets"}) {
-        const auto folder = engine::utility::dataPath("assets/entities") / category;
+        const auto folder = engine::files::dataPath("assets/entities") / category;
         int files = 0;
         for (const auto& entry : std::filesystem::directory_iterator(folder)) {
             if (entry.path().extension() != ".json") continue;
             ++files;
-            const auto value = boost::json::parse(engine::utility::readTextFile(entry.path(), "definition"));
+            const auto value = boost::json::parse(engine::files::readTextFile(entry.path(), "definition"));
             const auto* description = value.as_object().if_contains("description");
             const bool written = description && description->is_string() && !description->as_string().empty();
             if (!written) std::printf("  no description: %s\n", entry.path().string().c_str());

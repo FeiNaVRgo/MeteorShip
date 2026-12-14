@@ -22,7 +22,7 @@
 #include "engine/Graphics/Light.h"
 #include "engine/Core/StringMap.h"
 
-namespace ms::engine::utility::json {
+namespace ms::engine::files::json {
     class Reader;
 }
 namespace ms::engine::scripting {
@@ -70,10 +70,10 @@ namespace ms::content {
         bool stack = false;      // screen: run alongside a running copy instead of restarting it
         bool follow = false;     // screen: its centre follows the subject as it moves
         std::vector<UniformSpec> uniforms;
-        engine::components::Light light; // light
+        engine::graphics::Light light; // light
     };
 
-    using ActionTable = engine::utility::StringMap<std::vector<EffectSpec>>;
+    using ActionTable = engine::core::StringMap<std::vector<EffectSpec>>;
 
     // Where "lua" effects find their function: the effect's own "script", else
     // defaultScript (the "script" of the enemy, ship or spell the table belongs to),
@@ -87,14 +87,14 @@ namespace ms::content {
 
     // {"hit": [effect, ...], "death": [...]} -> a table; throws (naming the file) on
     // a malformed entry or a "lua" effect whose script or function is missing
-    [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const engine::utility::json::Reader& actions,
+    [[nodiscard]] std::shared_ptr<const ActionTable> parseActionTable(const engine::files::json::Reader& actions,
                                                                       const EffectScripts& scripts);
 
     // One effect object ({"shader": ...}, {"screen": ...}, ...); throws when malformed.
-    [[nodiscard]] EffectSpec parseEffect(const engine::utility::json::Reader& effect, const EffectScripts& scripts);
+    [[nodiscard]] EffectSpec parseEffect(const engine::files::json::Reader& effect, const EffectScripts& scripts);
 
     // `key` as a colour ([r, g, b], [r, g, b, a] in 0-255, or "#rrggbb"), or fallback
-    [[nodiscard]] sf::Color parseColor(const engine::utility::json::Reader& object, std::string_view key, sf::Color fallback);
+    [[nodiscard]] sf::Color parseColor(const engine::files::json::Reader& object, std::string_view key, sf::Color fallback);
 
     // The file's table, or an empty one when it is missing or broken (logged).
     [[nodiscard]] std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
@@ -102,11 +102,11 @@ namespace ms::content {
 
     // A "light" object: color ([r, g, b] 0-255, or "#rrggbb"), intensity, radius,
     // offset [x, y], flicker, fade ("quadratic", "linear", "none"). Missing keys keep `defaults`.
-    [[nodiscard]] engine::components::Light parseLight(const engine::utility::json::Reader& light, engine::components::Light defaults = {});
+    [[nodiscard]] engine::graphics::Light parseLight(const engine::files::json::Reader& light, engine::graphics::Light defaults = {});
 
     // The optional "light" key of an entity definition: an object, or false for none.
     // Returns nullopt when the key is missing, and a light with radius 0 for false.
-    [[nodiscard]] std::optional<engine::components::Light> optionalLight(const engine::utility::json::Reader& definition);
+    [[nodiscard]] std::optional<engine::graphics::Light> optionalLight(const engine::files::json::Reader& definition);
 }
 
 #endif //METEORSHIP_ACTIONTABLE_H

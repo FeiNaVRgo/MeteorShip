@@ -33,20 +33,20 @@ namespace ms {
         // Steam, if the game runs with it; METEORSHIP_STEAM_APP_ID comes from CMake (0 while developing)
         std::unique_ptr<engine::platform::Steam> startSteam() {
             auto steam = std::make_unique<engine::platform::Steam>();
-            (void)steam->start({.appId = METEORSHIP_STEAM_APP_ID, .folder = engine::utility::executableFolder()});
+            (void)steam->start({.appId = METEORSHIP_STEAM_APP_ID, .folder = engine::files::executableFolder()});
             return steam;
         }
 
-        engine::utility::SaveDirs openSaveDirsAndLog() {
-            auto dirs = engine::utility::config_save_dir("MeteorShip").value_or({});
+        engine::saves::SaveDirs openSaveDirsAndLog() {
+            auto dirs = engine::saves::config_save_dir("MeteorShip").value_or({});
             // if no save folder could be made, log next to the working directory instead
-            engine::logging::open(dirs.logs.empty() ? std::filesystem::path("game.log") : dirs.logs / "game.log");
-            engine::logging::info("MeteorShip starting, data folder {}", engine::utility::dataRoot().string());
+            engine::log::open(dirs.logs.empty() ? std::filesystem::path("game.log") : dirs.logs / "game.log");
+            engine::log::info("MeteorShip starting, data folder {}", engine::files::dataRoot().string());
             return dirs;
         }
 
         // the window size from the settings, kept between 640x360 and the desktop size
-        sf::Vector2u windowSize(const engine::utility::SettingsData::Window& window) {
+        sf::Vector2u windowSize(const engine::saves::SettingsData::Window& window) {
             const auto desktop = sf::VideoMode::getDesktopMode().size;
             const auto clampSide = [](const int wanted, const unsigned minimum, const unsigned maximum) {
                 return std::clamp(static_cast<unsigned>(std::max(wanted, 0)), minimum, std::max(minimum, maximum));
@@ -56,11 +56,11 @@ namespace ms {
 
         // "fullscreen": true in settings.json opens the window fullscreen at the desktop's
         // resolution; width and height are then ignored (L6)
-        sf::VideoMode windowMode(const engine::utility::SettingsData::Window& window) {
+        sf::VideoMode windowMode(const engine::saves::SettingsData::Window& window) {
             return window.fullscreen ? sf::VideoMode::getDesktopMode() : sf::VideoMode(windowSize(window));
         }
 
-        sf::State windowState(const engine::utility::SettingsData::Window& window) {
+        sf::State windowState(const engine::saves::SettingsData::Window& window) {
             return window.fullscreen ? sf::State::Fullscreen : sf::State::Windowed;
         }
 
@@ -86,12 +86,12 @@ namespace ms {
           profiles(saveDirs.saves, saveDirs.backups),
           sceneManager(worldBox.getWorlds()),
           behaviorTrees(*this) {
-        engine::logging::info("GPU: {}", gpuSetup.summary);
-        engine::logging::info("OpenGL draws on {} ({}, OpenGL {})", openGl.renderer, openGl.vendor, openGl.version);
+        engine::log::info("GPU: {}", gpuSetup.summary);
+        engine::log::info("OpenGL draws on {} ({}, OpenGL {})", openGl.renderer, openGl.vendor, openGl.version);
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
         collisionDetector.useBackend(settings->collision.backend);
 
-        scripting::lua_bind(scripts.state(), *this);
+        lua::lua_bind(scripts.state(), *this);
         // the views' controllers run in the same state, and find sprites by name in the assets
         ui->setLua(scripts.state());
         ui->setPictures([this](const std::string_view name) { return assetManager.findSprite(name); });
@@ -105,19 +105,19 @@ namespace ms {
         assetManager.loadAssets();
         renderPipeline.init(assetManager);
         loadEffects();
-        audio.loadSounds(engine::utility::dataPath("assets/sounds"));
+        audio.loadSounds(engine::files::dataPath("assets/sounds"));
         audio.setMasterVolume(static_cast<float>(settings->audio.master_volume));
 
         // the definitions (which draw turret sprites, so after the assets) and the save files
-        catalog = std::make_unique<scene_logic::Catalog>(
-            scene_logic::Catalog::load(content::DefinitionLoader{scripts, assetManager}));
+        catalog = std::make_unique<content::Catalog>(
+            content::Catalog::load(content::DefinitionLoader{scripts, assetManager}));
         // the XML + Lua screens' scripts (their layouts are read when first drawn)
         content::DefinitionLoader{scripts, assetManager}.loadScreens();
         profiles.load();
-        sceneManager.addScene<scene_logic::scenes::SceneMain>(*this, "main");
+        sceneManager.addScene<scenes::SceneMain>(*this, "main");
         // scenes that are only a view (assets/screens) and its controller (scripts/lua/ui)
         for (const char* screen : {"main_menu", "settings", "graphics_settings", "save_files", "run_slots", "pilot_select", "collection", "record"}) {
-            sceneManager.addScene<scene_logic::scenes::SceneScreen>(*this, screen);
+            sceneManager.addScene<scenes::SceneScreen>(*this, screen);
         }
         sceneManager.changeScene("main_menu");
     }
@@ -127,7 +127,7 @@ namespace ms {
         // BT factory are all still alive, so nothing depends on member order alone.
         sceneManager.shutdown();
         worldBox.getWorlds().clear();
-        engine::logging::info("MeteorShip shut down");
+        engine::log::info("MeteorShip shut down");
     }
 
     void Game::subscribeToWindowEvents() {
@@ -135,7 +135,7 @@ namespace ms {
         windowConnections.emplace_back(events.subscribe<sf::Event::Resized>([this](const sf::Event::Resized& event) {
             // Menus draw with the window's view; give it the new size so they don't stretch.
             // The main scene sets its own camera every frame, and Nuklear reads the size itself.
-            mainWindow.setView(engine::utility::pixelView(sf::Vector2f(event.size)));
+            mainWindow.setView(engine::core::pixelView(sf::Vector2f(event.size)));
             // remembered in settings.json, which is written when the game closes
             settings->window.width = static_cast<int>(event.size.x);
             settings->window.height = static_cast<int>(event.size.y);
@@ -143,8 +143,8 @@ namespace ms {
     }
 
     void Game::loadEffects() {
-        actions = content::loadActionTable(engine::utility::dataPath("assets/effects/actions.json"), {.manager = &scripts});
-        look = content::loadLook(engine::utility::dataPath("assets/effects/look.json"));
+        actions = content::loadActionTable(engine::files::dataPath("assets/effects/actions.json"), {.manager = &scripts});
+        look = content::loadLook(engine::files::dataPath("assets/effects/look.json"));
         applyGraphicsSettings();
     }
 
@@ -166,7 +166,7 @@ namespace ms {
     void Game::reloadEffects() {
         loadEffects();
         startPostEffects();
-        engine::logging::info("Reloaded actions.json and look.json");
+        engine::log::info("Reloaded actions.json and look.json");
     }
 
     void Game::startPostEffects() {
@@ -174,13 +174,13 @@ namespace ms {
         postEffectIds.clear();
         for (const auto& spec : look.post) {
             // permanent: the look's chain runs as long as the world is drawn
-            auto effect = systems::makeShaderEffect(assetManager, spec.name, 0.f, spec.uniforms);
+            auto effect = drawing::makeShaderEffect(assetManager, spec.name, 0.f, spec.uniforms);
             if (const int id = renderPipeline.addScreenEffect(std::move(effect))) postEffectIds.push_back(id);
         }
     }
 
     void Game::reloadScripts() {
-        engine::logging::info("Reloading Lua scripts (F5)");
+        engine::log::info("Reloading Lua scripts (F5)");
         behaviorTrees.forgetTrees();
         // listeners the scripts registered come back when the scripts run again
         (void)scripts.state().safe_script("if effects then effects._listeners = {}; effects._frame = {} end");
@@ -242,7 +242,7 @@ namespace ms {
                 (void)scripts.load("scripts/lua/main.lua");
             } catch (const std::exception& error) {
                 // a broken main.lua is logged; the game runs without it
-                engine::logging::error("{}", error.what());
+                engine::log::error("{}", error.what());
             }
 
             sf::Clock clock;
@@ -253,9 +253,9 @@ namespace ms {
                 frame(elapsed);
             }
         } catch (const std::exception& error) {
-            engine::logging::error("Unhandled exception, the game is closing: {}", error.what());
+            engine::log::error("Unhandled exception, the game is closing: {}", error.what());
         } catch (...) {
-            engine::logging::error("Unhandled non-standard exception, the game is closing");
+            engine::log::error("Unhandled non-standard exception, the game is closing");
         }
         // Gone from the screen at once. The window itself, and the OpenGL context the
         // UI and the render pipeline free their resources in, close with the Game.

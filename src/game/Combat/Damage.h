@@ -9,7 +9,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::components {
+namespace ms::combat {
     // The one damage type list (Lua: ComponentDamageType; JSON: "fire", "frost"...).
     // A spell's "damage_type" says what its shots deal (default projectile); contact
     // damage is melee. Resistances scale damage by type.

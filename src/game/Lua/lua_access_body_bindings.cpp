@@ -15,17 +15,17 @@
 #include "engine/Scripting/lua_component_refs.h"
 #include "game/World/Gravity.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     void lua_body_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
-        engine::scripting::bind_component_access<engine::components::Rigidbody>(lua, ecsType, "rigidbody");
-        engine::scripting::bind_component_access<engine::components::BoundingBox>(lua, ecsType, "bounding_box");
-        engine::scripting::bind_component_access<engine::components::CollisionShape>(lua, ecsType, "collision_shape");
-        engine::scripting::bind_component_access<engine::components::Hitbox>(lua, ecsType, "hitbox");
-        engine::scripting::bind_component_access<engine::components::Transform>(lua, ecsType, "transform");
-        engine::scripting::bind_component_access<engine::components::Body>(lua, ecsType, "body");
-        engine::scripting::bind_component_access<engine::components::Immovable>(lua, ecsType, "immovable");
-        engine::scripting::bind_component_access<components::GravityWell>(lua, ecsType, "gravity_well");
-        engine::scripting::bind_component_access<components::Horizon>(lua, ecsType, "horizon");
-        engine::scripting::bind_component_access<components::GravityLens>(lua, ecsType, "gravity_lens");
+        engine::scripting::bind_component_access<engine::physics::Rigidbody>(lua, ecsType, "rigidbody");
+        engine::scripting::bind_component_access<engine::physics::BoundingBox>(lua, ecsType, "bounding_box");
+        engine::scripting::bind_component_access<engine::physics::CollisionShape>(lua, ecsType, "collision_shape");
+        engine::scripting::bind_component_access<engine::physics::Hitbox>(lua, ecsType, "hitbox");
+        engine::scripting::bind_component_access<engine::ecs::Transform>(lua, ecsType, "transform");
+        engine::scripting::bind_component_access<engine::ecs::Body>(lua, ecsType, "body");
+        engine::scripting::bind_component_access<engine::physics::Immovable>(lua, ecsType, "immovable");
+        engine::scripting::bind_component_access<world::GravityWell>(lua, ecsType, "gravity_well");
+        engine::scripting::bind_component_access<world::Horizon>(lua, ecsType, "horizon");
+        engine::scripting::bind_component_access<world::GravityLens>(lua, ecsType, "gravity_lens");
     }
 }

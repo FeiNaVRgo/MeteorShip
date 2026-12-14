@@ -17,7 +17,7 @@
 #include "engine/ECS/ECS.h"
 #include "engine/Spatial/ChunkGrid.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::spatial {
     // Where a chunk is in its life. A chunk that isn't in the map is unloaded: nothing of
     // it is in the world, apart from its save when it was generated before.
     enum class ChunkState : std::uint8_t {
@@ -32,7 +32,7 @@ namespace ms::engine::systems {
         ChunkState state = ChunkState::Queued;
         // the generator that filled it; empty while queued, or when no generator fits
         std::string generator;
-        // what is in its keeping (components::ChunkMember): what its generator made and
+        // what is in its keeping (ChunkMember): what its generator made and
         // what moved in since. Can hold entities that died or moved on; they are skipped.
         std::vector<ecs::Entity> members;
     };
@@ -101,7 +101,7 @@ namespace ms::engine::systems {
     //    first, and every one in the active ring at once): generated the first time, and
     //    brought back from their save after that;
     //  - chunks in the active ring are Active, the rest of the load ring Loaded, and
-    //    their entities are woken or frozen (components::Dormant) to match;
+    //    their entities are woken or frozen (Dormant) to match;
     //  - a group of chunks (addGroup: a structure or a big body that covers them all) is
     //    in a ring as soon as one of its chunks is, so it loads, wakes, freezes and
     //    unloads as one and nothing in it is ever half awake;

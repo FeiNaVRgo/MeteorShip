@@ -37,7 +37,7 @@
 
 #include "game/Saves/SaveData.h"
 
-namespace ms::scene_logic::saves {
+namespace ms::saves {
     using Counters = std::map<std::string, int>;
 
     namespace counter {

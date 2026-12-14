@@ -146,14 +146,14 @@ namespace ms::engine::platform {
         shutdown();
         if (!options.enabled || disabledByEnvironment()) {
             statusText = "off";
-            engine::logging::info("Steam: off");
+            engine::log::info("Steam: off");
             return false;
         }
         auto loaded = std::make_unique<Api>();
         loaded->library = loadLibrary(options.folder);
         if (!loaded->library) {
             statusText = std::format("no {} found", LibraryName);
-            engine::logging::info("Steam: not used ({})", statusText);
+            engine::log::info("Steam: not used ({})", statusText);
             return false;
         }
         auto& a = *loaded;
@@ -169,7 +169,7 @@ namespace ms::engine::platform {
         if (!(a.initFlat || a.initInternal || a.initOld) || !a.shutdown || !a.dispatchInit || !a.steamPipe || !a.runFrame ||
             !a.nextCallback || !a.freeCallback) {
             statusText = std::format("{} is too old or not Steam's", LibraryName);
-            engine::logging::warn("Steam: not used ({})", statusText);
+            engine::log::warn("Steam: not used ({})", statusText);
             return false;
         }
 
@@ -185,7 +185,7 @@ namespace ms::engine::platform {
         }
         if (!started) {
             statusText = error[0] ? std::string(error.data()) : std::string("Steam isn't running, or doesn't know this game");
-            engine::logging::info("Steam: not used ({})", statusText);
+            engine::log::info("Steam: not used ({})", statusText);
             return false;
         }
 
@@ -215,7 +215,7 @@ namespace ms::engine::platform {
         app = api->utils && api->appId ? api->appId(api->utils) : options.appId;
         if (api->stats && api->requestStats) (void)api->requestStats(api->stats);
         statusText = std::format("running as {} (app {})", user.empty() ? "?" : user, app);
-        engine::logging::info("Steam: {}", statusText);
+        engine::log::info("Steam: {}", statusText);
         return true;
     }
 
@@ -223,7 +223,7 @@ namespace ms::engine::platform {
         if (running) {
             storeStats();
             api->shutdown();
-            engine::logging::info("Steam: shut down");
+            engine::log::info("Steam: shut down");
         }
         running = false;
         overlay = false;
@@ -263,12 +263,12 @@ namespace ms::engine::platform {
                 // the game id's low 24 bits are the app id
                 if ((game & 0xFFFFFFu) == app || app == 0) {
                     statsReady = result == ResultOk;
-                    if (!statsReady) engine::logging::warn("Steam: the user's stats didn't arrive (result {})", result);
+                    if (!statsReady) engine::log::warn("Steam: the user's stats didn't arrive (result {})", result);
                 }
             } else if (message.id == UserStatsStored && message.param && message.size >= 12) {
                 std::int32_t result = 0;
                 std::memcpy(&result, message.param + 8, sizeof result);
-                if (result != ResultOk) engine::logging::warn("Steam: storing stats failed (result {})", result);
+                if (result != ResultOk) engine::log::warn("Steam: storing stats failed (result {})", result);
             }
             api->freeCallback(api->pipe);
         }
@@ -277,7 +277,7 @@ namespace ms::engine::platform {
     void Steam::unlockPending() {
         for (auto it = pending.begin(); it != pending.end();) {
             if (api->stats && api->setAchievement && api->setAchievement(api->stats, it->c_str())) {
-                engine::logging::info("Steam: achievement {} unlocked", *it);
+                engine::log::info("Steam: achievement {} unlocked", *it);
                 achieved.insert(*it);
                 dirty = true;
                 it = pending.erase(it);

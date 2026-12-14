@@ -4,7 +4,7 @@
 #include <numeric>
 #include <utility>
 
-namespace ms::scene_logic {
+namespace ms::run {
     void Shop::setCatalog(std::vector<ShopItem> items) {
         std::erase_if(items, [](const ShopItem& item) { return item.price < 0; });
         catalog = std::move(items);
@@ -12,7 +12,7 @@ namespace ms::scene_logic {
         rerolls = 0;
     }
 
-    void Shop::rollOffers(engine::utility::Random::Engine& random) {
+    void Shop::rollOffers(engine::core::Random::Engine& random) {
         offers.clear();
         if (picker) {
             // what the picker chose that the shop sells, each once
@@ -40,7 +40,7 @@ namespace ms::scene_logic {
         }
     }
 
-    void Shop::open(engine::utility::Random::Engine& random) {
+    void Shop::open(engine::core::Random::Engine& random) {
         rerolls = 0;
         rollOffers(random);
     }
@@ -68,7 +68,7 @@ namespace ms::scene_logic {
         return true;
     }
 
-    bool Shop::reroll(int& scrap, engine::utility::Random::Engine& random) {
+    bool Shop::reroll(int& scrap, engine::core::Random::Engine& random) {
         const int price = rerollPrice();
         if (scrap < price || catalog.empty()) return false;
         scrap -= price;

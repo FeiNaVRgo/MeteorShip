@@ -66,7 +66,7 @@ namespace ms::engine::ecs {
         return id;
     }
 
-    // the component type's name for error messages ("ms::components::Transform")
+    // the component type's name for error messages ("ms::engine::ecs::Transform")
     template<typename T>
     [[nodiscard]] std::string_view componentTypeName() {
 #if defined(__cpp_impl_reflection)

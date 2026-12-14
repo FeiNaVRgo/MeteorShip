@@ -25,9 +25,9 @@
 #include "game/Screens/ItemLook.h"
 #include "ui/Draw.h"
 
-namespace ms::scripting {
+namespace ms::screens {
     namespace {
-        namespace saves = scene_logic::saves;
+        namespace saves = saves;
 
         std::string hex(const sf::Color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
 
@@ -35,7 +35,7 @@ namespace ms::scripting {
         int place(const int number) { return number >= 1 && number <= saves::ProfileCount ? number - 1 : -1; }
         int slotOf(const int number) { return number >= 1 && number <= saves::SlotCount ? number - 1 : -1; }
 
-        sol::table pilotCard(sol::state_view lua, const scene_logic::PilotCardData& card) {
+        sol::table pilotCard(sol::state_view lua, const pilots::PilotCardData& card) {
             auto table = lua.create_table();
             table["id"] = card.pilot.id;
             table["name"] = card.pilot.name;
@@ -119,7 +119,7 @@ namespace ms::scripting {
 
         // a save file's record (the record view): StatIcons.h's recordTable
         saveFiles.set_function("record", [&game](const int number, sol::this_state state) {
-            return scene_logic::scenes::recordTable(game, state, place(number));
+            return scenes::recordTable(game, state, place(number));
         });
 
         sol::table pilotTable = lua["pilots"].get_or_create<sol::table>();
@@ -127,11 +127,11 @@ namespace ms::scripting {
             const int index = number ? place(*number) : -1;
             auto& profiles = game.getProfiles();
             // what the save file has earned by now is unlocked before the cards say otherwise
-            if (profiles.get(index)) (void)checkUnlocks(game.getScripts().state(), profiles, index);
+            if (profiles.get(index)) (void)saves::checkUnlocks(game.getScripts().state(), profiles, index);
             sol::state_view view(state);
             auto cards = view.create_table();
-            for (auto& pilot : listPilots(game.getScripts().state())) {
-                cards.add(pilotCard(view, scene_logic::describePilot(game, std::move(pilot), index)));
+            for (auto& pilot : pilots::listPilots(game.getScripts().state())) {
+                cards.add(pilotCard(view, pilots::describePilot(game, std::move(pilot), index)));
             }
             return cards;
         });
@@ -140,7 +140,7 @@ namespace ms::scripting {
         collection.set_function("list", [&game](const sol::optional<int> number, sol::this_state state) {
             const int index = number ? place(*number) : -1;
             auto& profiles = game.getProfiles();
-            if (profiles.get(index)) (void)checkUnlocks(game.getScripts().state(), profiles, index);
+            if (profiles.get(index)) (void)saves::checkUnlocks(game.getScripts().state(), profiles, index);
             const auto* profile = profiles.get(index);
             const auto stateOf = [&](const std::string_view kind, const std::string& id, const std::string_view hint) -> std::string {
                 if (!saves::isAvailable(profile, kind, id, hint)) return "locked";
@@ -151,8 +151,8 @@ namespace ms::scripting {
             auto result = view.create_table();
 
             auto pilots = view.create_table();
-            for (auto& pilot : listPilots(game.getScripts().state())) {
-                const auto card = scene_logic::describePilot(game, pilot, index);
+            for (auto& pilot : pilots::listPilots(game.getScripts().state())) {
+                const auto card = pilots::describePilot(game, pilot, index);
                 const auto look = card.portrait.empty() ? card.ship : card.portrait;
                 const auto status = stateOf(saves::PilotKind, pilot.id, pilot.locked);
                 auto entry = view.create_table_with("name", pilot.name, "state", status, "detail",
@@ -169,7 +169,7 @@ namespace ms::scripting {
             for (const auto& id : catalog.getPlayerTurrets()) {
                 const auto* turret = catalog.findTurret(id);
                 if (!turret) continue;
-                const auto hint = catalog.lockedHint(scene_logic::LootDrop::Kind::Turret, id);
+                const auto hint = catalog.lockedHint(run::LootDrop::Kind::Turret, id);
                 auto entry = view.create_table_with("name", turret->getName(), "state", stateOf(saves::TurretKind, id, hint), "detail",
                                                     std::string(hint));
                 entry["item"] = ui.itemCardModel(view, inventory::describe(*turret), turret->getIcon(), turret);
@@ -181,7 +181,7 @@ namespace ms::scripting {
             for (const auto& id : catalog.getPlayerSpells()) {
                 const auto* spell = catalog.findSpell(id);
                 if (!spell) continue;
-                const auto hint = catalog.lockedHint(scene_logic::LootDrop::Kind::Spell, id);
+                const auto hint = catalog.lockedHint(run::LootDrop::Kind::Spell, id);
                 auto entry = view.create_table_with("name", spell->getName(), "state", stateOf(saves::SpellKind, id, hint), "detail",
                                                     std::string(hint));
                 entry["item"] = ui.itemCardModel(view, inventory::describe(*spell), spell->getIcon(), nullptr);

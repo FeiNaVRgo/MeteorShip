@@ -6,7 +6,7 @@
 
 #include "engine/Core/Log.h"
 
-static_assert(sizeof(ms::engine::systems::SatTrianglePair) == 12 * sizeof(float),
+static_assert(sizeof(ms::engine::physics::SatTrianglePair) == 12 * sizeof(float),
               "the OpenCL kernel reads each triangle pair as 12 floats");
 
 #if defined(METEORSHIP_HAS_OPENCL)
@@ -24,7 +24,7 @@ static_assert(sizeof(ms::engine::systems::SatTrianglePair) == 12 * sizeof(float)
 
 #include "engine/Files/DataPath.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::physics {
     namespace {
         void checkOpenCLError(const cl_int error, const char* operation) {
             if (error != CL_SUCCESS) {
@@ -34,7 +34,7 @@ namespace ms::engine::systems {
         }
 
         std::string loadKernelSource() {
-            const auto kernelPath = utility::dataPath("assets/shaders/detect_collision.cl");
+            const auto kernelPath = files::dataPath("assets/shaders/detect_collision.cl");
             std::ifstream file(kernelPath, std::ios::binary);
             if (!file) {
                 throw std::runtime_error("Unable to open OpenCL SAT kernel: " + kernelPath.string());
@@ -156,7 +156,7 @@ namespace ms::engine::systems {
         bool select(const std::size_t index) {
             release();
             if (index >= devices.size()) {
-                logging::warn("OpenCL device {} doesn't exist; collision runs on the CPU", index);
+                log::warn("OpenCL device {} doesn't exist; collision runs on the CPU", index);
                 return false;
             }
             const auto& [platform, device, name] = devices[index];
@@ -189,11 +189,11 @@ namespace ms::engine::systems {
                 satKernel = clCreateKernel(program, "detect_sat_triangle_pairs", &error);
                 checkOpenCLError(error, "clCreateKernel(SAT)");
                 active = static_cast<int>(index);
-                logging::info("Collision detection uses OpenCL device {}", name);
+                log::info("Collision detection uses OpenCL device {}", name);
                 return true;
             } catch (const std::exception& error) {
                 release();
-                logging::warn("Can't use OpenCL device {} for collision, using the CPU: {}", name, error.what());
+                log::warn("Can't use OpenCL device {} for collision, using the CPU: {}", name, error.what());
                 return false;
             }
         }
@@ -250,7 +250,7 @@ namespace ms::engine::systems {
             return true;
         } catch (const std::exception& error) {
             impl->release();
-            logging::warn("OpenCL collision detection failed, switching to the CPU: {}", error.what());
+            log::warn("OpenCL collision detection failed, switching to the CPU: {}", error.what());
             return false;
         }
     }
@@ -258,7 +258,7 @@ namespace ms::engine::systems {
 
 #else // built without OpenCL: the CPU path only
 
-namespace ms::engine::systems {
+namespace ms::engine::physics {
     class OpenCLCollisionDetector::Impl {
         std::vector<std::string> deviceNames;
 
@@ -268,7 +268,7 @@ namespace ms::engine::systems {
         [[nodiscard]] const std::vector<std::string>& names() const { return deviceNames; }
         [[nodiscard]] int activeIndex() const { return -1; }
         bool select(std::size_t) {
-            logging::warn("This build has no OpenCL support; collision runs on the CPU");
+            log::warn("This build has no OpenCL support; collision runs on the CPU");
             return false;
         }
     };
@@ -282,7 +282,7 @@ namespace ms::engine::systems {
 
 #endif
 
-namespace ms::engine::systems {
+namespace ms::engine::physics {
     OpenCLCollisionDetector::OpenCLCollisionDetector(const bool gpuOnly)
         : impl(std::make_unique<Impl>(gpuOnly)) {}
 
@@ -297,7 +297,7 @@ namespace ms::engine::systems {
     }
 
     void OpenCLCollisionDetector::useCpu() {
-        if (impl->activeIndex() >= 0) logging::info("Collision detection uses the CPU");
+        if (impl->activeIndex() >= 0) log::info("Collision detection uses the CPU");
         impl->release();
     }
 
@@ -309,7 +309,7 @@ namespace ms::engine::systems {
         }
         if (backend == "auto") {
             if (names.empty()) {
-                logging::info("No OpenCL device found; collision runs on the CPU");
+                log::info("No OpenCL device found; collision runs on the CPU");
                 useCpu();
                 return false;
             }
@@ -318,7 +318,7 @@ namespace ms::engine::systems {
         for (std::size_t i = 0; i < names.size(); ++i) {
             if (names[i] == backend) return selectDevice(i);
         }
-        logging::warn("OpenCL device \"{}\" from the settings wasn't found; collision runs on the CPU", backend);
+        log::warn("OpenCL device \"{}\" from the settings wasn't found; collision runs on the CPU", backend);
         useCpu();
         return false;
     }

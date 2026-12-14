@@ -2,7 +2,7 @@
 
 #include "ui/Draw.h"
 
-namespace ms::ui {
+namespace ms::ui::nuklear {
     void styleNuklear(nk_context* ctx, const graph::Theme& theme) {
         auto& style = ctx->style;
         const auto item = [](const nk_color color) { return nk_style_item_color(color); };

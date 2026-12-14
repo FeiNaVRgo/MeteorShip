@@ -14,7 +14,7 @@
 
 #include "engine/Core/Random.h"
 
-namespace ms::scene_logic {
+namespace ms::run {
     enum class SpawnPattern {
         Ring,      // one by one at random points just outside the view
         Edge,      // one by one along one side of the view
@@ -69,7 +69,7 @@ namespace ms::scene_logic {
     // Where a requested enemy appears: just outside what the camera shows, on a ring,
     // along one side, or in a formation block (see SpawnPattern).
     [[nodiscard]] sf::Vector2f spawnPosition(const SpawnRequest& request, const sf::View& camera,
-                                             engine::utility::Random& random, const SpawnLayout& layout = {});
+                                             engine::core::Random& random, const SpawnLayout& layout = {});
 
     class WaveDirector {
         struct EntryState {

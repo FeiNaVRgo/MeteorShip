@@ -15,9 +15,9 @@
 #include "engine/Files/DataPath.h"
 
 namespace {
-    using ms::engine::systems::SatContact;
-    using ms::engine::systems::SatTrianglePair;
-    namespace geometry = ms::engine::systems::collision_geometry;
+    using ms::engine::physics::SatContact;
+    using ms::engine::physics::SatTrianglePair;
+    namespace geometry = ms::engine::physics::collision_geometry;
 
     SatContact cpuContact(const SatTrianglePair& pair) {
         const auto contact = geometry::intersectConvex(
@@ -66,13 +66,13 @@ TEST(sat_detects_overlap_and_separation) {
 }
 
 TEST(opencl_matches_cpu_on_random_triangles) {
-    if (!ms::engine::systems::OpenCLCollisionDetector::builtWithOpenCL()) {
+    if (!ms::engine::physics::OpenCLCollisionDetector::builtWithOpenCL()) {
         std::printf("  skipped: built without OpenCL\n");
         return;
     }
-    ms::engine::utility::initDataRoot();
+    ms::engine::files::initDataRoot();
     // any OpenCL device, so a CPU runtime is tested too when there is no GPU
-    ms::engine::systems::OpenCLCollisionDetector detector(false);
+    ms::engine::physics::OpenCLCollisionDetector detector(false);
     const auto& devices = detector.getAvailableDeviceNames();
     if (devices.empty()) {
         std::printf("  skipped: no OpenCL device\n");

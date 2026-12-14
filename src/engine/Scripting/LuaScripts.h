@@ -133,7 +133,7 @@ namespace ms::engine::scripting {
             auto result = (*function)(std::forward<Args>(args)...);
             if (checkLuaResult(result, what)) return result;
             disable();
-            logging::writeOnce<logging::Level::Warn>(std::string(what) + " disabled",
+            log::writeOnce<log::Level::Warn>(std::string(what) + " disabled",
                                                      "{} disabled after its first error (F5 reloads the scripts)", what);
             return std::nullopt;
         }

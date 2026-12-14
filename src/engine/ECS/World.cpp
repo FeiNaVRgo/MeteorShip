@@ -5,7 +5,7 @@
 
 namespace ms::engine {
     World::World(Game& game, sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline,
-                 systems::OpenCLCollisionDetector& collisionDetector)
+                 physics::OpenCLCollisionDetector& collisionDetector)
         : game(game),
           mainWindow(mainWindow),
           renderPipeline(renderPipeline),
@@ -33,9 +33,9 @@ namespace ms::engine {
 
     ecs::ECS& World::getECS() { return ecs; }
 
-    systems::SpatialIndex& World::getSpatialIndex() { return spatialIndex; }
+    spatial::SpatialIndex& World::getSpatialIndex() { return spatialIndex; }
 
-    const systems::SpatialIndex& World::getSpatialIndex() const { return spatialIndex; }
+    const spatial::SpatialIndex& World::getSpatialIndex() const { return spatialIndex; }
 
     EventDispatcher& World::getEventDispatcher() { return eventDispatcher; }
 
@@ -47,5 +47,5 @@ namespace ms::engine {
 
     graphics::RenderPipeline& World::getRenderPipeline() const { return renderPipeline; }
 
-    systems::OpenCLCollisionDetector& World::getCollisionDetector() const { return collisionDetector; }
+    physics::OpenCLCollisionDetector& World::getCollisionDetector() const { return collisionDetector; }
 }

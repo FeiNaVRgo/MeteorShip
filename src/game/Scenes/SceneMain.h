@@ -33,19 +33,22 @@
 #include "ui/Graph/Stage.h"
 #include "game/Screens/UiViews.h"
 
-namespace ms::components {
+namespace ms::combat {
     struct Health;
+}
+
+namespace ms::inventory {
     struct Pickup;
     struct PickupReach;
 }
 
-namespace ms::scene_logic::scenes {
+namespace ms::scenes {
     class SceneMain : public SceneBase {
         enum class State { Playing, Paused, GameOver };
 
         inventory::Inventory inventory;
-        const Catalog& catalog; // the game's
-        EntityFactory factory;
+        const content::Catalog& catalog; // the game's
+        content::EntityFactory factory;
         // the inventory with nothing in it, put back at the start of every run before the
         // pilot's kit goes in, so purchases and pickups don't carry over into the next one
         inventory::Inventory::Loadout emptyLoadout;
@@ -53,10 +56,10 @@ namespace ms::scene_logic::scenes {
         std::string pilotId;
 
         // the run; init() starts all of it over
-        engine::utility::FixedTimestep<engine::utility::SimulationStep> simulation;
+        engine::core::FixedTimestep<engine::core::SimulationStep> simulation;
         State state = State::Playing;
         engine::ecs::Entity player = engine::ecs::NullEntity; // the ship, while there is one
-        RunStats stats;
+        run::RunStats stats;
         int bestScore = 0; // the save file's, or this session's for a run that isn't saved
         bool newBestScore = false;
         // where this run is saved (RunSetup when it started); -1 when it isn't
@@ -65,10 +68,10 @@ namespace ms::scene_logic::scenes {
         std::uint64_t runSeed = 0;
         int savedWave = 0;          // the last wave the run was saved after
         float timeCounted = 0.f;    // of stats.timeSurvived, what is in the save file's play time
-        WaveSpawner waves;
+        run::WaveSpawner waves;
         int scrap = 0; // dropped by enemies, spent in the shop
         // what loot may drop and the shop may offer: what the save file has unlocked
-        LootAvailability lootAvailable;
+        run::LootAvailability lootAvailable;
         // "Unlocked: ..." news on screen, newest last
         struct Toast {
             std::string text;
@@ -101,7 +104,7 @@ namespace ms::scene_logic::scenes {
 
         // the shop between waves: it opens when a wave is cleared and holds the
         // next wave back until it is closed
-        Shop shop;
+        run::Shop shop;
         bool shopOpen = false;
         int shopWave = 0;        // the wave whose shop was last opened
         std::string shopMessage; // the last thing the shop said ("Bought ...")
@@ -126,7 +129,7 @@ namespace ms::scene_logic::scenes {
 
         // every signal connection made in init(); all are dropped in destroy()
         std::vector<boost::signals2::scoped_connection> connections;
-        graphics::Starfield starfield;
+        drawing::Starfield starfield;
         screens::DebugOverlay debugOverlay;
         // the HUD over the world: the view assets/screens/hud.xml (controller
         // scripts/lua/ui/hud.lua), its model fed the run's readings every frame (drawUI)
@@ -160,9 +163,9 @@ namespace ms::scene_logic::scenes {
         void listen(Handler&& handler);
 
         // the ship's health, position and pickup reach; nullptr / nullopt while there is no ship
-        [[nodiscard]] components::Health* playerHealth() const;
+        [[nodiscard]] combat::Health* playerHealth() const;
         [[nodiscard]] std::optional<sf::Vector2f> playerPosition() const;
-        [[nodiscard]] components::PickupReach* playerReach() const;
+        [[nodiscard]] inventory::PickupReach* playerReach() const;
         [[nodiscard]] screens::HullReading playerHull() const;
 
         // the pilot the menus chose (RunSetup), else the first one; its id, empty without any
@@ -204,7 +207,7 @@ namespace ms::scene_logic::scenes {
 
         // ---- unlocks (saves/Unlocks.h, unlocks.rule) ----
         // whether loot and the shop may give it: open from the start, or unlocked
-        [[nodiscard]] bool isAvailable(LootDrop::Kind kind, std::string_view id) const;
+        [[nodiscard]] bool isAvailable(run::LootDrop::Kind kind, std::string_view id) const;
         // runs the unlock rules for this run's save file; what they unlock is announced
         void checkUnlocks();
         // the save file's news as toasts, with the "unlock" action
@@ -215,10 +218,10 @@ namespace ms::scene_logic::scenes {
         void markFound(const inventory::Turret& turret);
         // where a roll of loot happens: the wave, how far out `position` is, and whether it
         // was dropped by something in space (a chunk's) rather than by a wave
-        [[nodiscard]] LootContext lootContext(sf::Vector2f position, bool inSpace) const;
+        [[nodiscard]] run::LootContext lootContext(sf::Vector2f position, bool inSpace) const;
         // the shop's offers: the "shop" loot table at the wave's tier, different items
-        [[nodiscard]] std::vector<std::pair<ShopItemKind, std::string>> pickShopOffers(std::size_t count) const;
-        // the pilot's on_kill / on_wave_started (components::PilotHooks), if it has one
+        [[nodiscard]] std::vector<std::pair<run::ShopItemKind, std::string>> pickShopOffers(std::size_t count) const;
+        // the pilot's on_kill / on_wave_started (ship::PilotHooks), if it has one
         void runPilotHook(engine::ecs::Entity victim, int wave, bool kill);
         // moves the world camera towards the ship; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
@@ -227,7 +230,7 @@ namespace ms::scene_logic::scenes {
         // an enemy's score and loot, a body kind's on_death, and the "death" action
         void onEntityDied(const engine::Event::EntityDied& event);
         // the pickup system hands over what the ship touched (or E picked up); true = taken
-        bool collectPickup(const components::Pickup& pickup);
+        bool collectPickup(const inventory::Pickup& pickup);
         // the inventory panel's throw: the item leaves the ship towards where the mouse let go
         void throwItem(const inventory::SlotAddress& source, sf::Vector2f releasedAt);
         void enterGameOver();
@@ -235,7 +238,7 @@ namespace ms::scene_logic::scenes {
 
         void openShop();
         // puts a bought item into the inventory; false when there's no room for it
-        bool deliver(const ShopItem& item);
+        bool deliver(const run::ShopItem& item);
         void runShopAction();
         void runPendingAction();
         // Lua's `run` for the views' controllers while this scene runs: run.buy(offer),

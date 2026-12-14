@@ -104,7 +104,7 @@ namespace ms::engine::graphics {
         };
 
         std::vector<Slot> slots;
-        utility::StringMap<std::size_t> index;
+        core::StringMap<std::size_t> index;
         unsigned program = 0;
         bool known = true;      // false: unknown(), everything goes through SFML
         std::size_t owned = 0;  // slots holding an effect's own value

@@ -17,13 +17,13 @@
 int main(const int argc, char** argv) {
     using namespace ms;
     // the source folder (METEORSHIP_DATA_DIR): the files the editor changes are the ones in git
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     try {
         sf::RenderWindow window(sf::VideoMode({1680, 960}), "MeteorShip UI editor", sf::Style::Default, sf::State::Windowed,
                                 sf::ContextSettings{0, 0, 0, 3, 3});
         window.setVerticalSyncEnabled(true);
         const auto gl = engine::graphics::loadOpenGl(window);
-        engine::logging::info("UI editor: OpenGL {} on {}", gl.version, gl.renderer);
+        engine::log::info("UI editor: OpenGL {} on {}", gl.version, gl.renderer);
         ui_editor::imgui_sfml::init(window);
         {
             ui_editor::Editor editor(window, argc > 1 ? std::string(argv[1]) : std::string{});
@@ -31,7 +31,7 @@ int main(const int argc, char** argv) {
         }
         ui_editor::imgui_sfml::shutdown();
     } catch (const std::exception& error) {
-        engine::logging::error("UI editor: {}", error.what());
+        engine::log::error("UI editor: {}", error.what());
         return 1;
     }
     return 0;

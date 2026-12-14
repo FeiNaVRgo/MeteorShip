@@ -17,7 +17,7 @@
 #include "engine/Core/Reflection.h"
 #include "engine/Core/TypeList.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     namespace {
         template<typename T>
         auto make_event_subscriber() {
@@ -34,8 +34,8 @@ namespace ms::scripting {
 
         // bus:on_<event_name>(callback) for every event type the bus carries
         template<typename... Events>
-        void bind_event_subscribers(sol::usertype<engine::EventBus>& bus, engine::utility::TypeList<Events...>) {
-            ((bus["on_" + engine::scripting::to_lua_snake_case(engine::utility::typeIdentifier<Events>())] = make_event_subscriber<Events>()), ...);
+        void bind_event_subscribers(sol::usertype<engine::EventBus>& bus, engine::core::TypeList<Events...>) {
+            ((bus["on_" + engine::scripting::to_lua_snake_case(engine::core::typeIdentifier<Events>())] = make_event_subscriber<Events>()), ...);
         }
     }
 
@@ -44,11 +44,11 @@ namespace ms::scripting {
         auto gameEvents = lua.create_named_table("events");
         auto eventType = lua.new_usertype<engine::Event>("Event", sol::no_constructor);
         eventType["kind"] = [](const engine::Event& value) {
-            return value.visit([]<typename T>(const T&) { return engine::utility::toSnakeCase(engine::utility::typeIdentifier<T>()); });
+            return value.visit([]<typename T>(const T&) { return engine::core::toSnakeCase(engine::core::typeIdentifier<T>()); });
         };
         engine::Event::Types::forEach([&]<typename T>() {
             engine::scripting::bind_reflected_event<T>(lua, gameEvents);
-            eventType[engine::utility::toSnakeCase(engine::utility::typeIdentifier<T>())] = [](const engine::Event& value) -> std::optional<T> {
+            eventType[engine::core::toSnakeCase(engine::core::typeIdentifier<T>())] = [](const engine::Event& value) -> std::optional<T> {
                 if (const auto* event = value.getIf<T>()) return *event;
                 return std::nullopt;
             };

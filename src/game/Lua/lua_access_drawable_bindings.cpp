@@ -9,23 +9,23 @@
 #include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Scripting/lua_component_refs.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     void lua_drawable_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
         // drawable:sprite() / drawable:vertices(): the live sprite and vertex array (nil
         // when it has none), found again on every use, so they are safe to keep (ECS6)
         engine::scripting::bind_part_ref<engine::graphics::AnimatedSprite>(lua, "sprite");
         engine::scripting::bind_part_ref<sf::VertexArray>(lua, "vertices");
-        auto drawableRef = engine::scripting::bind_component_access<engine::components::Drawable>(lua, ecsType, "drawable");
-        drawableRef["sprite"] = [](const engine::scripting::ComponentRef<engine::components::Drawable>& ref)
+        auto drawableRef = engine::scripting::bind_component_access<engine::graphics::Drawable>(lua, ecsType, "drawable");
+        drawableRef["sprite"] = [](const engine::scripting::ComponentRef<engine::graphics::Drawable>& ref)
             -> std::optional<engine::scripting::PartRef<engine::graphics::AnimatedSprite>> {
             if (!ref.get().sprite) return std::nullopt;
             return engine::scripting::partOf<engine::graphics::AnimatedSprite>(
-                ref, [](engine::components::Drawable& value) { return value.sprite ? &*value.sprite : nullptr; }, "drawable sprite");
+                ref, [](engine::graphics::Drawable& value) { return value.sprite ? &*value.sprite : nullptr; }, "drawable sprite");
         };
-        drawableRef["vertices"] = [](const engine::scripting::ComponentRef<engine::components::Drawable>& ref) -> std::optional<engine::scripting::PartRef<sf::VertexArray>> {
+        drawableRef["vertices"] = [](const engine::scripting::ComponentRef<engine::graphics::Drawable>& ref) -> std::optional<engine::scripting::PartRef<sf::VertexArray>> {
             if (!ref.get().vertices) return std::nullopt;
             return engine::scripting::partOf<sf::VertexArray>(
-                ref, [](engine::components::Drawable& value) { return value.vertices ? &*value.vertices : nullptr; }, "drawable vertices");
+                ref, [](engine::graphics::Drawable& value) { return value.vertices ? &*value.vertices : nullptr; }, "drawable vertices");
         };
     }
 }

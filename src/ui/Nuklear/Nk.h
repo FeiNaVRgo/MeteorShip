@@ -21,7 +21,7 @@
 
 #include "ui/Nuklear/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::ui::nuklear {
     // Pushes onto Nuklear's style stacks and pops all of it again when it goes out of scope.
     class StyleScope {
         nk_context* ctx;

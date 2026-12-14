@@ -26,10 +26,10 @@ namespace ms::screens {
 
     class DebugOverlay {
         // smoothed, in seconds
-        engine::utility::RunningAverage<float> frameTime, stepTime;
+        engine::core::RunningAverage<float> frameTime, stepTime;
         // every system's, in the order they were registered
         std::vector<std::string_view> systemNames;
-        std::vector<engine::utility::RunningAverage<float>> systemTimes;
+        std::vector<engine::core::RunningAverage<float>> systemTimes;
 
     public:
         void addFrame(const float seconds) { frameTime.add(seconds); }

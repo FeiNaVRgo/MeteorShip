@@ -14,7 +14,7 @@
 //   normals  <- which way each lit sprite's surface faces (its normal map, or one made
 //               from its shape), turned with the entity, times its coverage (alpha);
 //               zero where nothing was drawn, which readers take as flat
-//   light    <- every point light (components::Light), drawn as one batch of soft
+//   light    <- every point light (graphics::Light), drawn as one batch of soft
 //               circles, also stored / 4; the composite adds the ambient level. With
 //               normal maps each light shades surfaces by the direction it hits them from
 //   bloom    <- the emissive buffer blurred down a chain of half-size targets and back
@@ -66,7 +66,7 @@
 
 #include "engine/Graphics/ShaderEffect.h"
 
-namespace ms::engine::utility {
+namespace ms::engine::assets {
     class AssetManager;
 }
 
@@ -122,7 +122,7 @@ namespace ms::engine::graphics {
         Settings settings;
 
         // looks up the post-processing shaders; call after the assets are loaded
-        void init(utility::AssetManager& assets);
+        void init(assets::AssetManager& assets);
 
         // Sizes the targets to `size` (the pixel grid's to a pixelSize-th of it), clears
         // them (the scene to settings.backgroundColor, the objects and emissive buffer to

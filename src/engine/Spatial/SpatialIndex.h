@@ -12,7 +12,7 @@
 #include "engine/Spatial/ChunkGrid.h"
 #include "engine/Spatial/Quadtree.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::spatial {
     // Where entities are, for physics, hits, blasts, targeting and scripts. The world is
     // split into fixed square chunks (ChunkGrid). A rectangle of them around the camera
     // is active, and each active chunk has its own quadtree whose root is the chunk. The

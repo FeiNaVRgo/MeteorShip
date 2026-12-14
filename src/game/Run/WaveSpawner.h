@@ -25,15 +25,17 @@ namespace ms::engine {
     class World;
 }
 
-namespace ms::scene_logic {
+namespace ms::content {
     class Catalog;
     class EntityFactory;
+}
 
+namespace ms::run {
     class WaveSpawner {
         Game& game;
         engine::World& world;
-        const Catalog& catalog;
-        EntityFactory& factory;
+        const content::Catalog& catalog;
+        content::EntityFactory& factory;
 
         WaveDirector director;
         std::vector<SpawnRequest> requests;
@@ -49,7 +51,7 @@ namespace ms::scene_logic {
         std::optional<sf::Vector2f> luaSpawnPosition(const SpawnRequest& request, engine::ecs::Entity ship);
 
     public:
-        WaveSpawner(Game& game, engine::World& world, const Catalog& catalog, EntityFactory& factory)
+        WaveSpawner(Game& game, engine::World& world, const content::Catalog& catalog, content::EntityFactory& factory)
             : game(game), world(world), catalog(catalog), factory(factory) {}
 
         // back to the first wave. The wave file is read every time, so edits show up on

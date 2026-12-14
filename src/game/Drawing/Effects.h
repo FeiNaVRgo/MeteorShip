@@ -11,7 +11,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::systems {
+namespace ms::drawing {
     // Spawns a one-shot animation (a sprite asset with "loop": false, such as
     // "Explosion" or "Impact") at a world position, glowing at `glow` (Drawable::glow).
     // It removes itself when it ends. A missing asset is logged once and nothing is

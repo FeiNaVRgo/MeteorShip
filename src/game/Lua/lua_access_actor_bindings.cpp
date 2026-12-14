@@ -12,13 +12,12 @@
 #include "game/Ship/Player.h"
 #include "engine/Scripting/lua_component_refs.h"
 
-namespace ms::scripting {
+namespace ms::lua {
     void lua_actor_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
-        using namespace components;
-        engine::scripting::bind_component_access<Player>(lua, ecsType, "player");
-        engine::scripting::bind_component_access<engine::components::BehaviorTree>(lua, ecsType, "behavior_tree");
-        engine::scripting::bind_component_access<Enemy>(lua, ecsType, "enemy");
-        engine::scripting::bind_component_access<EnemyWeapons>(lua, ecsType, "enemy_weapons");
-        engine::scripting::bind_component_access<HealthBar>(lua, ecsType, "health_bar");
+        engine::scripting::bind_component_access<ship::Player>(lua, ecsType, "player");
+        engine::scripting::bind_component_access<engine::behavior::BehaviorTree>(lua, ecsType, "behavior_tree");
+        engine::scripting::bind_component_access<enemies::Enemy>(lua, ecsType, "enemy");
+        engine::scripting::bind_component_access<enemies::EnemyWeapons>(lua, ecsType, "enemy_weapons");
+        engine::scripting::bind_component_access<combat::HealthBar>(lua, ecsType, "health_bar");
     }
 }

@@ -13,7 +13,7 @@
 #include "engine/ECS/World.h"
 #include "engine/Graphics/RenderPipeline.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::graphics {
     // Ages timed lights (flashes) and hands every Light in view to the render pipeline.
     class LightingSystem : public ecs::System {
         // a smooth wobble in -1..1 that differs per light; not the game's RNG, so
@@ -30,19 +30,19 @@ namespace ms::engine::systems {
             auto& world = getWorld();
             auto& ecs = world.getECS();
             std::vector<ecs::Entity> ended;
-            ecs.view<components::Light>(ecs::exclude<components::Dormant>).each([&](const ecs::Entity entity, components::Light& light) {
+            ecs.view<Light>(ecs::exclude<spatial::Dormant>).each([&](const ecs::Entity entity, Light& light) {
                 if (light.duration <= 0.f) return; // permanent, or already ended
                 light.age += deltaTime;
                 if (light.age >= light.duration) ended.push_back(entity);
             });
             for (const auto entity : ended) {
-                auto& light = ecs.getComponent<components::Light>(entity);
+                auto& light = ecs.getComponent<Light>(entity);
                 if (light.removeEntity) {
                     // a negative duration marks it done, so it is queued only once
                     light.duration = -1.f;
                     world.queueRemoval(entity);
                 } else {
-                    ecs.removeComponent<components::Light>(entity);
+                    ecs.removeComponent<Light>(entity);
                 }
             }
         }
@@ -54,8 +54,8 @@ namespace ms::engine::systems {
             const auto& camera = pipeline.camera();
             const sf::FloatRect visible(camera.getCenter() - camera.getSize() / 2.f, camera.getSize());
             const float time = pipeline.time();
-            world.getECS().view<components::Transform, components::Light>().each(
-                [&](const ecs::Entity entity, const components::Transform& transform, const components::Light& light) {
+            world.getECS().view<ecs::Transform, Light>().each(
+                [&](const ecs::Entity entity, const ecs::Transform& transform, const Light& light) {
                     if (light.duration < 0.f) return;
                     const sf::Vector2f position = transform.getTransform().transformPoint(light.offset);
                     const sf::FloatRect reach(position - sf::Vector2f(light.radius, light.radius),
@@ -65,9 +65,9 @@ namespace ms::engine::systems {
                     if (light.duration > 0.f) {
                         const float left = 1.f - std::min(light.age / light.duration, 1.f);
                         switch (light.fade) {
-                            case components::LightFade::Quadratic: intensity *= left * left; break;
-                            case components::LightFade::Linear: intensity *= left; break;
-                            case components::LightFade::None: break;
+                            case LightFade::Quadratic: intensity *= left * left; break;
+                            case LightFade::Linear: intensity *= left; break;
+                            case LightFade::None: break;
                         }
                     }
                     if (light.flicker > 0.f) intensity *= 1.f + 0.5f * light.flicker * wobble(time, entity);

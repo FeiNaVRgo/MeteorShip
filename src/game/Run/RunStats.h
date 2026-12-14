@@ -1,7 +1,7 @@
 #ifndef METEORSHIP_RUNSTATS_H
 #define METEORSHIP_RUNSTATS_H
 
-namespace ms::scene_logic {
+namespace ms::run {
     // what this run has achieved so far; the HUD and the game over panel show it
     struct RunStats {
         int score = 0;

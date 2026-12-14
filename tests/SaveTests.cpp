@@ -15,7 +15,7 @@
 #include "game/Run/Waves.h"
 
 using namespace ms;
-using scene_logic::saves::Profiles;
+using saves::Profiles;
 
 namespace {
     // a fresh folder under the temp folder, removed when the test is done
@@ -45,11 +45,11 @@ TEST(save_files_are_written_read_back_and_moved_aside_when_deleted) {
     const TempFolder folder;
     Profiles profiles(folder.path / "saves", folder.path / "backups");
     profiles.load();
-    for (int index = 0; index < scene_logic::saves::ProfileCount; ++index) CHECK(!profiles.at(index));
+    for (int index = 0; index < saves::ProfileCount; ++index) CHECK(!profiles.at(index));
 
     auto& made = profiles.create(1, "Alpha");
     CHECK(made.name == "Alpha");
-    CHECK(made.slots.size() == static_cast<std::size_t>(scene_logic::saves::SlotCount));
+    CHECK(made.slots.size() == static_cast<std::size_t>(saves::SlotCount));
     CHECK(!made.created.empty());
     made.counters["kills.scout"] = 7;
     made.bestScore = 1234;
@@ -62,7 +62,7 @@ TEST(save_files_are_written_read_back_and_moved_aside_when_deleted) {
     CHECK(again.at(1) && again.at(1)->name == "Alpha");
     CHECK(again.at(1)->counters.at("kills.scout") == 7);
     CHECK(again.at(1)->bestScore == 1234);
-    CHECK(again.at(1)->slots.size() == static_cast<std::size_t>(scene_logic::saves::SlotCount));
+    CHECK(again.at(1)->slots.size() == static_cast<std::size_t>(saves::SlotCount));
 
     again.select(1);
     again.erase(1);
@@ -78,7 +78,7 @@ TEST(a_broken_save_file_shows_as_empty_and_is_kept_when_replaced) {
     const TempFolder folder;
     const auto file = folder.path / "saves" / "profile_2" / "profile.json";
     std::filesystem::create_directories(file.parent_path());
-    CHECK(engine::utility::writeTextFile(file, "{ not json"));
+    CHECK(engine::files::writeTextFile(file, "{ not json"));
     Profiles profiles(folder.path / "saves", folder.path / "backups");
     profiles.load();
     CHECK(!profiles.at(1));
@@ -93,7 +93,7 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
     profiles.create(0);
     CHECK(!profiles.loadRun(0, 2)); // nothing there yet
 
-    scene_logic::saves::RunSave run;
+    saves::RunSave run;
     run.summary = {.pilot = "vex", .pilotName = "Vex", .wave = 4, .score = 900, .time = 321.5f, .savedAt = "now"};
     run.pilot = "vex";
     run.seed = 0xfedc'ba98'7654'3210ULL; // past what a signed number holds
@@ -103,12 +103,12 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
     run.shopOpen = true;
     run.shopOffers = {{.turret = true, .id = "repeater", .sold = true}};
     run.ship.abilities = {{.name = "Blink", .remaining = 1.25f, .active = 0.f}};
-    run.spells = {scene_logic::saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt};
-    run.turrets = {scene_logic::saves::TurretSave{.id = "repeater", .spells = {std::nullopt, scene_logic::saves::SpellSave{.id = "ember_dart"}},
+    run.spells = {saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt};
+    run.turrets = {saves::TurretSave{.id = "repeater", .spells = {std::nullopt, saves::SpellSave{.id = "ember_dart"}},
                                                   .manual = true, .mana = 40.f}};
     run.chunks = {{.x = -2, .y = 3, .generator = "open_space",
                    .entities = {{.kind = 3, .position = {10.f, -4.f}, .life = 6.f,
-                                 .item = scene_logic::saves::ItemSave{.spell = scene_logic::saves::SpellSave{.id = "keen_edge"}}}}}};
+                                 .item = saves::ItemSave{.spell = saves::SpellSave{.id = "keen_edge"}}}}}};
     CHECK(profiles.saveRun(0, 2, run));
     CHECK(profiles.at(0)->slots[2] && profiles.at(0)->slots[2]->pilotName == "Vex");
 
@@ -137,11 +137,11 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
 }
 
 TEST(waves_pick_up_between_two_waves) {
-    using scene_logic::Wave;
-    using scene_logic::WaveEntry;
-    const scene_logic::WavePlan plan{.waves = {Wave{.entries = {WaveEntry{.enemy = "a"}}, .pause = 3.f},
+    using run::Wave;
+    using run::WaveEntry;
+    const run::WavePlan plan{.waves = {Wave{.entries = {WaveEntry{.enemy = "a"}}, .pause = 3.f},
                                                Wave{.entries = {WaveEntry{.enemy = "b"}}, .pause = 5.f}}};
-    scene_logic::WaveDirector director;
+    run::WaveDirector director;
     director.resume(plan, {.waveIndex = 1, .loop = 2, .wavesStarted = 5, .pauseLeft = 1.5f});
     CHECK(director.waveNumber() == 5);
     CHECK(director.betweenWaves());
@@ -150,7 +150,7 @@ TEST(waves_pick_up_between_two_waves) {
     CHECK(progress.waveIndex == 1 && progress.loop == 2);
 
     // the pause runs out: the saved next wave starts
-    std::vector<scene_logic::SpawnRequest> spawns;
+    std::vector<run::SpawnRequest> spawns;
     director.update(2.f, 0, spawns);
     CHECK(director.waveNumber() == 6);
     // (round 3 has more of them: counts grow each time round)
@@ -162,8 +162,8 @@ TEST(waves_pick_up_between_two_waves) {
 }
 
 TEST(the_shop_gets_its_saved_offers_back) {
-    using scene_logic::ShopItemKind;
-    scene_logic::Shop shop;
+    using run::ShopItemKind;
+    run::Shop shop;
     shop.setCatalog({{ShopItemKind::Spell, "mend", "Mend", 50}, {ShopItemKind::Turret, "repeater", "Repeater", 70}});
     shop.restore({{.item = {.kind = ShopItemKind::Turret, .id = "repeater"}, .sold = true},
                   {.item = {.kind = ShopItemKind::Spell, .id = "gone"}, .sold = false},
@@ -174,5 +174,5 @@ TEST(the_shop_gets_its_saved_offers_back) {
     CHECK(offers[0].item.name == "Repeater" && offers[0].item.price == 70 && offers[0].sold);
     CHECK(offers[1].item.id == "mend" && !offers[1].sold);
     CHECK(shop.getRerolls() == 2);
-    CHECK(shop.rerollPrice() == scene_logic::Shop::FirstRerollPrice + 2 * scene_logic::Shop::RerollPriceStep);
+    CHECK(shop.rerollPrice() == run::Shop::FirstRerollPrice + 2 * run::Shop::RerollPriceStep);
 }

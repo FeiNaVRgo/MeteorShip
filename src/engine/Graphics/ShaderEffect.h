@@ -2,7 +2,7 @@
 #define METEORSHIP_SHADEREFFECT_H
 
 // One use of a shader: which program, the uniforms it gets, and how long it lasts.
-// Used on entities (components::ShaderEffects) and on the whole screen
+// Used on entities (graphics::ShaderEffects) and on the whole screen
 // (RenderPipeline::addScreenEffect). See SHADERS.md.
 //
 // Every shader gets these on top of its own uniforms:
@@ -13,7 +13,7 @@
 //   resolution  the screen size in pixels
 //   center      where the effect happened, in the same 0..1 space as gl_TexCoord
 //               (the middle of the screen when it has no position)
-// Entity shaders also get their entity's state (see systems::applyEntityUniforms).
+// Entity shaders also get their entity's state (MeteorShip: drawing::DrawingSystem::applyEntityUniforms).
 // Each of these is only set when the shader uses it (`uses`), so a shader declares just
 // the ones it needs, and an effect's own value for any of them wins.
 //
@@ -89,7 +89,7 @@ namespace ms::engine::graphics {
         void setUniform(const std::string& uniformName, UniformValue value) {
             // a typo, or a uniform the compiler dropped because the shader never reads it
             if (uses && !uses->mayUse(uniformName)) {
-                logging::writeOnce<logging::Level::Warn>("uniform " + name + "." + uniformName,
+                log::writeOnce<log::Level::Warn>("uniform " + name + "." + uniformName,
                                                          "Shader '{}' doesn't use a uniform '{}'; it is ignored", name,
                                                          uniformName);
                 return;

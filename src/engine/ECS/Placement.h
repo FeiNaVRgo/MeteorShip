@@ -5,8 +5,8 @@
 
 #include <SFML/System/Vector2.hpp>
 
-namespace ms::engine::components {
-    // How a body (components::Body) is placed when it is made: world:spawn_body's options,
+namespace ms::engine::ecs {
+    // How a body (Body) is placed when it is made: world:spawn_body's options,
     // a structure's pieces, a recipe made again.
     struct Placement {
         float scale = 1.f;

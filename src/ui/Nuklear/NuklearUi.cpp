@@ -15,7 +15,7 @@ namespace ms::ui {
         constexpr int maxElementBuffer = 128 * 1024;
     }
 
-    NuklearUi::NuklearUi(sf::RenderWindow& target, const FontSetup& addFonts) : window(target) {
+    nuklear::NuklearUi::NuklearUi(sf::RenderWindow& target, const FontSetup& addFonts) : window(target) {
         (void)window.setActive(true);
         ctx = nk_sfml_init(&window);
         // whatever addFonts adds is baked between the two; with nothing added, Nuklear
@@ -26,22 +26,22 @@ namespace ms::ui {
         nk_sfml_font_stash_end();
     }
 
-    NuklearUi::~NuklearUi() {
+    nuklear::NuklearUi::~NuklearUi() {
         // its shader, buffers and font texture live in the window's context
         (void)window.setActive(true);
         nk_sfml_shutdown();
     }
 
-    void NuklearUi::beginInput() { nk_input_begin(ctx); }
+    void nuklear::NuklearUi::beginInput() { nk_input_begin(ctx); }
 
-    void NuklearUi::handle(const sf::Event& event) {
+    void nuklear::NuklearUi::handle(const sf::Event& event) {
         // the backend takes a non-const pointer but only reads the event
         nk_sfml_handle_event(const_cast<sf::Event*>(&event));
     }
 
-    void NuklearUi::endInput() { nk_input_end(ctx); }
+    void nuklear::NuklearUi::endInput() { nk_input_end(ctx); }
 
-    void NuklearUi::render() {
+    void nuklear::NuklearUi::render() {
         // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
         // can't save those (they only cover the old attribute stack), so instead we
         // let Nuklear draw and then tell SFML to re-apply all of its own GL state.
@@ -49,7 +49,7 @@ namespace ms::ui {
         window.resetGLStates();
     }
 
-    void NuklearUi::render(const unsigned width, const unsigned height) {
+    void nuklear::NuklearUi::render(const unsigned width, const unsigned height) {
         nk_sfml_render_size(antiAliasing ? NK_ANTI_ALIASING_ON : NK_ANTI_ALIASING_OFF, maxVertexBuffer, maxElementBuffer,
                             static_cast<int>(width), static_cast<int>(height));
         window.resetGLStates();

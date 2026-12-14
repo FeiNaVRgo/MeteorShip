@@ -26,7 +26,7 @@
 #include "game/Saves/UnlockRules.h"
 
 using namespace ms;
-using namespace scene_logic::saves;
+using namespace saves;
 
 namespace {
     struct TempFolder {
@@ -46,14 +46,14 @@ namespace {
 
     // what the shipped rules use of a SaveFile (the game binds all of it in lua_save_bindings.cpp)
     void bindSaveFile(sol::state_view lua) {
-        scripting::installAchievementRegistry(lua);
-        lua.new_usertype<scripting::SaveFileRef>("SaveFile", sol::no_constructor,
-            "best_wave", sol::readonly_property([](const scripting::SaveFileRef& save) { return save.get().bestWave; }),
-            "best_score", sol::readonly_property([](const scripting::SaveFileRef& save) { return save.get().bestScore; }),
-            "counter", [](const scripting::SaveFileRef& save, const std::string& name) {
+        saves::installAchievementRegistry(lua);
+        lua.new_usertype<saves::SaveFileRef>("SaveFile", sol::no_constructor,
+            "best_wave", sol::readonly_property([](const saves::SaveFileRef& save) { return save.get().bestWave; }),
+            "best_score", sol::readonly_property([](const saves::SaveFileRef& save) { return save.get().bestScore; }),
+            "counter", [](const saves::SaveFileRef& save, const std::string& name) {
                 return counterValue(save.get().counters, name);
             },
-            "has_unlocked", [](const scripting::SaveFileRef& save, const std::string& kind, const std::string& id) {
+            "has_unlocked", [](const saves::SaveFileRef& save, const std::string& kind, const std::string& id) {
                 return hasUnlocked(save.get(), kind, id);
             });
     }
@@ -153,28 +153,28 @@ TEST(achievement_rules_say_what_a_save_file_has_earned) {
     CHECK(!lua.safe_script("achievements.define('X', 5)", sol::script_pass_on_error).valid());
 
     const auto none = [](std::string_view) { return false; };
-    CHECK(scripting::earnedAchievements(lua, profiles, 0, none).empty()); // the broken rule is logged
+    CHECK(saves::earnedAchievements(lua, profiles, 0, none).empty()); // the broken rule is logged
     profile.counters["kills"] = 1;
     profile.bestWave = 6;
-    auto earned = scripting::earnedAchievements(lua, profiles, 0, none);
+    auto earned = saves::earnedAchievements(lua, profiles, 0, none);
     std::ranges::sort(earned);
     CHECK((earned == std::vector<std::string>{"FIRST", "WAVE_5"}));
     // what Steam already has isn't asked again
-    earned = scripting::earnedAchievements(lua, profiles, 0, [](const std::string_view name) { return name == "FIRST"; });
+    earned = saves::earnedAchievements(lua, profiles, 0, [](const std::string_view name) { return name == "FIRST"; });
     CHECK((earned == std::vector<std::string>{"WAVE_5"}));
-    CHECK(scripting::earnedAchievements(lua, profiles, 3, none).empty()); // no save file there
+    CHECK(saves::earnedAchievements(lua, profiles, 3, none).empty()); // no save file there
 
     // without Steam no rule runs at all
     engine::platform::Steam steam;
     CHECK(!steam.start({.enabled = false}));
-    CHECK(scripting::checkAchievements(lua, profiles, 0, steam) == 0);
+    CHECK(saves::checkAchievements(lua, profiles, 0, steam) == 0);
 }
 
 TEST(the_shipped_achievement_rules_run) {
-    engine::utility::initDataRoot();
+    engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     bindSaveFile(scripts.state());
-    engine::utility::AssetManager assets;
+    engine::assets::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     loader.loadAchievements();
     const sol::table rules = scripts.state()["achievements"]["rules"];
@@ -189,14 +189,14 @@ TEST(the_shipped_achievement_rules_run) {
     Profiles profiles(folder.path / "saves", folder.path / "backups");
     auto& profile = profiles.create(0);
     // an empty save file has earned nothing, and every rule runs without an error
-    CHECK(scripting::earnedAchievements(scripts.state(), profiles, 0, {}).empty());
+    CHECK(saves::earnedAchievements(scripts.state(), profiles, 0, {}).empty());
     profile.bestWave = 99;
     profile.counters = {{"kills", 5000}, {"kills.gunship", 99}, {"kills.dreadnought", 1}, {"longest_run", 4000},
                         {"scrap_collected", 5000}, {"destroyed.asteroid", 500}, {"deaths", 50}, {"killed_by.black_hole", 1}};
     (void)unlock(profile, "pilot", "vex");
     (void)unlock(profile, "pilot", "bastion");
     // a save file that has done everything has earned every one
-    CHECK(scripting::earnedAchievements(scripts.state(), profiles, 0, {}).size() == defined);
+    CHECK(saves::earnedAchievements(scripts.state(), profiles, 0, {}).size() == defined);
 }
 
 TEST(steam_does_nothing_when_it_isnt_there) {

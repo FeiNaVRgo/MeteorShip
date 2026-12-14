@@ -13,7 +13,7 @@
 
 #include "engine/Spatial/ChunkGrid.h"
 
-namespace ms::engine::systems {
+namespace ms::engine::spatial {
     // One thing a structure is made of, where its plan put it (Lua: plan:body...).
     struct StructurePiece {
         enum class Kind : std::uint8_t { Body, Enemy, Scrap };

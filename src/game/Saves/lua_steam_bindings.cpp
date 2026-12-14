@@ -10,7 +10,7 @@
 #include "engine/Platform/Steam.h"
 #include "game/Saves/AchievementRegistry.h"
 
-namespace ms::scripting {
+namespace ms::saves {
     void lua_steam_bind(sol::state& lua, engine::platform::Steam& steam) {
         installAchievementRegistry(lua);
         auto table = lua.create_named_table("steam");

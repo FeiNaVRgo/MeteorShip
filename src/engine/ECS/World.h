@@ -27,7 +27,7 @@ namespace ms {
 }
 
 namespace ms::engine {
-    namespace systems {
+    namespace physics {
         class OpenCLCollisionDetector;
     }
     namespace graphics {
@@ -39,9 +39,9 @@ namespace ms::engine {
         using EnemySpawner = std::function<ecs::Entity(const std::string& id, sf::Vector2f position)>;
         // scrap worth `value`, lying for `life` seconds (Pickup::Forever for good)
         using ScrapSpawner = std::function<ecs::Entity(int value, sf::Vector2f position, float life)>;
-        // a body from its kind (components::Body)
+        // a body from its kind (ecs::Body)
         using BodySpawner = std::function<ecs::Entity(const std::string& kind, sf::Vector2f position,
-                                                      const components::Placement& placement)>;
+                                                      const ecs::Placement& placement)>;
         // what a loot table gives, lying around `position` for `life` seconds; `tier` in place
         // of the one the table works out (the game's to say what tables and tiers are)
         using LootSpawner = std::function<std::vector<ecs::Entity>(const std::string& table, sf::Vector2f position,
@@ -52,13 +52,13 @@ namespace ms::engine {
         Game& game;
         sf::RenderWindow& mainWindow;
         graphics::RenderPipeline& renderPipeline;
-        systems::OpenCLCollisionDetector& collisionDetector;
+        physics::OpenCLCollisionDetector& collisionDetector;
         ecs::ECS ecs;
-        systems::SpatialIndex spatialIndex;
+        spatial::SpatialIndex spatialIndex;
         // which chunks are loaded and what lives in them; same grid as the spatial index
-        systems::ChunkMap chunks{spatialIndex.grid()};
+        spatial::ChunkMap chunks{spatialIndex.grid()};
         // the structures placed above the chunks (asteroid fields...); same grid
-        systems::SectorMap sectors{spatialIndex.grid()};
+        spatial::SectorMap sectors{spatialIndex.grid()};
         EventDispatcher eventDispatcher;
         // what the player sees; the active chunks of the spatial index are the ones around it
         sf::View camera;
@@ -66,32 +66,32 @@ namespace ms::engine {
         ScrapSpawner scrapSpawner;
         BodySpawner bodySpawner;
         LootSpawner lootSpawner;
-        utility::DebugStats debugStats;
+        core::DebugStats debugStats;
     public:
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
         bool debugDraw = false;
 
         World(Game& game, sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline,
-              systems::OpenCLCollisionDetector& collisionDetector);
+              physics::OpenCLCollisionDetector& collisionDetector);
 
         [[nodiscard]] Game& getGame() const;
         ecs::ECS& getECS();
-        systems::SpatialIndex& getSpatialIndex();
-        [[nodiscard]] const systems::SpatialIndex& getSpatialIndex() const;
-        systems::ChunkMap& getChunks() { return chunks; }
-        [[nodiscard]] const systems::ChunkMap& getChunks() const { return chunks; }
-        systems::SectorMap& getSectors() { return sectors; }
-        [[nodiscard]] const systems::SectorMap& getSectors() const { return sectors; }
+        spatial::SpatialIndex& getSpatialIndex();
+        [[nodiscard]] const spatial::SpatialIndex& getSpatialIndex() const;
+        spatial::ChunkMap& getChunks() { return chunks; }
+        [[nodiscard]] const spatial::ChunkMap& getChunks() const { return chunks; }
+        spatial::SectorMap& getSectors() { return sectors; }
+        [[nodiscard]] const spatial::SectorMap& getSectors() const { return sectors; }
         EventDispatcher& getEventDispatcher();
         sf::View& getCamera();
         [[nodiscard]] const sf::View& getCamera() const;
         [[nodiscard]] sf::RenderWindow& getMainWindow() const;
-        [[nodiscard]] systems::OpenCLCollisionDetector& getCollisionDetector() const;
+        [[nodiscard]] physics::OpenCLCollisionDetector& getCollisionDetector() const;
         // the off-screen targets the world is drawn into (see Graphics/RenderPipeline.h)
         [[nodiscard]] graphics::RenderPipeline& getRenderPipeline() const;
         // what systems report on themselves for the F1 overlay
-        utility::DebugStats& getDebugStats() { return debugStats; }
-        [[nodiscard]] const utility::DebugStats& getDebugStats() const { return debugStats; }
+        core::DebugStats& getDebugStats() { return debugStats; }
+        [[nodiscard]] const core::DebugStats& getDebugStats() const { return debugStats; }
 
         // Empties the world for a fresh run: every entity, the spatial index, the chunks,
         // queued events and system caches, and puts the camera back on the window's view.
@@ -116,11 +116,11 @@ namespace ms::engine {
         }
 
         // A body of a kind a Lua script defined (Lua: world:spawn_body, see
-        // components::Body); NullEntity when the kind is unknown, its make function failed,
+        // ecs::Body); NullEntity when the kind is unknown, its make function failed,
         // or no scene provided a spawner.
         void setBodySpawner(BodySpawner spawner) { bodySpawner = std::move(spawner); }
         ecs::Entity spawnBody(const std::string& kind, const sf::Vector2f position,
-                              const components::Placement& placement = {}) {
+                              const ecs::Placement& placement = {}) {
             return bodySpawner ? bodySpawner(kind, position, placement) : ecs::NullEntity;
         }
 

@@ -20,8 +20,8 @@ namespace {
     void registerAll(engine::ecs::ECS& world) {
         world.registerComponent<Position>();
         world.registerComponent<Speed>();
-        world.registerComponent<components::Player>();
-        world.registerComponent<components::Enemy>();
+        world.registerComponent<ship::Player>();
+        world.registerComponent<enemies::Enemy>();
     }
 }
 
@@ -97,19 +97,19 @@ TEST(team_follows_player_and_enemy_components) {
     engine::ecs::ECS world;
     registerAll(world);
     const auto player = world.createEntity();
-    world.addComponent<components::Player>(player);
+    world.addComponent<ship::Player>(player);
     const auto enemy = world.createEntity();
-    world.addComponent<components::Enemy>(enemy);
+    world.addComponent<enemies::Enemy>(enemy);
     const auto rock = world.createEntity();
-    CHECK(systems::teamOf(world, player) == engine::components::Team::Player);
-    CHECK(systems::teamOf(world, enemy) == engine::components::Team::Enemy);
-    CHECK(systems::teamOf(world, rock) == engine::components::Team::Neutral);
+    CHECK(combat::teamOf(world, player) == engine::ecs::Team::Player);
+    CHECK(combat::teamOf(world, enemy) == engine::ecs::Team::Enemy);
+    CHECK(combat::teamOf(world, rock) == engine::ecs::Team::Neutral);
     world.destroyEntity(enemy);
-    CHECK(systems::teamOf(world, enemy) == engine::components::Team::Neutral);
+    CHECK(combat::teamOf(world, enemy) == engine::ecs::Team::Neutral);
 }
 
 TEST(invulnerability_ignores_damage_until_it_runs_out) {
-    components::Health health{.current = 100.f, .max = 100.f, .invulnerabilityTime = 0.5f};
+    combat::Health health{.current = 100.f, .max = 100.f, .invulnerabilityTime = 0.5f};
     CHECK(health.applyDamage(10.f));
     CHECK(health.current == 90.f);
     CHECK(!health.applyDamage(10.f)); // still invulnerable

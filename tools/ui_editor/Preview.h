@@ -97,8 +97,8 @@ namespace ms::ui_editor {
 
         sf::RenderWindow& window;
         ui::Look look;
-        ui::NuklearUi nuklear;
-        engine::utility::AssetManager assets;
+        ui::nuklear::NuklearUi nuklear;
+        engine::assets::AssetManager assets;
         std::unique_ptr<Live> live;
 
         std::string name;       // the view shown

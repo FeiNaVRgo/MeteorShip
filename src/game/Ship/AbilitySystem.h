@@ -15,8 +15,8 @@
 #include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 
-namespace ms::systems {
-    // The pilot's abilities (components::Abilities): counts their cooldowns and durations
+namespace ms::ship {
+    // The pilot's abilities (Abilities): counts their cooldowns and durations
     // down, uses one when its key goes down while it is ready (and not still running),
     // and calls its end when its duration runs out. Each use triggers the "ability" action
     // on the ship and puts the ability on cooldown, unless its use function said it wasn't
@@ -38,8 +38,8 @@ namespace ms::systems {
             const bool typing = ui::Console::isOpen() || !world.getMainWindow().hasFocus();
             // collected first: uses run Lua, which may add entities while the view walks
             calls.clear();
-            ecs.view<components::Abilities>().each([&](const engine::ecs::Entity ship, components::Abilities& abilities) {
-                const bool alive = !isDead(ecs, ship);
+            ecs.view<Abilities>().each([&](const engine::ecs::Entity ship, Abilities& abilities) {
+                const bool alive = !combat::isDead(ecs, ship);
                 for (std::size_t index = 0; index < abilities.list.size(); ++index) {
                     auto& ability = abilities.list[index];
                     ability.remaining = std::max(0.f, ability.remaining - deltaTime);
@@ -58,10 +58,10 @@ namespace ms::systems {
 
             for (const auto& [ship, index, end] : calls) {
                 // looked up again for each: an earlier call may have changed the ship
-                auto* abilities = ecs.tryGetComponent<components::Abilities>(ship);
+                auto* abilities = ecs.tryGetComponent<Abilities>(ship);
                 if (!abilities || index >= abilities->list.size()) continue;
                 const auto& ability = abilities->list[index];
-                components::AbilityContext context{.world = world, .entity = ship, .name = ability.name,
+                AbilityContext context{.world = world, .entity = ship, .name = ability.name,
                                                    .cooldown = ability.cooldown, .duration = ability.duration};
                 if (end) {
                     const auto call = ability.end; // a copy: it may change the ship's components
@@ -70,12 +70,12 @@ namespace ms::systems {
                 }
                 const auto use = ability.use;
                 if (!use(context)) continue;
-                if (auto* after = ecs.tryGetComponent<components::Abilities>(ship); after && index < after->list.size()) {
+                if (auto* after = ecs.tryGetComponent<Abilities>(ship); after && index < after->list.size()) {
                     auto& used = after->list[index];
                     used.remaining = std::max(0.f, context.cooldown);
                     used.active = std::max(0.f, context.duration);
                 }
-                triggerAction(world, "ability", ship);
+                drawing::triggerAction(world, "ability", ship);
             }
         }
 

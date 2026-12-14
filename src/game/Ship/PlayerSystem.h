@@ -18,14 +18,14 @@
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
 
-namespace ms::systems {
+namespace ms::ship {
     // The built-in ship handling: W/S push the ship's Rigidbody forward/back, A/D turn
     // it, and its speed is capped at Player::maxSpeed; the Rigidbody's drag lets it
     // glide to a stop. Lua controllers call it as context:fly_default().
     inline void flyWithKeyboard(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const float deltaTime) {
-        auto* player = ecs.tryGetComponent<components::Player>(ship);
-        auto* transform = ecs.tryGetComponent<engine::components::Transform>(ship);
-        auto* body = ecs.tryGetComponent<engine::components::Rigidbody>(ship);
+        auto* player = ecs.tryGetComponent<Player>(ship);
+        auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(ship);
+        auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(ship);
         if (!player || !transform || !body) return;
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
             transform->rotate(sf::degrees(-player->turnRate * deltaTime));
@@ -33,7 +33,7 @@ namespace ms::systems {
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) {
             transform->rotate(sf::degrees(player->turnRate * deltaTime));
         }
-        const auto forward = engine::utility::angleToVector(transform->getRotation()).normalized();
+        const auto forward = engine::core::angleToVector(transform->getRotation()).normalized();
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
             body->velocity += forward * player->thrust * deltaTime;
         }
@@ -61,20 +61,20 @@ namespace ms::systems {
             // collected first: a controller may add entities (effects, shots), which
             // must not happen while the view walks the components
             ships.clear();
-            ecs.view<components::Player, engine::components::Transform, engine::components::Rigidbody>().each(
-                [&](const engine::ecs::Entity entity, const components::Player&, const engine::components::Transform&,
-                    const engine::components::Rigidbody&) {
+            ecs.view<Player, engine::ecs::Transform, engine::physics::Rigidbody>().each(
+                [&](const engine::ecs::Entity entity, const Player&, const engine::ecs::Transform&,
+                    const engine::physics::Rigidbody&) {
                     // a destroyed ship takes no more input
-                    if (!isDead(ecs, entity)) ships.push_back(entity);
+                    if (!combat::isDead(ecs, entity)) ships.push_back(entity);
                 });
 
             for (const auto ship : ships) {
-                const auto* player = ecs.tryGetComponent<components::Player>(ship);
+                const auto* player = ecs.tryGetComponent<Player>(ship);
                 if (!player) continue;
                 if (player->controller) {
                     // a copy: the controller may change the ship's components
                     const auto controller = player->controller;
-                    components::ShipContext context{.world = world, .entity = ship, .deltaTime = deltaTime};
+                    ShipContext context{.world = world, .entity = ship, .deltaTime = deltaTime};
                     if (controller(context)) continue;
                 }
                 flyWithKeyboard(ecs, ship, deltaTime);

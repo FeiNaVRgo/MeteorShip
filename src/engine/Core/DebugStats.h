@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace ms::engine::utility {
+namespace ms::engine::core {
     class DebugStats {
     public:
         struct Line {

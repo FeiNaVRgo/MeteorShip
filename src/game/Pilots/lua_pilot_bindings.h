@@ -8,7 +8,7 @@
 
 #include "engine/ECS/ECS.h"
 
-namespace ms::scripting {
+namespace ms::pilots {
     // pilots.define (Pilots/PilotRegistry.h) and what a pilot's functions get:
     // PilotStats, Abilities, AbilityContext, PilotContext. Run by lua_game_bind.
     void lua_pilot_bind(sol::state& lua);

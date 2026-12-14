@@ -11,7 +11,7 @@ namespace ms::engine::audio {
     void AudioManager::loadSounds(const std::filesystem::path& folder) {
         std::error_code error;
         if (!std::filesystem::is_directory(folder, error)) {
-            logging::warn("No sound folder at {}; the game is silent", folder.string());
+            log::warn("No sound folder at {}; the game is silent", folder.string());
             return;
         }
         for (const auto& entry : std::filesystem::recursive_directory_iterator(folder, error)) {
@@ -21,20 +21,20 @@ namespace ms::engine::audio {
             if (extension != ".wav" && extension != ".ogg" && extension != ".flac") continue;
             sf::SoundBuffer buffer;
             if (!buffer.loadFromFile(entry.path())) {
-                logging::error("Could not load sound {}", entry.path().string());
+                log::error("Could not load sound {}", entry.path().string());
                 continue;
             }
             buffers.insert_or_assign(entry.path().stem().string(), std::move(buffer));
         }
-        logging::info("Loaded {} sound(s)", buffers.size());
+        log::info("Loaded {} sound(s)", buffers.size());
     }
 
     void AudioManager::play(const std::string_view name, const float volume, const float pitchJitter) {
         if (masterVolume <= 0.f || volume <= 0.f) return;
         const auto buffer = buffers.find(std::string(name));
         if (buffer == buffers.end()) {
-            if (logging::once("sound " + std::string(name))) {
-                logging::warn("Unknown sound '{}' (looked in assets/sounds)", name);
+            if (log::once("sound " + std::string(name))) {
+                log::warn("Unknown sound '{}' (looked in assets/sounds)", name);
             }
             return;
         }

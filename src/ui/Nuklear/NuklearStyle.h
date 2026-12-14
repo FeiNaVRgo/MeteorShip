@@ -7,7 +7,7 @@
 #include "ui/Graph/Theme.h"
 #include "ui/Nuklear/nuklear_config.h"
 
-namespace ms::ui {
+namespace ms::ui::nuklear {
     void styleNuklear(nk_context* ctx, const graph::Theme& theme);
 }
 

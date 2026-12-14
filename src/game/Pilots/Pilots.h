@@ -4,8 +4,8 @@
 // Pilots: who flies the ship in a run, defined in Lua with pilots.define (CUSTOM_ENTITIES.md,
 // Pilots; the registry is in PilotRegistry.h). A pilot picks the ship, changes its stats,
 // may fly it with a controller of its own, brings abilities on keys and hooks that react
-// to the run, and the kit it starts with. C++ supplies the parts (components::PilotStats,
-// components::Abilities and AbilitySystem, components::PilotHooks) and puts them together
+// to the run, and the kit it starts with. C++ supplies the parts (pilots::PilotStats,
+// ship::Abilities and AbilitySystem, ship::PilotHooks) and puts them together
 // here; the pilots themselves stay in Lua.
 
 #include <optional>
@@ -26,7 +26,7 @@ namespace ms::content {
     struct ShipDefinition;
 }
 
-namespace ms::scripting {
+namespace ms::pilots {
     // the ship a pilot flies when it names none: assets/ships/player_ship.json
     inline constexpr std::string_view DefaultShip = "player_ship";
 
@@ -41,7 +41,7 @@ namespace ms::scripting {
         float duration = 0.f;
     };
 
-    // a pilot's stats that change the ship when it is made (the rest are components::PilotStats)
+    // a pilot's stats that change the ship when it is made (the rest are PilotStats)
     struct PilotShipStats {
         float hull = 1.f;        // its health
         float speed = 1.f;       // its thrust (both ways) and top speed
@@ -58,7 +58,7 @@ namespace ms::scripting {
         std::string portrait;    // "portrait": a sprite; empty for the ship's
         std::string locked;      // "locked": how it is unlocked; empty when it is open from the start
         PilotShipStats shipStats;
-        components::PilotStats stats;
+        PilotStats stats;
         std::vector<PilotAbilityInfo> abilities;
         // "loadout": turret and spell ids it starts with; nullopt without a loadout, for
         // the items the definition files mark "starting"

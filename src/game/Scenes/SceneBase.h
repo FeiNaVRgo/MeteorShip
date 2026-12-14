@@ -15,7 +15,7 @@ namespace ms::screens {
     class Ui;
 }
 
-namespace ms::scene_logic::scenes {
+namespace ms::scenes {
     // A screen of the game with its own world. The scene manager calls init() when it
     // becomes current and destroy() when another one takes over. Its UI is drawn with the
     // game's one screens::Ui (drawUI): the scene hands it what to show and gets back what was

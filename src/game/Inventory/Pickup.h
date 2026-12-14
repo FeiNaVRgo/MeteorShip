@@ -19,7 +19,7 @@ namespace ms::inventory {
     class Turret;
 }
 
-namespace ms::components {
+namespace ms::inventory {
     // What a custom pickup's on_collect gets (Lua: PickupContext).
     struct PickupContext {
         engine::World& world;

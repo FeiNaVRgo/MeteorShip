@@ -19,14 +19,16 @@ namespace {
     }
 }
 
-namespace ms::systems {
+namespace ms::combat {
     engine::ecs::Entity castSpell(engine::World&, engine::ecs::Entity, sf::Vector2f, float, float, const inventory::ShootableSpell&) {
-        unavailable("systems::castSpell");
+        unavailable("combat::castSpell");
     }
+}
 
-    void playSound(engine::World&, std::string_view, float) { unavailable("systems::playSound"); }
+namespace ms::drawing {
+    void playSound(engine::World&, std::string_view, float) { unavailable("drawing::playSound"); }
 
     void triggerAction(engine::World&, std::string_view, engine::ecs::Entity, std::optional<sf::Vector2f>, const ActionDetails&) {
-        unavailable("systems::triggerAction");
+        unavailable("drawing::triggerAction");
     }
 }

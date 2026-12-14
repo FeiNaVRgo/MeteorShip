@@ -7,7 +7,7 @@ namespace ms::engine::platform {
     class Steam;
 }
 
-namespace ms::scripting {
+namespace ms::saves {
     // The `steam` table (achievements, stats, rich presence; each does nothing without
     // Steam) and `achievements.define`.
     void lua_steam_bind(sol::state& lua, engine::platform::Steam& steam);

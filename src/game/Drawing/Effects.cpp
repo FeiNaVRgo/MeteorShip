@@ -8,26 +8,26 @@
 #include "game/Game.h"
 #include "engine/Core/Log.h"
 
-namespace ms::systems {
+namespace ms::drawing {
     void spawnEffect(engine::World& world, const std::string_view spriteName, const sf::Vector2f position,
                      const float scale, const float glow) {
         const auto* sprite = world.getGame().getAssetManager().findSprite(spriteName);
         if (!sprite) {
-            engine::logging::writeOnce<engine::logging::Level::Warn>("effect " + std::string(spriteName),
+            engine::log::writeOnce<engine::log::Level::Warn>("effect " + std::string(spriteName),
                                                      "No sprite asset '{}' for an effect; it is skipped", spriteName);
             return;
         }
         auto& ecs = world.getECS();
         const auto entity = ecs.createEntity();
-        auto& transform = ecs.addComponent<engine::components::Transform>(entity);
+        auto& transform = ecs.addComponent<engine::ecs::Transform>(entity);
         transform.setPosition(position);
         transform.setScale({scale, scale});
-        engine::components::Drawable drawable;
+        engine::graphics::Drawable drawable;
         drawable.sprite = sprite->createInstance();
         // an effect must end, even if its JSON forgot "loop": false
         drawable.sprite->loop = false;
         drawable.glow = glow;
-        ecs.addComponent<engine::components::Drawable>(entity, std::move(drawable));
+        ecs.addComponent<engine::graphics::Drawable>(entity, std::move(drawable));
     }
 
     void playSound(engine::World& world, const std::string_view name, const float volume) {
@@ -36,7 +36,7 @@ namespace ms::systems {
 
     void tintEntity(engine::World& world, const engine::ecs::Entity entity, const sf::Color color, const float duration,
                     const float glow) {
-        if (auto* drawable = world.getECS().tryGetComponent<engine::components::Drawable>(entity)) {
+        if (auto* drawable = world.getECS().tryGetComponent<engine::graphics::Drawable>(entity)) {
             drawable->tintFor = duration;
             drawable->tintColor = color;
             drawable->tintGlow = glow;
@@ -45,7 +45,7 @@ namespace ms::systems {
 
     void blinkEntity(engine::World& world, const engine::ecs::Entity entity, const float alpha, const float duration,
                      const float rate) {
-        if (auto* drawable = world.getECS().tryGetComponent<engine::components::Drawable>(entity)) {
+        if (auto* drawable = world.getECS().tryGetComponent<engine::graphics::Drawable>(entity)) {
             drawable->blinkFor = duration;
             drawable->blinkAlpha = alpha;
             drawable->blinkRate = rate;

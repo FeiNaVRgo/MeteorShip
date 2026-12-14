@@ -9,7 +9,7 @@
 #include "game/Inventory/Spell.h"
 #include "engine/Core/Timing.h"
 
-namespace ms::components {
+namespace ms::combat {
     // Noita's Piercing Shot (https://noita.wiki.gg/wiki/Piercing_Shot): once a piercing
     // shot has flown this many steps it hurts everyone, its shooter too
     inline constexpr int PiercingFriendlyFireSteps = 5;
@@ -17,7 +17,7 @@ namespace ms::components {
     struct Projectile {
         engine::ecs::Entity owner = engine::ecs::NullEntity;
         // side of whoever fired it; same-team targets are not hit unless friendlyFire
-        engine::components::Team team = engine::components::Team::Neutral;
+        engine::ecs::Team team = engine::ecs::Team::Neutral;
         float lifeTime = 1.f; //seconds
         float age = 0.f;
         float speedMultiplier = 1.f;
@@ -41,8 +41,8 @@ namespace ms::components {
         // shooter included. (Ages are sums of steps, so the comparison allows half a
         // step for rounding.)
         [[nodiscard]] bool piercingFriendlyFire() const {
-            return piercing && age + engine::utility::SimulationStep / 2.f >=
-                                   static_cast<float>(PiercingFriendlyFireSteps) * engine::utility::SimulationStep;
+            return piercing && age + engine::core::SimulationStep / 2.f >=
+                                   static_cast<float>(PiercingFriendlyFireSteps) * engine::core::SimulationStep;
         }
 
         // Whether its damage may land on target now, and if so, notes that it did. A
@@ -53,7 +53,7 @@ namespace ms::components {
             const auto [last, first] = damagedEntities.try_emplace(target, age);
             if (first) return true;
             const float since = age - last->second;
-            if (!piercing || since <= 0.f || since + engine::utility::SimulationStep / 2.f < damageEvery) return false;
+            if (!piercing || since <= 0.f || since + engine::core::SimulationStep / 2.f < damageEvery) return false;
             last->second = age;
             return true;
         }

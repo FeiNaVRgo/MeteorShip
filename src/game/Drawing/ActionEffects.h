@@ -5,7 +5,7 @@
 
 #include "game/Content/ActionTable.h"
 
-namespace ms::components {
+namespace ms::drawing {
     // The "effects" of the definition this entity came from (an enemy, the ship, a
     // spell's projectile). Its lists replace the defaults from actions.json.
     struct ActionEffects {

@@ -28,7 +28,7 @@
 #include "game/Saves/Profiles.h"
 #include "game/Scenes/SceneManager.h"
 
-namespace ms::scene_logic {
+namespace ms::content {
     class Catalog;
 }
 
@@ -46,8 +46,8 @@ namespace ms {
         // where that order matters.
 
         // game.log is opened in its logs folder before anything else is made
-        engine::utility::SaveDirs saveDirs;
-        engine::utility::Settings settings;
+        engine::saves::SaveDirs saveDirs;
+        engine::saves::Settings settings;
         // Steam, when the game runs with it (does nothing without); started before the
         // window so its overlay can hook into OpenGL, shut down after the window is gone
         std::unique_ptr<engine::platform::Steam> steam;
@@ -66,7 +66,7 @@ namespace ms {
         // OpenGL is loaded, gone before the window closes)
         std::unique_ptr<screens::Ui> ui;
         engine::EventBus events;
-        engine::utility::AssetManager assetManager;
+        engine::assets::AssetManager assetManager;
         // owns render textures, so it must go before the window closes (declared after it)
         engine::graphics::RenderPipeline renderPipeline;
         // assets/effects/actions.json: what each game action shows (see SHADERS.md)
@@ -79,14 +79,14 @@ namespace ms {
         // every spell, turret, enemy, loot table...: loaded once, when the game starts
         // (before the scenes, which keep references to it, and after the Lua state and
         // the assets, which it holds things from)
-        std::unique_ptr<scene_logic::Catalog> catalog;
+        std::unique_ptr<content::Catalog> catalog;
         // the five save files and their run slots
-        scene_logic::saves::Profiles profiles;
+        saves::Profiles profiles;
         // what the menus chose for the next run (save file, slot, pilot)
-        scene_logic::RunSetup runSetup;
-        scene_logic::SceneManager sceneManager;
-        engine::systems::OpenCLCollisionDetector collisionDetector;
-        bt_nodes::BehaviorTreeRegistry behaviorTrees;
+        run::RunSetup runSetup;
+        scenes::SceneManager sceneManager;
+        engine::physics::OpenCLCollisionDetector collisionDetector;
+        enemies::behavior::BehaviorTreeRegistry behaviorTrees;
         std::vector<boost::signals2::scoped_connection> windowConnections;
         bool closeRequested = false;
 
@@ -119,12 +119,12 @@ namespace ms {
         sf::RenderWindow& getMainWindow() { return mainWindow; }
         // the one UI: scenes draw their screens with it
         screens::Ui& getUi() { return *ui; }
-        scene_logic::SceneManager& getSceneManager() { return sceneManager; }
-        scene_logic::RunSetup& getRunSetup() { return runSetup; }
-        scene_logic::saves::Profiles& getProfiles() { return profiles; }
+        scenes::SceneManager& getSceneManager() { return sceneManager; }
+        run::RunSetup& getRunSetup() { return runSetup; }
+        saves::Profiles& getProfiles() { return profiles; }
         // achievements, stats, rich presence, the overlay (all quiet without Steam)
         engine::platform::Steam& getSteam() { return *steam; }
-        [[nodiscard]] const scene_logic::Catalog& getCatalog() const { return *catalog; }
+        [[nodiscard]] const content::Catalog& getCatalog() const { return *catalog; }
         // the current scene's world; nullptr when there is no scene
         [[nodiscard]] std::shared_ptr<engine::World> getCurrentWorld() const {
             auto* currentScene = sceneManager.getCurrentScene();
@@ -133,14 +133,14 @@ namespace ms {
 
         engine::scripting::ScriptManager& getScripts() { return scripts; }
         engine::EventBus& getEvents() { return events; }
-        engine::utility::AssetManager& getAssetManager() { return assetManager; }
+        engine::assets::AssetManager& getAssetManager() { return assetManager; }
         engine::audio::AudioManager& getAudio() { return audio; }
-        bt_nodes::BehaviorTreeRegistry& getBehaviorTrees() { return behaviorTrees; }
-        engine::systems::OpenCLCollisionDetector& getCollisionDetector() { return collisionDetector; }
+        enemies::behavior::BehaviorTreeRegistry& getBehaviorTrees() { return behaviorTrees; }
+        engine::physics::OpenCLCollisionDetector& getCollisionDetector() { return collisionDetector; }
 
-        engine::utility::Settings& getSettings() { return settings; }
+        engine::saves::Settings& getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made
-        [[nodiscard]] const engine::utility::SaveDirs& getSaveDirs() const { return saveDirs; }
+        [[nodiscard]] const engine::saves::SaveDirs& getSaveDirs() const { return saveDirs; }
         // the GPUs OpenGL could draw on, fastest first, and the one picked at start
         [[nodiscard]] const engine::graphics::GpuSetup& getGpuSetup() const { return gpuSetup; }
         // the GPU OpenGL draws on, as its driver names it (GL_RENDERER)

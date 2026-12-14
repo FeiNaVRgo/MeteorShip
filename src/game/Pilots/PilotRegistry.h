@@ -12,7 +12,7 @@
 
 #include <sol/sol.hpp>
 
-namespace ms::scripting {
+namespace ms::pilots {
     // Makes the global `pilots` table, unless a script state already has one.
     inline void installPilotRegistry(sol::state_view lua) {
         lua.script(R"lua(

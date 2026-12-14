@@ -41,6 +41,9 @@ find_package(tinyxml2 CONFIG REQUIRED)
 #             A feature's components, systems and Lua bindings sit with it. The Game class is
 #             at the top. Namespace ms; it names the others as engine::... and ui::...
 #             (engine::World, ui::graph::Stage).
+# Inside each part a namespace follows its folder (engine/Physics is ms::engine::physics,
+# game/Combat is ms::combat, ui/Nuklear is ms::ui::nuklear); only engine::World, engine::Event
+# and engine::log (logging) are kept short, being used everywhere.
 # Includes start at src/ and say which part they come from: "engine/ECS/World.h",
 # "ui/Graph/Stage.h", "game/Inventory/Spell.h". The check_*_includes targets stop the build
 # when a part includes one it must not (engine <- ui <- game; the UI editor uses engine and
@@ -270,7 +273,7 @@ else()
 endif()
 
 # ---- Game data ----
-# The game finds its data through utility::dataPath (src/engine/Files/DataPath.h), never
+# The game finds its data through engine::files::dataPath (src/engine/Files/DataPath.h), never
 # through the working directory. With this option on it reads assets, scripts and
 # BTreeXML straight from this source folder, so an edited script shows up with F5
 # (hot reload) without rebuilding. Turn it off for a build you hand out: the game then

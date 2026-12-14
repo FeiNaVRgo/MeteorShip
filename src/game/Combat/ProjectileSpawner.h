@@ -7,7 +7,7 @@
 namespace ms::engine {
     class World;
 }
-namespace ms::systems {
+namespace ms::combat {
     // Makes one projectile of a resolved spell, flying at angleRadians. Runs the
     // spell's on_init hooks and triggers "launch".
     engine::ecs::Entity spawnProjectile(

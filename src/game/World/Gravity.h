@@ -5,8 +5,8 @@
 #include <cmath>
 #include <string>
 
-namespace ms::components {
-    // Pulls every Rigidbody around it towards it (systems::GravitySystem): a black hole,
+namespace ms::world {
+    // Pulls every Rigidbody around it towards it (GravitySystem): a black hole,
     // a planet, anything heavy enough to bend paths. Everything falls the same way, ships,
     // shots and rocks alike; a body steering with no max_acceleration just holds its course.
     struct GravityWell {

@@ -337,7 +337,7 @@ TEST(ui_controller_accepts_only_what_it_can_use) {
     test::useGameLook();
     sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::table);
-    ui::installUiRegistry(lua);
+    ui::lua::installUiRegistry(lua);
     const auto defines = [&](const std::string& code) { return lua.safe_script(code, sol::script_pass_on_error).valid(); };
     CHECK(defines("ui.controller('menu', { initialize = function(self) end, play = function(self, event) end, ROWS = 3 })"));
     CHECK(!defines("ui.controller('bad name', {})"));
@@ -346,20 +346,20 @@ TEST(ui_controller_accepts_only_what_it_can_use) {
     CHECK(!defines("ui.controller('x', { model = {} })"));
     CHECK(!defines("ui.controller('x', { 'unnamed' })"));
     CHECK(lua["ui"]["controllers"]["menu"].valid() && !lua["ui"]["controllers"]["x"].valid());
-    ui::installUiRegistry(lua);
+    ui::lua::installUiRegistry(lua);
     CHECK(lua["ui"]["controllers"]["menu"].valid());
 }
 
 TEST(ui_shipped_views_read_cleanly_and_match_their_controllers) {
     test::useGameLook();
-    const auto folder = engine::utility::dataPath("assets/screens");
+    const auto folder = engine::files::dataPath("assets/screens");
     std::vector<std::string> warnings;
     (void)parseStylesheet(fileText(folder / "style.css"), warnings);
     for (const auto& warning : warnings) std::printf("  style.css: %s\n", warning.c_str());
     CHECK(warnings.empty());
 
     engine::scripting::ScriptManager scripts;
-    ui::installUiRegistry(scripts.state());
+    ui::lua::installUiRegistry(scripts.state());
     int views = 0;
     for (const auto& entry : std::filesystem::directory_iterator(folder)) {
         if (entry.path().extension() != ".xml") continue;
@@ -398,7 +398,7 @@ TEST(ui_shipped_views_read_cleanly_and_match_their_controllers) {
         collect(*file->root, 0);
         const auto script = "scripts/lua/ui/" + file->controller + ".lua";
         // a part with no controller of its own is checked with the views that include it
-        if (!std::filesystem::exists(engine::utility::dataPath(script))) continue;
+        if (!std::filesystem::exists(engine::files::dataPath(script))) continue;
         bool loaded = true;
         try {
             (void)scripts.load(script);

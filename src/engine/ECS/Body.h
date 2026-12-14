@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace ms::engine::components {
+namespace ms::engine::ecs {
     // Made from a body kind, one that a Lua script defined with bodies.define (a rock, a
     // black hole...; CUSTOM_ENTITIES.md, Bodies). The kind's make function put its other
     // components together; these are what it needs to make the same body again.

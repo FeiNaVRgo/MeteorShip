@@ -35,13 +35,13 @@ namespace ms::ui_editor {
 
         // a Lua file run in the global environment (stand-ins set globals there); its result
         sol::object runFile(sol::state& lua, const std::string& path) {
-            const auto file = engine::utility::dataPath(path);
+            const auto file = engine::files::dataPath(path);
             const auto code = slurp(file);
             if (!code) return sol::make_object(lua, sol::lua_nil);
             auto result = lua.safe_script(*code, sol::script_pass_on_error, "@" + path);
             if (!result.valid()) {
                 const sol::error error = result;
-                engine::logging::error("{}: {}", path, error.what());
+                engine::log::error("{}: {}", path, error.what());
                 return sol::make_object(lua, sol::lua_nil);
             }
             return result.return_count() > 0 ? result.get<sol::object>() : sol::make_object(lua, sol::lua_nil);
@@ -105,12 +105,12 @@ namespace ms::ui_editor {
 
     void Preview::makeLua() {
         live.reset();
-        engine::logging::resetOnce();
+        engine::log::resetOnce();
         live = std::make_unique<Live>();
         live->scripts = std::make_unique<engine::scripting::ScriptManager>();
         auto& lua = live->scripts->state();
-        ui::lua_ui_bind(lua);
-        ui::installUiRegistry(lua);
+        ui::lua::lua_ui_bind(lua);
+        ui::lua::installUiRegistry(lua);
         // what the stand-ins have to say
         sol::table editor = lua.create_named_table("editor");
         editor.set_function("note", [this](const std::string& words) {
@@ -122,12 +122,12 @@ namespace ms::ui_editor {
         // the stand-ins first: a controller may look a global up as it is read
         (void)runFile(lua, std::string(SampleFolder) + "/stubs.lua");
         // every controller, as the game reads them (DefinitionLoader::loadScreens)
-        for (const auto& file : luaFiles(engine::utility::dataPath(ControllerFolder), false)) {
+        for (const auto& file : luaFiles(engine::files::dataPath(ControllerFolder), false)) {
             const auto path = std::string(ControllerFolder) + "/" + file.filename().string();
             try {
                 (void)live->scripts->load(path);
             } catch (const std::exception& error) {
-                engine::logging::error("{}", error.what());
+                engine::log::error("{}", error.what());
             }
         }
     }
@@ -135,7 +135,7 @@ namespace ms::ui_editor {
     sol::object Preview::runSample(const std::string& view) {
         auto& lua = live->scripts->state();
         const auto path = std::string(SampleFolder) + "/" + view + ".lua";
-        if (!std::filesystem::exists(engine::utility::dataPath(path))) return sol::make_object(lua, sol::lua_nil);
+        if (!std::filesystem::exists(engine::files::dataPath(path))) return sol::make_object(lua, sol::lua_nil);
         return runFile(lua, path);
     }
 
@@ -208,7 +208,7 @@ namespace ms::ui_editor {
     }
 
     void Preview::reloadScripts() {
-        engine::logging::info("UI editor: Lua read again (stand-ins, controllers, samples)");
+        engine::log::info("UI editor: Lua read again (stand-ins, controllers, samples)");
         makeLua();
         scriptsWritten = newestScript();
         noted.clear();
@@ -219,7 +219,7 @@ namespace ms::ui_editor {
         std::filesystem::file_time_type newest{};
         std::error_code error;
         for (const char* folder : {ControllerFolder, SampleFolder}) {
-            for (const auto& file : luaFiles(engine::utility::dataPath(folder), true)) {
+            for (const auto& file : luaFiles(engine::files::dataPath(folder), true)) {
                 newest = std::max(newest, std::filesystem::last_write_time(file, error));
             }
         }
@@ -261,10 +261,10 @@ namespace ms::ui_editor {
     }
 
     std::filesystem::path Preview::controllerFile() const {
-        return engine::utility::dataPath(ControllerFolder) / (controller + ".lua");
+        return engine::files::dataPath(ControllerFolder) / (controller + ".lua");
     }
 
-    std::filesystem::path Preview::sampleFile() const { return engine::utility::dataPath(SampleFolder) / (name + ".lua"); }
+    std::filesystem::path Preview::sampleFile() const { return engine::files::dataPath(SampleFolder) / (name + ".lua"); }
 
     // ---- a frame ----
 
@@ -284,7 +284,7 @@ namespace ms::ui_editor {
         if (!frameBuffer) glGenFramebuffers(1, &frameBuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, frameBuffer);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture, 0);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) engine::logging::error("UI editor: the preview's framebuffer is incomplete");
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) engine::log::error("UI editor: the preview's framebuffer is incomplete");
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
@@ -305,8 +305,8 @@ namespace ms::ui_editor {
             if (!model.valid()) continue;
             if (auto result = view.update(model, seconds, area.x, area.y); !result.valid()) {
                 const sol::error error = result;
-                if (engine::logging::once("sample update " + view.name + error.what())) {
-                    engine::logging::error("{}/{}.lua update: {}", SampleFolder, view.name, error.what());
+                if (engine::log::once("sample update " + view.name + error.what())) {
+                    engine::log::error("{}/{}.lua update: {}", SampleFolder, view.name, error.what());
                 }
             }
         }

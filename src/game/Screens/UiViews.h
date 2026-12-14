@@ -47,7 +47,7 @@ namespace ms::screens {
     // score (Ui::hudData writes it into the table assets/screens/hud.xml reads)
     struct CombatHudView {
         HullReading hull;
-        const scene_logic::RunStats& stats;
+        const run::RunStats& stats;
         const inventory::Inventory& inventory;
         std::span<const AbilityReading> abilities;
         std::span<const std::string> news; // "UNLOCKED spell: Arc Lance", newest last

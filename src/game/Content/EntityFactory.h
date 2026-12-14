@@ -28,7 +28,7 @@ namespace ms {
     class Game;
 }
 
-namespace ms::scene_logic {
+namespace ms::content {
     class Catalog;
 
     class EntityFactory {
@@ -37,10 +37,10 @@ namespace ms::scene_logic {
         const Catalog& catalog;
 
         // an item pickup drawn as its icon, or as a diamond in `fallback` without one
-        engine::ecs::Entity spawnItemPickup(components::Pickup pickup, sf::Vector2f position,
+        engine::ecs::Entity spawnItemPickup(inventory::Pickup pickup, sf::Vector2f position,
                                     const std::optional<sf::Sprite>& icon, sf::Color fallback);
         // the definition's light and own action effects, when it has them
-        void attachLook(engine::ecs::Entity entity, const std::optional<engine::components::Light>& light,
+        void attachLook(engine::ecs::Entity entity, const std::optional<engine::graphics::Light>& light,
                         const std::shared_ptr<const content::ActionTable>& effects);
 
     public:
@@ -57,20 +57,20 @@ namespace ms::scene_logic {
         // What a killed enemy leaves at `position`: its scrap, and what its loot table gives
         // (rolled in `context`, with the enemy's drop_chance in place of the table's when it
         // has one), lying in space for a while.
-        void dropLoot(const content::EnemyDefinition& enemy, sf::Vector2f position, const LootContext& context);
+        void dropLoot(const content::EnemyDefinition& enemy, sf::Vector2f position, const run::LootContext& context);
         // A table's roll, lying around `position`: spells and turrets to pick up with E,
         // scrap to fly over. life: seconds until they vanish. Returns what it made.
         std::vector<engine::ecs::Entity> spawnLoot(const std::string& table, sf::Vector2f position,
-                                                   const LootContext& context, float life);
-        std::vector<engine::ecs::Entity> spawnDrops(const std::vector<LootDrop>& drops, sf::Vector2f position, float life);
+                                                   const run::LootContext& context, float life);
+        std::vector<engine::ecs::Entity> spawnDrops(const std::vector<run::LootDrop>& drops, sf::Vector2f position, float life);
         // A spell or turret lying in space, as it is (uses left, a turret's spells), picked
         // up with E. velocity: thrown items glide out; life: seconds until it vanishes.
         engine::ecs::Entity spawnItem(inventory::Spell spell, sf::Vector2f position, sf::Vector2f velocity = {},
-                              float life = components::Pickup::Forever);
+                              float life = inventory::Pickup::Forever);
         engine::ecs::Entity spawnItem(inventory::Turret turret, sf::Vector2f position, sf::Vector2f velocity = {},
-                              float life = components::Pickup::Forever);
+                              float life = inventory::Pickup::Forever);
         // a gold diamond worth `value` scrap, a bit off `position`; life: seconds until it vanishes
-        engine::ecs::Entity spawnScrap(int value, sf::Vector2f position, float life = components::Pickup{}.lifeLeft);
+        engine::ecs::Entity spawnScrap(int value, sf::Vector2f position, float life = inventory::Pickup{}.lifeLeft);
     };
 }
 

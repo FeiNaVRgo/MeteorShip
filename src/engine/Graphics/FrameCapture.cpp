@@ -16,7 +16,7 @@ namespace ms::engine::graphics {
     void captureFrame(sf::RenderWindow& window, RenderPipeline& pipeline, const std::filesystem::path& folder) {
         using View = RenderPipeline::DebugView;
         if (folder.empty()) {
-            logging::warn("no screenshots folder, frame not captured");
+            log::warn("no screenshots folder, frame not captured");
             return;
         }
         std::error_code error;
@@ -33,10 +33,10 @@ namespace ms::engine::graphics {
             pipeline.present(window);
             grab.update(window);
             const auto file = folder / std::format("frame_{}_{}.png", stamp, name);
-            if (!grab.copyToImage().saveToFile(file)) logging::error("could not save {}", file.string());
+            if (!grab.copyToImage().saveToFile(file)) log::error("could not save {}", file.string());
         }
         while (pipeline.debugView() != selected) pipeline.cycleDebugView();
         pipeline.present(window);
-        logging::info("frame captured to {}", (folder / std::format("frame_{}_*.png", stamp)).string());
+        log::info("frame captured to {}", (folder / std::format("frame_{}_*.png", stamp)).string());
     }
 }
