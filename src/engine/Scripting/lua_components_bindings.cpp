@@ -10,6 +10,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -548,6 +549,33 @@ namespace ms::engine::scripting {
             lua_setfield(L, metatable, "__name");
         }
 
+        constexpr const char* notRegistered =
+            "a marked component is registered when C++ uses it as a component (addComponent<T>, "
+            "getComponent<T>, ...) or when a .cpp names it with MS_USE_COMPONENT(T); one neither uses "
+            "isn't there for Lua";
+
+        // ECS's fallback for keys it doesn't have: a component accessor (add_x, get_x, ...)
+        // for a component that isn't registered says so; anything else is nil as before
+        int missingEcsKey(lua_State* L) {
+            if (lua_type(L, 2) != LUA_TSTRING) return 0;
+            const std::string_view key = lua_tostring(L, 2);
+            static constexpr std::array prefixes{"add_", "has_", "get_", "remove_", "entities_with_", "for_each_"};
+            for (const std::string_view prefix : prefixes) {
+                if (key.size() > prefix.size() && key.starts_with(prefix)) {
+                    const std::string name(key.substr(prefix.size()));
+                    return luaL_error(L, "ecs has no %s: no registered component has the Lua name '%s'; %s",
+                                      std::string(key).c_str(), name.c_str(), notRegistered);
+                }
+            }
+            return 0;
+        }
+
+        // components[name] for a name no registered component has
+        int missingComponent(lua_State* L) {
+            const char* name = lua_type(L, 2) == LUA_TSTRING ? lua_tostring(L, 2) : "?";
+            return luaL_error(L, "components.%s: no registered component is called '%s'; %s", name, name, notRegistered);
+        }
+
         void bindOne(sol::state& lua, sol::usertype<ecs::ECS>& ecsType, sol::table& types, const ecs::ComponentInfo& info) {
             lua_State* L = lua.lua_state();
             sol::table type = lua.create_table();
@@ -645,6 +673,10 @@ namespace ms::engine::scripting {
 
     void lua_components_bind(sol::state& lua, sol::usertype<ecs::ECS>& ecsType) {
         sol::table types = lua.create_named_table("components");
+        sol::table typesMeta = lua.create_table();
+        typesMeta[sol::meta_function::index] = &missingComponent;
+        types[sol::metatable_key] = typesMeta;
+        ecsType[sol::meta_function::index] = &missingEcsKey;
         std::unordered_set<std::string> luaNames;
         std::unordered_set<std::string> luaTypes;
         for (const auto& info : ecs::ComponentRegistry::instance().components()) {

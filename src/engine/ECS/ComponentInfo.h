@@ -11,7 +11,8 @@
 // a pool goes through BasicComponentManager::pool<T>(), which names
 // detail::registered<T>, and that variable's initializer adds the description before
 // main runs. So a component C++ never uses isn't in the registry (and can't be used from
-// Lua either). Building a description costs ~0.2 s of compile time in each file that uses
+// Lua either: Lua names it with an error saying so). One only Lua uses is named once in
+// a .cpp with MS_USE_COMPONENT(T) (below). Building a description costs ~0.2 s of compile time in each file that uses
 // the component, and nothing at run time after startup.
 
 #if defined(__cpp_impl_reflection)
@@ -268,5 +269,27 @@ namespace ms::engine::ecs {
     void noteComponentUse() {}
 #endif
 }
+
+// For a marked component no C++ code uses, only Lua: registers it as if C++ used it.
+// Write it once at namespace scope in a .cpp that is linked in: one of the game's own, or
+// the file with the component's Lua helper (the mark names the helper, which pulls that
+// file in). A .cpp in a static library that nothing else needs is left out, and so is
+// this line.
+//   MS_USE_COMPONENT(game::Tag);
+#define MS_USE_COMPONENT_CONCAT_INNER(a, b) a##b
+#define MS_USE_COMPONENT_CONCAT(a, b) MS_USE_COMPONENT_CONCAT_INNER(a, b)
+#if defined(__cpp_impl_reflection)
+// taking registered<T>'s address instantiates it, and with it the initializer that adds T
+#define MS_USE_COMPONENT(...)                                                                          \
+    static_assert(::ms::engine::ecs::isMarkedComponent<__VA_ARGS__>(),                                \
+                  "MS_USE_COMPONENT takes a type marked MS_COMPONENT");                                 \
+    namespace {                                                                                       \
+        [[maybe_unused]] constinit const void* const MS_USE_COMPONENT_CONCAT(msUseComponent_, __COUNTER__) = \
+            &::ms::engine::ecs::detail::registered<__VA_ARGS__>;                                      \
+    }                                                                                                 \
+    static_assert(true)
+#else
+#define MS_USE_COMPONENT(...) static_assert(true)
+#endif
 
 #endif // METEORSHIP_COMPONENTINFO_H

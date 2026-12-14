@@ -12,6 +12,7 @@
 #include <sol/sol.hpp>
 
 #include "TestFramework.h"
+#include "engine/ECS/ComponentInfo.h"
 #include "engine/ECS/ComponentMark.h"
 #include "engine/ECS/ECS.h"
 #include "engine/Scripting/LuaComponent.h"
@@ -47,6 +48,17 @@ namespace {
     // a component with a field written as in C++
     struct MS_COMPONENT_WITH(.lua_name = "nib", .lua_type = "NibComponent", .fields = LuaFields::AsWritten) Nib {
         float inkLeft = 3.f;
+    };
+
+    // a component only Lua uses: no C++ code here touches its pool, MS_USE_COMPONENT registers it
+    struct MS_COMPONENT Stamp {
+        int mark = 7;
+    };
+    MS_USE_COMPONENT(Stamp);
+
+    // a marked component nothing uses, so it is never registered
+    struct MS_COMPONENT Smudge {
+        int size = 1;
     };
 
     void lua_paint_helpers(engine::scripting::LuaComponent& type) {
@@ -233,4 +245,26 @@ TEST(lua_methods_through_a_reference_get_their_arguments_and_results) {
     CHECK(!world.run("return late.width").has_value());
     CHECK(!world.run("late.width = 5").has_value());
     CHECK(!world.truthy("return late:is_valid()"));
+}
+
+TEST(lua_uses_a_component_only_ms_use_component_names) {
+    LuaWorld world;
+    CHECK(engine::ecs::ComponentRegistry::instance().find(typeid(Stamp)) != nullptr);
+    CHECK(world.number("local e = ecs:create_entity(); ecs:add_stamp(e); return ecs:get_stamp(e).mark") == 7.0);
+    CHECK(world.truthy("return components.Stamp ~= nil"));
+}
+
+TEST(lua_names_an_unregistered_component_with_an_error_saying_so) {
+    LuaWorld world;
+    CHECK(engine::ecs::ComponentRegistry::instance().find(typeid(Smudge)) == nullptr);
+    const auto errorOf = [&](const std::string& code) {
+        auto result = world.lua.safe_script(code, sol::script_pass_on_error);
+        return result.valid() ? std::string() : std::string(result.get<sol::error>().what());
+    };
+    const std::string accessor = errorOf("ecs:add_smudge(ecs:create_entity())");
+    CHECK(accessor.find("no registered component has the Lua name 'smudge'") != std::string::npos);
+    CHECK(accessor.find("MS_USE_COMPONENT") != std::string::npos);
+    CHECK(errorOf("return components.Smudge").find("no registered component is called 'Smudge'") != std::string::npos);
+    // other missing keys are still plain nil, and registered ones still work
+    CHECK(world.truthy("return ecs.not_a_method == nil and ecs.add_paint ~= nil"));
 }
