@@ -1,25 +1,31 @@
 #ifndef METEORSHIP_COMPONENTMARK_H
 #define METEORSHIP_COMPONENTMARK_H
 
-// Marks a struct as a component Lua can use. The ECS itself needs no marking: any type
-// works as a component in every world, its pool made the first time it is used. The mark
-// is for scripts: every marked component gets its Lua type and ecs:get_/add_/has_/
-// remove_/entities_with_/for_each_<name>, made by the game's component registry
-// (engine/Scripting/ComponentRegistry.h), with no list to keep:
+// Marks a struct as a component scripts can use. Nothing else is needed: the first time
+// C++ uses a marked type as a component (in any world), the ECS describes it in the
+// component registry (engine/ECS/ComponentInfo.h), and the Lua bindings give every
+// described component its Lua type and ecs:get_/add_/has_/remove_/entities_with_/
+// for_each_<name> (engine/Scripting/LuaComponents.h). No list, no build step.
 //
-//   struct MS_COMPONENT GravityLens { float radius = 2.f; ... };   // ecs:get_gravity_lens, gravity_lens.radius
+//   struct MS_COMPONENT GravityLens { float radius = 2.f; ... };   // ecs:get_gravity_lens, lens.radius
 //   struct MS_COMPONENT_WITH(.lua_type = "SceneComponent") Scene {};
-//   struct MS_COMPONENT_WITH(.fields = LuaFields::None) Body { ... };   // a helper binds what Lua sees
+//   struct MS_COMPONENT_WITH(.fields = LuaFields::None, .lua = &lua_body_helpers) Body { ... };
 //
 // MS_LUA_HIDDEN keeps one field away from Lua (a std::function, a handle, a list a
-// helper hands out by index). Functions marked MS_LUA_HELPERS add the rest
-// (engine/Scripting/LuaHelpers.h).
+// helper hands out by index). `.lua` names a function that adds what fields alone don't
+// give (methods, read-only properties, constructors): declare it before the struct and
+// define it in a *_bindings.cpp (engine/Scripting/LuaComponent.h). Anything that uses the
+// component then links that file, so the helper can't be left out.
 //
 // The marks are C++26 annotations, which only GCC reads; for clang (and so clangd in an
 // IDE) they are empty, so a marked header still reads as plain C++ there.
 
 #include <cstddef>
 #include <string_view>
+
+namespace ms::engine::scripting {
+    class LuaComponent; // engine/Scripting/LuaComponent.h
+}
 
 namespace ms::engine::ecs {
     // A name fixed at compile time. An annotation can't hold a string literal (it isn't a
@@ -43,15 +49,19 @@ namespace ms::engine::ecs {
     enum class LuaFields {
         SnakeCase, // lowColor as low_color (the usual Lua spelling)
         AsWritten, // maxAcceleration as maxAcceleration (kept for older scripts)
-        None,      // none: its helpers bind what Lua sees
+        None,      // none: its helper binds what Lua sees
     };
+
+    // adds to a component's Lua type; see engine/Scripting/LuaComponent.h
+    using LuaHelper = void (*)(scripting::LuaComponent& type);
 
     // the component mark; see the top of this file
     struct Component {
-        MarkName lua_name{};                       // ecs:get_<lua_name>; empty: its name in snake_case
-        MarkName lua_type{};                       // its Lua type; empty: its name
+        MarkName lua_name{};                     // ecs:get_<lua_name>; empty: its name in snake_case
+        MarkName lua_type{};                     // its Lua type; empty: its name
         LuaFields fields = LuaFields::SnakeCase;
-        bool methods = false;                      // its public methods too, in snake_case
+        bool methods = false;                    // its public methods too, in snake_case
+        LuaHelper lua = nullptr;                 // adds the rest; see the top of this file
     };
 
     // a field Lua doesn't see

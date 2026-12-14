@@ -10,7 +10,9 @@
 #include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::behavior {
-    struct MS_COMPONENT_WITH(.fields = LuaFields::None) BehaviorTree {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_behavior_tree_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None, .lua = &lua_behavior_tree_helpers) BehaviorTree {
         // Shared, not stored in the component: a tree whose Lua spawns enemies (new trees
         // move the pool) or removes this component must finish its tick where it is.
         // BehaviorSystem holds a share while it ticks (see Behavior/TreeTicking.h).

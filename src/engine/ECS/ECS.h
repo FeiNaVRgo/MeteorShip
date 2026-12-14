@@ -90,6 +90,36 @@ namespace ms::engine::ecs {
             if (hasComponent<T>(entity)) componentManager.template remove<T>(entity);
         }
 
+        // The same as the ones above for code that only has a component's description
+        // (engine/ECS/ComponentInfo.h), like the Lua bindings. addComponent keeps the
+        // component the entity already has, and makes one with its default constructor
+        // otherwise (throwing when it has none).
+        void* addComponent(const ComponentInfo& info, const Entity entity) {
+            if (!isEntityAlive(entity)) throw std::logic_error("addComponent called on a dead or stale entity");
+            return componentManager.pool(info).rawAdd(entity);
+        }
+
+        [[nodiscard]] void* tryGetComponent(const ComponentInfo& info, const Entity entity) {
+            if (!isEntityAlive(entity)) return nullptr;
+            auto* pool = componentManager.existingPool(info);
+            return pool ? pool->rawGet(entity) : nullptr;
+        }
+
+        [[nodiscard]] bool hasComponent(const ComponentInfo& info, const Entity entity) {
+            return tryGetComponent(info, entity) != nullptr;
+        }
+
+        void removeComponent(const ComponentInfo& info, const Entity entity) {
+            if (!isEntityAlive(entity)) return;
+            if (auto* pool = componentManager.existingPool(info)) pool->remove(entity);
+        }
+
+        // the entities that have it, copied (so the caller may change the pool meanwhile)
+        [[nodiscard]] std::vector<Entity> entitiesWith(const ComponentInfo& info) {
+            auto* pool = componentManager.existingPool(info);
+            return pool ? pool->entityList() : std::vector<Entity>{};
+        }
+
         Entity createEntity() { return entityManager.create(); }
 
         // Right away. Throws, destroying nothing, while a view walks one of the entity's

@@ -14,6 +14,7 @@
 #include "engine/Scripting/lua_reflection.h"
 #include "game/Lua/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
+#include "engine/Scripting/LuaValues.h"
 
 namespace ms::inventory {
     void lua_inventory_bind(sol::state& lua) {
@@ -29,6 +30,7 @@ namespace ms::inventory {
             lua, "SpellFormation",
             sol::constructors<sol::types<>, sol::types<inventory::FormationType>,
                               sol::types<inventory::FormationType, float>>());
+        engine::scripting::lua_value_type<inventory::SpellFormation>(); // Projectile.payload_formation
         spellFormation["calculate_angles"] = [](const inventory::SpellFormation& formation, std::size_t count, float baseAngle) {
                 return sol::as_table(formation.calculateAngles(count, baseAngle));
             };

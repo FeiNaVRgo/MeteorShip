@@ -11,19 +11,41 @@
 
 #include "TestFramework.h"
 #include "engine/ECS/ECS.h"
+#include "engine/ECS/ComponentMark.h"
+#include "engine/Scripting/LuaComponent.h"
+#include "engine/Scripting/LuaComponents.h"
 #include "engine/Scripting/lua_component_refs.h"
 #include "engine/Scripting/lua_sfml_bindings.h"
 
 using namespace ms;
 
 namespace {
-    struct Ink {
+    void lua_pen_helpers(engine::scripting::LuaComponent& type);
+
+    struct MS_COMPONENT Ink {
         float level = 1.f;
     };
 
-    struct Pen {
-        std::optional<Ink> ink;
+    // a part Lua may keep: a plain usertype
+    struct Cartridge {
+        float level = 1.f;
     };
+
+    struct MS_COMPONENT_WITH(.lua = &lua_pen_helpers) Pen {
+        std::optional<Cartridge> cartridge;
+    };
+
+    // a component whose destructor has work to do
+    struct MS_COMPONENT Label {
+        std::string text = "label";
+    };
+
+    void lua_pen_helpers(engine::scripting::LuaComponent& type) {
+        type.reference_method("cartridge", [](const engine::scripting::ComponentRef<Pen>& ref) {
+            return engine::scripting::partOf<Cartridge>(
+                ref, [](Pen& pen) { return pen.cartridge ? &*pen.cartridge : nullptr; }, "pen cartridge");
+        });
+    }
 
     // runs the chunk and returns its number, or -1 when it failed or returned something else
     double number(sol::state& lua, const std::string& code) {
@@ -76,18 +98,14 @@ TEST(lua_component_refs_have_no_finalizer_but_part_refs_keep_theirs) {
     sol::state lua;
     lua.open_libraries(sol::lib::base);
     engine::ecs::ECS ecs;
-    // reading a field through a reference goes through the component's own usertype
-    lua.new_usertype<Ink>("Ink", sol::constructors<sol::types<>>(), "level", &Ink::level);
+    lua.new_usertype<Cartridge>("Cartridge", sol::constructors<sol::types<>>(), "level", &Cartridge::level);
+    engine::scripting::bind_part_ref<Cartridge>(lua, "cartridge");
     auto ecsType = lua.new_usertype<engine::ecs::ECS>("ECS", sol::no_constructor);
-    engine::scripting::bind_component_access<Ink>(lua, ecsType, "ink");
-    engine::scripting::bind_part_ref<Ink>(lua, "ink");
-    auto penRef = engine::scripting::bind_component_access<Pen>(lua, ecsType, "pen");
-    penRef["ink"] = [](const engine::scripting::ComponentRef<Pen>& ref) {
-        return engine::scripting::partOf<Ink>(ref, [](Pen& pen) { return pen.ink ? &*pen.ink : nullptr; }, "pen ink");
-    };
+    engine::scripting::lua_components_bind(lua, ecsType);
     const auto entity = ecs.createEntity();
     ecs.addComponent<Ink>(entity);
-    ecs.addComponent<Pen>(entity, Pen{.ink = Ink{}});
+    ecs.addComponent<Pen>(entity, Pen{.cartridge = Cartridge{}});
+    ecs.addComponent<Label>(entity);
     lua["ecs"] = &ecs;
     lua["e"] = entity;
 
@@ -95,7 +113,12 @@ TEST(lua_component_refs_have_no_finalizer_but_part_refs_keep_theirs) {
     CHECK(number(lua, "return ecs:get_ink(e).level") == 1.0);
     lua.safe_script("function make(i) return ecs:get_ink(e) end");
     CHECK(number(lua, HeldAfterOneCollect) < 100.0);
+    // a value of a trivially destructible component needs no finalizer either; one
+    // holding a string does
+    CHECK(truthy(lua, "return rawget(getmetatable(Ink.new()), '__gc') == nil"));
+    CHECK(truthy(lua, "return rawget(getmetatable(Label.new()), '__gc') ~= nil"));
+    CHECK(truthy(lua, "return Label.new().text == 'label'"));
     // a part ref holds a std::function and a string: its destructor has work to do
-    CHECK(truthy(lua, "return rawget(getmetatable(ecs:get_pen(e):ink()), '__gc') ~= nil"));
-    CHECK(number(lua, "return ecs:get_pen(e):ink().level") == 1.0);
+    CHECK(truthy(lua, "return rawget(getmetatable(ecs:get_pen(e):cartridge()), '__gc') ~= nil"));
+    CHECK(number(lua, "return ecs:get_pen(e):cartridge().level") == 1.0);
 }

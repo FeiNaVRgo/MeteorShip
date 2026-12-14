@@ -32,7 +32,9 @@ namespace ms::combat {
         Gravity // a black hole swallowing it
     };
 
-    struct MS_COMPONENT_WITH(.fields = LuaFields::AsWritten) DamageAmount {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_damage_amount_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.fields = LuaFields::AsWritten, .lua = &lua_damage_amount_helpers) DamageAmount {
         DamageType type = DamageType::Projectile;
         float amount = 1.f;
         float critChance = 0.f; // 0..1, from the spell's crit_chance_bonus (L6)

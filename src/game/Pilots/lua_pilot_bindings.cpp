@@ -1,4 +1,4 @@
-// lua_pilot_bind and lua_abilities_helpers: see lua_pilot_bindings.h
+// lua_pilot_bind: see lua_pilot_bindings.h
 #include "game/Pilots/lua_pilot_bindings.h"
 #include "engine/Scripting/sol_optional_compat.h"
 
@@ -32,12 +32,6 @@ namespace ms::pilots {
             const auto* transform = world.getECS().tryGetComponent<engine::ecs::Transform>(ship);
             return transform ? transform->getPosition() : sf::Vector2f{};
         }
-
-        ship::Ability& named(ship::Abilities& abilities, const std::string& name) {
-            auto* ability = abilities.find(name);
-            if (!ability) throw std::runtime_error("the ship has no ability '" + name + "'");
-            return *ability;
-        }
     }
 
     void lua_pilot_bind(sol::state& lua) {
@@ -62,30 +56,5 @@ namespace ms::pilots {
             "victim", sol::readonly_property([](const ship::PilotContext& context) { return entityOrNil(context.victim); }),
             // on_wave_started: the wave (0 otherwise)
             "wave", sol::readonly_property([](const ship::PilotContext& context) { return context.wave; }));
-    }
-
-    void lua_abilities_helpers(sol::usertype<ship::Abilities>& type) {
-        // Found by name, and never handed out by reference: abilities:remaining("Blink")
-        type["names"] = [](const ship::Abilities& abilities) {
-            std::vector<std::string> names;
-            for (const auto& ability : abilities.list) names.push_back(ability.name);
-            return sol::as_table(names);
-        };
-        type["has"] = [](const ship::Abilities& abilities, const std::string& name) { return abilities.find(name) != nullptr; };
-        type["is_ready"] = [](ship::Abilities& abilities, const std::string& name) {
-            const auto& ability = named(abilities, name);
-            return ability.ready() && ability.active == 0.f;
-        };
-        // seconds until it can be used again
-        type["remaining"] = [](ship::Abilities& abilities, const std::string& name) { return named(abilities, name).remaining; };
-        type["set_remaining"] = [](ship::Abilities& abilities, const std::string& name, const float seconds) {
-            named(abilities, name).remaining = std::max(0.f, seconds);
-        };
-        type["cooldown"] = [](ship::Abilities& abilities, const std::string& name) { return named(abilities, name).cooldown; };
-        type["set_cooldown"] = [](ship::Abilities& abilities, const std::string& name, const float seconds) {
-            named(abilities, name).cooldown = std::max(0.f, seconds);
-        };
-        // seconds until its on_end; 0 while it isn't running
-        type["active"] = [](ship::Abilities& abilities, const std::string& name) { return named(abilities, name).active; };
     }
 }

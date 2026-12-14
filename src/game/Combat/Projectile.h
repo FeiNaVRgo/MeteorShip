@@ -15,7 +15,9 @@ namespace ms::combat {
     // shot has flown this many steps it hurts everyone, its shooter too
     inline constexpr int PiercingFriendlyFireSteps = 5;
 
-    struct MS_COMPONENT Projectile {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_projectile_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.lua = &lua_projectile_helpers) Projectile {
         engine::ecs::Entity owner = engine::ecs::NullEntity;
         // side of whoever fired it; same-team targets are not hit unless friendlyFire
         MS_LUA_HIDDEN engine::ecs::Team team = engine::ecs::Team::Neutral;

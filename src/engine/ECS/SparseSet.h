@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -64,6 +65,14 @@ namespace ms::engine::ecs {
         [[nodiscard]] virtual std::unique_ptr<StoredComponent> take(Entity entity) = 0;
         [[nodiscard]] virtual bool has(Entity entity) const = 0;
         [[nodiscard]] virtual std::size_t size() const = 0;
+        // The same without the component type, for code that only has a ComponentInfo
+        // (engine/ECS/ComponentInfo.h), like the Lua bindings. rawGet: nullptr when the
+        // entity has none. rawAdd: the entity's component, made with its default
+        // constructor first if it has none (throws when it has no default constructor,
+        // or like an add while the pool is walked).
+        [[nodiscard]] virtual void* rawGet(Entity entity) = 0;
+        virtual void* rawAdd(Entity entity) = 0;
+        [[nodiscard]] virtual const std::vector<Entity>& entityList() const = 0;
         // the component type, for error messages
         [[nodiscard]] virtual std::string_view componentName() const = 0;
 
@@ -195,6 +204,20 @@ namespace ms::engine::ecs {
             components.pop_back();
             sparse[indexOf(entity)] = Empty;
         }
+
+        [[nodiscard]] void* rawGet(const Entity entity) override { return tryGet(entity); }
+
+        void* rawAdd(const Entity entity) override {
+            if (T* existing = tryGet(entity)) return existing;
+            if constexpr (std::is_default_constructible_v<T>) {
+                return &emplace(entity);
+            } else {
+                throw std::logic_error("can't add " + std::string(componentTypeName<T>()) +
+                                       " without values: it has no default constructor");
+            }
+        }
+
+        [[nodiscard]] const std::vector<Entity>& entityList() const override { return dense; }
 
         [[nodiscard]] std::unique_ptr<StoredComponent> take(const Entity entity) override {
             if (!has(entity)) return nullptr;

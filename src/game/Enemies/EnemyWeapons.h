@@ -20,7 +20,9 @@ namespace ms::enemies {
     // to leave all of it to them. Requested shots are fired by EnemyWeaponSystem later
     // in the same step, so a behavior node never creates entities in the middle of
     // another system's loop.
-    struct MS_COMPONENT EnemyWeapons {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_enemy_weapons_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.lua = &lua_enemy_weapons_helpers) EnemyWeapons {
         struct Shot {
             std::size_t turret; // index into turrets
             float angle;        // radians

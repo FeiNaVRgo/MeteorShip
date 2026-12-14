@@ -5,9 +5,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "engine/ECS/ComponentInfo.h"
 #include "engine/ECS/Entity.h"
 #include "engine/ECS/SparseSet.h"
 
@@ -29,6 +31,7 @@ namespace ms::engine::ecs {
         template<typename T>
         Pool<T>& pool() {
             static_assert(ComponentPool<Pool<T>, T>, "the pool template must satisfy ecs::ComponentPool");
+            noteComponentUse<T>(); // a marked T is described (engine/ECS/ComponentInfo.h)
             const ComponentType id = componentTypeId<T>();
             if (id >= componentPools.size()) componentPools.resize(id + 1);
             if (!componentPools[id]) componentPools[id] = std::make_unique<Pool<T>>();
@@ -38,6 +41,7 @@ namespace ms::engine::ecs {
         // a type this world has never used reads as an empty pool
         template<typename T>
         const Pool<T>& pool() const {
+            noteComponentUse<T>();
             const ComponentType id = componentTypeId<T>();
             if (id >= componentPools.size() || !componentPools[id]) {
                 static const Pool<T> empty;
@@ -49,8 +53,24 @@ namespace ms::engine::ecs {
         // T's pool, or nullptr when this world has none yet (views mark the pools they walk)
         template<typename T>
         [[nodiscard]] IComponentPool* existingPool() {
+            noteComponentUse<T>();
             const ComponentType id = componentTypeId<T>();
             return id < componentPools.size() ? componentPools[id].get() : nullptr;
+        }
+
+        // The same for code that only has a component's description (the Lua bindings).
+        // existingPool: nullptr when this world has none yet. pool: made when missing,
+        // which needs the default storage (the description makes a SparseSet).
+        [[nodiscard]] IComponentPool* existingPool(const ComponentInfo& info) {
+            return info.id < componentPools.size() ? componentPools[info.id].get() : nullptr;
+        }
+
+        IComponentPool& pool(const ComponentInfo& info) {
+            static_assert(std::is_same_v<Pool<int>, SparseSet<int>>,
+                          "pools made from a ComponentInfo are SparseSets; another storage needs its own makePool");
+            if (info.id >= componentPools.size()) componentPools.resize(info.id + 1);
+            if (!componentPools[info.id]) componentPools[info.id] = info.makePool();
+            return *componentPools[info.id];
         }
 
     private:

@@ -7,7 +7,9 @@
 #include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::physics {
-    struct MS_COMPONENT CollisionShape {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_collision_shape_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.lua = &lua_collision_shape_helpers) CollisionShape {
         using Triangle = std::array<sf::Vector2f, 3>;
 
         CollisionShape() = default;

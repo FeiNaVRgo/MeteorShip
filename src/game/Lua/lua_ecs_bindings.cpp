@@ -1,6 +1,6 @@
 // lua_ecs_bind: see lua_game_bindings.h
 #include "game/Lua/lua_game_bindings.h"
-#include "game/Lua/marked_component_shards.h" // made by CMakeLists.txt
+#include "engine/Scripting/LuaComponents.h"
 
 #include <algorithm>
 #include <optional>
@@ -83,6 +83,6 @@ namespace ms::lua {
         // again from inside one (ECS audit, ECS7).
         // every marked component (engine/ECS/ComponentMark.h): its type, ecs:get_<name> and
         // the rest, and the `components` table
-        lua_marked_components_bind(lua, ecsType);
+        engine::scripting::lua_components_bind(lua, ecsType);
     }
 }

@@ -61,61 +61,6 @@ file(GLOB_RECURSE GAME_INCLUDE CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/
 # wherever it sits next to what it binds.
 set(METEORSHIP_LUA_BINDING_JOBS 2 CACHE STRING "How many Lua binding files may compile at once (Ninja)")
 file(GLOB_RECURSE LUA_BINDING_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*_bindings.cpp")
-
-# Marked components (engine/ECS/ComponentMark.h) get their Lua bindings from the component
-# registry (engine/Scripting/ComponentRegistry.h), with no list of them anywhere:
-#  - find_marked_headers runs on every build and writes generated/game/Lua/marked_headers.h,
-#    an #include for each header that marks a component or a Lua helper
-#    (cmake/FindMarkedHeaders.cmake); it is rewritten only when that list changes;
-#  - the registry's work is split over METEORSHIP_COMPONENT_SHARDS binding files (each
-#    component costs a few hundred MB to compile), made here, plus
-#    generated/game/Lua/marked_component_shards.h, which runs them all.
-set(METEORSHIP_COMPONENT_SHARDS 6 CACHE STRING "How many files the marked components' Lua bindings are split over")
-set(GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-set(MARKED_HEADERS "${GENERATED_DIR}/game/Lua/marked_headers.h")
-add_custom_target(find_marked_headers
-        COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src" "-DOUTPUT=${MARKED_HEADERS}"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindMarkedHeaders.cmake"
-        BYPRODUCTS "${MARKED_HEADERS}"
-        VERBATIM)
-set(COMPONENT_SHARD_SOURCES "")
-set(shard_declarations "")
-set(shard_calls "")
-math(EXPR last_shard "${METEORSHIP_COMPONENT_SHARDS} - 1")
-foreach(shard RANGE ${last_shard})
-    set(shard_source "${GENERATED_DIR}/game/Lua/lua_marked_components_${shard}_bindings.cpp")
-    file(CONFIGURE OUTPUT "${shard_source}" CONTENT
-"// Made by CMakeLists.txt: shard ${shard} of ${METEORSHIP_COMPONENT_SHARDS} of the marked components' Lua bindings.
-#include \"game/Lua/marked_component_shard.h\"
-
-namespace ms::lua {
-    void lua_marked_components_${shard}_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType, sol::table& types) {
-        bind_marked_shard<${shard}, ${METEORSHIP_COMPONENT_SHARDS}>(lua, ecsType, types);
-    }
-}
-")
-    list(APPEND COMPONENT_SHARD_SOURCES "${shard_source}")
-    string(APPEND shard_declarations "    void lua_marked_components_${shard}_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType, sol::table& types);\n")
-    string(APPEND shard_calls "        lua_marked_components_${shard}_bind(lua, ecsType, types);\n")
-endforeach()
-file(CONFIGURE OUTPUT "${GENERATED_DIR}/game/Lua/marked_component_shards.h" CONTENT
-"// Made by CMakeLists.txt: runs every shard of the marked components' Lua bindings.
-#pragma once
-
-#include <sol/sol.hpp>
-
-#include \"engine/ECS/ECS.h\"
-
-namespace ms::lua {
-${shard_declarations}
-    // every marked component's Lua type and ecs:get_/add_/... functions; the types also
-    // go in the `components` table, by their C++ names
-    inline void lua_marked_components_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType) {
-        sol::table types = lua.create_named_table(\"components\");
-${shard_calls}    }
-}
-")
-list(APPEND LUA_BINDING_SOURCES ${COMPONENT_SHARD_SOURCES})
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.2)
     set_property(GLOBAL APPEND PROPERTY JOB_POOLS lua_bindings=${METEORSHIP_LUA_BINDING_JOBS})
     set_source_files_properties(${LUA_BINDING_SOURCES} PROPERTIES JOB_POOL_COMPILE lua_bindings)
@@ -201,12 +146,9 @@ add_executable(${PROJECT_NAME}
         "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
         ${GAME_INCLUDE}
         ${GAME_SOURCES}
-        ${COMPONENT_SHARD_SOURCES}
         "${DATA_PATH_SOURCE}"
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE MeteorShipUi MeteorShipEngine)
-target_include_directories(${PROJECT_NAME} PRIVATE "${GENERATED_DIR}")
-add_dependencies(${PROJECT_NAME} find_marked_headers)
 
 # Steam (engine/Platform/Steam.h, STEAM.md): nothing of it is needed to build. The game's
 # app id goes into the two files that start Steam only, so changing it rebuilds just them.
@@ -243,6 +185,10 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/UnlockRules.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Stats.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Achievements.cpp"
+            # the Lua helpers of the game components the code under test uses (a marked
+            # component's helper is linked wherever the component is: ComponentMark.h)
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Combat/lua_combat_component_bindings.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/lua_abilities_bindings.cpp"
             # the UI editor's view documents and attribute list (tests/UiEditorTests.cpp)
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/ViewDocument.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/Attributes.cpp"

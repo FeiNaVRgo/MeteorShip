@@ -1,10 +1,10 @@
 #ifndef METEORSHIP_LUA_COMPONENT_REFS_H
 #define METEORSHIP_LUA_COMPONENT_REFS_H
 
-// What Lua gets for a component (ecs:get_<name>, ecs:add_<name>) and for the parts of
-// one it may keep (a Drawable's sprite): references that hold how to find the thing, not
-// a pointer to it, so a script can never touch memory that moved or was freed. Kept out
-// of lua_game_bindings.h so the tests can bind components of their own.
+// The parts of a component Lua may keep (a Drawable's sprite): references that hold how to
+// find the thing, not a pointer to it, so a script can never touch memory that moved or
+// was freed. A component itself reaches Lua through engine/Scripting/LuaComponents.h;
+// ComponentRef<T> is how a helper's reference_method sees one (LuaComponent.h).
 
 #include <algorithm>
 #include <functional>
@@ -28,9 +28,8 @@
 #include "engine/Scripting/sol_optional_compat.h"
 
 namespace ms::engine::scripting {
-    // What Lua gets from ecs:get_<name>(entity). It holds the entity, not a pointer:
-    // every field access looks the component up again. If the entity or component is
-    // gone, the access raises a Lua error (logged by the caller, see Scripting/LuaCall.h).
+    // An entity's component, as a reference_method gets it: the entity, not a pointer;
+    // get() looks the component up again, and throws (a Lua error) once it is gone.
     template<typename T>
     struct ComponentRef {
         ecs::ECS* ecs = nullptr;
@@ -216,18 +215,6 @@ namespace ms::engine::scripting {
         }
     }
 
-    // the ComponentRef_<name> type; returned so the caller can add parts (see PartRef)
-    template<typename T>
-    sol::usertype<ComponentRef<T>> bind_component_ref(sol::state& lua, const std::string& name) {
-        using Ref = ComponentRef<T>;
-        auto refType = lua.new_usertype<Ref>("ComponentRef_" + name, sol::no_constructor);
-        drop_noop_finalizer<Ref>(lua);
-        refType["is_valid"] = &Ref::valid;
-        refType["entity"] = sol::readonly_property([](const Ref& ref) { return ref.entity; });
-        detail::bind_live_access(refType);
-        return refType;
-    }
-
     // the PartRef_<name> type, for the parts of components Lua can get
     template<typename Part>
     void bind_part_ref(sol::state& lua, const std::string& name) {
@@ -235,57 +222,6 @@ namespace ms::engine::scripting {
         auto refType = lua.new_usertype<Ref>("PartRef_" + name, sol::no_constructor);
         refType["is_valid"] = &Ref::valid;
         detail::bind_live_access(refType);
-    }
-
-    // ecs:add_/has_/get_/remove_/entities_with_/for_each_<name> for component T. Returns
-    // the reference type, to which the caller may add parts.
-    template<typename T>
-    sol::usertype<ComponentRef<T>> bind_component_access(sol::state& lua, sol::usertype<ecs::ECS>& ecsType,
-                                                         const std::string& name) {
-        using Ref = ComponentRef<T>;
-        auto refType = bind_component_ref<T>(lua, name);
-        // the entity's own component if it has one already: add never resets it (ECS5)
-        ecsType["add_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) -> Ref {
-            if (!ecs.isEntityAlive(entity)) throw std::runtime_error("add on a dead entity");
-            if (!ecs.hasComponent<T>(entity)) (void)ecs.addComponent<T>(entity);
-            return Ref{&ecs, entity};
-        };
-        ecsType["has_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) {
-            return ecs.hasComponent<T>(entity);
-        };
-        ecsType["get_" + name] = [name](ecs::ECS& ecs, ecs::Entity entity) -> Ref {
-            if (!ecs.hasComponent<T>(entity)) {
-                throw std::runtime_error("entity has no " + name + " component");
-            }
-            return Ref{&ecs, entity};
-        };
-        ecsType["remove_" + name] = [](ecs::ECS& ecs, ecs::Entity entity) {
-            ecs.removeComponent<T>(entity);
-        };
-        ecsType["entities_with_" + name] = [](ecs::ECS& ecs) {
-            std::vector<ecs::Entity> entities;
-            ecs.forEach<T>([&entities](ecs::Entity entity, T&) {
-                entities.push_back(entity);
-            });
-            return sol::as_table(entities);
-        };
-        // The entity list is copied first, so the callback may add or remove
-        // components and entities. Entities that died during the loop are skipped.
-        ecsType["for_each_" + name] = [name](ecs::ECS& ecs, sol::protected_function callback) {
-            std::vector<ecs::Entity> entities;
-            ecs.forEach<T>([&entities](ecs::Entity entity, T&) {
-                entities.push_back(entity);
-            });
-            for (const auto entity : entities) {
-                if (!ecs.hasComponent<T>(entity)) continue;
-                const auto result = callback(entity, Ref{&ecs, entity});
-                if (!result.valid()) {
-                    const sol::error error = result;
-                    throw std::runtime_error("for_each_" + name + " callback failed: " + error.what());
-                }
-            }
-        };
-        return refType;
     }
 }
 

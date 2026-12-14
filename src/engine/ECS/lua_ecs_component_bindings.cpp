@@ -1,5 +1,4 @@
-// the ECS components' Lua helpers: see lua_ecs_component_bindings.h
-#include "engine/ECS/lua_ecs_component_bindings.h"
+// the ECS's own components' Lua helpers (named in their marks: Transform.h, Body.h)
 #include "engine/Scripting/sol_optional_compat.h"
 
 #include <cstdint>
@@ -8,17 +7,19 @@
 
 #include "engine/ECS/Body.h"
 #include "engine/ECS/Transform.h"
+#include "engine/Scripting/LuaComponent.h"
 
 namespace ms::engine::ecs {
-    void lua_transform_helpers(sol::usertype<Transform>& type) {
-        type[sol::base_classes] = sol::bases<sf::Transformable>();
+    // everything sf.Transformable has (position, rotation, move...)
+    void lua_transform_helpers(scripting::LuaComponent& type) {
+        type.base<Transform, sf::Transformable>();
     }
 
-    void lua_body_helpers(sol::usertype<Body>& type) {
-        type["kind"] = sol::readonly_property([](const Body& body) { return body.kind; });
-        type["scale"] = sol::readonly_property([](const Body& body) { return body.scale; });
+    // made from a body kind (game/World/Bodies.h): kind, scale and seed are read-only
+    void lua_body_helpers(scripting::LuaComponent& type) {
+        type.property("kind", [](const Body& body) { return body.kind; });
+        type.property("scale", [](const Body& body) { return body.scale; });
         // handed to Lua as a signed integer, bit for bit, as spawn_body's `seed` takes it back
-        type["seed"] = sol::readonly_property([](const Body& body) { return static_cast<std::int64_t>(body.seed); });
-        type["keep_whole"] = &Body::keepWhole;
+        type.property("seed", [](const Body& body) { return static_cast<std::int64_t>(body.seed); });
     }
 }

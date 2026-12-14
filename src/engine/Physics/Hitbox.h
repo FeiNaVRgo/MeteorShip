@@ -41,7 +41,9 @@ namespace ms::engine::physics {
         }
     };
 
-    struct MS_COMPONENT_WITH(.fields = LuaFields::None) Hitbox {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_hitbox_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None, .lua = &lua_hitbox_helpers) Hitbox {
         std::vector<OBB2D> rectangles;
     };
 }

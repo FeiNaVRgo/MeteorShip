@@ -13,7 +13,9 @@
 #include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::graphics {
-    struct MS_COMPONENT_WITH(.lua_type = "DrawableComponent") Drawable {
+    // what Lua gets beyond its fields (defined with its Lua bindings)
+    void lua_drawable_helpers(engine::scripting::LuaComponent& type);
+    struct MS_COMPONENT_WITH(.lua_type = "DrawableComponent", .lua = &lua_drawable_helpers) Drawable {
         MS_LUA_HIDDEN std::optional<sf::VertexArray> vertices;
         MS_LUA_HIDDEN std::optional<sf::Texture> texture;
         MS_LUA_HIDDEN std::optional<graphics::AnimatedSprite> sprite;
