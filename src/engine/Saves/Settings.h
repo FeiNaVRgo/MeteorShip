@@ -6,12 +6,12 @@
 #include <string>
 #include <utility>
 
-#include "engine/Saves/SettingsData.h"
 #include "engine/Core/Log.h"
 #include "engine/Saves/SaveState.h"
 
 namespace ms::engine::saves
 {
+    template<typename SettingsData>
     class Settings
     {
         SettingsData data_;

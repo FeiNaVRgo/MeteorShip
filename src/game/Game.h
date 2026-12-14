@@ -27,6 +27,7 @@
 #include "game/Run/RunSetup.h"
 #include "game/Saves/Profiles.h"
 #include "game/Scenes/SceneManager.h"
+#include "Saves/SettingsData.h"
 
 namespace ms::content {
     class Catalog;
@@ -44,10 +45,9 @@ namespace ms {
     class Game {
         // Members are made top to bottom and destroyed bottom to top; the comments say
         // where that order matters.
-
         // game.log is opened in its logs folder before anything else is made
         engine::saves::SaveDirs saveDirs;
-        engine::saves::Settings settings;
+        engine::saves::Settings<saves::SettingsData> settings;
         // Steam, when the game runs with it (does nothing without); started before the
         // window so its overlay can hook into OpenGL, shut down after the window is gone
         std::unique_ptr<engine::platform::Steam> steam;
@@ -138,7 +138,7 @@ namespace ms {
         enemies::behavior::BehaviorTreeRegistry& getBehaviorTrees() { return behaviorTrees; }
         engine::physics::OpenCLCollisionDetector& getCollisionDetector() { return collisionDetector; }
 
-        engine::saves::Settings& getSettings() { return settings; }
+        auto& getSettings() { return settings; }
         // folders under the save directory; all paths are empty if none could be made
         [[nodiscard]] const engine::saves::SaveDirs& getSaveDirs() const { return saveDirs; }
         // the GPUs OpenGL could draw on, fastest first, and the one picked at start

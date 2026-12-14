@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace ms::engine::saves {
+namespace ms::saves {
     struct SettingsData
     {
         struct Window {

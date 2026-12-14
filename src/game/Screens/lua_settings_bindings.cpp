@@ -10,12 +10,12 @@
 #include <sol/sol.hpp>
 
 #include "engine/Graphics/GpuChoice.h"
-#include "engine/Saves/SettingsData.h"
+#include "game/Saves/SettingsData.h"
 #include "game/Game.h"
 
 namespace ms::screens {
     namespace {
-        using Graphics = engine::saves::SettingsData::Graphics;
+        using Graphics = saves::SettingsData::Graphics;
 
         // the one `settings` object scripts see
         struct SettingsAccess {
