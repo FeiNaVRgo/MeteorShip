@@ -93,7 +93,6 @@ namespace ms::drawing {
     void lua_effects_bind(sol::state& lua, Game& game) {
         using namespace detail;
         engine::scripting::bind_reflected_enum<engine::graphics::LightFade>(lua, "LightFade");
-        engine::scripting::new_reflected_usertype_snake_case<engine::graphics::Light>(lua, "Light", sol::constructors<sol::types<>>());
 
         auto effects = lua.create_named_table("effects");
 

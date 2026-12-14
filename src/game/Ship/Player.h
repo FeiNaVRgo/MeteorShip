@@ -8,6 +8,7 @@
 #include <functional>
 
 #include "engine/ECS/Entity.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine {
     class World;
@@ -28,12 +29,12 @@ namespace ms::ship {
     using ShipController = std::function<bool(ShipContext&)>;
 
     // Ship handling, read from assets/ships/player_ship.json.
-    struct Player {
+    struct MS_COMPONENT Player {
         float thrust = 320.f;        // px/s² forward while W is held
         float reverseThrust = 140.f; // px/s² backward while S is held
         float turnRate = 180.f;      // degrees per second for A / D
         float maxSpeed = 280.f;      // px/s
-        ShipController controller;   // empty: the built-in handling
+        MS_LUA_HIDDEN ShipController controller;   // empty: the built-in handling
     };
 }
 

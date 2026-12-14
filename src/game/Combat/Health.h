@@ -4,9 +4,10 @@
 #include <algorithm>
 
 #include "engine/ECS/Entity.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::combat {
-    struct Health {
+    struct MS_COMPONENT_WITH(.methods = true) Health {
         float current = 100.f;
         float max = 100.f;
         // set by HealthSystem once removal has been requested, so a dead entity

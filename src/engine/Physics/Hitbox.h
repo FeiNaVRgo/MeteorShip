@@ -8,6 +8,7 @@
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Angle.hpp>
 #include <SFML/System/Vector2.hpp>
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::physics {
     // an oriented box: a centre, half sizes along two unit axes
@@ -40,7 +41,7 @@ namespace ms::engine::physics {
         }
     };
 
-    struct Hitbox {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None) Hitbox {
         std::vector<OBB2D> rectangles;
     };
 }

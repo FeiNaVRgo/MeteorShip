@@ -14,6 +14,7 @@
 #include <SFML/Window/Keyboard.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine {
     class World;
@@ -52,7 +53,7 @@ namespace ms::ship {
         }
     };
 
-    struct Abilities {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None) Abilities {
         std::vector<Ability> list;
 
         [[nodiscard]] Ability* find(const std::string_view name) {

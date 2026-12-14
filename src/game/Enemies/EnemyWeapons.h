@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/Inventory/Turret.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::enemies {
     // Turrets an enemy fires (enemy JSON "turrets"). Each enemy has its own copies, so
@@ -19,16 +20,16 @@ namespace ms::enemies {
     // to leave all of it to them. Requested shots are fired by EnemyWeaponSystem later
     // in the same step, so a behavior node never creates entities in the middle of
     // another system's loop.
-    struct EnemyWeapons {
+    struct MS_COMPONENT EnemyWeapons {
         struct Shot {
             std::size_t turret; // index into turrets
             float angle;        // radians
         };
 
-        std::vector<inventory::Turret> turrets;
+        MS_LUA_HIDDEN std::vector<inventory::Turret> turrets;
         float range = 320.f;   // px; auto fire only shoots when the player is this close
         bool autoFire = true;  // "auto_fire": EnemyWeaponSystem aims and fires by itself
-        std::vector<Shot> requested; // asked for since the last EnemyWeaponSystem update
+        MS_LUA_HIDDEN std::vector<Shot> requested; // asked for since the last EnemyWeaponSystem update
 
         [[nodiscard]] bool isRequested(const std::size_t turret) const {
             return std::ranges::any_of(requested, [turret](const Shot& shot) { return shot.turret == turret; });

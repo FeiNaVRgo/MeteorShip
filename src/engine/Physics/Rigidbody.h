@@ -5,9 +5,10 @@
 #ifndef METEORSHIP_RIGIDBODY_H
 #define METEORSHIP_RIGIDBODY_H
 #include <SFML/System/Vector2.hpp>
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::physics {
-    struct Rigidbody {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::AsWritten, .methods = true) Rigidbody {
         sf::Vector2f velocity;      // px per second
         sf::Vector2f acceleration;  // px per second squared
         // velocity lost per second: velocity *= exp(-drag * dt). 0 = no drag

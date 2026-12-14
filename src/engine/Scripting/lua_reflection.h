@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "engine/Core/Reflection.h"
+#include "engine/ECS/ComponentMark.h" // MS_LUA_HIDDEN fields are left out
 
 namespace ms::engine::scripting {
     inline std::string to_lua_snake_case(const std::string_view name) {
@@ -53,7 +54,8 @@ namespace ms::engine::scripting {
 
         template for (constexpr auto field : fields) {
             if constexpr (std::meta::has_identifier(field) && std::meta::is_public(field) &&
-                          !std::meta::is_bit_field(field)) {
+                          !std::meta::is_bit_field(field) &&
+                          std::meta::annotations_of_with_type(field, ^^ecs::LuaHidden).empty()) {
                 usertype[name_transform(std::meta::identifier_of(field))] = &[:field:];
             }
         }

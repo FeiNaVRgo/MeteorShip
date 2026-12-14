@@ -4,12 +4,13 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::world {
     // Pulls every Rigidbody around it towards it (GravitySystem): a black hole,
     // a planet, anything heavy enough to bend paths. Everything falls the same way, ships,
     // shots and rocks alike; a body steering with no max_acceleration just holds its course.
-    struct GravityWell {
+    struct MS_COMPONENT_WITH(.methods = true) GravityWell {
         float strength = 600.f; // px/s² at `radius`
         float radius = 60.f;    // px: the body's own size; the pull grows no more inside it
         float reach = 1500.f;   // px: nothing further out is pulled. It fades out over the last quarter
@@ -40,11 +41,11 @@ namespace ms::world {
 
     // Makes a GravityWell's radius an event horizon: whatever comes closer is swallowed
     // (GravitySystem). A black hole's.
-    struct Horizon {};
+    struct MS_COMPONENT Horizon {};
 
     // Bends the stars behind a GravityWell, as a black hole does (drawGravityLenses). Its
     // sizes count the well's radius, so the lens grows with it.
-    struct GravityLens {
+    struct MS_COMPONENT GravityLens {
         // where it bends starlight to: a star right behind it would show as a ring this far out
         float radius = 2.f;
         float reach = 8.f;  // where the bending stops

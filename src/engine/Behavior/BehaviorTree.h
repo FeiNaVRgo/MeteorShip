@@ -7,9 +7,10 @@
 #include <memory>
 
 #include <behaviortree_cpp/bt_factory.h>
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::behavior {
-    struct BehaviorTree {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None) BehaviorTree {
         // Shared, not stored in the component: a tree whose Lua spawns enemies (new trees
         // move the pool) or removes this component must finish its tick where it is.
         // BehaviorSystem holds a share while it ticks (see Behavior/TreeTicking.h).

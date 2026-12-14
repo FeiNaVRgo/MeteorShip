@@ -10,12 +10,13 @@
 #include <SFML/Graphics/VertexArray.hpp>
 
 #include "engine/Graphics/AnimatedSprite.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::graphics {
-    struct Drawable {
-        std::optional<sf::VertexArray> vertices;
-        std::optional<sf::Texture> texture;
-        std::optional<graphics::AnimatedSprite> sprite;
+    struct MS_COMPONENT_WITH(.lua_type = "DrawableComponent") Drawable {
+        MS_LUA_HIDDEN std::optional<sf::VertexArray> vertices;
+        MS_LUA_HIDDEN std::optional<sf::Texture> texture;
+        MS_LUA_HIDDEN std::optional<graphics::AnimatedSprite> sprite;
         // A "tint" effect (actions.json; the hit flash): while tintFor (seconds) is
         // above 0 the sprite is drawn in tintColor and glows at least tintGlow.
         float tintFor = 0.f;

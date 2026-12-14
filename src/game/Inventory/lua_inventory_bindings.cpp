@@ -21,9 +21,6 @@ namespace ms::inventory {
         engine::scripting::bind_reflected_enum<inventory::TriggerType>(lua, "ProjectileTriggerType");
         engine::scripting::bind_reflected_enum<inventory::FormationType>(lua, "SpellFormationType");
 
-        engine::scripting::new_reflected_usertype<combat::DamageAmount>(lua, "DamageAmount", sol::constructors<sol::types<>>());
-        lua["DamageAmount"]["DamageType"] = lua.get<sol::object>("ComponentDamageType");
-
         auto projectileStats = engine::scripting::new_reflected_usertype_snake_case<inventory::ProjectileStats>(
             lua, "ProjectileStats", sol::constructors<sol::types<>>());
         lua["ProjectileStats"]["TriggerType"] = lua.get<sol::object>("ProjectileTriggerType");

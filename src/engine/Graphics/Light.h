@@ -3,6 +3,7 @@
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/System/Vector2.hpp>
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::graphics {
     // how a timed light (a flash) fades over its duration (JSON / Lua "fade")
@@ -14,7 +15,7 @@ namespace ms::engine::graphics {
 
     // A point light at the entity's position (plus offset, turned with the entity).
     // It brightens and tints everything around it; see Graphics/RenderPipeline.h.
-    struct Light {
+    struct MS_COMPONENT Light {
         sf::Color color = sf::Color::White;
         float intensity = 1.f;     // 1 = doubles the brightness at the centre; up to ~3
         float radius = 120.f;      // px, where it fades to nothing

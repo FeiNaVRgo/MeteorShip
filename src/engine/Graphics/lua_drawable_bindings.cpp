@@ -1,0 +1,49 @@
+// the Drawable's Lua helpers: see lua_drawable_bindings.h
+#include "engine/Graphics/lua_drawable_bindings.h"
+#include "engine/Scripting/sol_optional_compat.h"
+
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+#include <sol/sol.hpp>
+
+#include "engine/Files/DataPath.h"
+#include "engine/Graphics/AnimatedSprite.h"
+#include "engine/Graphics/Drawable.h"
+#include "engine/Scripting/lua_component_refs.h"
+
+namespace ms::engine::graphics {
+    void lua_drawable_helpers(sol::usertype<Drawable>& type) {
+        type["has_vertices"] = [](const Drawable& value) { return value.vertices.has_value(); };
+        type["has_texture"] = [](const Drawable& value) { return value.texture.has_value(); };
+        type["has_sprite"] = [](const Drawable& value) { return value.sprite.has_value(); };
+        type["vertices"] = [](Drawable& value) -> sf::VertexArray* { return value.vertices ? &*value.vertices : nullptr; };
+        type["set_vertices"] = [](Drawable& value, const sf::VertexArray& vertices) { value.vertices = vertices; };
+        type["set_texture_from_file"] = [](Drawable& value, const std::string& path) {
+            sf::Texture texture;
+            if (!texture.loadFromFile(files::modDataPath(path))) throw std::runtime_error("failed to load texture: " + path);
+            value.texture.emplace(std::move(texture));
+        };
+        type["set_sprite"] = [](Drawable& value, const sf::Texture& texture, const sf::IntRect& rect, const int frameCount) {
+            value.sprite.emplace(texture, rect, frameCount, std::nullopt);
+        };
+        type["sprite"] = [](Drawable& value) -> AnimatedSprite* { return value.sprite ? &*value.sprite : nullptr; };
+    }
+
+    void lua_drawable_reference_helpers(sol::state& lua, sol::usertype<scripting::ComponentRef<Drawable>>& type) {
+        scripting::bind_part_ref<AnimatedSprite>(lua, "sprite");
+        scripting::bind_part_ref<sf::VertexArray>(lua, "vertices");
+        type["sprite"] = [](const scripting::ComponentRef<Drawable>& ref) -> std::optional<scripting::PartRef<AnimatedSprite>> {
+            if (!ref.get().sprite) return std::nullopt;
+            return scripting::partOf<AnimatedSprite>(
+                ref, [](Drawable& value) { return value.sprite ? &*value.sprite : nullptr; }, "drawable sprite");
+        };
+        type["vertices"] = [](const scripting::ComponentRef<Drawable>& ref) -> std::optional<scripting::PartRef<sf::VertexArray>> {
+            if (!ref.get().vertices) return std::nullopt;
+            return scripting::partOf<sf::VertexArray>(
+                ref, [](Drawable& value) { return value.vertices ? &*value.vertices : nullptr; }, "drawable vertices");
+        };
+    }
+}

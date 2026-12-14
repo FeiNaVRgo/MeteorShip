@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "engine/ECS/Entity.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine {
     class World;
@@ -45,20 +46,20 @@ namespace ms::enemies {
         }};
     };
 
-    struct Enemy {
+    struct MS_COMPONENT Enemy {
         // id of the enemy definition it was made from (loot is looked up by it)
-        std::string definitionId;
+        MS_LUA_HIDDEN std::string definitionId;
         // damage dealt to the player on touch (JSON "contact_damage")
         float contactDamage = 10.f;
         // points awarded for the kill (JSON "score")
         int scoreValue = 10;
         // its definition's hooks; null when it has none
-        std::shared_ptr<const EnemyHooks> hooks;
+        MS_LUA_HIDDEN std::shared_ptr<const EnemyHooks> hooks;
         // "far_distance": farther than this many screens from the camera (per axis) it
         // counts as left behind; "when_far": "return" brings it back to just off screen
         // (the default, so outrunning a wave doesn't skip it), "remove" deletes it
-        float farDistance = 5.f;
-        bool removeWhenFar = false;
+        MS_LUA_HIDDEN float farDistance = 5.f;
+        MS_LUA_HIDDEN bool removeWhenFar = false;
     };
 
     // Runs one of the enemy's hooks, if it has one. The hooks are held while it runs,

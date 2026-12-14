@@ -5,8 +5,10 @@
 #ifndef METEORSHIP_SCENE_H
 #define METEORSHIP_SCENE_H
 
+#include "engine/ECS/ComponentMark.h"
+
 namespace ms::engine::ecs {
-    struct Scene {
+    struct MS_COMPONENT_WITH(.lua_type = "SceneComponent") Scene {
 
     };
 }

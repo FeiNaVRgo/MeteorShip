@@ -148,13 +148,6 @@ namespace ms::engine {
         std::vector<std::shared_ptr<World>> worlds;
     public:
         auto& getWorlds() { return worlds; }
-
-        template<typename Component>
-        void registerComponent() {
-            for (auto const& w : worlds) {
-                w->getECS().registerComponent<Component>();
-            }
-        }
     };
 }
 

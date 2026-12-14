@@ -4,9 +4,10 @@
 #include <array>
 #include <SFML/System/Vector2.hpp>
 #include <vector>
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::physics {
-    struct CollisionShape {
+    struct MS_COMPONENT CollisionShape {
         using Triangle = std::array<sf::Vector2f, 3>;
 
         CollisionShape() = default;

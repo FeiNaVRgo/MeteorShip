@@ -113,30 +113,6 @@ namespace ms::lua {
             "world", sol::property(&Game::getCurrentWorld),
             "request_close", &Game::requestClose);
 
-        auto componentTypes = lua.create_named_table("components");
-        componentTypes["BehaviorTree"] = lua.get<sol::object>("BehaviorTree");
-        componentTypes["BoundingBox"] = lua.get<sol::object>("BoundingBox");
-        componentTypes["CollisionShape"] = lua.get<sol::object>("CollisionShape");
-        componentTypes["DamageAmount"] = lua.get<sol::object>("DamageAmount");
-        componentTypes["Drawable"] = lua.get<sol::object>("DrawableComponent");
-        componentTypes["Enemy"] = lua.get<sol::object>("Enemy");
-        componentTypes["EnemyWeapons"] = lua.get<sol::object>("EnemyWeapons");
-        componentTypes["Body"] = lua.get<sol::object>("Body");
-        componentTypes["GravityLens"] = lua.get<sol::object>("GravityLens");
-        componentTypes["GravityWell"] = lua.get<sol::object>("GravityWell");
-        componentTypes["Horizon"] = lua.get<sol::object>("Horizon");
-        componentTypes["Immovable"] = lua.get<sol::object>("Immovable");
-        componentTypes["Health"] = lua.get<sol::object>("Health");
-        componentTypes["Hitbox"] = lua.get<sol::object>("Hitbox");
-        componentTypes["Player"] = lua.get<sol::object>("Player");
-        componentTypes["Projectile"] = lua.get<sol::object>("Projectile");
-        componentTypes["Rigidbody"] = lua.get<sol::object>("Rigidbody");
-        componentTypes["Scene"] = lua.get<sol::object>("SceneComponent");
-        componentTypes["Transform"] = lua.get<sol::object>("Transform");
-        componentTypes["Light"] = lua.get<sol::object>("Light");
-        componentTypes["TurretMountLayout"] = lua.get<sol::object>("TurretMountLayout");
-
-
         // log.info / log.warn / log.error write to game.log like the engine does
         auto logTable = lua.create_named_table("log");
         logTable["info"] = [](const std::string& message) { engine::log::info("[lua] {}", message); };

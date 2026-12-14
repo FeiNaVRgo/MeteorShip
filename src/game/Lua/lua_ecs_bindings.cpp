@@ -1,7 +1,6 @@
 // lua_ecs_bind: see lua_game_bindings.h
 #include "game/Lua/lua_game_bindings.h"
-#include "game/Lua/lua_component_access.h"
-#include "game/Pilots/lua_pilot_bindings.h"
+#include "game/Lua/marked_component_shards.h" // made by CMakeLists.txt
 
 #include <algorithm>
 #include <optional>
@@ -82,10 +81,8 @@ namespace ms::lua {
             });
         // There is no ecs:update or ecs:render: a hook calling them would run every system
         // again from inside one (ECS audit, ECS7).
-        lua_body_access_bind(lua, ecsType);
-        lua_drawable_access_bind(lua, ecsType);
-        lua_actor_access_bind(lua, ecsType);
-        lua_stats_access_bind(lua, ecsType);
-        pilots::lua_pilot_access_bind(lua, ecsType);   // pilot_stats, abilities
+        // every marked component (engine/ECS/ComponentMark.h): its type, ecs:get_<name> and
+        // the rest, and the `components` table
+        lua_marked_components_bind(lua, ecsType);
     }
 }

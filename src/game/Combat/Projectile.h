@@ -8,16 +8,17 @@
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Spell.h"
 #include "engine/Core/Timing.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::combat {
     // Noita's Piercing Shot (https://noita.wiki.gg/wiki/Piercing_Shot): once a piercing
     // shot has flown this many steps it hurts everyone, its shooter too
     inline constexpr int PiercingFriendlyFireSteps = 5;
 
-    struct Projectile {
+    struct MS_COMPONENT Projectile {
         engine::ecs::Entity owner = engine::ecs::NullEntity;
         // side of whoever fired it; same-team targets are not hit unless friendlyFire
-        engine::ecs::Team team = engine::ecs::Team::Neutral;
+        MS_LUA_HIDDEN engine::ecs::Team team = engine::ecs::Team::Neutral;
         float lifeTime = 1.f; //seconds
         float age = 0.f;
         float speedMultiplier = 1.f;
@@ -31,11 +32,11 @@ namespace ms::combat {
         inventory::SpellFormation payloadFormation;
         float timer = 0.f;
         // shared with every other projectile from the same cast; never edited in place
-        inventory::SharedList<inventory::ShootableSpell> payload;
-        inventory::SharedList<inventory::ProjectileModifierHook> modifierHooks;
-        std::unordered_set<engine::ecs::Entity> hitEntities;
+        MS_LUA_HIDDEN inventory::SharedList<inventory::ShootableSpell> payload;
+        MS_LUA_HIDDEN inventory::SharedList<inventory::ProjectileModifierHook> modifierHooks;
+        MS_LUA_HIDDEN std::unordered_set<engine::ecs::Entity> hitEntities;
         // each target it has hurt, and its age when it last did
-        std::unordered_map<engine::ecs::Entity, float> damagedEntities;
+        MS_LUA_HIDDEN std::unordered_map<engine::ecs::Entity, float> damagedEntities;
 
         // A piercing shot's friendly fire: from its 5th step on it may hit anyone, its
         // shooter included. (Ages are sums of steps, so the comparison allows half a

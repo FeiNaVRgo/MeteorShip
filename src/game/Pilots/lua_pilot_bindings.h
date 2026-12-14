@@ -6,14 +6,19 @@
 
 #include <sol/forward.hpp>
 
-#include "engine/ECS/ECS.h"
+#include "engine/Scripting/LuaHelpers.h"
+
+namespace ms::ship {
+    struct Abilities;
+}
 
 namespace ms::pilots {
     // pilots.define (Pilots/PilotRegistry.h) and what a pilot's functions get:
-    // PilotStats, Abilities, AbilityContext, PilotContext. Run by lua_game_bind.
+    // AbilityContext, PilotContext. Run by lua_game_bind. (PilotStats and Abilities are
+    // marked components, bound with the rest.)
     void lua_pilot_bind(sol::state& lua);
-    // ecs:get_/add_/has_/remove_pilot_stats and _abilities. Run by lua_ecs_bind.
-    void lua_pilot_access_bind(sol::state& lua, sol::usertype<engine::ecs::ECS>& ecsType);
+    // abilities:names(), has, is_ready, remaining, cooldown, active (and set_)
+    MS_LUA_HELPERS void lua_abilities_helpers(sol::usertype<ship::Abilities>& type);
 }
 
 #endif //METEORSHIP_LUA_PILOT_BINDINGS_H

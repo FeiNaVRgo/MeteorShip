@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "engine/ECS/Entity.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine {
     class World;
@@ -31,7 +32,7 @@ namespace ms::combat {
         Gravity // a black hole swallowing it
     };
 
-    struct DamageAmount {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::AsWritten) DamageAmount {
         DamageType type = DamageType::Projectile;
         float amount = 1.f;
         float critChance = 0.f; // 0..1, from the spell's crit_chance_bonus (L6)

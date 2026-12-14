@@ -7,9 +7,10 @@
 
 #include <SFML/Graphics/Transformable.hpp>
 #include "engine/Saves/Serialization.h"
+#include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::ecs {
-    struct Transform : public sf::Transformable {};
+    struct MS_COMPONENT Transform : public sf::Transformable {};
 }
 
 namespace ms::engine::saves {
