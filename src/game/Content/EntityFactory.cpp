@@ -1,4 +1,5 @@
 #include "game/Content/EntityFactory.h"
+#include "game/Enemies/EnemyEvents.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +11,7 @@
 #include <boost/json.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
 
-#include "engine/Behavior/BTContext.h"
+#include "game/Enemies/Behavior/EnemyContext.h"
 #include "game/Drawing/ActionEffects.h"
 #include "engine/Behavior/BehaviorTree.h"
 #include "engine/Physics/BoundingBox.h"
@@ -135,11 +136,11 @@ namespace ms::content {
             auto& trees = game.getBehaviorTrees();
             auto blackboard = BT::Blackboard::create(trees.getGlobalBlackboard());
             const auto player = ecs.first<ship::Player>();
-            blackboard->set("bt_context", engine::behavior::BTContext{
-                .world = world,
-                .entity = enemy,
-                .playerEntity = player == engine::ecs::NullEntity ? std::nullopt : std::optional(player),
-            });
+            enemies::behavior::EnemyContext context;
+            context.world = world;
+            context.entity = enemy;
+            if (player != engine::ecs::NullEntity) context.playerEntity = player;
+            blackboard->set(engine::behavior::ContextKey, context);
             blackboard->set("bt_parameters", boost::json::serialize(boost::json::value(definition.parameters)));
             ecs.addComponent<engine::behavior::BehaviorTree>(
                 enemy, engine::behavior::BehaviorTree{
@@ -179,7 +180,7 @@ namespace ms::content {
         }
         if (ecs.isEntityAlive(enemy)) {
             drawing::triggerAction(*world, "spawn", enemy, position);
-            world->getEventDispatcher().push(engine::Event::EnemySpawned{.entity = enemy});
+            world->getEventDispatcher().push(enemies::EnemySpawned{.entity = enemy});
         }
         return enemy;
     }

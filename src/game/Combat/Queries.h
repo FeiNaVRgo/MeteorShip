@@ -12,7 +12,7 @@
 #include "game/Enemies/Enemy.h"
 #include "game/Combat/Health.h"
 #include "game/Ship/Player.h"
-#include "engine/ECS/Team.h"
+#include "game/Combat/Team.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 
@@ -38,11 +38,11 @@ namespace ms::combat {
     }
 
     // Which side something fights on; projectiles keep the team of whoever fired them.
-    [[nodiscard]] inline engine::ecs::Team teamOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
-        if (!ecs.isEntityAlive(entity)) return engine::ecs::Team::Neutral;
-        if (ecs.hasComponent<ship::Player>(entity)) return engine::ecs::Team::Player;
-        if (ecs.hasComponent<enemies::Enemy>(entity)) return engine::ecs::Team::Enemy;
-        return engine::ecs::Team::Neutral;
+    [[nodiscard]] inline Team teamOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
+        if (!ecs.isEntityAlive(entity)) return Team::Neutral;
+        if (ecs.hasComponent<ship::Player>(entity)) return Team::Player;
+        if (ecs.hasComponent<enemies::Enemy>(entity)) return Team::Enemy;
+        return Team::Neutral;
     }
 
     // When exactly one of the two has component A: {that one, the other}.

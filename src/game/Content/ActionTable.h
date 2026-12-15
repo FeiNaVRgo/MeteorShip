@@ -74,6 +74,9 @@ namespace ms::content {
     };
 
     using ActionTable = engine::core::StringMap<std::vector<EffectSpec>>;
+    // The game's action table as a world finds it (World::service): the pointer the game
+    // holds, so a world always sees the table F5 loaded last.
+    using SharedActionTable = std::shared_ptr<const ActionTable>;
 
     // Where "lua" effects find their function: the effect's own "script", else
     // defaultScript (the "script" of the enemy, ship or spell the table belongs to),

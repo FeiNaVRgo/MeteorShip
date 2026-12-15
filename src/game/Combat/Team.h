@@ -3,8 +3,8 @@
 
 #include <cstdint>
 
-namespace ms::engine::ecs {
-    // Which side something fights on (MeteorShip's combat::teamOf works it out for an entity).
+namespace ms::combat {
+    // Which side something fights on (teamOf in Combat/Queries.h works it out for an entity).
     // Projectiles remember the team of whoever fired them, so a shot keeps its side
     // even after the shooter is destroyed.
     enum class Team : std::uint8_t {

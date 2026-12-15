@@ -31,7 +31,7 @@ namespace {
     constexpr int Side = SectorMap::SectorSide;
 
     StructurePiece rock(const sf::Vector2f position, const float radius = 10.f) {
-        return {.kind = StructurePiece::Kind::Body, .id = "rock", .position = position, .radius = radius};
+        return {.kind = "body", .id = "rock", .position = position, .radius = radius};
     }
 }
 

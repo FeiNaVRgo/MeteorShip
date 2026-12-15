@@ -1,18 +1,21 @@
 #ifndef METEORSHIP_EVENTBUS_H
 #define METEORSHIP_EVENTBUS_H
 
-// Subscribe to an event type, publish events of it. Every event type has its own
-// typed signal, made at compile time from a TypeList, so subscribing to a type the
-// bus doesn't carry is a compile error and nothing is cast through void*.
+// Subscribe to an event type, publish events of it. Any event type (engine/Events/Event.h:
+// the engine's, the game's, SFML's window events) gets its own typed signal the first time
+// it is subscribed to, kept by its EventType's id, so nothing is cast through void* by
+// the caller and the bus needs no list of the types it carries.
 //
 //   auto connection = bus.subscribe<sf::Event::KeyPressed>([](const sf::Event::KeyPressed& key) { ... });
-//   bus.publish(Event::PlayerDied{player});
+//   bus.publish(run::WaveStarted{3});
 
 #include <concepts>
+#include <cstddef>
+#include <memory>
 #include <optional>
-#include <tuple>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <boost/signals2/connection.hpp>
 #include <boost/signals2/signal.hpp>
@@ -32,47 +35,56 @@ namespace ms::engine {
         sf::Event::JoystickConnected, sf::Event::JoystickDisconnected, sf::Event::TouchBegan,
         sf::Event::TouchMoved, sf::Event::TouchEnded, sf::Event::SensorChanged>;
 
-    // everything the game's bus carries: window events, then game events
-    using AllEventTypes = core::ConcatTypeLists<SfmlEventTypes, Event::Types>;
+    class EventBus {
+        // one event type's listeners
+        struct Channel {
+            virtual ~Channel() = default;
+            virtual void emit(const void* event) = 0;
+        };
 
-    template<typename List>
-    class BasicEventBus;
-
-    template<typename... Events>
-    class BasicEventBus<core::TypeList<Events...>> {
         template<typename E>
-        using Signal = boost::signals2::signal<void(const E&)>;
+        struct TypedChannel final : Channel {
+            boost::signals2::signal<void(const E&)> signal;
+            void emit(const void* event) override { signal(*static_cast<const E*>(event)); }
+        };
 
-        std::tuple<Signal<Events>...> signals;
+        std::vector<std::unique_ptr<Channel>> channels; // by EventType::id; null where nobody listens
+
+        [[nodiscard]] Channel* find(const EventType& type) const {
+            return type.id < channels.size() ? channels[type.id].get() : nullptr;
+        }
+
+        template<typename E>
+        TypedChannel<E>& channel() {
+            const auto& type = eventType<E>();
+            if (channels.size() <= type.id) channels.resize(type.id + 1);
+            auto& slot = channels[type.id];
+            if (!slot) slot = std::make_unique<TypedChannel<E>>();
+            return static_cast<TypedChannel<E>&>(*slot);
+        }
 
     public:
-        using Types = core::TypeList<Events...>;
-
-        template<typename E>
-        static constexpr bool carries = Types::template contains<E>;
-
         // Calls handler with every event of type E until the connection is dropped.
-        template<typename E, typename Handler>
-            requires carries<E> && std::invocable<Handler&, const E&>
+        template<GameEvent E, typename Handler>
+            requires std::invocable<Handler&, const E&>
         boost::signals2::connection subscribe(Handler&& handler) {
-            return std::get<Signal<E>>(signals).connect(std::forward<Handler>(handler));
+            return channel<E>().signal.connect(std::forward<Handler>(handler));
         }
 
-        template<typename E>
-            requires carries<std::remove_cvref_t<E>>
+        template<GameEvent E>
         void publish(const E& event) {
-            std::get<Signal<std::remove_cvref_t<E>>>(signals)(event);
+            if (auto* listeners = find(eventType<E>())) listeners->emit(&event);
         }
 
-        // a queued game event: published as whatever it holds
+        // a queued event: published as whatever it holds
         void publish(const Event& event) {
-            event.visit([this](const auto& data) { publish(data); });
+            if (auto* listeners = find(event.type())) listeners->emit(event.data());
         }
 
-        // a window event; kinds the bus doesn't carry are ignored
+        // a window event; kinds outside SfmlEventTypes are ignored
         void publish(const sf::Event& event) {
             event.visit([this]<typename E>(const E& data) {
-                if constexpr (carries<E>) publish(data);
+                if constexpr (SfmlEventTypes::contains<E>) publish(data);
             });
         }
 
@@ -81,8 +93,6 @@ namespace ms::engine {
             if (event) publish(*event);
         }
     };
-
-    using EventBus = BasicEventBus<AllEventTypes>;
 }
 
 #endif //METEORSHIP_EVENTBUS_H

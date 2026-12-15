@@ -63,7 +63,7 @@ namespace ms::drawing {
                     return &found->second;
                 }
             }
-            keepAlive = world.getGame().getActions();
+            keepAlive = world.service<content::SharedActionTable>();
             if (!keepAlive) return nullptr;
             if (ecs.hasComponent<ship::Player>(subject)) {
                 if (const auto found = keepAlive->find("player_" + std::string(action)); found != keepAlive->end()) {
@@ -168,7 +168,7 @@ namespace ms::drawing {
         const auto* effects = findEffects(world, action, subject, details.effects, keepAlive);
         // Lua listeners from effects.on(action, fn), copied first: they may add or remove some
         std::vector<sol::protected_function> listeners;
-        auto& lua = world.getGame().getScripts().state();
+        auto& lua = world.service<engine::scripting::ScriptManager>().state();
         if (const sol::optional<sol::table> registered = lua["effects"]["_listeners"][std::string(action)]) {
             for (const auto& entry : *registered) {
                 if (entry.second.get_type() == sol::type::function) listeners.push_back(entry.second.as<sol::protected_function>());
@@ -204,7 +204,7 @@ namespace ms::drawing {
 
     engine::graphics::ShaderEffect makeShaderEffect(engine::World& world, const std::string_view shaderName, const float duration,
                                             const std::vector<content::UniformSpec>& uniforms) {
-        return makeShaderEffect(world.getGame().getAssetManager(), shaderName, duration, uniforms);
+        return makeShaderEffect(world.service<engine::assets::AssetManager>(), shaderName, duration, uniforms);
     }
 
     engine::graphics::ShaderEffect makeShaderEffect(engine::assets::AssetManager& assets, const std::string_view shaderName,

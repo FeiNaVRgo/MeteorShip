@@ -59,8 +59,8 @@ namespace ms::world {
         return kind.as<sol::table>();
     }
 
-    engine::ecs::Entity spawnBody(engine::World& world, engine::scripting::ScriptManager& scripts, const std::string& kindId,
-                                  const sf::Vector2f position, engine::ecs::Placement placement) {
+    engine::ecs::Entity makeBody(engine::World& world, engine::scripting::ScriptManager& scripts, const std::string& kindId,
+                                 const sf::Vector2f position, engine::ecs::Placement placement) {
         const auto kind = bodyKind(scripts.state(), kindId);
         if (!kind) {
             engine::log::writeOnce<engine::log::Level::Warn>(

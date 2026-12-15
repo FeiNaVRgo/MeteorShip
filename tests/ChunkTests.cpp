@@ -354,14 +354,14 @@ namespace {
                 const auto* kind = entities.tryGetComponent<Kind>(entity);
                 const auto* transform = entities.tryGetComponent<engine::ecs::Transform>(entity);
                 if (!kind || !transform) return std::nullopt;
-                return engine::spatial::EntityRecipe{.kind = engine::spatial::EntityRecipe::Kind::Scrap, .value = kind->value,
-                                             .position = transform->getPosition()};
+                return engine::spatial::EntityRecipe{.kind = "kind", .position = transform->getPosition(),
+                                                     .data = kind->value};
             },
             .make = [&ecs, &made](const engine::spatial::EntityRecipe& recipe, ChunkCoord, std::size_t) {
                 ++made;
                 const auto entity = ecs.createEntity();
                 ecs.addComponent<engine::ecs::Transform>(entity).setPosition(recipe.position);
-                ecs.addComponent<Kind>(entity, Kind{recipe.value});
+                ecs.addComponent<Kind>(entity, Kind{recipe.data.to_number<int>()});
                 return entity;
             },
         };
@@ -556,8 +556,7 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
         [](engine::ecs::ECS& entities, const engine::ecs::Entity entity) -> std::optional<engine::spatial::EntityRecipe> {
             const auto* transform = entities.tryGetComponent<engine::ecs::Transform>(entity);
             if (!transform) return std::nullopt;
-            return engine::spatial::EntityRecipe{.kind = engine::spatial::EntityRecipe::Kind::Scrap, .value = 3,
-                                                 .position = transform->getPosition()};
+            return engine::spatial::EntityRecipe{.kind = "kind", .position = transform->getPosition(), .data = 3};
         };
     std::size_t skipped = 99;
     const auto records = chunks.exportChunks(ecs, everything, &skipped);

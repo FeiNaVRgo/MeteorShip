@@ -9,13 +9,13 @@
 #include "engine/Graphics/RenderPipeline.h"
 #include "engine/Core/Math.h"
 #include "game/World/Gravity.h"
-#include "game/Game.h"
+#include "engine/Assets/AssetManager.h"
 #include "game/Drawing/Actions.h"
 
 namespace ms::drawing {
     void drawGravityLenses(engine::World& world) {
         auto& pipeline = world.getRenderPipeline();
-        auto& assets = world.getGame().getAssetManager();
+        auto& assets = world.service<engine::assets::AssetManager>();
         const sf::View& camera = pipeline.camera();
         const sf::FloatRect view = engine::core::visibleArea(camera);
         const sf::Vector2f viewSize = camera.getSize();

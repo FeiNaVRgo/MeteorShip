@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <tuple>
 
+#include <boost/json/serialize.hpp>
+
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/Transform.h"
 
@@ -33,8 +35,13 @@ namespace ms::engine::spatial {
             return member && member->home == coord ? member : nullptr;
         }
 
+        // what a recipe's data holds beyond the value itself, roughly (its text's length)
+        std::size_t dataBytes(const boost::json::value& data) {
+            return data.is_object() || data.is_array() || data.is_string() ? boost::json::serialize(data).size() : 0;
+        }
+
         std::size_t recipeBytes(const EntityRecipe& recipe) {
-            return sizeof(ChunkSave::Entry) + recipe.id.capacity() + recipe.data.capacity();
+            return sizeof(ChunkSave::Entry) + recipe.kind.capacity() + recipe.id.capacity() + dataBytes(recipe.data);
         }
 
         // frozen unless its chunk is active

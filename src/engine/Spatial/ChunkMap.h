@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include <boost/json/value.hpp>
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/ECS/ECS.h"
@@ -39,26 +40,22 @@ namespace ms::engine::spatial {
 
     // A common entity kept as what it takes to make it again, instead of whole: a few
     // dozen bytes instead of every component (see ChunkRecipes). Also what a saved run
-    // keeps of every entity (ChunkMap::exportChunks).
+    // keeps of every entity (ChunkMap::exportChunks). The chunk map only keeps recipes and
+    // hands them back: which kinds there are, and what each keeps in `data`, is the game's
+    // (MeteorShip: world::RecipeKind, game/World/ChunkSystem.h).
     struct EntityRecipe {
-        enum class Kind : std::uint8_t {
-            Enemy,
-            Scrap,
-            Body,
-            Item, // something lying in space to pick up; `data` says what (the game's to read)
-        };
-        Kind kind = Kind::Enemy;
-        std::string id;          // Enemy: its definition; Body: its kind
-        int value = 0;           // Scrap: what it is worth
+        std::string kind;        // which of the game's ways to make it again ("enemy", "body"...)
+        std::string id;          // which one of its kind: a definition, a body kind...
         sf::Vector2f position;
         float rotation = 0.f;    // degrees
         sf::Vector2f velocity;   // px/s
-        float health = 0.f;      // Enemy, Body: what it had left
         float spin = 0.f;        // degrees per second
-        float scale = 1.f;       // Body: its size
-        std::uint64_t seed = 0;  // Body: what its kind made it from
-        float life = std::numeric_limits<float>::infinity(); // Scrap, Item: seconds until it vanishes
-        std::string data;        // Item: what it holds, written and read by the game
+        float scale = 1.f;       // its size
+        std::uint64_t seed = 0;  // what its kind made it from
+        float life = std::numeric_limits<float>::infinity(); // seconds until it vanishes
+        // anything else its kind keeps (the health it had left, what it is worth, what it
+        // holds), written and read by the game; a number or null costs nothing extra
+        boost::json::value data;
     };
 
     // A filled chunk as a saved run keeps it: the generator that filled it and everything

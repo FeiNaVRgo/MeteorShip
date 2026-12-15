@@ -2,10 +2,12 @@
 #define METEORSHIP_CHUNKSYSTEM_H
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -26,6 +28,20 @@ namespace ms::engine::scripting {
     class ScriptManager;
 }
 namespace ms::world {
+    // The kinds of thing the game keeps as an EntityRecipe and makes again (a recipe's
+    // `kind`, by snake_case name: "enemy", "scrap", "body", "item"), and what each keeps in
+    // its `data`:
+    //   Enemy, Body  the health it had left (null when it has no Health)
+    //   Scrap        what it is worth
+    //   Item         what it holds, as a saves::ItemSave
+    // Structure pieces use Body, Enemy and Scrap the same way. A saved run stores a kind
+    // as its number here, so a new kind only ever goes at the end.
+    enum class RecipeKind : std::uint8_t { Enemy, Scrap, Body, Item };
+
+    [[nodiscard]] std::string recipeKindName(RecipeKind kind);
+    // the kind a recipe names; nullopt for one this build doesn't know
+    [[nodiscard]] std::optional<RecipeKind> recipeKindOf(std::string_view name);
+
     // What a chunk generator's Lua function gets (Lua: ChunkContext, see
     // CUSTOM_ENTITIES.md). It only works during that call: spawning or adopting through
     // it later raises a Lua error.

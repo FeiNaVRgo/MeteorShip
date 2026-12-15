@@ -1,4 +1,5 @@
 #include "game/Combat/DealDamage.h"
+#include "game/Combat/CombatEvents.h"
 
 #include <algorithm>
 
@@ -58,7 +59,7 @@ namespace ms::combat {
         };
 
         // for Lua's on_entity_damaged and any C++ listener, after this step
-        world.getEventDispatcher().push(engine::Event::EntityDamaged{
+        world.getEventDispatcher().push(combat::EntityDamaged{
             .entity = target, .source = details.source, .amount = amount, .critical = damage.critical});
         // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json
         drawing::triggerAction(world, "hit", target, position, details);

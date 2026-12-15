@@ -5,13 +5,14 @@
 #include "engine/Graphics/Drawable.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
-#include "game/Game.h"
+#include "engine/Assets/AssetManager.h"
+#include "engine/Audio/AudioManager.h"
 #include "engine/Core/Log.h"
 
 namespace ms::drawing {
     void spawnEffect(engine::World& world, const std::string_view spriteName, const sf::Vector2f position,
                      const float scale, const float glow) {
-        const auto* sprite = world.getGame().getAssetManager().findSprite(spriteName);
+        const auto* sprite = world.service<engine::assets::AssetManager>().findSprite(spriteName);
         if (!sprite) {
             engine::log::writeOnce<engine::log::Level::Warn>("effect " + std::string(spriteName),
                                                      "No sprite asset '{}' for an effect; it is skipped", spriteName);
@@ -31,7 +32,7 @@ namespace ms::drawing {
     }
 
     void playSound(engine::World& world, const std::string_view name, const float volume) {
-        world.getGame().getAudio().play(name, volume);
+        world.service<engine::audio::AudioManager>().play(name, volume);
     }
 
     void tintEntity(engine::World& world, const engine::ecs::Entity entity, const sf::Color color, const float duration,

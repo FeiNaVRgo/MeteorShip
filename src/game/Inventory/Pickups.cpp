@@ -7,12 +7,12 @@
 #include "engine/Graphics/Drawable.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
-#include "game/Game.h"
+#include "engine/Assets/AssetManager.h"
 
 namespace ms::inventory {
     engine::ecs::Entity spawnPickup(engine::World& world, const sf::Vector2f position, const std::string_view sprite,
                             Pickup pickup, const PickupLook& look) {
-        const auto* asset = world.getGame().getAssetManager().findSprite(sprite);
+        const auto* asset = world.service<engine::assets::AssetManager>().findSprite(sprite);
         if (!asset) throw std::runtime_error("spawn_pickup: no sprite asset '" + std::string(sprite) + "'");
         auto& ecs = world.getECS();
         const auto entity = ecs.createEntity();

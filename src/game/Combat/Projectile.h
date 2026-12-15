@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "engine/ECS/Team.h"
+#include "game/Combat/Team.h"
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Spell.h"
 #include "engine/Core/Timing.h"
@@ -20,7 +20,7 @@ namespace ms::combat {
     struct MS_COMPONENT_WITH(.lua = &lua_projectile_helpers) Projectile {
         engine::ecs::Entity owner = engine::ecs::NullEntity;
         // side of whoever fired it; same-team targets are not hit unless friendlyFire
-        MS_LUA_HIDDEN engine::ecs::Team team = engine::ecs::Team::Neutral;
+        MS_LUA_HIDDEN Team team = Team::Neutral;
         float lifeTime = 1.f; //seconds
         float age = 0.f;
         float speedMultiplier = 1.f;

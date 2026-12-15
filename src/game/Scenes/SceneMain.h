@@ -15,6 +15,7 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "game/Combat/CombatEvents.h"
 #include "engine/Events/Event.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Core/Timing.h"
@@ -27,6 +28,7 @@
 #include "game/Saves/Stats.h"
 #include "game/Scenes/SceneBase.h"
 #include "game/Scenes/StatIcons.h"
+#include "game/World/Spawners.h"
 #include "game/Run/Shop.h"
 #include "game/Run/WaveSpawner.h"
 #include "game/Screens/DebugOverlay.h"
@@ -49,6 +51,9 @@ namespace ms::scenes {
         inventory::Inventory inventory;
         const content::Catalog& catalog; // the game's
         content::EntityFactory factory;
+        // how the world makes enemies, scrap, bodies and loot asked for by name; provided to
+        // the world (installSpawners), which only the scene's systems and scripts step
+        world::Spawners spawners;
         // the inventory with nothing in it, put back at the start of every run before the
         // pilot's kit goes in, so purchases and pickups don't carry over into the next one
         inventory::Inventory::Loadout emptyLoadout;
@@ -155,7 +160,8 @@ namespace ms::scenes {
 
         // the world's systems, in the order they run; the world keeps them
         void registerSystems();
-        // Lua's world:spawn_enemy, world:spawn_body and world:spawn_scrap
+        // fills `spawners` and provides them to the world: Lua's world:spawn_enemy,
+        // spawn_body, spawn_scrap and spawn_loot, chunk generators and structures
         void installSpawners();
         void subscribe();
         // calls handler for every event of type E until destroy()
@@ -199,7 +205,7 @@ namespace ms::scenes {
         // what an entity is, as a cause of death: an enemy's id, a body's kind, "self", "unknown"
         [[nodiscard]] std::string causeOf(engine::ecs::Entity source) const;
         // damage dealt by the ship, and taken by it (and by what)
-        void onEntityDamaged(const engine::Event::EntityDamaged& event);
+        void onEntityDamaged(const combat::EntityDamaged& event);
         // how far the ship moved since the last step
         void countDistance();
         // the run report's numbers, kills and cause, from this run's counters
@@ -228,7 +234,7 @@ namespace ms::scenes {
         // one fixed simulation step: systems, the events they raised, then the waves
         void step(float deltaTime);
         // an enemy's score and loot, a body kind's on_death, and the "death" action
-        void onEntityDied(const engine::Event::EntityDied& event);
+        void onEntityDied(const combat::EntityDied& event);
         // the pickup system hands over what the ship touched (or E picked up); true = taken
         bool collectPickup(const inventory::Pickup& pickup);
         // the inventory panel's throw: the item leaves the ship towards where the mouse let go

@@ -27,7 +27,7 @@
 #include "game/Run/RunSetup.h"
 #include "game/Saves/Profiles.h"
 #include "game/Scenes/SceneManager.h"
-#include "Saves/SettingsData.h"
+#include "game/Saves/SettingsData.h"
 
 namespace ms::content {
     class Catalog;
@@ -125,6 +125,9 @@ namespace ms {
         // achievements, stats, rich presence, the overlay (all quiet without Steam)
         engine::platform::Steam& getSteam() { return *steam; }
         [[nodiscard]] const content::Catalog& getCatalog() const { return *catalog; }
+        // Gives a new world what its systems and scripts find by type (World::service): the
+        // assets, the audio, the Lua state and the action table.
+        void provideServices(engine::World& world);
         // the current scene's world; nullptr when there is no scene
         [[nodiscard]] std::shared_ptr<engine::World> getCurrentWorld() const {
             auto* currentScene = sceneManager.getCurrentScene();

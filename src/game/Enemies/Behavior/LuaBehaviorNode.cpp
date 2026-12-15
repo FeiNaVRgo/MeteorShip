@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "engine/Behavior/BTContext.h"
+#include "game/Enemies/Behavior/EnemyContext.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
 #include "engine/Core/Log.h"
@@ -82,7 +82,7 @@ namespace ms::enemies::behavior {
         // the ports both Lua node kinds read
         BT::PortsList luaNodePorts() {
             return {
-                BT::InputPort<engine::behavior::BTContext>("bt_context"),
+                BT::InputPort<EnemyContext>(engine::behavior::ContextKey),
                 BT::InputPort<std::string>("bt_parameters"),
                 BT::InputPort<std::string>("script"),
                 BT::InputPort<std::string>("function"),
@@ -132,7 +132,7 @@ namespace ms::enemies::behavior {
                     portParameters = ports.value();
                     portsRead = true;
                 }
-                const auto btContext = node.getInput<engine::behavior::BTContext>("bt_context");
+                const auto btContext = node.getInput<EnemyContext>(engine::behavior::ContextKey);
                 const auto btParameters = node.getInput<std::string>("bt_parameters");
                 if (!btContext || !btParameters) {
                     fail("missing a required input port");

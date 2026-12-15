@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "game/Combat/Health.h"
+#include "game/Combat/CombatEvents.h"
 #include "game/Ship/Player.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
@@ -35,9 +36,9 @@ namespace ms::combat {
                     }
                     health.dead = true;
                     auto& dispatcher = world.getEventDispatcher();
-                    dispatcher.push(engine::Event::EntityDied{.entity = entity, .killer = health.lastAttacker});
+                    dispatcher.push(combat::EntityDied{.entity = entity, .killer = health.lastAttacker});
                     if (world.getECS().hasComponent<ship::Player>(entity)) {
-                        dispatcher.push(engine::Event::PlayerDied{.entity = entity});
+                        dispatcher.push(combat::PlayerDied{.entity = entity});
                     } else {
                         world.queueRemoval(entity);
                     }

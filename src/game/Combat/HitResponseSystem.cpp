@@ -22,7 +22,7 @@ namespace ms::combat {
             // a piercing shot that has flown 5 steps hurts anyone, its shooter too (Noita)
             const bool piercingFire = projectile.piercingFriendlyFire();
             if (ecs.isEntityAlive(projectile.owner) && target == projectile.owner) return piercingFire;
-            if (projectile.friendlyFire || piercingFire || projectile.team == engine::ecs::Team::Neutral) return true;
+            if (projectile.friendlyFire || piercingFire || projectile.team == Team::Neutral) return true;
             // the projectile's team outlives its shooter, so a dead enemy's shots
             // still can't hit other enemies
             return projectile.team != teamOf(ecs, target);
@@ -191,8 +191,8 @@ namespace ms::combat {
     }
 
     HitResponseSystem::HitResponseSystem(engine::EventBus& events)
-        : hitDetectedConnection(events.subscribe<engine::Event::HitDetected>(
-              [this](const engine::Event::HitDetected& event) { handleHitDetected(event); })) {}
+        : hitDetectedConnection(events.subscribe<combat::HitDetected>(
+              [this](const combat::HitDetected& event) { handleHitDetected(event); })) {}
 
     void HitResponseSystem::update(float) {
         // runs once per step after HitSystem; this step's hits are handled when the
@@ -206,7 +206,7 @@ namespace ms::combat {
         currentContacts.clear();
     }
 
-    void HitResponseSystem::handleHitDetected(const engine::Event::HitDetected& event) {
+    void HitResponseSystem::handleHitDetected(const combat::HitDetected& event) {
         auto& world = getWorld();
         auto& ecs = world.getECS();
         if (!ecs.isEntityAlive(event.first) || !ecs.isEntityAlive(event.second)) return;

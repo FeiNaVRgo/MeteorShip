@@ -52,11 +52,14 @@ namespace ms::engine::ecs {
         [[nodiscard]] virtual SystemRole role() const { return SystemRole::Simulation; }
     };
 
-    // the system's class name ("BehaviorSystem"), for the F1 overlay
+    // the system's class name ("BehaviorSystem", also for BehaviorSystem<MyContext>), for
+    // the F1 overlay
     template<typename S>
     [[nodiscard]] std::string_view systemName() {
 #if defined(__cpp_impl_reflection)
-        static constexpr std::string_view name = std::meta::identifier_of(^^S);
+        static constexpr std::string_view name = std::meta::has_template_arguments(^^S)
+                                                     ? std::meta::identifier_of(std::meta::template_of(^^S))
+                                                     : std::meta::identifier_of(^^S);
         return name;
 #else
         return typeid(S).name();

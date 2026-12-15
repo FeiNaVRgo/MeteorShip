@@ -86,7 +86,7 @@ namespace ms::engine::core {
         return list;
     }
 
-    // the type's name as written in the source, e.g. "PlayerDied" for Event::PlayerDied
+    // the type's name as written in the source, e.g. "PlayerDied" for combat::PlayerDied
     template<typename T>
     consteval std::string_view typeIdentifier() {
         return std::meta::identifier_of(^^T);

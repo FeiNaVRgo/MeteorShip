@@ -1,4 +1,5 @@
 #include "game/Scenes/SceneMain.h"
+#include "game/Run/RunEvents.h"
 
 #include <algorithm>
 #include <cctype>
@@ -22,6 +23,7 @@
 #include "engine/Graphics/FrameCapture.h"
 #include "engine/Platform/Steam.h"
 #include "engine/Behavior/BehaviorSystem.h"
+#include "game/Enemies/Behavior/EnemyContext.h"
 #include "engine/Graphics/AnimationSystem.h"
 #include "engine/Graphics/LightingSystem.h"
 #include "engine/Physics/CollisionSystem.h"
@@ -136,11 +138,12 @@ namespace ms::scenes {
         // after the ship and the shots have steered, so the pull comes on top
         world->registerSystem<world::GravitySystem>();
         world->registerSystem<engine::physics::MovementSystem>();
-        world->registerSystem<engine::behavior::BehaviorSystem>();
+        world->registerSystem<engine::behavior::BehaviorSystem<enemies::behavior::EnemyContext>>();
         world->registerSystem<engine::spatial::SpatialIndexSystem>();
         world->registerSystem<world::CullingSystem>();
         world->registerSystem<engine::physics::CollisionSystem>(
-            [&world = *world](const engine::Event::CollisionDetected& event) { return world::resolveCollision(world, event); });
+            [&world = *world](const engine::Event::CollisionDetected& event) { return world::resolveCollision(world, event); },
+            game.getCollisionDetector());
         world->registerSystem<combat::HitSystem>();
         world->registerSystem<combat::HitResponseSystem>(game.getEvents());
         world->registerSystem<combat::HealthSystem>();
@@ -158,7 +161,7 @@ namespace ms::scenes {
     void SceneMain::installSpawners() {
         // summoners, enemies that split on death...: full health, facing the ship.
         // Logged, and NullEntity, when there are no enemies at all or it fails.
-        world->setEnemySpawner([this](const std::string& id, const sf::Vector2f position) -> engine::ecs::Entity {
+        spawners.enemy = [this](const std::string& id, const sf::Vector2f position) -> engine::ecs::Entity {
             const auto* definition = catalog.findEnemy(id);
             if (!definition) {
                 engine::log::writeOnce<engine::log::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
@@ -171,31 +174,32 @@ namespace ms::scenes {
                     "spawn_enemy failed " + id, "spawn_enemy '{}' failed: {}", id, error.what());
                 return engine::ecs::NullEntity;
             }
-        });
+        };
         // body kinds defined in Lua: chunk generators, structures, world:spawn_body
-        world->setBodySpawner([this](const std::string& kind, const sf::Vector2f position,
-                                     const engine::ecs::Placement& placement) -> engine::ecs::Entity {
-            return world::spawnBody(*world, game.getScripts(), kind, position, placement);
-        });
+        spawners.body = [this](const std::string& kind, const sf::Vector2f position,
+                               const engine::ecs::Placement& placement) -> engine::ecs::Entity {
+            return world::makeBody(*world, game.getScripts(), kind, position, placement);
+        };
         // chunk generators' caches, scripted rewards
-        world->setScrapSpawner([this](const int value, const sf::Vector2f position, const float life) {
+        spawners.scrap = [this](const int value, const sf::Vector2f position, const float life) {
             return factory.spawnScrap(value, position, life);
-        });
+        };
         // a loot table rolled from Lua (rocks, caches): what lies in space rolls by distance
-        world->setLootSpawner([this](const std::string& table, const sf::Vector2f position, const std::optional<int> tier,
-                                     const float life) {
+        spawners.loot = [this](const std::string& table, const sf::Vector2f position, const std::optional<int> tier,
+                               const float life) {
             auto context = lootContext(position, true);
             context.tier = tier;
             return factory.spawnLoot(table, position, context, life);
-        });
+        };
+        world->getServices().provide(spawners);
     }
 
     void SceneMain::subscribe() {
         listen<engine::Event::RemoveEntity>([this](const engine::Event::RemoveEntity& e) { world->getECS().destroyEntity(e.entity); });
-        listen<engine::Event::EntityDied>([this](const engine::Event::EntityDied& e) { onEntityDied(e); });
-        listen<engine::Event::EntityDamaged>([this](const engine::Event::EntityDamaged& e) { onEntityDamaged(e); });
-        listen<engine::Event::PlayerDied>([this](const engine::Event::PlayerDied&) { enterGameOver(); });
-        listen<engine::Event::WaveStarted>([this](const engine::Event::WaveStarted& e) {
+        listen<combat::EntityDied>([this](const combat::EntityDied& e) { onEntityDied(e); });
+        listen<combat::EntityDamaged>([this](const combat::EntityDamaged& e) { onEntityDamaged(e); });
+        listen<combat::PlayerDied>([this](const combat::PlayerDied&) { enterGameOver(); });
+        listen<run::WaveStarted>([this](const run::WaveStarted& e) {
             runPilotHook(engine::ecs::NullEntity, e.wave, false);
             checkUnlocks();
         });
@@ -580,7 +584,7 @@ namespace ms::scenes {
         return std::string(saves::UnknownCause);
     }
 
-    void SceneMain::onEntityDamaged(const engine::Event::EntityDamaged& event) {
+    void SceneMain::onEntityDamaged(const combat::EntityDamaged& event) {
         if (state == State::GameOver || player == engine::ecs::NullEntity) return;
         const auto whole = [](float& pending) {
             const int amount = static_cast<int>(pending);
@@ -845,7 +849,7 @@ namespace ms::scenes {
         waves.update(deltaTime, shopOpen, player);
     }
 
-    void SceneMain::onEntityDied(const engine::Event::EntityDied& event) {
+    void SceneMain::onEntityDied(const combat::EntityDied& event) {
         // the entity is removed by a RemoveEntity queued after this event,
         // so its components can still be read here
         auto& ecs = world->getECS();

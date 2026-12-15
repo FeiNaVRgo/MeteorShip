@@ -7,6 +7,7 @@
 #include <boost/signals2/connection.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "game/Combat/CombatEvents.h"
 #include "engine/ECS/System.h"
 #include "engine/Events/Event.h"
 #include "engine/Events/EventBus.h"
@@ -29,7 +30,7 @@ namespace ms::combat {
         static constexpr float ContactKnockback = 220.f;
         static void applyContactDamage(engine::World& world, engine::ecs::Entity player, engine::ecs::Entity enemy, float damage);
 
-        void handleHitDetected(const engine::Event::HitDetected& event);
+        void handleHitDetected(const combat::HitDetected& event);
 
     public:
         explicit HitResponseSystem(engine::EventBus& events);

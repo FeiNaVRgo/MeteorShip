@@ -29,6 +29,8 @@ namespace ms::engine::physics {
 
     private:
         Resolver resolve;
+        // runs the triangle tests of big batches on the GPU (it falls back to the CPU itself)
+        OpenCLCollisionDetector& detector;
 
         struct ShapeData {
             ecs::Entity entity;
@@ -72,7 +74,8 @@ namespace ms::engine::physics {
         void detectAndResolve();
 
     public:
-        explicit CollisionSystem(Resolver resolve) : resolve(std::move(resolve)) {}
+        CollisionSystem(Resolver resolve, OpenCLCollisionDetector& detector)
+            : resolve(std::move(resolve)), detector(detector) {}
 
         void update(float deltaTime) override;
     };

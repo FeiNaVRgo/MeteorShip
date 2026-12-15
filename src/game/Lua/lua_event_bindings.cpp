@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <unordered_set>
 
 #include <boost/signals2/connection.hpp>
 #include <sol/sol.hpp>
@@ -11,6 +12,8 @@
 #include "engine/Events/Event.h"
 #include "engine/Events/EventBus.h"
 #include "engine/Events/EventDispatcher.h"
+#include "engine/Core/Log.h"
+#include "game/Lua/GameEvents.h"
 #include "engine/Scripting/lua_reflection.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/LuaScripts.h"
@@ -32,21 +35,37 @@ namespace ms::lua {
             };
         }
 
-        // bus:on_<event_name>(callback) for every event type the bus carries
+        // bus:on_<event_name>(callback) for every event type Lua knows
         template<typename... Events>
         void bind_event_subscribers(sol::usertype<engine::EventBus>& bus, engine::core::TypeList<Events...>) {
             ((bus["on_" + engine::scripting::to_lua_snake_case(engine::core::typeIdentifier<Events>())] = make_event_subscriber<Events>()), ...);
         }
+
+        // what the world's queue carries: the engine's events and the game's
+        using QueuedEventTypes = engine::core::ConcatTypeLists<engine::EngineEventTypes, GameEventTypes>;
+        // everything game.event_handler can listen to: those and the window's
+        using LuaEventTypes = engine::core::ConcatTypeLists<engine::SfmlEventTypes, QueuedEventTypes>;
+
+        // Logs every event type C++ uses (EventRegistry) that Lua can't listen to, so a new
+        // event isn't left out of GameEventTypes without anyone noticing.
+        void warnAboutUnboundEvents() {
+            std::unordered_set<const engine::EventType*> bound;
+            LuaEventTypes::forEach([&]<typename T>() { bound.insert(&engine::eventType<T>()); });
+            for (const auto* type : engine::EventRegistry::instance().types()) {
+                if (!bound.contains(type)) {
+                    engine::log::warn("Event {} is used in C++ but Lua can't listen to it: add it to GameEventTypes "
+                                      "(game/Lua/GameEvents.h)", type->fullName);
+                }
+            }
+        }
     }
 
     void lua_event_bind(sol::state& lua) {
-        // every game event type as <Name>Event, and Event with kind() and one accessor per type
+        // every queued event type as <Name>Event, and Event with kind() and one accessor per type
         auto gameEvents = lua.create_named_table("events");
         auto eventType = lua.new_usertype<engine::Event>("Event", sol::no_constructor);
-        eventType["kind"] = [](const engine::Event& value) {
-            return value.visit([]<typename T>(const T&) { return engine::core::toSnakeCase(engine::core::typeIdentifier<T>()); });
-        };
-        engine::Event::Types::forEach([&]<typename T>() {
+        eventType["kind"] = [](const engine::Event& value) { return engine::core::toSnakeCase(value.type().name); };
+        QueuedEventTypes::forEach([&]<typename T>() {
             engine::scripting::bind_reflected_event<T>(lua, gameEvents);
             eventType[engine::core::toSnakeCase(engine::core::typeIdentifier<T>())] = [](const engine::Event& value) -> std::optional<T> {
                 if (const auto* event = value.getIf<T>()) return *event;
@@ -65,7 +84,7 @@ namespace ms::lua {
                 dispatcher.push(engine::Event(engine::Event::CollisionDetected{first, second, normal, penetration}));
             },
             "push_hit_detected", [](engine::EventDispatcher& dispatcher, engine::ecs::Entity first, engine::ecs::Entity second) {
-                dispatcher.push(engine::Event(engine::Event::HitDetected{first, second}));
+                dispatcher.push(engine::Event(combat::HitDetected{first, second}));
             });
         lua.new_usertype<boost::signals2::connection>("EventConnection", sol::no_constructor,
             "connected", &boost::signals2::connection::connected,
@@ -73,6 +92,7 @@ namespace ms::lua {
 
         // the Lua name stays EventHandling (game.event_handler) so existing scripts keep working
         auto eventBus = lua.new_usertype<engine::EventBus>("EventHandling", sol::no_constructor);
-        bind_event_subscribers(eventBus, engine::AllEventTypes{});
+        bind_event_subscribers(eventBus, LuaEventTypes{});
+        warnAboutUnboundEvents();
     }
 }

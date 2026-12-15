@@ -20,6 +20,7 @@
 namespace ms::saves {
     namespace savestate = engine::saves;
     using engine::spatial::EntityRecipe;
+    using world::RecipeKind;
 
     namespace {
         // life as the save writes it: none for "stays"
@@ -116,11 +117,11 @@ namespace ms::saves {
         if (const auto* body = ecs.tryGetComponent<engine::ecs::Body>(entity)) {
             const auto* health = ecs.tryGetComponent<combat::Health>(entity);
             if (body->kind.empty() || (health && health->dead)) return std::nullopt;
-            recipe.kind = EntityRecipe::Kind::Body;
+            recipe.kind = world::recipeKindName(RecipeKind::Body);
             recipe.id = body->kind;
             recipe.scale = body->scale;
             recipe.seed = body->seed;
-            if (health) recipe.health = health->current;
+            if (health) recipe.data = health->current;
             return recipe;
         }
 
@@ -133,25 +134,25 @@ namespace ms::saves {
             if (pickup->spell) item.spell = saveSpell(*pickup->spell);
             if (pickup->turret) item.turret = saveTurret(*pickup->turret);
             if ((item.spell && item.spell->id.empty()) || (item.turret && item.turret->id.empty())) return std::nullopt;
-            recipe.kind = EntityRecipe::Kind::Item;
+            recipe.kind = world::recipeKindName(RecipeKind::Item);
             recipe.velocity = pickup->velocity; // a thrown item glides out
             recipe.data = itemData(item);
             return recipe;
         }
         if (pickup->scrap > 0 && !pickup->interact) {
-            recipe.kind = EntityRecipe::Kind::Scrap;
-            recipe.value = pickup->scrap;
+            recipe.kind = world::recipeKindName(RecipeKind::Scrap);
+            recipe.data = pickup->scrap;
             return recipe;
         }
         return std::nullopt;
     }
 
-    std::string itemData(const ItemSave& item) { return boost::json::serialize(savestate::encode(item)); }
+    boost::json::value itemData(const ItemSave& item) { return savestate::encode(item); }
 
-    std::optional<ItemSave> readItemData(const std::string& data) {
+    std::optional<ItemSave> readItemData(const boost::json::value& data) {
         try {
             ItemSave item;
-            savestate::detail::from_json_into(boost::json::parse(data), item);
+            savestate::detail::from_json_into(data, item);
             return item;
         } catch (const std::exception& error) {
             engine::log::writeOnce<engine::log::Level::Warn>("saved item", "A saved item can't be read: {}", error.what());
@@ -159,36 +160,53 @@ namespace ms::saves {
         }
     }
 
-    EntitySave toSave(const EntityRecipe& recipe) {
-        EntitySave saved{.kind = static_cast<int>(recipe.kind),
+    std::optional<EntitySave> toSave(const EntityRecipe& recipe) {
+        // the file keeps a kind as its number (RecipeKind), and its data in the fields below
+        const auto kind = world::recipeKindOf(recipe.kind);
+        if (!kind) return std::nullopt;
+        EntitySave saved{.kind = static_cast<int>(*kind),
                          .id = recipe.id,
-                         .value = recipe.value,
+                         .value = 0,
                          .position = {recipe.position.x, recipe.position.y},
                          .rotation = recipe.rotation,
                          .velocity = {recipe.velocity.x, recipe.velocity.y},
-                         .health = recipe.health,
+                         .health = 0.f,
                          .spin = recipe.spin,
                          .scale = recipe.scale,
                          .seed = recipe.seed,
                          .life = lifeOf(recipe.life),
                          .item = {}};
-        if (recipe.kind == EntityRecipe::Kind::Item) saved.item = readItemData(recipe.data);
+        const bool number = recipe.data.is_number();
+        switch (*kind) {
+            case RecipeKind::Enemy:
+            case RecipeKind::Body: saved.health = number ? recipe.data.to_number<float>() : 0.f; break;
+            case RecipeKind::Scrap: saved.value = number ? recipe.data.to_number<int>() : 0; break;
+            case RecipeKind::Item: saved.item = readItemData(recipe.data); break;
+        }
         return saved;
     }
 
-    EntityRecipe fromSave(const EntitySave& saved) {
-        EntityRecipe recipe{.kind = static_cast<EntityRecipe::Kind>(saved.kind),
+    std::optional<EntityRecipe> fromSave(const EntitySave& saved) {
+        // a kind this build doesn't know (a newer save) is left out
+        if (saved.kind < 0 || saved.kind > static_cast<int>(RecipeKind::Item)) return std::nullopt;
+        const auto kind = static_cast<RecipeKind>(saved.kind);
+        EntityRecipe recipe{.kind = world::recipeKindName(kind),
                             .id = saved.id,
-                            .value = saved.value,
                             .position = {saved.position.x, saved.position.y},
                             .rotation = saved.rotation,
                             .velocity = {saved.velocity.x, saved.velocity.y},
-                            .health = saved.health,
                             .spin = saved.spin,
                             .scale = saved.scale,
                             .seed = saved.seed};
         if (saved.life) recipe.life = *saved.life;
-        if (saved.item) recipe.data = itemData(*saved.item);
+        switch (kind) {
+            case RecipeKind::Enemy:
+            case RecipeKind::Body: recipe.data = saved.health; break;
+            case RecipeKind::Scrap: recipe.data = saved.value; break;
+            case RecipeKind::Item:
+                if (saved.item) recipe.data = itemData(*saved.item);
+                break;
+        }
         return recipe;
     }
 
@@ -197,7 +215,9 @@ namespace ms::saves {
         chunks.reserve(records.size());
         for (const auto& record : records) {
             ChunkSaveData chunk{.x = record.coord.x, .y = record.coord.y, .generator = record.generator, .entities = {}};
-            for (const auto& recipe : record.recipes) chunk.entities.push_back(toSave(recipe));
+            for (const auto& recipe : record.recipes) {
+                if (auto saved = toSave(recipe)) chunk.entities.push_back(std::move(*saved));
+            }
             chunks.push_back(std::move(chunk));
         }
         return chunks;
@@ -209,9 +229,7 @@ namespace ms::saves {
         for (const auto& chunk : chunks) {
             engine::spatial::ChunkRecord record{.coord = {chunk.x, chunk.y}, .generator = chunk.generator, .recipes = {}};
             for (const auto& entity : chunk.entities) {
-                // a kind this build doesn't know (a newer save) is left out
-                if (entity.kind < 0 || entity.kind > static_cast<int>(EntityRecipe::Kind::Item)) continue;
-                record.recipes.push_back(fromSave(entity));
+                if (auto recipe = fromSave(entity)) record.recipes.push_back(std::move(*recipe));
             }
             records.push_back(std::move(record));
         }

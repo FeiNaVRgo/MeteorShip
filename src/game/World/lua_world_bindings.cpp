@@ -21,6 +21,7 @@
 #include "game/Game.h"
 #include "game/World/BodyRegistry.h"
 #include "game/World/Bodies.h"
+#include "game/World/Spawners.h"
 #include "game/Lua/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Physics/OpenCLCollisionDetector.h"
@@ -53,7 +54,7 @@ namespace ms::world {
         }
     }
 
-    void lua_world_bind(sol::state& lua) {
+    void lua_world_bind(sol::state& lua, Game& game) {
         // world.spatial: the chunks around the camera and their quadtrees (see CUSTOM_ENTITIES.md)
         lua.new_usertype<engine::spatial::SpatialIndex>("SpatialIndex", sol::no_constructor,
             "chunk_size", sol::property([](const engine::spatial::SpatialIndex& index) { return index.grid().size(); }),
@@ -201,20 +202,20 @@ namespace ms::world {
             // chunk:spawn_enemy(id, position) -> the chunk's new enemy, or nil (unknown id)
             "spawn_enemy", [adopted](const ChunkContext& chunk, const std::string& id, const sf::Vector2f& position) {
                 chunk.checkOpen("spawn_enemy");
-                return adopted(chunk, chunk.world->spawnEnemy(id, position));
+                return adopted(chunk, spawnEnemy(*chunk.world, id, position));
             },
             // chunk:spawn_scrap(value, position) -> scrap that stays until collected
             "spawn_scrap", [adopted](const ChunkContext& chunk, const int value, const sf::Vector2f& position) {
                 chunk.checkOpen("spawn_scrap");
                 if (value <= 0) throw std::runtime_error("chunk:spawn_scrap: the value must be above 0");
-                return adopted(chunk, chunk.world->spawnScrap(value, position, inventory::Pickup::Forever));
+                return adopted(chunk, spawnScrap(*chunk.world, value, position, inventory::Pickup::Forever));
             },
             // chunk:spawn_loot(table, position) -> what the loot table gave (a list), lying
             // until collected, rolled at the tier of the chunk's distance from the start
             "spawn_loot", [adopted](const ChunkContext& chunk, const std::string& table, const sf::Vector2f& position) {
                 chunk.checkOpen("spawn_loot");
                 std::vector<engine::ecs::Entity> kept;
-                for (const auto entity : chunk.world->spawnLoot(table, position, std::nullopt, inventory::Pickup::Forever)) {
+                for (const auto entity : spawnLoot(*chunk.world, table, position, std::nullopt, inventory::Pickup::Forever)) {
                     if (const auto made = adopted(chunk, entity)) kept.push_back(*made);
                 }
                 return sol::as_table(kept);
@@ -223,7 +224,7 @@ namespace ms::world {
             "spawn_body", [adopted](const ChunkContext& chunk, const std::string& kind, const sf::Vector2f& position,
                                     const sol::optional<sol::table> options) {
                 chunk.checkOpen("spawn_body");
-                return adopted(chunk, chunk.world->spawnBody(kind, position, placementOf(options, "chunk:spawn_body")));
+                return adopted(chunk, spawnBody(*chunk.world, kind, position, placementOf(options, "chunk:spawn_body")));
             });
 
         // what a structure's plan function gets (see CUSTOM_ENTITIES.md, Structures)
@@ -242,7 +243,7 @@ namespace ms::world {
                 const auto found = world::bodyKind(sol::state_view(state.lua_state()), kind);
                 if (!found) throw std::runtime_error("plan:body: no body kind '" + kind + "' (bodies.define makes one)");
                 const auto placement = placementOf(options, "plan:body");
-                plan.add({.kind = StructurePiece::Kind::Body, .id = kind, .position = position,
+                plan.add({.kind = recipeKindName(RecipeKind::Body), .id = kind, .position = position,
                           .rotation = placement.rotation, .velocity = placement.velocity, .spin = placement.spin,
                           .scale = placement.scale,
                           // what its make draws from, from the sector's stream like everything else here
@@ -253,13 +254,13 @@ namespace ms::world {
             // plan:enemy(id, position)
             "enemy", [](const StructurePlan& plan, const std::string& id, const sf::Vector2f& position) {
                 plan.checkOpen("enemy");
-                plan.add({.kind = StructurePiece::Kind::Enemy, .id = id, .position = position, .radius = 64.f});
+                plan.add({.kind = recipeKindName(RecipeKind::Enemy), .id = id, .position = position, .radius = 64.f});
             },
             // plan:scrap(value, position)
             "scrap", [](const StructurePlan& plan, const int value, const sf::Vector2f& position) {
                 plan.checkOpen("scrap");
                 if (value <= 0) throw std::runtime_error("plan:scrap: the value must be above 0");
-                plan.add({.kind = StructurePiece::Kind::Scrap, .value = value, .position = position, .radius = 16.f});
+                plan.add({.kind = recipeKindName(RecipeKind::Scrap), .position = position, .radius = 16.f, .data = value});
             });
 
         // body kinds: bodies.define and bodies.kinds (World/BodyRegistry.h), and what
@@ -283,7 +284,7 @@ namespace ms::world {
             }));
 
         lua.new_usertype<engine::World>("World", sol::no_constructor,
-            "game", sol::property(&engine::World::getGame),
+            "game", sol::readonly_property([&game](engine::World&) -> Game& { return game; }),
             "ecs", sol::property(&engine::World::getECS),
             "spatial", sol::property(sol::resolve<engine::spatial::SpatialIndex&()>(&engine::World::getSpatialIndex)),
             // the old name, so existing scripts keep working
@@ -291,7 +292,9 @@ namespace ms::world {
             "chunks", sol::readonly_property([](engine::World& world) { return ChunksView{&world}; }),
             "event_dispatcher", sol::property(&engine::World::getEventDispatcher),
             "main_window", sol::property(&engine::World::getMainWindow),
-            "collision_detector", sol::property(&engine::World::getCollisionDetector),
+            "collision_detector", sol::readonly_property([&game](engine::World&) -> engine::physics::OpenCLCollisionDetector& {
+                return game.getCollisionDetector();
+            }),
             // world:is_on_screen(position [, margin]): inside the camera's view, grown by
             // margin px on every side (negative shrinks it)
             // world:nearest_enemy(position [, on_screen_only = true]) -> the closest enemy, or nil
@@ -324,21 +327,21 @@ namespace ms::world {
             },
             // world:spawn_enemy(id, position) -> the new enemy, or nil (unknown id, or it failed)
             "spawn_enemy", [](engine::World& world, const std::string& id, const sf::Vector2f& position) {
-                const auto enemy = world.spawnEnemy(id, position);
+                const auto enemy = spawnEnemy(world, id, position);
                 return enemy == engine::ecs::NullEntity ? std::nullopt : std::optional(enemy);
             },
             // world:spawn_body(kind, position [, { scale, rotation, velocity, spin, seed }])
             // -> the body, or nil for an unknown kind (or when its make failed)
             "spawn_body", [](engine::World& world, const std::string& kind, const sf::Vector2f& position,
                              const sol::optional<sol::table> options) {
-                const auto body = world.spawnBody(kind, position, placementOf(options, "spawn_body"));
+                const auto body = spawnBody(world, kind, position, placementOf(options, "spawn_body"));
                 return body == engine::ecs::NullEntity ? std::nullopt : std::optional(body);
             },
             // world:spawn_scrap(value, position [, life]) -> scrap for the shop, gone after
             // life seconds (math.huge keeps it until it is collected)
             "spawn_scrap", [](engine::World& world, const int value, const sf::Vector2f& position, const sol::optional<float> life) {
                 if (value <= 0) throw std::runtime_error("spawn_scrap: the value must be above 0");
-                const auto scrap = world.spawnScrap(value, position, life.value_or(inventory::Pickup{}.lifeLeft));
+                const auto scrap = spawnScrap(world, value, position, life.value_or(inventory::Pickup{}.lifeLeft));
                 return scrap == engine::ecs::NullEntity ? std::nullopt : std::optional(scrap);
             },
             // world:spawn_loot(table, position [, { tier, life }]) -> what the loot table gave
@@ -352,7 +355,7 @@ namespace ms::world {
                     if (const sol::optional<int> chosen = (*options)["tier"]) tier = *chosen;
                     life = options->get_or("life", life);
                 }
-                return sol::as_table(world.spawnLoot(table, position, tier, life));
+                return sol::as_table(spawnLoot(world, table, position, tier, life));
             },
             "is_on_screen", [](engine::World& world, const sf::Vector2f& position, const sol::optional<float> margin) {
                 auto area = engine::core::visibleArea(world.getCamera());

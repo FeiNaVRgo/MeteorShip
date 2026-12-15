@@ -101,11 +101,11 @@ TEST(team_follows_player_and_enemy_components) {
     const auto enemy = world.createEntity();
     world.addComponent<enemies::Enemy>(enemy);
     const auto rock = world.createEntity();
-    CHECK(combat::teamOf(world, player) == engine::ecs::Team::Player);
-    CHECK(combat::teamOf(world, enemy) == engine::ecs::Team::Enemy);
-    CHECK(combat::teamOf(world, rock) == engine::ecs::Team::Neutral);
+    CHECK(combat::teamOf(world, player) == combat::Team::Player);
+    CHECK(combat::teamOf(world, enemy) == combat::Team::Enemy);
+    CHECK(combat::teamOf(world, rock) == combat::Team::Neutral);
     world.destroyEntity(enemy);
-    CHECK(combat::teamOf(world, enemy) == engine::ecs::Team::Neutral);
+    CHECK(combat::teamOf(world, enemy) == combat::Team::Neutral);
 }
 
 TEST(invulnerability_ignores_damage_until_it_runs_out) {

@@ -1,4 +1,5 @@
 #include "game/Run/WaveSpawner.h"
+#include "game/Run/RunEvents.h"
 
 #include <exception>
 
@@ -71,7 +72,7 @@ namespace ms::run {
             announcedWave = director.waveNumber();
             // its sound and look are in actions.json
             drawing::triggerAction(world, "wave_start", engine::ecs::NullEntity);
-            world.getEventDispatcher().push(engine::Event::WaveStarted{.wave = announcedWave});
+            world.getEventDispatcher().push(run::WaveStarted{.wave = announcedWave});
         }
         spawnRequested(ship);
     }

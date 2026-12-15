@@ -16,7 +16,9 @@ namespace ms::engine::behavior {
         std::shared_ptr<BT::Tree> tree;
     };
 
-    // Ticks every awake entity's behavior tree once, with deltaTime in its context.
+    // Ticks every awake entity's behavior tree once, with deltaTime in its context: the
+    // Context kept in its blackboard under ContextKey (the engine's BTContext, or the
+    // game's own; see BTContext.h).
     //
     // The trees are collected in the view and ticked after it: a tree's Lua nodes may
     // spawn enemies, whose trees move the pool, or remove trees, and neither may happen
@@ -24,7 +26,8 @@ namespace ms::engine::behavior {
     // it runs to the end of its tick even if its Lua removes or replaces it. Trees added
     // during the step first tick on the next one; a tree that an earlier one removed,
     // replaced or put to sleep this step doesn't tick.
-    inline void tickBehaviorTrees(ecs::ECS& ecs, const float deltaTime, std::vector<DueTree>& due) {
+    template<TreeContext Context = BTContext>
+    void tickBehaviorTrees(ecs::ECS& ecs, const float deltaTime, std::vector<DueTree>& due) {
         due.clear();
         ecs.view<BehaviorTree>(ecs::exclude<spatial::Dormant>).each(
             [&due](const ecs::Entity entity, const BehaviorTree& behaviorTree) {
@@ -35,9 +38,9 @@ namespace ms::engine::behavior {
             const auto* current = ecs.tryGetComponent<BehaviorTree>(entity);
             if (!current || current->BTTree != tree || ecs.hasComponent<spatial::Dormant>(entity)) continue;
             if (const auto blackboard = current->blackboard) {
-                auto context = blackboard->get<BTContext>("bt_context");
+                auto context = blackboard->get<Context>(ContextKey);
                 context.deltaTime = deltaTime;
-                blackboard->set("bt_context", context);
+                blackboard->set(ContextKey, context);
             }
             tree->tickOnce();
         }

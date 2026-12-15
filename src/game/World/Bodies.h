@@ -45,8 +45,9 @@ namespace ms::world {
     // with the random stream seeded from placement.seed (0 picks one), so the same seed
     // makes the same body. Its kind's effects become its own (ActionEffects), and "spawn"
     // runs on it. NullEntity, logged once, when the kind is unknown or make fails.
-    engine::ecs::Entity spawnBody(engine::World& world, engine::scripting::ScriptManager& scripts, const std::string& kind,
-                                  sf::Vector2f position, engine::ecs::Placement placement);
+    // (What the main scene's Spawners::body runs; others make bodies through world::spawnBody.)
+    engine::ecs::Entity makeBody(engine::World& world, engine::scripting::ScriptManager& scripts, const std::string& kind,
+                                 sf::Vector2f position, engine::ecs::Placement placement);
 
     // Runs the kind's on_death for a body whose health ran out (nothing for anything else).
     void bodyDied(engine::World& world, engine::scripting::ScriptManager& scripts, engine::ecs::Entity entity,

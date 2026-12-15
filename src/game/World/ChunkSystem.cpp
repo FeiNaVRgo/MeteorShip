@@ -13,11 +13,19 @@
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
+#include "game/World/Spawners.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Core/Log.h"
 #include "engine/Core/Math.h"
+#include "engine/Core/Reflection.h"
 
 namespace ms::world {
+    std::string recipeKindName(const RecipeKind kind) { return engine::core::enumName(kind); }
+
+    std::optional<RecipeKind> recipeKindOf(const std::string_view name) {
+        return engine::core::enumFromName<RecipeKind>(name);
+    }
+
     void ChunkContext::checkOpen(const char* what) const {
         if (!open) {
             throw std::runtime_error(std::string("chunk:") + what +
@@ -117,20 +125,29 @@ namespace ms::world {
         auto& world = getWorld();
         auto& ecs = world.getECS();
         engine::ecs::Entity entity = engine::ecs::NullEntity;
-        switch (piece.kind) {
-            case engine::spatial::StructurePiece::Kind::Body:
-                entity = world.spawnBody(piece.id, piece.position,
-                                         {.scale = piece.scale, .rotation = piece.rotation,
-                                          .velocity = piece.velocity, .spin = piece.spin, .seed = piece.seed});
+        const auto kind = recipeKindOf(piece.kind);
+        if (!kind) {
+            engine::log::writeOnce<engine::log::Level::Warn>("structure piece " + piece.kind,
+                                                             "A structure has a piece of unknown kind '{}'; it is left out",
+                                                             piece.kind);
+            return;
+        }
+        switch (*kind) {
+            case RecipeKind::Body:
+                entity = spawnBody(world, piece.id, piece.position,
+                                   {.scale = piece.scale, .rotation = piece.rotation,
+                                    .velocity = piece.velocity, .spin = piece.spin, .seed = piece.seed});
                 break;
-            case engine::spatial::StructurePiece::Kind::Enemy: entity = world.spawnEnemy(piece.id, piece.position); break;
-            case engine::spatial::StructurePiece::Kind::Scrap:
-                entity = world.spawnScrap(piece.value, piece.position, inventory::Pickup::Forever);
+            case RecipeKind::Enemy: entity = spawnEnemy(world, piece.id, piece.position); break;
+            case RecipeKind::Scrap:
+                entity = spawnScrap(world, piece.data.is_number() ? piece.data.to_number<int>() : 0, piece.position,
+                                    inventory::Pickup::Forever);
                 // exactly where the plan put it
                 if (auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity)) {
                     transform->setPosition(piece.position);
                 }
                 break;
+            case RecipeKind::Item: break; // plans don't lay out items
         }
         if (ecs.isEntityAlive(entity)) (void)world.getChunks().adopt(ecs, entity);
     }
@@ -145,24 +162,24 @@ namespace ms::world {
         }
         if (const auto* body = ecs.tryGetComponent<engine::ecs::Body>(entity)) {
             if (body->kind.empty() || body->keepWhole) return std::nullopt;
-            recipe.kind = engine::spatial::EntityRecipe::Kind::Body;
+            recipe.kind = recipeKindName(RecipeKind::Body);
             recipe.id = body->kind;
             recipe.scale = body->scale;
             recipe.seed = body->seed;
             if (const auto* health = ecs.tryGetComponent<combat::Health>(entity)) {
                 if (health->dead) return std::nullopt;
-                recipe.health = health->current;
+                recipe.data = health->current;
             }
             return recipe;
         }
 
         if (const auto* enemy = ecs.tryGetComponent<enemies::Enemy>(entity)) {
             if (enemy->definitionId.empty()) return std::nullopt;
-            recipe.kind = engine::spatial::EntityRecipe::Kind::Enemy;
+            recipe.kind = recipeKindName(RecipeKind::Enemy);
             recipe.id = enemy->definitionId;
             const auto* health = ecs.tryGetComponent<combat::Health>(entity);
             if (!health || health->dead) return std::nullopt;
-            recipe.health = health->current;
+            recipe.data = health->current;
             return recipe;
         }
         // scrap that lies until collected, as chunk:spawn_scrap makes it; not a dropped
@@ -170,8 +187,8 @@ namespace ms::world {
         if (const auto* pickup = ecs.tryGetComponent<inventory::Pickup>(entity);
             pickup && pickup->scrap > 0 && !pickup->holdsItem() && !pickup->onCollect && !pickup->interact &&
             !pickup->taken && pickup->lifeLeft == inventory::Pickup::Forever) {
-            recipe.kind = engine::spatial::EntityRecipe::Kind::Scrap;
-            recipe.value = pickup->scrap;
+            recipe.kind = recipeKindName(RecipeKind::Scrap);
+            recipe.data = pickup->scrap;
             return recipe;
         }
         return std::nullopt;
@@ -185,18 +202,21 @@ namespace ms::world {
         const engine::core::ScopedRandomStream stream(engine::core::random(),
                                                  world.getChunks().seedOf(coord) + 0x9e3779b97f4a7c15ULL * (index + 1));
         engine::ecs::Entity entity = engine::ecs::NullEntity;
-        switch (recipe.kind) {
-            case engine::spatial::EntityRecipe::Kind::Enemy: entity = world.spawnEnemy(recipe.id, recipe.position); break;
-            case engine::spatial::EntityRecipe::Kind::Scrap:
+        const auto kind = recipeKindOf(recipe.kind);
+        if (!kind) return engine::ecs::NullEntity; // a kind this build doesn't know
+        switch (*kind) {
+            case RecipeKind::Enemy: entity = spawnEnemy(world, recipe.id, recipe.position); break;
+            case RecipeKind::Scrap:
                 // lying until collected, or (a saved run's) what it had left
-                entity = world.spawnScrap(recipe.value, recipe.position, recipe.life);
+                entity = spawnScrap(world, recipe.data.is_number() ? recipe.data.to_number<int>() : 0, recipe.position,
+                                    recipe.life);
                 break;
-            case engine::spatial::EntityRecipe::Kind::Body:
-                entity = world.spawnBody(recipe.id, recipe.position,
-                                         {.scale = recipe.scale, .rotation = recipe.rotation,
-                                          .velocity = recipe.velocity, .spin = recipe.spin, .seed = recipe.seed});
+            case RecipeKind::Body:
+                entity = spawnBody(world, recipe.id, recipe.position,
+                                   {.scale = recipe.scale, .rotation = recipe.rotation,
+                                    .velocity = recipe.velocity, .spin = recipe.spin, .seed = recipe.seed});
                 break;
-            case engine::spatial::EntityRecipe::Kind::Item:
+            case RecipeKind::Item:
                 if (makeItem) entity = makeItem(recipe);
                 break;
         }
@@ -209,9 +229,9 @@ namespace ms::world {
             body->velocity = recipe.velocity;
             body->spin = recipe.spin;
         }
-        if (recipe.kind == engine::spatial::EntityRecipe::Kind::Enemy || recipe.kind == engine::spatial::EntityRecipe::Kind::Body) {
+        if ((*kind == RecipeKind::Enemy || *kind == RecipeKind::Body) && recipe.data.is_number()) {
             if (auto* health = ecs.tryGetComponent<combat::Health>(entity)) {
-                health->current = std::clamp(recipe.health, 0.f, health->max);
+                health->current = std::clamp(recipe.data.to_number<float>(), 0.f, health->max);
             }
         }
         return entity;

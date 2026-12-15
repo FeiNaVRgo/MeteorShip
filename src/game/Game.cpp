@@ -46,7 +46,7 @@ namespace ms {
         }
 
         // the window size from the settings, kept between 640x360 and the desktop size
-        sf::Vector2u windowSize(const engine::saves::SettingsData::Window& window) {
+        sf::Vector2u windowSize(const saves::SettingsData::Window& window) {
             const auto desktop = sf::VideoMode::getDesktopMode().size;
             const auto clampSide = [](const int wanted, const unsigned minimum, const unsigned maximum) {
                 return std::clamp(static_cast<unsigned>(std::max(wanted, 0)), minimum, std::max(minimum, maximum));
@@ -56,11 +56,11 @@ namespace ms {
 
         // "fullscreen": true in settings.json opens the window fullscreen at the desktop's
         // resolution; width and height are then ignored (L6)
-        sf::VideoMode windowMode(const engine::saves::SettingsData::Window& window) {
+        sf::VideoMode windowMode(const saves::SettingsData::Window& window) {
             return window.fullscreen ? sf::VideoMode::getDesktopMode() : sf::VideoMode(windowSize(window));
         }
 
-        sf::State windowState(const engine::saves::SettingsData::Window& window) {
+        sf::State windowState(const saves::SettingsData::Window& window) {
             return window.fullscreen ? sf::State::Fullscreen : sf::State::Windowed;
         }
 
@@ -128,6 +128,15 @@ namespace ms {
         sceneManager.shutdown();
         worldBox.getWorlds().clear();
         engine::log::info("MeteorShip shut down");
+    }
+
+    void Game::provideServices(engine::World& world) {
+        auto& services = world.getServices();
+        services.provide(assetManager);
+        services.provide(audio);
+        services.provide(scripts);
+        // the pointer itself, so every world sees the table F5 loads in its place
+        services.provide(actions);
     }
 
     void Game::subscribeToWindowEvents() {

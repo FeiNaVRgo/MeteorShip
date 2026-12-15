@@ -29,7 +29,7 @@ namespace ms::lua {
         lua_component_bind(lua);
         lua_ecs_bind(lua, game);
         lua_event_bind(lua);
-        world::lua_world_bind(lua);
+        world::lua_world_bind(lua, game);
         pilots::lua_pilot_bind(lua);   // pilots.define and what a pilot's functions get
         saves::lua_save_bind(lua);    // unlocks.rule and SaveFile
 

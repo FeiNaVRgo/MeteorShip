@@ -4,18 +4,13 @@
 #include "engine/ECS/World.h"
 
 namespace ms::engine {
-    World::World(Game& game, sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline,
-                 physics::OpenCLCollisionDetector& collisionDetector)
-        : game(game),
-          mainWindow(mainWindow),
+    World::World(sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline)
+        : mainWindow(mainWindow),
           renderPipeline(renderPipeline),
-          collisionDetector(collisionDetector),
           camera(mainWindow.getDefaultView()) {
         // the chunks under the window, until SpatialIndexSystem first picks them by the camera
         spatialIndex.activate(sf::FloatRect({0.f, 0.f}, sf::Vector2f(mainWindow.getSize())));
     }
-
-    Game& World::getGame() const { return game; }
 
     void World::clear() {
         ecs.clear();
@@ -46,6 +41,4 @@ namespace ms::engine {
     sf::RenderWindow& World::getMainWindow() const { return mainWindow; }
 
     graphics::RenderPipeline& World::getRenderPipeline() const { return renderPipeline; }
-
-    physics::OpenCLCollisionDetector& World::getCollisionDetector() const { return collisionDetector; }
 }

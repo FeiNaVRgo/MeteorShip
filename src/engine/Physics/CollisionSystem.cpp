@@ -60,7 +60,6 @@ namespace ms::engine::physics {
 
     void CollisionSystem::detectAndResolve() {
         auto& world = getWorld();
-        auto& detector = world.getCollisionDetector();
         auto& entityManager = world.getECS();
         const auto& index = world.getSpatialIndex();
 

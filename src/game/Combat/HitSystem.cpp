@@ -1,4 +1,5 @@
 #include "game/Combat/HitSystem.h"
+#include "game/Combat/CombatEvents.h"
 
 #include <algorithm>
 
@@ -39,7 +40,7 @@ namespace ms::combat {
             if (hitboxesOverlap(ecs.getComponent<engine::physics::Hitbox>(first), ecs.getComponent<engine::ecs::Transform>(first),
                                 ecs.getComponent<engine::physics::Hitbox>(second),
                                 ecs.getComponent<engine::ecs::Transform>(second))) {
-                world.getEventDispatcher().push(engine::Event::HitDetected{.first = first, .second = second});
+                world.getEventDispatcher().push(combat::HitDetected{.first = first, .second = second});
             }
         }
     }

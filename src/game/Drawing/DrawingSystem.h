@@ -33,7 +33,6 @@
 #include "engine/Graphics/RenderPipeline.h"
 #include "engine/Graphics/SpriteBatch.h"
 #include "engine/Assets/AssetManager.h"
-#include "game/Game.h"
 #include "game/Drawing/GravityLensDrawing.h"
 #include "game/Combat/Queries.h"
 
@@ -362,7 +361,7 @@ namespace ms::drawing {
         void render() override {
             auto& world = getWorld();
             auto& pipeline = world.getRenderPipeline();
-            const auto& assets = world.getGame().getAssetManager();
+            const auto& assets = world.service<engine::assets::AssetManager>();
             pieces = 0;
             singleDraws = 0;
             shaded.clear();

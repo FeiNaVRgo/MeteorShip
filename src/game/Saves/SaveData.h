@@ -92,7 +92,7 @@ namespace ms::saves {
 
     // an EntityRecipe (engine/Spatial/ChunkMap.h)
     struct EntitySave {
-        int kind = 0;          // EntityRecipe::Kind
+        int kind = 0;          // world::RecipeKind (game/World/ChunkSystem.h)
         std::string id;
         int value = 0;
         Vec2 position;

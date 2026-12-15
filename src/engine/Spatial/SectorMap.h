@@ -8,25 +8,26 @@
 #include <unordered_map>
 #include <vector>
 
+#include <boost/json/value.hpp>
 #include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/Spatial/ChunkGrid.h"
 
 namespace ms::engine::spatial {
-    // One thing a structure is made of, where its plan put it (Lua: plan:body...).
+    // One thing a structure is made of, where its plan put it (Lua: plan:body...). Like an
+    // EntityRecipe, its kind and data are the game's: the sector map only places it.
     struct StructurePiece {
-        enum class Kind : std::uint8_t { Body, Enemy, Scrap };
-        Kind kind = Kind::Body;
-        std::string id;         // Body: its kind; Enemy: its definition
-        int value = 0;          // Scrap: what it is worth
+        std::string kind;       // which of the game's ways to make it ("body", "enemy"...)
+        std::string id;         // which one of its kind: a body kind, a definition...
         sf::Vector2f position;
         float rotation = 0.f;   // degrees
         sf::Vector2f velocity;  // px/s
         float spin = 0.f;       // degrees per second
-        float scale = 1.f;      // Body
-        std::uint64_t seed = 0; // Body: what its kind makes it from
+        float scale = 1.f;
+        std::uint64_t seed = 0; // what its kind makes it from
         float radius = 0.f;     // how far it reaches from its position, for the footprint
+        boost::json::value data; // anything else its kind needs (what scrap is worth...)
     };
 
     // Something a sector holds: the pieces its plan laid out around a centre.
