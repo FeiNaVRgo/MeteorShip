@@ -23,18 +23,29 @@ namespace ms::engine {
         class RenderPipeline;
     }
 
+    // How a world's space is cut up and streamed. The defaults suit open space flown
+    // through at speed (MeteorShip); a game of small rooms wants smaller chunks.
+    struct WorldConfig {
+        float chunkSize = spatial::SpatialIndex::DefaultChunkSize; // px, a chunk's side
+        spatial::QuadtreeLimits quadtree;   // when an active chunk's quadtree splits a node
+        spatial::ChunkMapConfig chunks;     // rings, chunks filled per step, group size
+        int sectorSide = spatial::SectorMap::DefaultSectorSide;         // chunks across a sector
+        int structureReach = spatial::SectorMap::DefaultStructureReach; // chunks a structure reaches
+    };
+
     class World {
+        WorldConfig config;
         sf::RenderWindow& mainWindow;
         graphics::RenderPipeline& renderPipeline;
         // what the game hands its systems and scripts by type (see Core/Services.h): its
         // assets, audio and Lua state, its own spawners and tables. Kept by clear().
         core::Services services;
         ecs::ECS ecs;
-        spatial::SpatialIndex spatialIndex;
+        spatial::SpatialIndex spatialIndex{config.chunkSize, config.quadtree};
         // which chunks are loaded and what lives in them; same grid as the spatial index
-        spatial::ChunkMap chunks{spatialIndex.grid()};
+        spatial::ChunkMap chunks{spatialIndex.grid(), config.chunks};
         // the structures placed above the chunks (asteroid fields...); same grid
-        spatial::SectorMap sectors{spatialIndex.grid()};
+        spatial::SectorMap sectors{spatialIndex.grid(), config.sectorSide, config.structureReach};
         EventDispatcher eventDispatcher;
         // what the player sees; the active chunks of the spatial index are the ones around it
         sf::View camera;
@@ -43,7 +54,9 @@ namespace ms::engine {
         // draw collision outlines, the chunks and their quadtrees; toggled with F1 in the main scene
         bool debugDraw = false;
 
-        World(sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline);
+        World(sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline, const WorldConfig& config = {});
+
+        [[nodiscard]] const WorldConfig& getConfig() const { return config; }
 
         core::Services& getServices() { return services; }
         [[nodiscard]] const core::Services& getServices() const { return services; }

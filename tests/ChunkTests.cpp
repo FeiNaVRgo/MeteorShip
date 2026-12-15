@@ -434,7 +434,7 @@ TEST(chunk_groups_must_be_small_and_apart) {
     CHECK(!chunks.groupOf({7, 1}));
     CHECK(!chunks.addGroup({{6, 1}, {7, 2}}));  // overlaps the first
     CHECK(!chunks.addGroup({}));                 // empty
-    const int side = engine::spatial::ChunkMap::MaxGroupSide;
+    const int side = chunks.getMaxGroupSide();
     CHECK(!chunks.addGroup({{20, 0}, {20 + side, 0}})); // too wide
     CHECK(chunks.addGroup({{20, 0}, {20 + side - 1, 0}}));
     CHECK(chunks.groupCount() == 2);
@@ -581,4 +581,12 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     CHECK(back.size() == 1 && other.getComponent<Kind>(back[0]).value == 3);
     again.update(other, viewAt(-20, 0), std::ref(fresh), 100);
     CHECK(fresh.filled.size() == filledAround);
+}
+
+TEST(a_chunk_map_takes_its_group_size) {
+    engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size), {.maxGroupSide = 2}};
+    chunks.reset(1, {0, 0});
+    CHECK(chunks.getMaxGroupSide() == 2);
+    CHECK(!chunks.addGroup({{0, 0}, {2, 0}}));
+    CHECK(chunks.addGroup({{0, 0}, {1, 1}}));
 }

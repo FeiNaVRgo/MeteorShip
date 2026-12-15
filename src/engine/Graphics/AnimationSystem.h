@@ -1,13 +1,10 @@
 #ifndef METEORSHIP_ANIMATIONSYSTEM_H
 #define METEORSHIP_ANIMATIONSYSTEM_H
 
-#include <algorithm>
-
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/Graphics/Drawable.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
-#include "engine/Core/Math.h"
 
 namespace ms::engine::graphics {
     // Steps every animated sprite by simulation time, so animations run at the same
@@ -21,8 +18,6 @@ namespace ms::engine::graphics {
             auto& world = getWorld();
             world.getECS().view<Drawable>(ecs::exclude<spatial::Dormant>).each(
                 [&world, deltaTime](const ecs::Entity entity, Drawable& drawable) {
-                    core::countDown(drawable.tintFor, deltaTime);
-                    core::countDown(drawable.blinkFor, deltaTime);
                     if (!drawable.sprite) return;
                     auto& sprite = *drawable.sprite;
                     const bool wasFinished = sprite.finished;

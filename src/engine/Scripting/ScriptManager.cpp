@@ -150,9 +150,9 @@ namespace ms::engine::scripting {
         if (const auto found = modules.find(name); found != modules.end()) return found->second;
         if (modulesLoading.contains(name)) throw std::runtime_error("require: '" + name + "' requires itself");
 
-        std::string relative = "scripts/lua/" + name;
-        std::ranges::replace(relative, '.', '/');
-        relative += ".lua";
+        std::string file = name;
+        std::ranges::replace(file, '.', '/');
+        std::string relative = moduleFolder.empty() ? file + ".lua" : moduleFolder + "/" + file + ".lua";
 
         modulesLoading.insert(name);
         struct Unmark {

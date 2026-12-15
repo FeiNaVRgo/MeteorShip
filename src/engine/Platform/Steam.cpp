@@ -67,8 +67,9 @@ namespace ms::engine::platform {
             return openLibrary(LibraryName);
         }
 
-        bool disabledByEnvironment() {
-            const char* value = std::getenv("METEORSHIP_NO_STEAM");
+        bool disabledByEnvironment(const Steam::Options& options) {
+            if (options.offVariable.empty()) return false;
+            const char* value = std::getenv(options.offVariable.c_str());
             return value && *value && std::strcmp(value, "0") != 0;
         }
     }
@@ -127,7 +128,7 @@ namespace ms::engine::platform {
     };
 
     bool Steam::restartThroughSteam(const Options& options) {
-        if (!options.enabled || options.appId == 0 || disabledByEnvironment()) return false;
+        if (!options.enabled || options.appId == 0 || disabledByEnvironment(options)) return false;
         void* library = loadLibrary(options.folder);
         if (!library) return false;
         bool restart = false;
@@ -144,7 +145,7 @@ namespace ms::engine::platform {
 
     bool Steam::start(const Options& options) {
         shutdown();
-        if (!options.enabled || disabledByEnvironment()) {
+        if (!options.enabled || disabledByEnvironment(options)) {
             statusText = "off";
             engine::log::info("Steam: off");
             return false;

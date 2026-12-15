@@ -1,11 +1,13 @@
 #ifndef METEORSHIP_ASSETMANAGER_H
 #define METEORSHIP_ASSETMANAGER_H
 
-// Textures, sprite sheets and shaders under assets/. A sprite sheet is a .png with a
-// .json array next to it that names its animations (name, width, height,
-// number_of_sprites, and optionally texture, order_of_sprites, frame_duration, loop).
-// Every .png under assets/UI is loaded as a texture by its file name. Shaders live under
-// assets/shaders: name.frag (and optionally name.vert / name.geom) become one program "name".
+// Textures, sprite sheets and shaders under the game's asset folders (Folders; by default
+// assets/, assets/UI and assets/shaders). A sprite sheet is a .png with a .json array next
+// to it that names its animations (name, width, height, number_of_sprites, and optionally
+// texture, order_of_sprites, frame_duration, loop). Every .png in the UI folder is loaded
+// as a texture by its file name. In the shader folder name.frag (and optionally name.vert /
+// name.geom) become one program "name". The engine's own shaders (the render pipeline's,
+// engine/Assets/EngineFiles.h) are loaded first; a game file of the same name replaces one.
 // Each sprite sheet gets a normal map for lighting: <sheet>_n.png next to it, the file a
 // sprite's "normal_map" names, or else one made from the sprite's shape ("normal_map":
 // false turns it off). Each sprite texture and normal map also gets a RotSprite copy,
@@ -15,6 +17,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <unordered_map>
@@ -36,14 +39,33 @@ namespace ms::engine::files::json {
 
 namespace ms::engine::assets {
     class AssetManager {
+    public:
+        // where the game keeps its assets, under its data folder (engine/Files/DataPath.h)
+        struct Folders {
+            std::string assets = "assets";          // every sprite sheet under it
+            std::string uiTextures = "assets/UI";   // every .png, as a texture by its file name
+            std::string shaders = "assets/shaders"; // shader programs, also replacing the engine's
+        };
+
+    private:
+        // one shader program's stages as text; empty for a stage it hasn't
+        struct ShaderSources {
+            std::string vertex, geometry, fragment;
+        };
+
+        Folders folders;
         void loadFile(const std::filesystem::path& path);
         void loadSpriteSheet(const std::filesystem::path& path);
+        // the engine's own programs (EngineFiles.h), then the game's folder
+        void loadEngineShaders();
         void loadShaders(const std::filesystem::path& folder);
-        // false (and logged) when it doesn't compile; a reload keeps the old program then
-        bool loadShader(const std::string& name, const std::filesystem::path& vertex,
-                        const std::filesystem::path& geometry, const std::filesystem::path& fragment);
+        // False (and logged) when it doesn't compile; a reload keeps the old program then.
+        // `replace`: a program of that name already loaded is replaced in place.
+        bool loadShader(const std::string& name, const ShaderSources& sources, bool replace);
         void loadUiTextures(const std::filesystem::path& folder);
         bool reloadingShaders = false;
+        // the programs that came from the engine, which a game file may replace
+        std::unordered_set<std::string, core::StringHash, std::equal_to<>> engineShaders;
         // each loaded shader's uniforms (see Graphics/ShaderUniforms.h), kept at the same
         // address (refreshed in place) across reloads
         std::unordered_map<const sf::Shader*, graphics::UniformTable> shaderUniforms;
@@ -61,6 +83,11 @@ namespace ms::engine::assets {
         void makeFine(const sf::Texture& texture, const sf::Image& image, const sf::Texture* normals);
 
     public:
+        AssetManager() = default;
+        explicit AssetManager(Folders folders) : folders(std::move(folders)) {}
+
+        [[nodiscard]] const Folders& getFolders() const { return folders; }
+
         core::StringMap<sf::Shader> shaderMap;
         core::StringMap<sf::Texture> textureMap; // sprite sheets and UI images
         core::StringMap<sf::Texture> normalMapMap; // by sheet name
@@ -69,10 +96,11 @@ namespace ms::engine::assets {
         // number of asset files that failed to load in the last loadAssets()
         std::size_t failedFiles = 0;
 
-        // loads everything under assets/; a bad file is logged and skipped
+        // loads everything under the asset folders and the engine's shaders; a bad file is
+        // logged and skipped
         void loadAssets();
-        // Recompiles every shader under assets/shaders (F5). A shader that now fails
-        // keeps its old version; pointers from findShader stay valid.
+        // Recompiles every shader, the engine's and the shader folder's (F5). A shader that
+        // now fails keeps its old version; pointers from findShader stay valid.
         void reloadShaders();
 
         // Makes the one-frame sprite `name` from an image drawn in memory (it is its own

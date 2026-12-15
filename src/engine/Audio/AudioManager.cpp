@@ -47,7 +47,7 @@ namespace ms::engine::audio {
                 break;
             }
         }
-        if (!voice && voices.size() < MaxVoices) {
+        if (!voice && voices.size() < maxVoices) {
             voice = &voices.emplace_back(buffer->second);
         }
         if (!voice) {

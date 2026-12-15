@@ -12,23 +12,23 @@ namespace ms::engine::spatial {
     }
 
     SectorCoord SectorMap::sectorOf(const ChunkCoord chunk) const {
-        return {floorDiv(chunk.x, SectorSide), floorDiv(chunk.y, SectorSide)};
+        return {floorDiv(chunk.x, sectorSide), floorDiv(chunk.y, sectorSide)};
     }
 
     ChunkRange SectorMap::chunksOf(const SectorCoord sector) const {
-        const ChunkCoord min{sector.x * SectorSide, sector.y * SectorSide};
-        return {min, {min.x + SectorSide - 1, min.y + SectorSide - 1}};
+        const ChunkCoord min{sector.x * sectorSide, sector.y * sectorSide};
+        return {min, {min.x + sectorSide - 1, min.y + sectorSide - 1}};
     }
 
     ChunkRange SectorMap::reachOf(const sf::Vector2f center) const {
         const auto chunk = grid.coordOf(center);
-        const ChunkRange around{{chunk.x - StructureReach, chunk.y - StructureReach},
-                                {chunk.x + StructureReach, chunk.y + StructureReach}};
+        const ChunkRange around{{chunk.x - structureReach, chunk.y - structureReach},
+                                {chunk.x + structureReach, chunk.y + structureReach}};
         return around.overlap(chunksOf(sectorOf(chunk)));
     }
 
     sf::FloatRect SectorMap::centerAreaOf(const SectorCoord sector) const {
-        return grid.boundsOf(chunksOf(sector).grown(-StructureReach));
+        return grid.boundsOf(chunksOf(sector).grown(-structureReach));
     }
 
     void SectorMap::settle(Structure& structure, const ChunkGrid& grid, const ChunkRange& reach) {

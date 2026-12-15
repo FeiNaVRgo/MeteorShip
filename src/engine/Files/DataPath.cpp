@@ -1,5 +1,7 @@
 #include "engine/Files/DataPath.h"
 
+#include <algorithm>
+
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -39,10 +41,12 @@ namespace ms::engine::files {
     namespace {
         std::filesystem::path root;
 
-        bool looksLikeDataFolder(const std::filesystem::path& folder) {
+        bool looksLikeDataFolder(const std::filesystem::path& folder, const std::vector<std::string>& markers) {
+            if (folder.empty()) return false;
             std::error_code error;
-            return !folder.empty() && std::filesystem::is_directory(folder / "assets", error) &&
-                   std::filesystem::is_directory(folder / "scripts", error);
+            return std::ranges::all_of(markers, [&](const std::string& marker) {
+                return std::filesystem::is_directory(folder / marker, error);
+            });
         }
 
         std::string_view withoutDotSlash(std::string_view relative) {
@@ -51,14 +55,14 @@ namespace ms::engine::files {
         }
     }
 
-    void initDataRoot() {
+    void initDataRoot(const std::vector<std::string>& markers) {
 #ifdef METEORSHIP_DATA_DIR
-        if (const std::filesystem::path source(METEORSHIP_DATA_DIR); looksLikeDataFolder(source)) {
+        if (const std::filesystem::path source(METEORSHIP_DATA_DIR); looksLikeDataFolder(source, markers)) {
             root = source;
             return;
         }
 #endif
-        if (const auto exe = executableFolder(); looksLikeDataFolder(exe)) {
+        if (const auto exe = executableFolder(); looksLikeDataFolder(exe, markers)) {
             root = exe;
             return;
         }

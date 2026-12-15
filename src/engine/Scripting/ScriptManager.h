@@ -45,8 +45,9 @@ namespace ms::engine::scripting {
         RunResult runFile(const std::string& relativePath, const std::string& what);
         // runs the script's file and swaps the new environment in on success
         void runScript(LoadedScript& script);
-        // require("name"): scripts/lua/name.lua (dots become folders), run once
+        // require("name"): <moduleFolder>/name.lua (dots become folders), run once
         sol::object requireModule(const std::string& name);
+        std::string moduleFolder = "scripts/lua";
 
     public:
         ScriptManager();
@@ -54,6 +55,11 @@ namespace ms::engine::scripting {
         ScriptManager& operator=(const ScriptManager&) = delete;
 
         [[nodiscard]] sol::state& state() { return lua; }
+
+        // the folder under the data folder that require("a.b") reads a/b.lua from
+        // ("scripts/lua" unless set)
+        void setModuleFolder(std::string folder) { moduleFolder = std::move(folder); }
+        [[nodiscard]] const std::string& getModuleFolder() const { return moduleFolder; }
 
         // Runs a script (a path relative to the data folder) into its own environment,
         // once. Later calls return the same script without touching the disk.

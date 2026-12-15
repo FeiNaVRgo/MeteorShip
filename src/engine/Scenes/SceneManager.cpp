@@ -1,35 +1,35 @@
-//
-// Created by iformat on 10/15/26.
-//
+#include "engine/Scenes/SceneManager.h"
 
-#include "game/Scenes/SceneManager.h"
-
+#include <algorithm>
 #include <stdexcept>
 
-namespace ms::scenes {
-    SceneManager::SceneManager(std::vector<std::shared_ptr<engine::World>>& worlds)
-    : currentScene(nullptr),
-      worlds(worlds) {}
-
+namespace ms::engine::scenes {
     SceneManager::~SceneManager() = default;
 
-    void SceneManager::updateCurrentScene(float elapsedTime) const {
+    void SceneManager::updateCurrentScene(const float elapsedTime) const {
         if (currentScene != nullptr) currentScene->update(elapsedTime);
     }
 
-    void SceneManager::changeScene(std::string const& name) {
+    void SceneManager::changeScene(const std::string& name) {
+        const auto found = scenes.find(name);
+        if (found == scenes.end()) throw std::out_of_range("no scene named '" + name + "'");
         if (currentScene != nullptr) currentScene->destroy();
-        currentScene = scenes.at(name).get();
+        currentScene = found->second.get();
         currentScene->init();
     }
-
 
     void SceneManager::shutdown() {
         if (currentScene != nullptr) currentScene->destroy();
         currentScene = nullptr;
     }
 
-    void SceneManager::addScene(std::unique_ptr<SceneBase> scene) {
+    void SceneManager::clear() {
+        shutdown();
+        for (const auto& [name, scene] : scenes) std::erase(worlds, scene->getWorld());
+        scenes.clear();
+    }
+
+    void SceneManager::addScene(std::unique_ptr<Scene> scene) {
         if (!scene) throw std::invalid_argument("Cannot register a null scene.");
         const auto name = scene->getName();
         const auto [iterator, inserted] = scenes.try_emplace(name, std::move(scene));
@@ -38,5 +38,4 @@ namespace ms::scenes {
         }
         worlds.push_back(iterator->second->getWorld());
     }
-
 }

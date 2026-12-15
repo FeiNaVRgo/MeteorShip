@@ -170,14 +170,15 @@ namespace ms::engine::graphics {
 
         // Runs a full-screen shader after the composite until it finishes (or for good
         // when its duration is 0). Returns an id for removeScreenEffect.
-        // At most MaxScreenEffects run at once; the oldest makes room.
+        // At most maxScreenEffects run at once; the oldest makes room.
         int addScreenEffect(ShaderEffect effect);
         bool removeScreenEffect(int id);
         // the running screen effect using this shader, if any
         [[nodiscard]] ShaderEffect* findScreenEffect(std::string_view shaderName);
         // changes a uniform of a running screen effect; false if it's no longer running
         bool setScreenUniform(int id, const std::string& uniform, UniformValue value);
-        static constexpr std::size_t MaxScreenEffects = 8;
+        // how many screen effects may run at once (each is a full-screen pass)
+        std::size_t maxScreenEffects = 8;
         void clearScreenEffects() { screenEffects.clear(); }
 
         // Moves the centre of every screen effect that follows an entity to where

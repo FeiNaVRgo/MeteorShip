@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <vector>
 #include "game/Combat/Team.h"
+#include "game/Run/Simulation.h"
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Spell.h"
 #include "engine/Core/Timing.h"
@@ -44,8 +45,8 @@ namespace ms::combat {
         // shooter included. (Ages are sums of steps, so the comparison allows half a
         // step for rounding.)
         [[nodiscard]] bool piercingFriendlyFire() const {
-            return piercing && age + engine::core::SimulationStep / 2.f >=
-                                   static_cast<float>(PiercingFriendlyFireSteps) * engine::core::SimulationStep;
+            return piercing && age + run::SimulationStep / 2.f >=
+                                   static_cast<float>(PiercingFriendlyFireSteps) * run::SimulationStep;
         }
 
         // Whether its damage may land on target now, and if so, notes that it did. A
@@ -56,7 +57,7 @@ namespace ms::combat {
             const auto [last, first] = damagedEntities.try_emplace(target, age);
             if (first) return true;
             const float since = age - last->second;
-            if (!piercing || since <= 0.f || since + engine::core::SimulationStep / 2.f < damageEvery) return false;
+            if (!piercing || since <= 0.f || since + run::SimulationStep / 2.f < damageEvery) return false;
             last->second = age;
             return true;
         }

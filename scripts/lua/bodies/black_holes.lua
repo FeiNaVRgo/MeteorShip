@@ -84,7 +84,7 @@ local function black_hole(settings)
         local drawable = ecs:add_drawable(entity)
         drawable:set_vertices(picture(settings.size))
         drawable.glow = settings.glow or 0
-        drawable.background = true
+        drawable.layer = -1 -- under the ships
         kind.resize(ecs, entity, made.radius)
         local uniforms = { size = settings.size, seed = (body.seed % 100000) / 1000 }
         for name, value in pairs(settings.look or {}) do uniforms[name] = value end

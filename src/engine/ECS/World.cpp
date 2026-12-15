@@ -4,8 +4,9 @@
 #include "engine/ECS/World.h"
 
 namespace ms::engine {
-    World::World(sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline)
-        : mainWindow(mainWindow),
+    World::World(sf::RenderWindow& mainWindow, graphics::RenderPipeline& renderPipeline, const WorldConfig& config)
+        : config(config),
+          mainWindow(mainWindow),
           renderPipeline(renderPipeline),
           camera(mainWindow.getDefaultView()) {
         // the chunks under the window, until SpatialIndexSystem first picks them by the camera

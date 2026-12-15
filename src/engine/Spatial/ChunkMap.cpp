@@ -139,7 +139,8 @@ namespace ms::engine::spatial {
     }
 
     void ChunkMap::update(ecs::ECS& ecs, const ChunkRange& viewRange, const Generate& generate,
-                          const std::size_t budget) {
+                          const std::optional<std::size_t> budgetGiven) {
+        const std::size_t budget = budgetGiven.value_or(generationsPerStep);
         view = viewRange;
         active = viewRange.grown(rings.active);
         load = viewRange.grown(std::max(rings.load, rings.active));
@@ -232,7 +233,7 @@ namespace ms::engine::spatial {
     }
 
     bool ChunkMap::addGroup(const ChunkRange& range) {
-        if (range.empty() || range.width() > MaxGroupSide || range.height() > MaxGroupSide) return false;
+        if (range.empty() || range.width() > maxGroupSide || range.height() > maxGroupSide) return false;
         bool free = true;
         range.forEach([&](const ChunkCoord chunk) { free = free && !groupIndex.contains(chunk); });
         if (!free) return false;

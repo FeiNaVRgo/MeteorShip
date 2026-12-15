@@ -5,7 +5,7 @@
 // is drawn, the scene (only the starfield then) is copied, and a square around each lens
 // in view is drawn back over it through the lens shader (gravitational_lens.frag), which
 // reads the copy bent towards the well. So the stars behind it are bent and the ships
-// flying past aren't. Its picture is an ordinary Drawable with background = true.
+// flying past aren't. Its picture is an ordinary Drawable on layer -1.
 
 namespace ms::engine {
     class World;

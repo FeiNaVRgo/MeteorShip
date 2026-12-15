@@ -3,6 +3,7 @@
 #include <string>
 
 #include "engine/Graphics/Drawable.h"
+#include "game/Drawing/Tint.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "engine/Assets/AssetManager.h"
@@ -37,19 +38,24 @@ namespace ms::drawing {
 
     void tintEntity(engine::World& world, const engine::ecs::Entity entity, const sf::Color color, const float duration,
                     const float glow) {
-        if (auto* drawable = world.getECS().tryGetComponent<engine::graphics::Drawable>(entity)) {
-            drawable->tintFor = duration;
-            drawable->tintColor = color;
-            drawable->tintGlow = glow;
+        auto& ecs = world.getECS();
+        if (!ecs.hasComponent<engine::graphics::Drawable>(entity)) return;
+        // a newer tint replaces a running one; one of no time ends it
+        if (duration <= 0.f) {
+            if (ecs.hasComponent<Tint>(entity)) ecs.removeComponent<Tint>(entity);
+            return;
         }
+        ecs.addComponent<Tint>(entity, Tint{.timeLeft = duration, .color = color, .glow = glow});
     }
 
     void blinkEntity(engine::World& world, const engine::ecs::Entity entity, const float alpha, const float duration,
                      const float rate) {
-        if (auto* drawable = world.getECS().tryGetComponent<engine::graphics::Drawable>(entity)) {
-            drawable->blinkFor = duration;
-            drawable->blinkAlpha = alpha;
-            drawable->blinkRate = rate;
+        auto& ecs = world.getECS();
+        if (!ecs.hasComponent<engine::graphics::Drawable>(entity)) return;
+        if (duration <= 0.f) {
+            if (ecs.hasComponent<Blink>(entity)) ecs.removeComponent<Blink>(entity);
+            return;
         }
+        ecs.addComponent<Blink>(entity, Blink{.timeLeft = duration, .alpha = alpha, .rate = rate});
     }
 }

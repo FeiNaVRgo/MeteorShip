@@ -113,7 +113,7 @@ namespace ms::world {
         // math.random and the seeds of the pieces draw from the sector's own stream
         const engine::core::ScopedRandomStream stream(engine::core::random(), anySeed(random));
         // what surely fits whatever chunk the centre is in: the reach in whole chunks
-        const float reach = static_cast<float>(engine::spatial::SectorMap::StructureReach) * chunks.getGrid().size();
+        const float reach = static_cast<float>(sectors.getStructureReach()) * chunks.getGrid().size();
         const auto context = std::make_shared<StructurePlan>(
             StructurePlan{.structure = &structure, .reach = reach});
         (void)function->call("structure plan '" + definition->id + "'", context);

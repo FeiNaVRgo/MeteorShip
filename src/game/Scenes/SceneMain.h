@@ -19,6 +19,7 @@
 #include "engine/Events/Event.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Core/Timing.h"
+#include "game/Run/Simulation.h"
 #include "game/Drawing/Starfield.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Content/Catalog.h"
@@ -61,7 +62,7 @@ namespace ms::scenes {
         std::string pilotId;
 
         // the run; init() starts all of it over
-        engine::core::FixedTimestep<engine::core::SimulationStep> simulation;
+        engine::core::FixedTimestep<run::SimulationStep> simulation;
         State state = State::Playing;
         engine::ecs::Entity player = engine::ecs::NullEntity; // the ship, while there is one
         run::RunStats stats;
@@ -277,7 +278,7 @@ namespace ms::scenes {
         void init() override;
         void destroy() override;
         void update(float elapsedTime) override;
-        void drawUI(screens::Ui& ui) override;
+        void drawUI() override;
     };
 }
 

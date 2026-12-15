@@ -89,10 +89,10 @@ function chill_on_collision(context)
         body.velocity = body.velocity * 0.15
     end
     if ecs:has_drawable(target) then
-        local drawable = ecs:get_drawable(target)
-        drawable.tint_color = sf.Color(130, 200, 255)
-        drawable.tint_for = 0.5
-        drawable.tint_glow = 0.6
+        local tint = ecs:add_tint(target)
+        tint.color = sf.Color(130, 200, 255)
+        tint.time_left = 0.5
+        tint.glow = 0.6
     end
 end
 

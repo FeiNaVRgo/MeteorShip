@@ -5,6 +5,7 @@
 // and played by its file name without the extension ("explosion" for explosion.wav).
 // A small pool of voices is reused, so a burst of shots never runs out of sounds.
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <random>
@@ -18,7 +19,7 @@
 
 namespace ms::engine::audio {
     class AudioManager {
-        static constexpr std::size_t MaxVoices = 16;
+        std::size_t maxVoices;
 
         std::unordered_map<std::string, sf::SoundBuffer> buffers;
         std::vector<sf::Sound> voices;
@@ -27,8 +28,11 @@ namespace ms::engine::audio {
         std::mt19937 random{std::random_device{}()};
 
     public:
-        // room for every voice up front: a playing sf::Sound must never be moved
-        AudioManager() { voices.reserve(MaxVoices); }
+        // At most `maxVoices` sounds play at once; the oldest makes room. Room for every voice
+        // is made up front: a playing sf::Sound must never be moved.
+        explicit AudioManager(const std::size_t maxVoices = 16) : maxVoices(std::max<std::size_t>(maxVoices, 1)) {
+            voices.reserve(this->maxVoices);
+        }
         AudioManager(const AudioManager&) = delete;
         AudioManager& operator=(const AudioManager&) = delete;
 

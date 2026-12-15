@@ -5,11 +5,6 @@
 #include "engine/Files/DataPath.h"
 #include "engine/Core/Log.h"
 
-// the game's Steam app id, from CMake (METEORSHIP_STEAM_APP_ID); 0 while developing
-#ifndef METEORSHIP_STEAM_APP_ID
-#define METEORSHIP_STEAM_APP_ID 0
-#endif
-
 #if defined(_WIN32)
     #ifndef WIN32_LEAN_AND_MEAN
         #define WIN32_LEAN_AND_MEAN
@@ -33,10 +28,9 @@ int main()
     // before anything loads a file, so no path depends on the working directory
     ms::engine::files::initDataRoot();
     // a release build started without Steam: Steam starts it again, this one leaves
-    if (ms::engine::platform::Steam::restartThroughSteam(
-            {.appId = METEORSHIP_STEAM_APP_ID, .folder = ms::engine::files::executableFolder()})) {
-        return 0;
-    }
+    auto steam = ms::appInfo().steam;
+    steam.folder = ms::engine::files::executableFolder();
+    if (ms::engine::platform::Steam::restartThroughSteam(steam)) return 0;
     try {
         ms::Game game;
         game.run();

@@ -5,13 +5,16 @@
 // the working directory the game happened to be started from.
 
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace ms::engine::files {
-    // Finds the data folder. Call once at startup, before anything loads a file.
-    // Order: the source folder for dev builds (METEORSHIP_DATA_DIR, see CMakeLists),
-    // then the folder the executable is in, then the working directory.
-    void initDataRoot();
+    // Finds the data folder: the first of these that has every folder in `markers`. Call
+    // once at startup, before anything loads a file. Order: the source folder for dev
+    // builds (METEORSHIP_DATA_DIR, see CMakeLists), then the folder the executable is in,
+    // then the working directory (taken whatever it has).
+    void initDataRoot(const std::vector<std::string>& markers = {"assets", "scripts"});
 
     [[nodiscard]] const std::filesystem::path& dataRoot();
 

@@ -25,6 +25,7 @@
 #include "engine/Behavior/BehaviorSystem.h"
 #include "game/Enemies/Behavior/EnemyContext.h"
 #include "engine/Graphics/AnimationSystem.h"
+#include "game/Drawing/TintSystem.h"
 #include "engine/Graphics/LightingSystem.h"
 #include "engine/Physics/CollisionSystem.h"
 #include "engine/Physics/MovementSystem.h"
@@ -153,6 +154,7 @@ namespace ms::scenes {
         world->registerSystem<inventory::PickupSystem>([this](const inventory::Pickup& pickup) { return collectPickup(pickup); });
         // presentation: these keep going after game over (see update)
         world->registerSystem<engine::graphics::AnimationSystem>();
+        world->registerSystem<drawing::TintSystem>();
         world->registerSystem<drawing::ShaderEffectSystem>();
         world->registerSystem<engine::graphics::LightingSystem>();
         world->registerSystem<drawing::DrawingSystem>();
@@ -1434,7 +1436,8 @@ namespace ms::scenes {
         });
     }
 
-    void SceneMain::drawUI(screens::Ui& ui) {
+    void SceneMain::drawUI() {
+        auto& ui = game.getUi();
         const bool playing = state == State::Playing;
         const bool shopShown = shopOpen && playing;
         const auto hull = playerHull();

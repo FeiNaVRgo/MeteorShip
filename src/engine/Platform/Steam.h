@@ -30,8 +30,11 @@ namespace ms::engine::platform {
             std::uint32_t appId = 0;
             // where to look for the library first (the executable's folder)
             std::filesystem::path folder;
-            // false: Steam isn't even looked for (METEORSHIP_NO_STEAM=1 does the same)
+            // false: Steam isn't even looked for
             bool enabled = true;
+            // an environment variable that, set to anything but "" or "0", does the same as
+            // enabled = false (MeteorShip: METEORSHIP_NO_STEAM); "" for none
+            std::string offVariable;
         };
 
         // For a release build that has an app id: true when the game wasn't started by

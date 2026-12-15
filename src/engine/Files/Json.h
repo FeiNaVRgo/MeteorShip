@@ -14,6 +14,7 @@
 // Which C++ types can be read is decided by json::Decoder<T>; specialize it to teach
 // every reader a new type.
 
+#include <charconv>
 #include <cmath>
 #include <concepts>
 #include <cstdint>
@@ -28,6 +29,7 @@
 #include <vector>
 
 #include <boost/json.hpp>
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/Files/FileIO.h"
@@ -164,6 +166,35 @@ namespace ms::engine::files::json {
             const std::string name(field);
             return {as<float>(value.as_array()[0], name + ".x", where),
                     as<float>(value.as_array()[1], name + ".y", where)};
+        }
+    };
+
+    // [r, g, b], [r, g, b, a] (0-255) or "#rrggbb"
+    template<>
+    struct Decoder<sf::Color> {
+        static std::uint8_t channel(const Value& value, const std::string_view field, const std::string_view where) {
+            const int channel = as<int>(value, field, where);
+            if (channel < 0 || channel > 255) fail("'" + std::string(field) + "' channels must be 0-255", where);
+            return static_cast<std::uint8_t>(channel);
+        }
+
+        static sf::Color decode(const Value& value, const std::string_view field, const std::string_view where) {
+            if (value.is_string()) {
+                const auto& text = value.as_string();
+                unsigned rgb = 0;
+                if (text.size() != 7 || text[0] != '#' ||
+                    std::from_chars(text.data() + 1, text.data() + 7, rgb, 16).ptr != text.data() + 7) {
+                    wrongType(field, "\"#rrggbb\" or [r, g, b]", where);
+                }
+                return {static_cast<std::uint8_t>(rgb >> 16), static_cast<std::uint8_t>(rgb >> 8),
+                        static_cast<std::uint8_t>(rgb)};
+            }
+            if (!value.is_array() || value.as_array().size() < 3 || value.as_array().size() > 4) {
+                wrongType(field, "\"#rrggbb\" or [r, g, b]", where);
+            }
+            const auto& parts = value.as_array();
+            return {channel(parts[0], field, where), channel(parts[1], field, where), channel(parts[2], field, where),
+                    parts.size() == 4 ? channel(parts[3], field, where) : std::uint8_t{255}};
         }
     };
 

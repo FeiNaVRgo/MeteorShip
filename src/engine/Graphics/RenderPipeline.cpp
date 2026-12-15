@@ -88,7 +88,7 @@ namespace ms::engine::graphics {
         normalShader = find("normal_encode");
         if (!bloomDown.shader || !bloomUp.shader || !composite.shader || !lightShader.shader) {
             bloomDown = bloomUp = composite = lightShader = Program{};
-            log::warn("post-processing shaders missing from assets/shaders/post; bloom and lighting are off");
+            log::warn("the render pipeline's shaders failed to load (the engine's, or a game file replacing one); bloom and lighting are off");
         }
         if (!normalShader.shader) log::warn("no normal_encode shader; normal maps are off");
     }
@@ -221,7 +221,7 @@ namespace ms::engine::graphics {
         // settings.screenEffects is checked by whoever triggers effects (actions, Lua);
         // the look's own post chain always runs
         if (!effect.shader) return 0;
-        if (screenEffects.size() >= MaxScreenEffects) {
+        if (screenEffects.size() >= std::max<std::size_t>(maxScreenEffects, 1)) {
             // the oldest timed effect makes room; permanent ones (the look) stay
             const auto oldest = std::ranges::find_if(screenEffects, [](const ShaderEffect& e) { return e.duration > 0.f; });
             screenEffects.erase(oldest != screenEffects.end() ? oldest : screenEffects.begin());

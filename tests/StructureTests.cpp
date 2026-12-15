@@ -28,7 +28,7 @@ using engine::spatial::StructurePiece;
 
 namespace {
     constexpr float Size = 100.f;
-    constexpr int Side = SectorMap::SectorSide;
+    constexpr int Side = SectorMap::DefaultSectorSide;
 
     StructurePiece rock(const sf::Vector2f position, const float radius = 10.f) {
         return {.kind = "body", .id = "rock", .position = position, .radius = radius};
@@ -46,7 +46,7 @@ TEST(sectors_are_whole_squares_of_chunks) {
     const auto area = sectors.centerAreaOf({1, 0});
     for (const auto corner : {area.position, area.position + area.size - sf::Vector2f(0.01f, 0.01f)}) {
         const auto reach = sectors.reachOf(corner);
-        CHECK(reach.width() == 2 * SectorMap::StructureReach + 1);
+        CHECK(reach.width() == 2 * sectors.getStructureReach() + 1);
         CHECK((reach.overlap(sectors.chunksOf({1, 0})) == reach));
     }
     // near the sector's edge the reach is cut at it
@@ -200,4 +200,14 @@ TEST(a_gravity_well_pulls_harder_closer_and_nothing_past_its_reach) {
     // in a flat world a circle takes the same speed at every distance
     CHECK(std::abs(well.orbitSpeed(200.f) - well.orbitSpeed(600.f)) < 0.01f);
     CHECK(std::abs(well.orbitSpeed(200.f) - std::sqrt(800.f * 50.f)) < 0.01f);
+}
+
+TEST(a_sector_map_takes_its_own_sizes) {
+    const SectorMap sectors{engine::spatial::ChunkGrid(Size), 4, 1};
+    CHECK(sectors.getSectorSide() == 4 && sectors.getStructureReach() == 1);
+    CHECK((sectors.sectorOf({3, 4}) == ChunkCoord{0, 1}));
+    CHECK((sectors.reachOf({250.f, 250.f}) == ChunkRange{{1, 1}, {3, 3}}));
+    // a reach that wouldn't leave a centre area inside the sector is cut down
+    const SectorMap tight{engine::spatial::ChunkGrid(Size), 4, 5};
+    CHECK(tight.getStructureReach() == 1);
 }

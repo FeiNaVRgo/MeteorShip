@@ -22,7 +22,7 @@ static_assert(sizeof(ms::engine::physics::SatTrianglePair) == 12 * sizeof(float)
 #include <stdexcept>
 #include <utility>
 
-#include "engine/Files/DataPath.h"
+#include "engine/Assets/EngineFiles.h"
 
 namespace ms::engine::physics {
     namespace {
@@ -33,17 +33,14 @@ namespace ms::engine::physics {
             }
         }
 
+        // the engine's own (engine/Assets/EngineFiles.h)
         std::string loadKernelSource() {
-            const auto kernelPath = files::dataPath("assets/shaders/detect_collision.cl");
-            std::ifstream file(kernelPath, std::ios::binary);
-            if (!file) {
-                throw std::runtime_error("Unable to open OpenCL SAT kernel: " + kernelPath.string());
-            }
-            std::string source(std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{});
-            if (source.empty()) {
+            auto source = assets::engineFile("Physics/detect_collision.cl");
+            if (!source) throw std::runtime_error("the engine was built without its OpenCL SAT kernel");
+            if (source->empty()) {
                 throw std::runtime_error("OpenCL SAT kernel is empty");
             }
-            return source;
+            return std::move(*source);
         }
 
         struct DeviceEntry {

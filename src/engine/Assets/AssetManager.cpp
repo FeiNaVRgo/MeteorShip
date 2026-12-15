@@ -13,7 +13,9 @@
 #include <SFML/Graphics/Image.hpp>
 
 #include "engine/Graphics/ShaderUniforms.h"
+#include "engine/Assets/EngineFiles.h"
 #include "engine/Files/DataPath.h"
+#include "engine/Files/FileIO.h"
 #include "engine/Files/Json.h"
 #include "engine/Core/Log.h"
 
@@ -178,8 +180,11 @@ namespace ms::engine::assets {
 
     void AssetManager::loadAssets() {
         failedFiles = 0;
-        const auto root = files::dataPath("assets");
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+        const auto root = files::dataPath(folders.assets);
+        const bool hasRoot = std::filesystem::is_directory(root);
+        if (!hasRoot) log::warn("no asset folder {}", root.string());
+        for (const auto& entry : hasRoot ? std::filesystem::recursive_directory_iterator(root)
+                                         : std::filesystem::recursive_directory_iterator()) {
             if (!entry.is_regular_file()) continue;
             // one bad file is logged and skipped instead of aborting startup
             try {
@@ -189,8 +194,9 @@ namespace ms::engine::assets {
                 log::error("{}: {}", entry.path().string(), error.what());
             }
         }
-        loadShaders(root / "shaders");
-        loadUiTextures(root / "UI");
+        loadEngineShaders();
+        loadShaders(files::dataPath(folders.shaders));
+        loadUiTextures(files::dataPath(folders.uiTextures));
         if (failedFiles > 0) log::warn("{} asset file(s) failed to load, see the errors above", failedFiles);
     }
 
@@ -210,17 +216,38 @@ namespace ms::engine::assets {
     void AssetManager::reloadShaders() {
         reloadingShaders = true;
         const auto before = failedFiles;
-        loadShaders(files::dataPath("assets/shaders"));
+        loadEngineShaders();
+        loadShaders(files::dataPath(folders.shaders));
         reloadingShaders = false;
         log::info("Shaders reloaded{}", failedFiles > before ? " (some failed, see above)" : "");
     }
 
+    void AssetManager::loadEngineShaders() {
+        if (!sf::Shader::isAvailable()) return; // said by loadShaders
+        constexpr std::string_view folder = "Graphics/shaders/";
+        std::map<std::string, ShaderSources> programs; // sorted for stable logs
+        for (const auto& file : builtInFiles()) {
+            if (!file.name.starts_with(folder)) continue;
+            const std::filesystem::path path(file.name);
+            if (!isShaderStage(path)) continue;
+            auto text = engineFile(file.name).value_or(std::string{});
+            auto& stages = programs[path.stem().string()];
+            const auto extension = path.extension();
+            if (extension == ".vert") stages.vertex = std::move(text);
+            else if (extension == ".geom") stages.geometry = std::move(text);
+            else stages.fragment = std::move(text);
+        }
+        for (const auto& [name, sources] : programs) {
+            if (loadShader(name, sources, true)) engineShaders.insert(name);
+        }
+    }
+
     void AssetManager::loadShaders(const std::filesystem::path& folder) {
-        if (!std::filesystem::is_directory(folder)) return;
         if (!sf::Shader::isAvailable()) {
             log::warn("Shaders are not supported by this GPU/driver; post-processing is off");
             return;
         }
+        if (!std::filesystem::is_directory(folder)) return;
         // name.vert, name.frag and name.geom in one folder are linked into one program "name"
         struct Stages {
             std::filesystem::path vertex, geometry, fragment;
@@ -234,21 +261,38 @@ namespace ms::engine::assets {
             else if (extension == ".geom") stages.geometry = entry.path();
             else stages.fragment = entry.path();
         }
-        for (const auto& [key, stages] : programs) loadShader(key.filename().string(), stages.vertex,
-                                                              stages.geometry, stages.fragment);
+        const auto text = [](const std::filesystem::path& file) {
+            return file.empty() ? std::string{} : files::readTextFile(file, "shader");
+        };
+        for (const auto& [key, stages] : programs) {
+            const auto name = key.filename().string();
+            ShaderSources sources;
+            try {
+                sources = {text(stages.vertex), text(stages.geometry), text(stages.fragment)};
+            } catch (const std::exception& error) {
+                ++failedFiles;
+                log::error("shader '{}': {}", name, error.what());
+                continue;
+            }
+            // a game file replaces the engine's program of that name
+            const bool overridesEngine = engineShaders.contains(name);
+            if (loadShader(name, sources, reloadingShaders || overridesEngine) && overridesEngine && !reloadingShaders) {
+                log::info("shader '{}' from {} replaces the engine's", name, folder.string());
+            }
+        }
     }
 
-    bool AssetManager::loadShader(const std::string& name, const std::filesystem::path& vertex,
-                                  const std::filesystem::path& geometry, const std::filesystem::path& fragment) {
+    bool AssetManager::loadShader(const std::string& name, const ShaderSources& sources, const bool replace) {
+        const auto& [vertex, geometry, fragment] = sources;
         sf::Shader shader;
         bool loaded = false;
         if (!vertex.empty() && !geometry.empty() && !fragment.empty()) {
-            loaded = shader.loadFromFile(vertex, geometry, fragment);
+            loaded = shader.loadFromMemory(vertex, geometry, fragment);
         } else if (!vertex.empty() && !fragment.empty()) {
-            loaded = shader.loadFromFile(vertex, fragment);
+            loaded = shader.loadFromMemory(vertex, fragment);
         } else if (geometry.empty() && (!vertex.empty() || !fragment.empty())) {
-            loaded = vertex.empty() ? shader.loadFromFile(fragment, sf::Shader::Type::Fragment)
-                                    : shader.loadFromFile(vertex, sf::Shader::Type::Vertex);
+            loaded = vertex.empty() ? shader.loadFromMemory(fragment, sf::Shader::Type::Fragment)
+                                    : shader.loadFromMemory(vertex, sf::Shader::Type::Vertex);
         } else {
             ++failedFiles;
             log::error("shader '{}': a geometry stage needs a .vert and a .frag next to it", name);
@@ -261,9 +305,9 @@ namespace ms::engine::assets {
             return false;
         }
         if (const auto found = shaderMap.find(name); found != shaderMap.end()) {
-            // a reload replaces the program inside the same object, so everyone
-            // holding a pointer to it gets the new one
-            if (reloadingShaders) {
+            // a reload (or a game file in place of the engine's) replaces the program
+            // inside the same object, so everyone holding a pointer to it gets the new one
+            if (replace) {
                 found->second = std::move(shader);
                 rememberUniforms(found->second);
             } else {

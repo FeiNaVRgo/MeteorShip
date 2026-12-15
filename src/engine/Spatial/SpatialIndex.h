@@ -28,6 +28,7 @@ namespace ms::engine::spatial {
 
     private:
         ChunkGrid chunkGrid;
+        QuadtreeLimits treeLimits;
         ChunkRange active;
         // The trees of the active chunks, in active.indexOf() order. The trees past
         // active.count() are spares: activate() hands them to whichever chunks are active
@@ -51,7 +52,8 @@ namespace ms::engine::spatial {
         }
 
     public:
-        explicit SpatialIndex(const float chunkSize = DefaultChunkSize) : chunkGrid(chunkSize) {}
+        explicit SpatialIndex(const float chunkSize = DefaultChunkSize, const QuadtreeLimits limits = {})
+            : chunkGrid(chunkSize), treeLimits(limits) {}
 
         [[nodiscard]] const ChunkGrid& grid() const { return chunkGrid; }
         [[nodiscard]] const ChunkRange& activeRange() const { return active; }
@@ -65,7 +67,7 @@ namespace ms::engine::spatial {
         void activate(const ChunkRange& chunks) {
             active = chunks;
             const auto count = active.count();
-            while (trees.size() < count) trees.emplace_back(sf::FloatRect{});
+            while (trees.size() < count) trees.emplace_back(sf::FloatRect{}, treeLimits);
             active.forEach([this](const ChunkCoord chunk) {
                 trees[active.indexOf(chunk)].reset(chunkGrid.boundsOf(chunk));
             });

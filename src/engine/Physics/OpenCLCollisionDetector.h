@@ -27,7 +27,7 @@ namespace ms::engine::physics {
         float penetration{};
     };
 
-    // Runs the SAT triangle test (assets/shaders/detect_collision.cl) on an OpenCL device.
+    // Runs the SAT triangle test (detect_collision.cl next to it, built into the engine) on an OpenCL device.
     // Starts on the CPU path; call useBackend / selectDevice to switch. If anything fails
     // (no OpenCL, driver error, kernel build error) it logs once and stays on the CPU path,
     // and detect returns false so the caller runs the CPU test instead.

@@ -8,14 +8,13 @@
 #include <cstdint>
 #include <string>
 
+#include "engine/App/WindowSettings.h"
+
 namespace ms::saves {
     struct SettingsData
     {
-        struct Window {
-            int  width      = 1280;
-            int  height     = 720;
-            bool fullscreen = false; // read when the window is made, so it applies on the next start
-        } window;
+        // the window's size and fullscreen, which the engine's App opens and remembers
+        engine::app::WindowSettings window;
 
         struct Audio {
             double master_volume = 0.8;

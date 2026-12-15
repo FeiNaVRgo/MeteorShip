@@ -92,6 +92,15 @@ namespace ms::engine::spatial {
         int unload = 3; // a loaded chunk is unloaded only once it is further out than this
     };
 
+    // How a chunk map streams: its rings, how many chunks it fills per step beyond the
+    // active ring, and how many chunks across a group may be.
+    struct ChunkMapConfig {
+        ChunkRings rings;
+        std::size_t generationsPerStep = 2;
+        // a group is at most this many chunks across, so touching one can't wake half the map
+        int maxGroupSide = 6;
+    };
+
     // The chunks around the player and what lives in them. Every step update() moves
     // the rings with the view:
     //  - chunks entering the load ring are queued, then filled a few per step (nearest
@@ -115,10 +124,6 @@ namespace ms::engine::spatial {
         // fills the chunk; whatever it makes goes through adopt()
         using Generate = std::function<void(ChunkCoord, Chunk&)>;
 
-        static constexpr std::size_t DefaultGenerationsPerStep = 2;
-        // a group is at most this many chunks across, so touching one can't wake half the map
-        static constexpr int MaxGroupSide = 6;
-
     private:
         struct Move {
             ecs::Entity entity;
@@ -127,6 +132,8 @@ namespace ms::engine::spatial {
 
         ChunkGrid grid;
         ChunkRings rings;
+        std::size_t generationsPerStep;
+        int maxGroupSide;
         std::unordered_map<ChunkCoord, Chunk, ChunkCoordHash> chunks;
         // every unloaded chunk that was generated, kept for the whole run
         std::unordered_map<ChunkCoord, ChunkSave, ChunkCoordHash> saves;
@@ -154,7 +161,9 @@ namespace ms::engine::spatial {
         [[nodiscard]] bool inRing(ChunkCoord chunk, const ChunkRange& ring) const;
 
     public:
-        explicit ChunkMap(const ChunkGrid grid, const ChunkRings rings = {}) : grid(grid), rings(rings) {}
+        explicit ChunkMap(const ChunkGrid grid, const ChunkMapConfig& config = {})
+            : grid(grid), rings(config.rings), generationsPerStep(config.generationsPerStep),
+              maxGroupSide(config.maxGroupSide) {}
 
         // A new run: forgets every chunk, save and group (the entities, stored ones
         // included, are the world's to clear). Chunks are seeded from `seed`; generators measure
@@ -178,6 +187,7 @@ namespace ms::engine::spatial {
 
         [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
         [[nodiscard]] const ChunkRings& getRings() const { return rings; }
+        [[nodiscard]] int getMaxGroupSide() const { return maxGroupSide; }
         [[nodiscard]] ChunkCoord getOrigin() const { return origin; }
 
         // the active ring around a view that reaches into viewRange
@@ -195,7 +205,7 @@ namespace ms::engine::spatial {
         [[nodiscard]] const ChunkRange& activeSpan() const { return activeArea; }
 
         // Makes the chunks a group (see the class comment), for the rest of the run. False,
-        // changing nothing, when the range is empty, wider or taller than MaxGroupSide, or
+        // changing nothing, when the range is empty, wider or taller than its maxGroupSide, or
         // overlaps another group. Chunks of it that are loaded already are fine: the next
         // update brings in the rest.
         bool addGroup(const ChunkRange& chunks);
@@ -213,11 +223,11 @@ namespace ms::engine::spatial {
         [[nodiscard]] int distanceFromOrigin(ChunkCoord chunk) const;
 
         // One step: unloads (saving), queues, fills (every queued chunk in the active ring
-        // and up to `budget` more, nearest first: generating new ones, restoring saved
-        // ones), wakes and freezes, and hands what moved over to the chunk it is in now.
-        // See the class comment.
+        // and up to `budget` more, by default the config's generationsPerStep, nearest
+        // first: generating new ones, restoring saved ones), wakes and freezes, and hands
+        // what moved over to the chunk it is in now. See the class comment.
         void update(ecs::ECS& ecs, const ChunkRange& viewRange, const Generate& generate,
-                    std::size_t budget = DefaultGenerationsPerStep);
+                    std::optional<std::size_t> budget = std::nullopt);
 
         // While a chunk is being generated: puts the entity in that chunk's keeping, frozen
         // when the chunk isn't active. Outside generation, or for an entity a chunk

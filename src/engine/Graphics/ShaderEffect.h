@@ -13,7 +13,7 @@
 //   resolution  the screen size in pixels
 //   center      where the effect happened, in the same 0..1 space as gl_TexCoord
 //               (the middle of the screen when it has no position)
-// Entity shaders also get their entity's state (MeteorShip: drawing::DrawingSystem::applyEntityUniforms).
+// Entity shaders also get their entity's state (SpriteRenderSystem: speed, velocity, and a game's entityUniforms).
 // Each of these is only set when the shader uses it (`uses`), so a shader declares just
 // the ones it needs, and an effect's own value for any of them wins.
 //

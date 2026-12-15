@@ -1,6 +1,7 @@
 #ifndef METEORSHIP_SECTORMAP_H
 #define METEORSHIP_SECTORMAP_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -47,28 +48,35 @@ namespace ms::engine::spatial {
         std::vector<Structure> structures;
     };
 
-    // The layer above the chunks. The world is split into square sectors of SectorSide
+    // The layer above the chunks. The world is split into square sectors of sectorSide
     // chunks, and each is planned once per run, before any of its chunks loads: its plan
     // places structures, things too big for one chunk (an asteroid field, a station). A
-    // structure reaches at most StructureReach chunks around its centre's chunk, and
+    // structure reaches at most structureReach chunks around its centre's chunk, and
     // never out of its sector, so its footprint is a small rectangle of chunks that the
     // chunk map can load as one group, and the chunks it covers fill themselves with its
     // pieces instead of running a generator (ChunkSystem).
     class SectorMap {
     public:
-        static constexpr int SectorSide = 8;
-        static constexpr int StructureReach = 2;
+        static constexpr int DefaultSectorSide = 8;
+        static constexpr int DefaultStructureReach = 2;
         // fills a sector that has just been planned
         using Plan = std::function<void(SectorCoord, Sector&)>;
 
     private:
         ChunkGrid grid;
+        int sectorSide;
+        int structureReach;
         std::unordered_map<SectorCoord, Sector, ChunkCoordHash> sectors;
         std::size_t structures = 0;
         std::vector<SectorCoord> planned; // scratch: what the last planAround planned
 
     public:
-        explicit SectorMap(const ChunkGrid grid) : grid(grid) {}
+        // sectorSide chunks across each sector; a structure reaches structureReach chunks
+        // around its centre's chunk (kept inside its sector, so at most half a sector)
+        explicit SectorMap(const ChunkGrid grid, const int sectorSide = DefaultSectorSide,
+                           const int structureReach = DefaultStructureReach)
+            : grid(grid), sectorSide(std::max(sectorSide, 1)),
+              structureReach(std::clamp(structureReach, 0, (std::max(sectorSide, 1) - 1) / 2)) {}
 
         // a new run: forgets every sector
         void clear() {
@@ -77,6 +85,8 @@ namespace ms::engine::spatial {
         }
 
         [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
+        [[nodiscard]] int getSectorSide() const { return sectorSide; }
+        [[nodiscard]] int getStructureReach() const { return structureReach; }
         [[nodiscard]] SectorCoord sectorOf(ChunkCoord chunk) const;
         [[nodiscard]] ChunkRange chunksOf(SectorCoord sector) const;
         // the chunks a structure centred here may reach, inside its sector

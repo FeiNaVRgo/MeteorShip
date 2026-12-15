@@ -13,31 +13,8 @@ namespace ms::content {
     namespace json = engine::files::json;
 
     namespace {
-        std::uint8_t colorChannel(const json::Value& value, const std::string& field, const std::string& where) {
-            const int channel = json::as<int>(value, field, where);
-            if (channel < 0 || channel > 255) json::fail("'" + field + "' channels must be 0-255", where);
-            return static_cast<std::uint8_t>(channel);
-        }
-
-        // [r, g, b], [r, g, b, a] (0-255) or "#rrggbb"
         sf::Color parseColorValue(const json::Value& value, const std::string& field, const std::string& where) {
-            if (value.is_string()) {
-                const auto& text = value.as_string();
-                unsigned rgb = 0;
-                if (text.size() != 7 || text[0] != '#' ||
-                    std::from_chars(text.data() + 1, text.data() + 7, rgb, 16).ptr != text.data() + 7) {
-                    json::fail("'" + field + "' must be \"#rrggbb\" or [r, g, b]", where);
-                }
-                return {static_cast<std::uint8_t>(rgb >> 16), static_cast<std::uint8_t>(rgb >> 8),
-                        static_cast<std::uint8_t>(rgb)};
-            }
-            if (!value.is_array() || value.as_array().size() < 3 || value.as_array().size() > 4) {
-                json::fail("'" + field + "' must be \"#rrggbb\" or [r, g, b]", where);
-            }
-            const auto& parts = value.as_array();
-            return {colorChannel(parts[0], field, where), colorChannel(parts[1], field, where),
-                    colorChannel(parts[2], field, where),
-                    parts.size() == 4 ? colorChannel(parts[3], field, where) : std::uint8_t{255}};
+            return json::as<sf::Color>(value, field, where);
         }
 
         UniformSpec parseUniform(const std::string& name, const json::Value& value, const std::string& where) {

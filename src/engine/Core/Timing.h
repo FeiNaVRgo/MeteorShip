@@ -11,10 +11,6 @@
 #include <utility>
 
 namespace ms::engine::core {
-    // The game simulates in fixed steps of this many seconds (60 a second). Rules that
-    // count steps, such as Noita's "every frame", count these.
-    inline constexpr float SimulationStep = 1.f / 60.f;
-
     // Runs f and returns how long it took, in seconds (for the F1 overlay).
     template<std::invocable F>
     [[nodiscard]] float measureSeconds(F&& f) {

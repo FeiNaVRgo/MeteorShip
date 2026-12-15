@@ -16,7 +16,7 @@
 #include "game/Pilots/lua_pilot_bindings.h"
 #include "game/Saves/lua_save_bindings.h"
 #include "game/Saves/UnlockRules.h"
-#include "game/Scenes/SceneManager.h"
+#include "engine/Scenes/SceneManager.h"
 #include "game/Scenes/SceneBase.h"
 #include "game/World/lua_world_bindings.h"
 #include "engine/Assets/AssetManager.h"
@@ -33,12 +33,12 @@ namespace ms::lua {
         pilots::lua_pilot_bind(lua);   // pilots.define and what a pilot's functions get
         saves::lua_save_bind(lua);    // unlocks.rule and SaveFile
 
-        lua.new_usertype<scenes::SceneBase>("Scene", sol::no_constructor,
-            "name", sol::property(&scenes::SceneBase::getName),
-            "world", sol::property(&scenes::SceneBase::getWorld));
-        lua.new_usertype<scenes::SceneManager>("SceneManager", sol::no_constructor,
-            "change_scene", &scenes::SceneManager::changeScene,
-            "current_scene", sol::property(&scenes::SceneManager::getCurrentScene));
+        lua.new_usertype<engine::scenes::Scene>("Scene", sol::no_constructor,
+            "name", sol::property(&engine::scenes::Scene::getName),
+            "world", sol::property(&engine::scenes::Scene::getWorld));
+        lua.new_usertype<engine::scenes::SceneManager>("SceneManager", sol::no_constructor,
+            "change_scene", &engine::scenes::SceneManager::changeScene,
+            "current_scene", sol::property(&engine::scenes::SceneManager::getCurrentScene));
 
         lua.new_usertype<engine::assets::AssetManager>("AssetManager", sol::no_constructor,
             "load_assets", &engine::assets::AssetManager::loadAssets,
@@ -106,12 +106,13 @@ namespace ms::lua {
                 return saves::SaveFileRef{.profiles = &profiles, .index = index};
             }),
             "render", sol::property([](Game& game) { return &game.getRenderPipeline().settings; }),
-            "main_window", sol::property(&Game::getMainWindow),
-            "event_handler", sol::property(&Game::getEvents),
-            "asset_manager", sol::property(&Game::getAssetManager),
-            "scene_manager", sol::property(&Game::getSceneManager),
-            "world", sol::property(&Game::getCurrentWorld),
-            "request_close", &Game::requestClose);
+            // App's getters, through lambdas on Game: sol would want an App for its own members
+            "main_window", sol::property([](Game& game) -> sf::RenderWindow& { return game.getMainWindow(); }),
+            "event_handler", sol::property([](Game& game) -> engine::EventBus& { return game.getEvents(); }),
+            "asset_manager", sol::property([](Game& game) -> engine::assets::AssetManager& { return game.getAssetManager(); }),
+            "scene_manager", sol::property([](Game& game) -> engine::scenes::SceneManager& { return game.getSceneManager(); }),
+            "world", sol::property([](const Game& game) { return game.getCurrentWorld(); }),
+            "request_close", [](Game& game) { game.requestClose(); });
 
         // log.info / log.warn / log.error write to game.log like the engine does
         auto logTable = lua.create_named_table("log");

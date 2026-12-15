@@ -15,7 +15,7 @@
 //
 // A piece drawn through a shader whose uniforms are its own (an entity's hit flash) has
 // a key no other piece shares (SpriteKey::piece), and the caller sets its uniforms in
-// draw()'s statesFor, right before it goes out: see DrawingSystem. Lines and points
+// draw()'s statesFor, right before it goes out: see SpriteRenderSystem. Lines and points
 // can't join the triangles, so they are drawn on their own after the batch so far.
 
 #include <array>

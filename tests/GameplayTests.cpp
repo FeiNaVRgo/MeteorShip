@@ -7,6 +7,7 @@
 
 #include "TestFramework.h"
 #include "game/Enemies/EnemyWeapons.h"
+#include "game/Run/Simulation.h"
 #include "game/Combat/Health.h"
 #include "game/Combat/Projectile.h"
 #include "engine/Physics/Rigidbody.h"
@@ -273,7 +274,7 @@ TEST(turret_reports_the_step_its_recharge_finishes) {
 namespace {
     // ages a projectile by whole simulation steps, as ProjectileSystem does
     void fly(combat::Projectile& projectile, const int steps) {
-        for (int step = 0; step < steps; ++step) projectile.age += engine::core::SimulationStep;
+        for (int step = 0; step < steps; ++step) projectile.age += run::SimulationStep;
     }
 }
 
@@ -317,7 +318,7 @@ TEST(damage_every_spaces_out_a_piercing_shots_damage) {
     constexpr engine::ecs::Entity target = 7;
     combat::Projectile shot;
     shot.piercing = true;
-    shot.damageEvery = 3.f * engine::core::SimulationStep;
+    shot.damageEvery = 3.f * run::SimulationStep;
     CHECK(shot.claimDamage(target));
     int hits = 0;
     for (int step = 0; step < 9; ++step) {

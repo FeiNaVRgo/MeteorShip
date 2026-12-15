@@ -42,6 +42,12 @@ What you can change, and where:
    then the look's permanent ones (`post`). The last one draws straight onto the screen.
 5. The UI is drawn last, untouched.
 
+The passes' own shaders (`bloom_down`, `bloom_up`, `composite`, `light`, `normal_encode`)
+belong to the engine: they live in `src/engine/Graphics/shaders` and are built into it, so
+a game doesn't need copies. A file of the same name in `assets/shaders` replaces the
+engine's (logged at start). In a development build (`METEORSHIP_DATA_FROM_SOURCE`, the
+default) the engine reads them from the source folder, so F5 picks up edits there too.
+
 Every pass over the whole screen costs. On an integrated GPU (an Intel UHD 630 at
 1920x1008) one that reads a buffer drawn earlier in the frame took 2-5 ms, against well
 under a millisecond on a dedicated one, so the game merges passes where the picture
@@ -279,7 +285,7 @@ the same sky on every GPU.
 ### Black holes
 
 A black hole (CUSTOM_ENTITIES.md, Bodies; `scripts/lua/bodies/black_holes.lua`) is drawn in two
-parts. Its picture is a square under everything else (`drawable.background`), drawn through the
+parts. Its picture is a square under everything else (`drawable.layer = -1`), drawn through the
 `black_hole` material. The square's texture coordinates count the hole's radius from its centre
 (-`size`..`size`, y down), so 1.0 is always the edge of the black disk. Its kind sets `size` and a
 `seed` per hole (from the body's seed), and the rest from its settings' `look`.

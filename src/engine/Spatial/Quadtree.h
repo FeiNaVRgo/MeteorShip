@@ -20,16 +20,20 @@ namespace ms::engine::spatial {
         sf::FloatRect bounds;
     };
 
+    // When a quadtree's node splits: once it holds more than maxEntities, unless it is
+    // maxDepth levels down already.
+    struct QuadtreeLimits {
+        std::uint8_t maxEntities = 8;
+        std::uint8_t maxDepth = 4;
+    };
+
     // The tree is rebuilt every step, so its nodes live in one pool that is reused:
     // reset() only rewinds the pool, and each node keeps the capacity of its entity
     // list, so after the first few steps a rebuild allocates nothing (M8).
     // Nodes refer to each other by index, because the pool can grow while splitting.
     class Quadtree {
-    public:
-        static constexpr std::uint8_t MaxEntitiesInNode = 8;
-        static constexpr std::uint8_t MaxDepth = 4;
+        QuadtreeLimits limits;
 
-    private:
         enum class Child : std::uint8_t { TopLeft, TopRight, BottomLeft, BottomRight };
 
         struct Node {
@@ -48,7 +52,8 @@ namespace ms::engine::spatial {
     public:
         sf::FloatRect worldBounds;
 
-        explicit Quadtree(const sf::FloatRect& bounds) : worldBounds(bounds) {
+        explicit Quadtree(const sf::FloatRect& bounds, const QuadtreeLimits limits = {})
+            : limits(limits), worldBounds(bounds) {
             resetRoot();
         }
 
@@ -206,8 +211,8 @@ namespace ms::engine::spatial {
         void insert(const EntityBounds& entity, const std::size_t index) {
             if (nodes[index].isLeaf()) {
                 nodes[index].entities.push_back(entity);
-                if (nodes[index].entities.size() > MaxEntitiesInNode &&
-                    nodes[index].depth < MaxDepth) {
+                if (nodes[index].entities.size() > limits.maxEntities &&
+                    nodes[index].depth < limits.maxDepth) {
                     split(index);
                 }
                 return;
@@ -265,7 +270,7 @@ namespace ms::engine::spatial {
                 total += node.entities.size();
             }
             // counting duplicates too only makes joining a little more cautious
-            return total <= MaxEntitiesInNode;
+            return total <= limits.maxEntities;
         }
 
         // Pulls the children's entities up. The children stay in the pool unused

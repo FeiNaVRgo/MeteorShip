@@ -1232,8 +1232,12 @@ Besides the usual components (drawable, collision_shape, hitbox, bounding_box, h
 | `gravity_lens` | bends the stars behind its gravity well: `radius` (where a star right behind would show as a ring) and `reach` (where the bending stops), both in well radii, and `shader` (default `gravitational_lens`, SHADERS.md) |
 | `body` | `kind`, `scale`, `seed` (read only) and `keep_whole` |
 
-`drawable.background = true` draws it before everything that isn't, under the ships (a black hole's
-picture).
+`drawable.layer` sets the draw order: lower layers are drawn first, under higher ones (0 by
+default). A black hole's picture sits at -1, under the ships.
+
+`tint` (`time_left`, `color`, `glow`) draws a drawable in one colour for a while, glowing at least
+`glow` (the hit flash); `blink` (`time_left`, `alpha`, `rate`) makes it blink. Both go away when
+their time is up: `ecs:add_tint(target).time_left = 0.5`.
 
 **The pull.** At `d` px from the centre it is `strength * (radius / d) ^ falloff`, no stronger inside
 the radius. With `falloff` 1 (gravity in a flat world) it is felt far out, and a circle round it
