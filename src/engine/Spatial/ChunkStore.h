@@ -23,7 +23,7 @@ namespace ms::engine::spatial {
     // dozen bytes instead of every component. Also what a saved run keeps of every entity
     // (ChunkRecord). The engine only keeps recipes and hands them back: which kinds there
     // are, and what each keeps in `data`, is the game's (MeteorShip: world::RecipeKind,
-    // game/World/ChunkSystem.h).
+    // game/World/ChunkContent.h).
     struct EntityRecipe {
         std::string kind;        // which of the game's ways to make it again ("enemy", "body"...)
         std::string id;          // which one of its kind: a definition, a body kind...
@@ -41,6 +41,10 @@ namespace ms::engine::spatial {
 
     // The recipe for an entity, or nullopt when there is none
     using DescribeEntity = std::function<std::optional<EntityRecipe>(ecs::ECS&, ecs::Entity)>;
+    // Makes an entity again from its recipe; NullEntity when it can't any more (an enemy
+    // definition that is gone). `index` counts the recipes in the chunk, for a random
+    // stream per entity.
+    using MakeEntity = std::function<ecs::Entity(const EntityRecipe&, ChunkCoord, std::size_t index)>;
 
     // A filled chunk as a saved run keeps it on disk: the generator that filled it and
     // everything in it as recipes.
@@ -50,23 +54,13 @@ namespace ms::engine::spatial {
         std::vector<EntityRecipe> recipes;
     };
 
-    // Which entities an unloading chunk keeps as recipes, and how to make them again.
-    // describe() gives the recipe for an entity that can be made again from one (nullopt
-    // keeps it whole); make() makes it, NullEntity when it can't any more (an enemy
-    // definition that is gone). `index` counts the recipes in the chunk, for a random
-    // stream per entity. Without them every entity is kept whole.
-    struct ChunkRecipes {
-        DescribeEntity describe;
-        std::function<ecs::Entity(const EntityRecipe&, ChunkCoord, std::size_t index)> make;
-    };
-
     // The unloaded chunks of a run. A chunk that was filled once is never generated again:
     // when it unloads, its entities are put here, and when it loads again they come back as
     // they were left. Each entity is kept one of two ways:
     //  - whole (ecs::StoredEntity): its components are taken off it and the entity stays
     //    alive and bare, so every handle to it stays valid;
-    //  - as a recipe (ChunkRecipes::describe), for common ones: the entity is destroyed
-    //    and made again from the recipe (ChunkRecipes::make) when the chunk loads.
+    //  - as a recipe, for the ones `describe` gives one for: the entity is destroyed and
+    //    made again from the recipe (`make`) when the chunk loads.
     // A chunk with nothing in it is kept too: that is what stops it being generated again.
     class ChunkStore {
         using Entry = std::variant<ecs::StoredEntity, EntityRecipe>;
@@ -77,7 +71,6 @@ namespace ms::engine::spatial {
         };
 
         std::unordered_map<ChunkCoord, StoredChunk, ChunkCoordHash> stored;
-        ChunkRecipes recipes;
         std::size_t wholeCount = 0;
         std::size_t recipesKept = 0;
         std::size_t bytes = 0;
@@ -94,20 +87,18 @@ namespace ms::engine::spatial {
             std::vector<ecs::Entity> entities;
         };
 
-        // which entities are kept as recipes (see ChunkRecipes); kept by clear()
-        void setRecipes(ChunkRecipes chunkRecipes) { recipes = std::move(chunkRecipes); }
-
         // forgets every chunk (the bare entities are the world's to clear)
         void clear();
 
         // Puts the chunk's entities away (see the class comment), replacing whatever the
-        // chunk had here before.
-        void put(ecs::ECS& ecs, ChunkCoord coord, std::string generator, std::span<const ecs::Entity> entities);
+        // chunk had here before. Without `describe` every entity is stored whole.
+        void put(ecs::ECS& ecs, ChunkCoord coord, std::string generator, std::span<const ecs::Entity> entities,
+                 const DescribeEntity& describe);
 
         // Brings the chunk's entities back and forgets the chunk; nullopt when it isn't
-        // here. Entities destroyed while put away, and recipes make() can't make any
-        // more, are left out.
-        [[nodiscard]] std::optional<Restored> take(ecs::ECS& ecs, ChunkCoord coord);
+        // here. Entities destroyed while put away, and recipes `make` can't make (or any
+        // recipe, without it), are left out.
+        [[nodiscard]] std::optional<Restored> take(ecs::ECS& ecs, ChunkCoord coord, const MakeEntity& make);
 
         [[nodiscard]] bool contains(const ChunkCoord coord) const { return stored.contains(coord); }
         [[nodiscard]] std::size_t chunkCount() const { return stored.size(); }

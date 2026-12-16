@@ -15,7 +15,7 @@
 #include "game/Combat/Health.h"
 #include "game/Inventory/Pickup.h"
 #include "game/Content/Catalog.h"
-#include "game/World/ChunkSystem.h"
+#include "game/World/ChunkContent.h"
 
 namespace ms::saves {
     namespace savestate = engine::saves;
@@ -103,7 +103,7 @@ namespace ms::saves {
     }
 
     std::optional<EntityRecipe> describeForSave(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
-        if (auto recipe = world::ChunkSystem::describe(ecs, entity)) return recipe;
+        if (auto recipe = world::describeForUnload(ecs, entity)) return recipe;
         const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity);
         if (!transform) return std::nullopt;
         EntityRecipe recipe{.position = transform->getPosition(), .rotation = transform->getRotation().asDegrees()};

@@ -54,7 +54,7 @@ namespace ms::engine::spatial {
     // structure reaches at most structureReach chunks around its centre's chunk, and
     // never out of its sector, so its footprint is a small rectangle of chunks that the
     // chunk map can load as one group, and the chunks it covers fill themselves with its
-    // pieces instead of running a generator (ChunkSystem).
+    // pieces instead of running a generator (ChunkStreamingSystem, ChunkHooks).
     class SectorMap {
     public:
         static constexpr int DefaultSectorSide = 8;

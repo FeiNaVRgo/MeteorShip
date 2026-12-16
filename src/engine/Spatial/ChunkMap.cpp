@@ -109,23 +109,23 @@ namespace ms::engine::spatial {
         return found == groupIndex.end() ? ChunkRange{chunk, chunk} : groups[found->second];
     }
 
-    void ChunkMap::update(ecs::ECS& ecs, const ChunkRange& viewRange, const Generate& generate,
+    void ChunkMap::update(ecs::ECS& ecs, const ChunkRange& viewRange, const ChunkHooks& hooks,
                           const std::optional<std::size_t> budget) {
         view = viewRange;
         active = viewRange.grown(rings.active);
         load = viewRange.grown(std::max(rings.load, rings.active));
-        keep = viewRange.grown(std::max({rings.unload, rings.load, rings.active}));
+        keep = keepRangeFor(viewRange);
 
-        unloadFarUnits(ecs);
+        unloadFarUnits(ecs, hooks);
         queueUnits();
-        fillUnits(ecs, generate, budget.value_or(generationsPerStep));
+        fillUnits(ecs, hooks, budget.value_or(generationsPerStep));
         applyStates(ecs);
         rehomeMovers(ecs);
     }
 
     // Step 1. A filled chunk stays while its unit reaches the unload ring, a queued one
     // while its unit reaches the load ring.
-    void ChunkMap::unloadFarUnits(ecs::ECS& ecs) {
+    void ChunkMap::unloadFarUnits(ecs::ECS& ecs, const ChunkHooks& hooks) {
         struct Leaving {
             std::string generator;
             std::vector<ecs::Entity> members;
@@ -145,7 +145,9 @@ namespace ms::engine::spatial {
             }
         });
         // after the view: storing takes the members' components
-        for (auto& [coord, chunk] : leaving) stored.put(ecs, coord, std::move(chunk.generator), chunk.members);
+        for (auto& [coord, chunk] : leaving) {
+            stored.put(ecs, coord, std::move(chunk.generator), chunk.members, hooks.describe);
+        }
     }
 
     // Step 2a. Every unit the load ring reaches, once, with its chunks in the map (new
@@ -166,7 +168,7 @@ namespace ms::engine::spatial {
     // Step 2b. Nearest to the middle of the view first, a group counting as near as its
     // nearest chunk and coming before single chunks as near; ties go by position, so the
     // order is the same every time.
-    void ChunkMap::fillUnits(ecs::ECS& ecs, const Generate& generate, const std::size_t budget) {
+    void ChunkMap::fillUnits(ecs::ECS& ecs, const ChunkHooks& hooks, const std::size_t budget) {
         const sf::Vector2f middle{static_cast<float>(view.min.x + view.max.x) / 2.f,
                                   static_cast<float>(view.min.y + view.max.y) / 2.f};
         const auto distance = [&](const ChunkRange& unit) {
@@ -189,21 +191,21 @@ namespace ms::engine::spatial {
                     if (ahead == budget) return;
                     ++ahead;
                 }
-                fill(ecs, coord, chunk, awake ? ChunkState::Active : ChunkState::Loaded, generate);
+                fill(ecs, coord, chunk, awake ? ChunkState::Active : ChunkState::Loaded, hooks);
             });
         }
     }
 
     void ChunkMap::fill(ecs::ECS& ecs, const ChunkCoord coord, Chunk& chunk, const ChunkState state,
-                        const Generate& generate) {
+                        const ChunkHooks& hooks) {
         // set first, so what the generator makes can join the chunk
         chunk.state = state;
-        if (auto restored = stored.take(ecs, coord)) {
+        if (auto restored = stored.take(ecs, coord, hooks.make)) {
             chunk.generator = std::move(restored->generator);
             for (const auto entity : restored->entities) join(ecs, entity, coord, state);
             return;
         }
-        if (generate) generate(coord, chunk);
+        if (hooks.generate) hooks.generate(coord, chunk);
     }
 
     // Step 3. Members are only woken or frozen when a chunk changed: the rest already match.

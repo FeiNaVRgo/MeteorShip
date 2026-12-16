@@ -26,7 +26,7 @@
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Physics/OpenCLCollisionDetector.h"
 #include "game/Inventory/Pickups.h"
-#include "game/World/ChunkSystem.h"
+#include "game/World/ChunkContent.h"
 #include "game/Combat/Targeting.h"
 #include "engine/Core/Math.h"
 #include "engine/Core/Random.h"

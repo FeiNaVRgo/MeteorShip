@@ -1,6 +1,7 @@
 #ifndef METEORSHIP_CHUNKMAP_H
 #define METEORSHIP_CHUNKMAP_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -12,6 +13,7 @@
 
 #include "engine/ECS/ECS.h"
 #include "engine/Spatial/ChunkGrid.h"
+#include "engine/Spatial/ChunkHooks.h"
 #include "engine/Spatial/ChunkStore.h"
 
 namespace ms::engine::spatial {
@@ -56,12 +58,14 @@ namespace ms::engine::spatial {
     //    group of chunks (addGroup: a structure or a body too big for one chunk). A unit
     //    is in a ring as soon as one of its chunks is, so nothing in it is ever half awake.
     //
-    // Every step, update() places the rings around the view, then:
+    // ChunkStreamingSystem drives it: every step, update() places the rings around the
+    // view, then, with the game's hooks (ChunkHooks):
     //  1. stores the filled units past the unload ring, with their members (ChunkStore),
     //     and drops the queued ones that left the load ring;
     //  2. queues the units in the load ring and fills them, nearest first: all of every
     //     unit that reaches the active ring, and up to `budget` chunks more. A chunk is
-    //     filled from the store when it was filled before, and generated otherwise;
+    //     filled from the store when it was filled before, and generated otherwise
+    //     (ChunkHooks::generate);
     //  3. makes the units in the active ring Active and the rest Loaded, and wakes or
     //     freezes (Dormant) their members to match;
     //  4. hands each awake member that moved into another filled chunk over to it, so
@@ -70,11 +74,6 @@ namespace ms::engine::spatial {
     // the same seed makes the same chunks. The gap between the load and unload rings keeps
     // a chunk from being stored and filled again each time the player crosses its edge.
     class ChunkMap {
-    public:
-        // fills the chunk; whatever it makes joins it through addMember(ecs, entity, coord)
-        using Generate = std::function<void(ChunkCoord, Chunk&)>;
-
-    private:
         ChunkGrid grid;
         ChunkRings rings;
         std::size_t generationsPerStep;
@@ -93,12 +92,12 @@ namespace ms::engine::spatial {
         // the chunk's group, or the chunk on its own
         [[nodiscard]] ChunkRange unitOf(ChunkCoord chunk) const;
         // the steps of update(), in order
-        void unloadFarUnits(ecs::ECS& ecs);
+        void unloadFarUnits(ecs::ECS& ecs, const ChunkHooks& hooks);
         void queueUnits();
-        void fillUnits(ecs::ECS& ecs, const Generate& generate, std::size_t budget);
+        void fillUnits(ecs::ECS& ecs, const ChunkHooks& hooks, std::size_t budget);
         void applyStates(ecs::ECS& ecs);
         void rehomeMovers(ecs::ECS& ecs);
-        void fill(ecs::ECS& ecs, ChunkCoord coord, Chunk& chunk, ChunkState state, const Generate& generate);
+        void fill(ecs::ECS& ecs, ChunkCoord coord, Chunk& chunk, ChunkState state, const ChunkHooks& hooks);
 
     public:
         explicit ChunkMap(const ChunkGrid grid, const ChunkMapConfig& config = {})
@@ -109,8 +108,6 @@ namespace ms::engine::spatial {
         // stored ones included, are the world's to clear). Chunks are seeded from `seed`;
         // generators measure distance from `origin`, the chunk the run starts in.
         void reset(std::uint64_t seed, ChunkCoord origin);
-        // which entities unloading chunks keep as recipes (see ChunkRecipes); kept by reset()
-        void setRecipes(ChunkRecipes chunkRecipes) { stored.setRecipes(std::move(chunkRecipes)); }
         // the unloaded chunks and what they hold
         [[nodiscard]] const ChunkStore& store() const { return stored; }
 
@@ -120,7 +117,7 @@ namespace ms::engine::spatial {
         [[nodiscard]] std::vector<ChunkRecord> exportChunks(ecs::ECS& ecs, const DescribeEntity& describe,
                                                             std::size_t* skipped = nullptr);
         // A run read back from disk: reset(seed, origin), then every record becomes a stored
-        // chunk, filled from its recipes (ChunkRecipes::make) when it loads instead of
+        // chunk, filled from its recipes (ChunkHooks::make) when it loads instead of
         // generated. Chunks with no record are generated as usual.
         void importChunks(std::uint64_t seed, ChunkCoord origin, std::vector<ChunkRecord> records);
 
@@ -129,9 +126,10 @@ namespace ms::engine::spatial {
         [[nodiscard]] int getMaxGroupSide() const { return maxGroupSide; }
         [[nodiscard]] ChunkCoord getOrigin() const { return origin; }
 
-        // the active ring around a view that reaches into viewRange
-        [[nodiscard]] ChunkRange activeRangeFor(const ChunkRange& viewRange) const {
-            return viewRange.grown(rings.active);
+        // the unload ring around a view that reaches into viewRange: the chunks that may be
+        // loaded, and so the sectors that must be planned first
+        [[nodiscard]] ChunkRange keepRangeFor(const ChunkRange& viewRange) const {
+            return viewRange.grown(std::max({rings.unload, rings.load, rings.active}));
         }
         // the rings as the last update() placed them
         [[nodiscard]] const ChunkRange& viewRange() const { return view; }
@@ -161,9 +159,10 @@ namespace ms::engine::spatial {
         // chunks between it and the origin, a diagonal step counting as one
         [[nodiscard]] int distanceFromOrigin(ChunkCoord chunk) const;
 
-        // One step: the four of the class comment. `budget` is how many chunks beyond the
-        // active ring it may fill, by default the config's generationsPerStep.
-        void update(ecs::ECS& ecs, const ChunkRange& viewRange, const Generate& generate,
+        // One step: the four of the class comment (planSector isn't used here; see
+        // ChunkStreamingSystem). `budget` is how many chunks beyond the active ring it may
+        // fill, by default the config's generationsPerStep.
+        void update(ecs::ECS& ecs, const ChunkRange& viewRange, const ChunkHooks& hooks,
                     std::optional<std::size_t> budget = std::nullopt);
 
         // Makes the entity a member of the chunk: frozen unless the chunk is active, and

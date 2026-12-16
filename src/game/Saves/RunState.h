@@ -31,7 +31,7 @@ namespace ms::saves {
     // Fills an empty inventory from the run's slots; what the catalog can't make is left out.
     void loadInventory(const content::Catalog& catalog, const RunSave& run, inventory::Inventory& inventory);
 
-    // What a saved run keeps of an entity: its chunk recipe (ChunkSystem::describe), and
+    // What a saved run keeps of an entity: its chunk recipe (world::describeForUnload), and
     // also one for what chunks keep whole in memory: bodies whose kind says keep_whole
     // (made again from their kind and seed), spells and turrets lying in space, and scrap
     // that runs out. Nullopt for the rest (the ship, shots, a script's pickups).

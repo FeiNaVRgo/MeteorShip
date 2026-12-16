@@ -37,11 +37,11 @@ namespace ms::engine::spatial {
     }
 
     void ChunkStore::put(ecs::ECS& ecs, const ChunkCoord coord, std::string generator,
-                         const std::span<const ecs::Entity> entities) {
+                         const std::span<const ecs::Entity> entities, const DescribeEntity& describe) {
         StoredChunk chunk{.generator = std::move(generator), .entries = {}};
         for (const auto entity : entities) {
             if (!ecs.isEntityAlive(entity)) continue;
-            if (auto recipe = recipes.describe ? recipes.describe(ecs, entity) : std::nullopt) {
+            if (auto recipe = describe ? describe(ecs, entity) : std::nullopt) {
                 ecs.destroyEntity(entity);
                 chunk.entries.emplace_back(std::move(*recipe));
             } else {
@@ -51,7 +51,7 @@ namespace ms::engine::spatial {
         replace(coord, std::move(chunk));
     }
 
-    std::optional<ChunkStore::Restored> ChunkStore::take(ecs::ECS& ecs, const ChunkCoord coord) {
+    std::optional<ChunkStore::Restored> ChunkStore::take(ecs::ECS& ecs, const ChunkCoord coord, const MakeEntity& make) {
         const auto found = stored.find(coord);
         if (found == stored.end()) return std::nullopt;
         Restored restored{.generator = std::move(found->second.generator), .entities = {}};
@@ -62,7 +62,7 @@ namespace ms::engine::spatial {
         for (auto& entry : entries) {
             count(entry, -1);
             if (const auto* recipe = std::get_if<EntityRecipe>(&entry)) {
-                const auto entity = recipes.make ? recipes.make(*recipe, coord, recipeIndex) : ecs::NullEntity;
+                const auto entity = make ? make(*recipe, coord, recipeIndex) : ecs::NullEntity;
                 ++recipeIndex;
                 if (ecs.isEntityAlive(entity)) restored.entities.push_back(entity);
                 continue;

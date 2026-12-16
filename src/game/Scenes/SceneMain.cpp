@@ -29,6 +29,7 @@
 #include "engine/Graphics/LightingSystem.h"
 #include "engine/Physics/CollisionSystem.h"
 #include "engine/Physics/MovementSystem.h"
+#include "engine/Spatial/ChunkStreamingSystem.h"
 #include "engine/Spatial/SpatialIndexSystem.h"
 #include "ui/Console.h"
 #include "engine/Files/DataPath.h"
@@ -74,7 +75,7 @@
 #include "game/Ship/TurretSystem.h"
 #include "game/Combat/ProjectileSystem.h"
 #include "game/Combat/Queries.h"
-#include "game/World/ChunkSystem.h"
+#include "game/World/ChunkContent.h"
 #include "game/World/CullingSystem.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Screens/ItemLook.h"
@@ -116,8 +117,8 @@ namespace ms::scenes {
 
     void SceneMain::registerSystems() {
         // first, so the chunks are generated, woken and frozen before anything moves
-        world->registerSystem<world::ChunkSystem>(
-            game.getScripts(), catalog.getChunkGenerators(), catalog.getStructures(),
+        world->registerSystem<engine::spatial::ChunkStreamingSystem>(world::chunkHooks(
+            *world, game.getScripts(), catalog.getChunkGenerators(), catalog.getStructures(),
             // a saved run's spells and turrets lying in space
             [this](const engine::spatial::EntityRecipe& recipe) -> engine::ecs::Entity {
                 const auto item = saves::readItemData(recipe.data);
@@ -132,7 +133,7 @@ namespace ms::scenes {
                     }
                 }
                 return engine::ecs::NullEntity;
-            });
+            }));
         world->registerSystem<ship::PlayerSystem>();
         // the pilot's abilities, right after its flying (a dash adds to this step's speed)
         world->registerSystem<ship::AbilitySystem>();
