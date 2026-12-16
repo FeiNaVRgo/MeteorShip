@@ -23,7 +23,7 @@ namespace ms::engine::scripting {
     class ScriptManager;
 }
 namespace ms::world {
-    // The kinds of thing the game keeps as an EntityRecipe and makes again (a recipe's
+    // The kinds of thing the game stores as an EntityRecipe and makes again (a recipe's
     // `kind`, by snake_case name: "enemy", "scrap", "body", "item"), and what each keeps in
     // its `data`:
     //   Enemy, Body  the health it had left (null when it has no Health)
@@ -38,8 +38,8 @@ namespace ms::world {
     [[nodiscard]] std::optional<RecipeKind> recipeKindOf(std::string_view name);
 
     // What a chunk generator's Lua function gets (Lua: ChunkContext, see
-    // CUSTOM_ENTITIES.md). It only works during that call: spawning or adopting through
-    // it later raises a Lua error.
+    // CUSTOM_ENTITIES.md). It only works during that call: spawning or adding members
+    // through it later (Lua: chunk:adopt) raises a Lua error.
     struct ChunkContext {
         engine::World* world = nullptr;
         engine::spatial::ChunkCoord coord;
@@ -48,9 +48,9 @@ namespace ms::world {
         int distance = 0; // chunks from where the run started
         bool open = true;
 
-        // makes the entity a member of the chunk (ChunkMap::addMember) and returns it.
-        // Throws once the call is over.
-        engine::ecs::Entity adopt(engine::ecs::Entity entity) const;
+        // makes the entity a member of the chunk (ChunkMap::addMember) and returns it
+        // (Lua: chunk:adopt). Throws once the call is over.
+        engine::ecs::Entity addMember(engine::ecs::Entity entity) const;
         // throws std::runtime_error when the generation call is over
         void checkOpen(const char* what) const;
     };
@@ -78,9 +78,9 @@ namespace ms::world {
     //    start, from its own seed, and runs that generator's Lua function in the chunk's
     //    own random stream. The same run seed therefore makes the same world, whatever
     //    order the player visits it in;
-    //  - describe / make: when a chunk unloads, enemies, bodies (unless their kind keeps
-    //    them whole) and lying scrap are kept as recipes (describeForUnload) and made again
-    //    when it loads; everything else is stored whole.
+    //  - describe / make: when a chunk unloads, enemies, bodies (unless their kind says
+    //    keep_whole) and lying scrap are stored as recipes (describeForUnload) and made
+    //    again when it loads; everything else is stored whole.
     // makeItem makes the pickup an Item recipe (a saved run's) holds, or NullEntity.
     [[nodiscard]] engine::spatial::ChunkHooks chunkHooks(
         engine::World& world, engine::scripting::ScriptManager& scripts,
@@ -88,7 +88,7 @@ namespace ms::world {
         const std::vector<content::StructureDefinition>& structures,
         std::function<engine::ecs::Entity(const engine::spatial::EntityRecipe&)> makeItem = {});
 
-    // The recipe an unloading chunk keeps an entity as: for an enemy or a body (from its
+    // The recipe an unloading chunk stores an entity as: for an enemy or a body (from its
     // definition or kind, with where it was, how it moved and the health it had left; a
     // body also its scale and seed) or for scrap lying until collected; nullopt for
     // anything else, which is stored whole. What a recipe leaves out (Lua state, a tree

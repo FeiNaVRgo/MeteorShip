@@ -55,7 +55,7 @@ namespace ms::engine::spatial {
         stored.clear();
         runSeed = seed;
         origin = start;
-        view = active = load = keep = activeArea = {};
+        view = active = load = unload = span = {};
         groups.clear();
         groupIndex.clear();
     }
@@ -114,7 +114,7 @@ namespace ms::engine::spatial {
         view = viewRange;
         active = viewRange.grown(rings.active);
         load = viewRange.grown(std::max(rings.load, rings.active));
-        keep = keepRangeFor(viewRange);
+        unload = unloadRingFor(viewRange);
 
         unloadFarUnits(ecs, hooks);
         queueUnits();
@@ -134,7 +134,7 @@ namespace ms::engine::spatial {
         std::erase_if(chunks, [&](const auto& entry) {
             const auto& [coord, chunk] = entry;
             const bool filled = chunk.state != ChunkState::Queued;
-            if (unitOf(coord).overlaps(filled ? keep : load)) return false;
+            if (unitOf(coord).overlaps(filled ? unload : load)) return false;
             if (filled) leaving.emplace(coord, Leaving{.generator = chunk.generator, .members = {}});
             return true;
         });
@@ -151,17 +151,17 @@ namespace ms::engine::spatial {
     }
 
     // Step 2a. Every unit the load ring reaches, once, with its chunks in the map (new
-    // ones queued); and the active area, the active ring grown by the units it reaches.
+    // ones queued); and the active span, the active ring grown by the units it reaches.
     void ChunkMap::queueUnits() {
         units.clear();
-        activeArea = active;
+        span = active;
         load.forEach([this](const ChunkCoord coord) {
             const auto unit = unitOf(coord);
             // a group comes up at each of its chunks in the load ring: take it at the first
             if (unit.overlap(load).min != coord) return;
             units.push_back(unit);
             unit.forEach([this](const ChunkCoord chunk) { chunks.try_emplace(chunk); });
-            if (unit.overlaps(active)) activeArea = activeArea.merged(unit);
+            if (unit.overlaps(active)) span = span.merged(unit);
         });
     }
 

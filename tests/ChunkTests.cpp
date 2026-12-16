@@ -1,7 +1,8 @@
 // The chunks' lives (ChunkMap): the rings around the view, generating a few at a time,
-// freezing what lies in chunks that are only loaded, saving unloaded chunks as they were
-// left, and handing what moves over to the chunk it is in. Also the pieces under them: views that leave out a
-// component, per-chunk random streams, and picking a generator.
+// freezing the members of chunks that are only loaded, storing unloaded chunks as they
+// were left (ChunkStore), and handing a member that moves over to the chunk it is in. Also
+// the pieces under them: views that leave out a component, per-chunk random streams, and
+// picking a generator.
 
 #include "TestFramework.h"
 
@@ -39,7 +40,7 @@ namespace {
 
     // a generator that makes `perChunk` entities in the middle of every chunk and notes
     // which chunks it filled; hooks() hands it to the chunk map with describe and make,
-    // which tests set to keep some entities as recipes
+    // which tests set to store some entities as recipes
     struct Filler {
         engine::ecs::ECS& ecs;
         engine::spatial::ChunkMap& chunks;
@@ -120,7 +121,7 @@ TEST(chunk_rings_follow_the_view) {
     CHECK(chunks.stateOf({1, -1}) == ChunkState::Active);
     CHECK(chunks.stateOf({2, 0}) == ChunkState::Loaded);
     CHECK(!chunks.stateOf({3, 0}));
-    CHECK((chunks.keepRange() == ChunkRange{{-3, -3}, {3, 3}}));
+    CHECK((chunks.unloadRing() == ChunkRange{{-3, -3}, {3, 3}}));
 
     // one chunk right: x = -2 is past the load ring but inside the unload ring, so it stays
     chunks.update(ecs, viewAt(1, 0), filler.hooks(), 100);
@@ -188,7 +189,7 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     ecs.getComponent<engine::ecs::Transform>(first[2]).setPosition(middleOf(coord) + sf::Vector2f(10.f, 0.f));
     const auto generated = filler.filled.size();
 
-    // far enough away that the chunk unloads: what is left is put away, alive but bare
+    // far enough away that the chunk unloads: what is left is stored, alive but bare
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
     CHECK(!chunks.stateOf(coord));
     CHECK(chunks.store().contains(coord));
@@ -197,7 +198,7 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     CHECK(!ecs.hasComponent<engine::spatial::ChunkMember>(first[2]));
     CHECK(chunks.store().wholeEntityCount() == 25 * 3 - 1);
     CHECK(chunks.store().byteCount() > 0);
-    // a chunk with nothing left in it is saved too, so it isn't generated again
+    // a chunk with nothing left in it is stored too, so it isn't generated again
     CHECK(chunks.store().chunkCount() >= 25);
 
     // back again: the same entities as they were left, and nothing generated anew
@@ -208,10 +209,10 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     CHECK((back == std::vector{first[0], first[2]}));
     CHECK(ecs.getComponent<engine::ecs::Transform>(first[2]).getPosition() == middleOf(coord) + sf::Vector2f(10.f, 0.f));
     CHECK(!ecs.hasComponent<engine::spatial::Dormant>(first[0])); // (1, 0) is active again
-    CHECK(chunks.store().wholeEntityCount() == 25 * 3); // now the chunks around (20, 0) are put away
+    CHECK(chunks.store().wholeEntityCount() == 25 * 3); // now the chunks around (20, 0) are stored
 }
 
-TEST(an_entity_destroyed_while_its_chunk_is_saved_stays_gone) {
+TEST(an_entity_destroyed_while_its_chunk_is_stored_stays_gone) {
     engine::ecs::ECS ecs;
     engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
@@ -219,7 +220,7 @@ TEST(an_entity_destroyed_while_its_chunk_is_saved_stays_gone) {
     chunks.update(ecs, viewAt(0, 0), filler.hooks(), 100);
     const auto first = aliveIn(ecs, chunks, {2, 0});
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
-    ecs.destroyEntity(first[0]); // a script removed it while it was put away
+    ecs.destroyEntity(first[0]); // a script removed it while it was stored
     chunks.update(ecs, viewAt(0, 0), filler.hooks(), 100);
     CHECK((aliveIn(ecs, chunks, {2, 0}) == std::vector{first[1]}));
 }
@@ -230,7 +231,7 @@ TEST(a_chunk_restored_straight_into_the_active_ring_is_awake) {
     chunks.reset(1, {0, 0});
     Filler filler{ecs, chunks};
     chunks.update(ecs, viewAt(0, 0), filler.hooks(), 100);
-    const auto entity = aliveIn(ecs, chunks, {2, 0}).front(); // loaded, so it was saved frozen
+    const auto entity = aliveIn(ecs, chunks, {2, 0}).front(); // loaded, so it was stored frozen
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
     // a jump straight back, with the chunk in the active ring
     chunks.update(ecs, viewAt(2, 0), filler.hooks(), 0);
@@ -258,7 +259,7 @@ TEST(what_moves_becomes_a_member_of_the_chunk_it_is_in) {
     CHECK((ecs.getComponent<engine::spatial::ChunkMember>(wanderer).home == ChunkCoord{-2, 0}));
     CHECK(ecs.hasComponent<engine::spatial::Dormant>(wanderer));
 
-    // and saved with that chunk, not the one that made it
+    // and stored with that chunk, not the one that made it
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
     chunks.update(ecs, viewAt(-1, 0), filler.hooks(), 100);
     CHECK(aliveIn(ecs, chunks, {-2, 0}).size() == 2);
@@ -353,12 +354,12 @@ TEST(shipped_chunk_generators_load) {
 }
 
 namespace {
-    // what the recipe tests keep as a recipe: anything with a Kind
+    // what the recipe tests store as a recipe: anything with a Kind
     struct Kind {
         int value = 0;
     };
 
-    // the filler's chunks keep Kind entities as recipes, counting in `made` what is made again
+    // the filler's chunks store Kind entities as recipes, counting in `made` what is made again
     void useKindRecipes(Filler& filler, int& made) {
         filler.describe = [](engine::ecs::ECS& entities, const engine::ecs::Entity entity) -> std::optional<engine::spatial::EntityRecipe> {
             const auto* kind = entities.tryGetComponent<Kind>(entity);
@@ -377,7 +378,7 @@ namespace {
     }
 }
 
-TEST(common_entities_are_kept_as_recipes_and_made_again) {
+TEST(common_entities_are_stored_as_recipes_and_made_again) {
     engine::ecs::ECS ecs;
     engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
@@ -392,8 +393,8 @@ TEST(common_entities_are_kept_as_recipes_and_made_again) {
     ecs.getComponent<engine::ecs::Transform>(first[0]).setPosition(moved);
 
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
-    CHECK(!ecs.isEntityAlive(first[0])); // gone, kept as a recipe
-    CHECK(ecs.isEntityAlive(first[1]));  // put away whole
+    CHECK(!ecs.isEntityAlive(first[0])); // gone, stored as a recipe
+    CHECK(ecs.isEntityAlive(first[1]));  // stored whole
     CHECK(chunks.store().recipeCount() == 1);
     CHECK(chunks.store().wholeEntityCount() == 25 * 2 - 1);
 
@@ -528,7 +529,7 @@ TEST(a_loaded_chunk_takes_what_lands_in_it_as_a_member) {
     ecs.addComponent<engine::ecs::Transform>(piece).setPosition(middleOf({1, 0}));
     CHECK(chunks.addMember(ecs, piece));
     CHECK((ecs.getComponent<engine::spatial::ChunkMember>(piece).home == ChunkCoord{1, 0}));
-    CHECK(!chunks.addMember(ecs, piece)); // kept already
+    CHECK(!chunks.addMember(ecs, piece)); // a member already
     CHECK(chunks.memberCount(ecs, {1, 0}) == 2);
 
     const auto early = ecs.createEntity();
@@ -538,7 +539,7 @@ TEST(a_loaded_chunk_takes_what_lands_in_it_as_a_member) {
     ecs.addComponent<engine::ecs::Transform>(far).setPosition(middleOf({9, 0}));
     CHECK(!chunks.addMember(ecs, far));   // not loaded at all
 
-    // saved and brought back with the chunk
+    // stored and restored with the chunk
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
     chunks.update(ecs, viewAt(0, 0), filler.hooks(), 100);
     CHECK(ecs.hasComponent<engine::ecs::Transform>(piece));
@@ -554,7 +555,7 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     useKindRecipes(filler, made); // in memory only Kind entities are recipes
     chunks.update(ecs, viewAt(0, 0), filler.hooks(), 100);
     const auto filledAround = filler.filled.size();
-    // further on: the first chunks are saved, their entities put away whole
+    // further on: the first chunks are stored, their entities whole
     chunks.update(ecs, viewAt(20, 0), filler.hooks(), 100);
     const auto stored = chunks.store().wholeEntityCount();
     CHECK(stored == filledAround);
@@ -571,7 +572,7 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     CHECK(skipped == 0);
     CHECK(records.size() == filler.filled.size());
     for (const auto& record : records) CHECK(record.recipes.size() == 1);
-    // and the map is as it was: still put away whole
+    // and the map is as it was: still stored whole
     CHECK(chunks.store().wholeEntityCount() == stored);
 
     // a run read back: those chunks come from their recipes, the rest are generated

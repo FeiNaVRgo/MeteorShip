@@ -20,8 +20,8 @@ namespace ms::world {
     // around the camera are removed. An enemy left far behind (Enemy::farDistance
     // screens from the camera centre, per axis) is brought back to just outside the
     // view, on the side it was on, so outrunning a wave doesn't skip it; one with
-    // "when_far": "remove" is removed instead. Enemies in a chunk's keeping are left to
-    // the chunks (ChunkMap), which save them where they are. Runs after SpatialIndexSystem.
+    // "when_far": "remove" is removed instead. Enemies that are chunk members are left to
+    // the chunks (ChunkMap), which store them where they are. Runs after SpatialIndexSystem.
     class CullingSystem : public engine::ecs::System {
         std::vector<engine::ecs::Entity> returned;
         std::vector<engine::ecs::Entity> despawned;

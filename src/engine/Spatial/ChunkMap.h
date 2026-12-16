@@ -18,7 +18,7 @@
 
 namespace ms::engine::spatial {
     // Where a chunk is in its life. A chunk that isn't in the map is unloaded: nothing of
-    // it is in the world, apart from what the store keeps of it (ChunkStore).
+    // it is in the world, apart from what is stored of it (ChunkStore).
     enum class ChunkState : std::uint8_t {
         Queued, // should be loaded, waiting for its turn to be filled (generated or restored)
         Loaded, // filled, with its members frozen (Dormant)
@@ -51,12 +51,19 @@ namespace ms::engine::spatial {
 
     // The chunks around the view and what lives in them.
     //
-    // Words used here:
+    // Words used here (and in ChunkStore, ChunkMember and ChunkStreamingSystem):
+    //  - a *ring* is one of the rectangles of chunks around the view (ChunkRings): the
+    //    active ring, the load ring and the unload ring. Any other rectangle of chunks
+    //    is a *range*.
+    //  - a chunk is *filled* once it has its entities: generated the first time, and
+    //    restored from the store after that.
     //  - a *member* of a chunk is an entity whose ChunkMember component names that chunk
     //    as its home. The component is the only record of it: the chunk keeps no list.
     //  - a *unit* is what loads, wakes, freezes and unloads as one: a single chunk, or a
     //    group of chunks (addGroup: a structure or a body too big for one chunk). A unit
     //    is in a ring as soon as one of its chunks is, so nothing in it is ever half awake.
+    //  - an unloaded chunk's members are *stored* (ChunkStore), each one *whole* or as a
+    //    *recipe*. *Saved* only ever means a saved run on disk (exportChunks).
     //
     // ChunkStreamingSystem drives it: every step, update() places the rings around the
     // view, then, with the game's hooks (ChunkHooks):
@@ -82,9 +89,9 @@ namespace ms::engine::spatial {
         ChunkStore stored;
         std::uint64_t runSeed = 0;
         ChunkCoord origin;
-        ChunkRange view, active, load, keep;
-        // the active ring and the groups it touches, as one rectangle (for the spatial index)
-        ChunkRange activeArea;
+        ChunkRange view, active, load, unload; // the view's range and the three rings
+        // the active ring and the groups it touches, as one range (see activeSpan)
+        ChunkRange span;
         std::vector<ChunkRange> groups;
         std::unordered_map<ChunkCoord, std::uint32_t, ChunkCoordHash> groupIndex; // into groups
         std::vector<ChunkRange> units; // scratch: the units in the load ring, kept between steps
@@ -104,8 +111,8 @@ namespace ms::engine::spatial {
             : grid(grid), rings(config.rings), generationsPerStep(config.generationsPerStep),
               maxGroupSide(config.maxGroupSide) {}
 
-        // A new run: forgets every chunk, stored chunk and group (the entities, bare
-        // stored ones included, are the world's to clear). Chunks are seeded from `seed`;
+        // A new run: forgets every chunk, stored chunk and group (the entities, the bare
+        // ones stored whole included, are the world's to clear). Chunks are seeded from `seed`;
         // generators measure distance from `origin`, the chunk the run starts in.
         void reset(std::uint64_t seed, ChunkCoord origin);
         // the unloaded chunks and what they hold
@@ -128,18 +135,19 @@ namespace ms::engine::spatial {
 
         // the unload ring around a view that reaches into viewRange: the chunks that may be
         // loaded, and so the sectors that must be planned first
-        [[nodiscard]] ChunkRange keepRangeFor(const ChunkRange& viewRange) const {
+        [[nodiscard]] ChunkRange unloadRingFor(const ChunkRange& viewRange) const {
             return viewRange.grown(std::max({rings.unload, rings.load, rings.active}));
         }
-        // the rings as the last update() placed them
+        // the range the view reaches into, and the rings around it, as the last update()
+        // placed them
         [[nodiscard]] const ChunkRange& viewRange() const { return view; }
-        [[nodiscard]] const ChunkRange& activeRange() const { return active; }
-        [[nodiscard]] const ChunkRange& loadRange() const { return load; }
-        [[nodiscard]] const ChunkRange& keepRange() const { return keep; }
-        // The rectangle around the active ring and every group it touches: what the
-        // spatial index must cover so everything awake can collide. Loaded chunks inside
-        // it hold only dormant entities, which aren't indexed.
-        [[nodiscard]] const ChunkRange& activeSpan() const { return activeArea; }
+        [[nodiscard]] const ChunkRange& activeRing() const { return active; }
+        [[nodiscard]] const ChunkRange& loadRing() const { return load; }
+        [[nodiscard]] const ChunkRange& unloadRing() const { return unload; }
+        // The range around the active ring and every group it touches, so every Active
+        // chunk: what the spatial index must cover so everything awake can collide. Loaded
+        // chunks inside it hold only dormant entities, which aren't indexed.
+        [[nodiscard]] const ChunkRange& activeSpan() const { return span; }
 
         // Makes the chunks a group, a unit (see the class comment), for the rest of the
         // run. False, changing nothing, when the range is empty, wider or taller than

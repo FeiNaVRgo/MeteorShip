@@ -23,7 +23,7 @@ namespace ms::engine::ecs {
     class IComponentPool;
 
     // One component taken out of its pool whole (IComponentPool::take), to be put back on
-    // the same entity later. Lets an entity be put away and brought back exactly as it
+    // the same entity later. Lets an entity be stored and restored exactly as it
     // was without any code per component type (see BasicECS::storeEntity).
     class StoredComponent {
     public:

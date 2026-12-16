@@ -15,8 +15,9 @@ namespace ms::engine::ecs {
         MS_LUA_HIDDEN std::string kind;
         MS_LUA_HIDDEN float scale = 1.f;
         MS_LUA_HIDDEN std::uint64_t seed = 0; // make ran with the random stream seeded from this
-        // saved with its chunk as it is, every component, instead of as a recipe that
-        // makes it again from its kind (scale, seed, where it was, how it moved, health)
+        // stored whole with its chunk (every component) when the chunk unloads, instead of
+        // as a recipe that makes it again from its kind (scale, seed, where it was, how it
+        // moved, health). Lua: keep_whole
         bool keepWhole = false;
     };
 }

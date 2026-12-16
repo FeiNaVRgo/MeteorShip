@@ -45,8 +45,8 @@ namespace ms::screens {
                 if (const auto* chunk = chunks.find(coord)) {
                     text += std::format(" {} {}", engine::spatial::nameOf(chunk->state),
                                         chunk->generator.empty() ? std::string("(none)") : chunk->generator);
-                    if (const auto kept = chunks.memberCount(world.getECS(), coord)) {
-                        text += std::format(", keeps {}", kept);
+                    if (const auto members = chunks.memberCount(world.getECS(), coord)) {
+                        text += std::format(", {} members", members);
                     }
                     if (world.getSectors().structureAt(coord)) {
                         text += ", structure";
@@ -63,7 +63,7 @@ namespace ms::screens {
             tags.resize(count);
         }
 
-        // a chunk as a letter: a(ctive), l(oaded), q(ueued), s(aved), or . for nothing
+        // a chunk as a letter: a(ctive), l(oaded), q(ueued), s(tored), or . for nothing
         char cellOf(const engine::spatial::ChunkMap& chunks, const engine::spatial::ChunkCoord coord) {
             if (const auto state = chunks.stateOf(coord)) {
                 switch (*state) {
@@ -85,7 +85,7 @@ namespace ms::screens {
         // every chunk around the view and its state, as cells counted from the top-left corner
         void writeMap(const ui::graph::TableWriter& out, const engine::spatial::ChunkMap& chunks) {
             // the unload ring and one more, so the unloaded edge shows
-            const auto range = chunks.keepRange().grown(1);
+            const auto range = chunks.unloadRing().grown(1);
             if (range.empty()) {
                 out.clear("map");
                 return;

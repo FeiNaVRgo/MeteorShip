@@ -41,7 +41,7 @@ local function black_hole(settings)
     local kind = {
         radius = settings.radius * math.max(settings.size, lens_reach),
         effects = settings.effects,
-        -- a script may grow it (kind.resize), so it is saved as it is, not made again
+        -- a script may grow it (kind.resize), so it is stored whole, not made again
         keep_whole = true,
         -- the stats screens show it by its name (its id without one) as a ring of its light
         name = settings.name,

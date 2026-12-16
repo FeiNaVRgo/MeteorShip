@@ -69,7 +69,7 @@ namespace ms::engine::spatial {
             }
             auto& whole = std::get<ecs::StoredEntity>(entry);
             const auto entity = whole.entity;
-            // false when it was destroyed while put away
+            // false when it was destroyed while stored
             if (ecs.restoreEntity(whole)) restored.entities.push_back(entity);
         }
         return restored;
@@ -84,12 +84,12 @@ namespace ms::engine::spatial {
                     record.recipes.push_back(*recipe);
                     continue;
                 }
-                // put back for a moment, described, and put away again as it was
+                // restored for a moment, described, and stored again as it was
                 count(entry, -1);
                 auto& whole = std::get<ecs::StoredEntity>(entry);
                 const auto entity = whole.entity;
                 if (!ecs.restoreEntity(whole)) {
-                    whole.entity = ecs::NullEntity; // destroyed while put away: dropped below
+                    whole.entity = ecs::NullEntity; // destroyed while stored: dropped below
                     continue;
                 }
                 if (auto recipe = describe ? describe(ecs, entity) : std::nullopt) {

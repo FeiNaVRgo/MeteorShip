@@ -103,7 +103,7 @@ local function rock(settings)
                 velocity = drift + direction * (40 + math.random() * 70),
                 spin = (math.random() - 0.5) * 120,
             })
-            -- kept by the chunk it is in, like the rock was, so it is saved with it
+            -- a member of the chunk it is in, like the rock was, so it is stored with it
             if made then world.chunks:keep(made) end
         end
     end

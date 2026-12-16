@@ -3,7 +3,7 @@
 
 // Turning what a run has into save data and back (SaveData.h): spells and turrets by
 // their definition id (with the uses, slots and mana that change during a run), and the
-// world's entities as chunk recipes, including those the chunks keep whole in memory.
+// world's entities as chunk recipes, including those the chunks store whole in memory.
 
 #include <optional>
 #include <string>
@@ -32,7 +32,7 @@ namespace ms::saves {
     void loadInventory(const content::Catalog& catalog, const RunSave& run, inventory::Inventory& inventory);
 
     // What a saved run keeps of an entity: its chunk recipe (world::describeForUnload), and
-    // also one for what chunks keep whole in memory: bodies whose kind says keep_whole
+    // also one for what chunks store whole in memory: bodies whose kind says keep_whole
     // (made again from their kind and seed), spells and turrets lying in space, and scrap
     // that runs out. Nullopt for the rest (the ship, shots, a script's pickups).
     [[nodiscard]] std::optional<engine::spatial::EntityRecipe> describeForSave(engine::ecs::ECS& ecs, engine::ecs::Entity entity);

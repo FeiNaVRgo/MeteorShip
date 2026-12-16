@@ -7,7 +7,7 @@
 local MAP_PITCH, MAP_CELL = 10, 9 -- a map cell and the gap after it; a cell
 local EDGE = 2                     -- room round the map for the outlines
 
--- what a chunk is, by its letter in map.cells: active, loaded, queued, saved, else nothing
+-- what a chunk is, by its letter in map.cells: active, loaded, queued, stored, else nothing
 local CELL_COLORS = { a = "#46d2ffff", l = "#f0b43cff", q = "#be6effff", s = "#467d5fff" }
 local NOTHING = "#2d323eff"
 
@@ -28,7 +28,7 @@ ui.controller("debug", {
             string.format("Enemies     %d", m.enemies),
             string.format("Projectiles %d", m.projectiles),
             string.format("Chunks      %d active, %d loaded", m.active_chunks, m.loaded_chunks),
-            string.format("            %d queued, %d saved", m.queued_chunks, m.saved_chunks),
+            string.format("            %d queued, %d stored", m.queued_chunks, m.saved_chunks),
             string.format("Stored      %d whole, %d recipes", m.stored_entities, m.stored_recipes),
             string.format("            %d KB+", m.stored_kb),
             string.format("Chunk size  %.0f px, %d groups", m.chunk_size, m.chunk_groups),

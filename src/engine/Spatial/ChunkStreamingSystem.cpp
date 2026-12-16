@@ -14,7 +14,7 @@ namespace ms::engine::spatial {
         const auto view = chunks.getGrid().rangeOf(core::visibleArea(world.getCamera()));
 
         // 1. sectors first, so a structure's group is there before its chunks are queued
-        for (const auto coord : sectors.planAround(chunks.keepRangeFor(view), hooks.planSector)) {
+        for (const auto coord : sectors.planAround(chunks.unloadRingFor(view), hooks.planSector)) {
             for (const auto& structure : sectors.find(coord)->structures) {
                 if (structure.footprint.count() > 1 && !chunks.addGroup(structure.footprint)) {
                     log::writeOnce<log::Level::Warn>("structure group " + structure.id,

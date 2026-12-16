@@ -21,7 +21,7 @@
 #include "engine/Core/Timing.h"
 
 namespace ms::engine::ecs {
-    // An entity put away whole (BasicECS::storeEntity): its components, taken out of every
+    // An entity stored whole (BasicECS::storeEntity): its components, taken out of every
     // pool. The entity itself stays alive with no components, so no view or system sees
     // it and nothing walks it, while every handle to it (in a behavior tree, a Lua table,
     // a hook) stays valid for when its components are put back (restoreEntity).

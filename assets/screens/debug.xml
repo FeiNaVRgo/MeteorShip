@@ -17,7 +17,7 @@
       <Region styleClass="chunk-key active"/><Label text="active" styleClass="debug-line" HBox.margin="0 6 0 0"/>
       <Region styleClass="chunk-key loaded"/><Label text="loaded" styleClass="debug-line" HBox.margin="0 6 0 0"/>
       <Region styleClass="chunk-key queued"/><Label text="queued" styleClass="debug-line" HBox.margin="0 6 0 0"/>
-      <Region styleClass="chunk-key saved"/><Label text="saved" styleClass="debug-line" HBox.margin="0 6 0 0"/>
+      <Region styleClass="chunk-key saved"/><Label text="stored" styleClass="debug-line" HBox.margin="0 6 0 0"/>
       <Region styleClass="chunk-key group"/><Label text="group" styleClass="debug-line"/>
     </HBox>
   </VBox>

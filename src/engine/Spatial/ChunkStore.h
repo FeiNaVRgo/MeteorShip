@@ -19,7 +19,7 @@
 #include "engine/Spatial/ChunkGrid.h"
 
 namespace ms::engine::spatial {
-    // A common entity kept as what it takes to make it again, instead of whole: a few
+    // A common entity stored as what it takes to make it again, instead of whole: a few
     // dozen bytes instead of every component. Also what a saved run keeps of every entity
     // (ChunkRecord). The engine only keeps recipes and hands them back: which kinds there
     // are, and what each keeps in `data`, is the game's (MeteorShip: world::RecipeKind,
@@ -56,12 +56,12 @@ namespace ms::engine::spatial {
 
     // The unloaded chunks of a run. A chunk that was filled once is never generated again:
     // when it unloads, its entities are put here, and when it loads again they come back as
-    // they were left. Each entity is kept one of two ways:
+    // they were left. Each entity is stored one of two ways:
     //  - whole (ecs::StoredEntity): its components are taken off it and the entity stays
     //    alive and bare, so every handle to it stays valid;
     //  - as a recipe, for the ones `describe` gives one for: the entity is destroyed and
     //    made again from the recipe (`make`) when the chunk loads.
-    // A chunk with nothing in it is kept too: that is what stops it being generated again.
+    // A chunk with nothing in it is stored too: that is what stops it being generated again.
     class ChunkStore {
         using Entry = std::variant<ecs::StoredEntity, EntityRecipe>;
 
@@ -90,19 +90,19 @@ namespace ms::engine::spatial {
         // forgets every chunk (the bare entities are the world's to clear)
         void clear();
 
-        // Puts the chunk's entities away (see the class comment), replacing whatever the
+        // Stores the chunk's entities (see the class comment), replacing whatever the
         // chunk had here before. Without `describe` every entity is stored whole.
         void put(ecs::ECS& ecs, ChunkCoord coord, std::string generator, std::span<const ecs::Entity> entities,
                  const DescribeEntity& describe);
 
         // Brings the chunk's entities back and forgets the chunk; nullopt when it isn't
-        // here. Entities destroyed while put away, and recipes `make` can't make (or any
+        // here. Entities destroyed while stored, and recipes `make` can't make (or any
         // recipe, without it), are left out.
         [[nodiscard]] std::optional<Restored> take(ecs::ECS& ecs, ChunkCoord coord, const MakeEntity& make);
 
         [[nodiscard]] bool contains(const ChunkCoord coord) const { return stored.contains(coord); }
         [[nodiscard]] std::size_t chunkCount() const { return stored.size(); }
-        // entities kept whole, kept as recipes, and what both take at least (the
+        // entities stored whole, stored as recipes, and what both take at least (the
         // components' sizeof, not what they point to)
         [[nodiscard]] std::size_t wholeEntityCount() const { return wholeCount; }
         [[nodiscard]] std::size_t recipeCount() const { return recipesKept; }
@@ -110,11 +110,11 @@ namespace ms::engine::spatial {
 
         // Appends a record for every chunk here, its entities as recipes from `describe`
         // (an entity it gives nullopt for is left out and counted in `skipped`). The ones
-        // kept whole are put back for a moment to be described, then put away again, so
+        // stored whole are restored for a moment to be described, then stored again, so
         // nothing changes.
         void exportTo(ecs::ECS& ecs, const DescribeEntity& describe, std::vector<ChunkRecord>& records,
                       std::size_t& skipped);
-        // Keeps every record as an unloaded chunk, to be filled from its recipes when it loads.
+        // Stores every record as an unloaded chunk, to be filled from its recipes when it loads.
         void importFrom(std::vector<ChunkRecord> records);
     };
 }

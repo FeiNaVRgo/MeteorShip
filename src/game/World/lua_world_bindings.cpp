@@ -100,8 +100,8 @@ namespace ms::world {
             "queued_count", sol::readonly_property([](const ChunksView& view) {
                 return view.world->getChunks().count(engine::spatial::ChunkState::Queued);
             }),
-            // unloaded chunks kept as they were left, the entities put away whole in them, and
-            // the enemies and scrap kept as recipes to make them again
+            // unloaded chunks in the store (Lua names them saved), the entities stored whole
+            // in them, and the enemies and scrap stored as recipes to make them again
             "saved_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().store().chunkCount(); }),
             "stored_count", sol::readonly_property([](const ChunksView& view) {
                 return view.world->getChunks().store().wholeEntityCount();
@@ -121,7 +121,7 @@ namespace ms::world {
                 if (!chunk || chunk->generator.empty()) return std::nullopt;
                 return chunk->generator;
             },
-            // chunks:owner_of(entity) -> x, y of the chunk whose keeping it is in, or nil
+            // chunks:owner_of(entity) -> x, y of the chunk it is a member of, or nil
             "owner_of", [](const ChunksView& view, const engine::ecs::Entity entity, sol::this_state state) {
                 sol::variadic_results results;
                 const auto* member = view.world->getECS().tryGetComponent<engine::spatial::ChunkMember>(entity);
@@ -153,8 +153,8 @@ namespace ms::world {
                 return results;
             },
             "group_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().groupCount(); }),
-            // chunks:keep(entity) -> whether the chunk it is in took it into its keeping (to be
-            // saved with it); false when that chunk isn't loaded or a chunk keeps it already
+            // chunks:keep(entity) -> whether the chunk it is in took it as a member (to be
+            // stored with it); false when that chunk isn't filled or it is a member already
             "keep", [](const ChunksView& view, const engine::ecs::Entity entity) {
                 return view.world->getChunks().addMember(view.world->getECS(), entity);
             },
@@ -176,8 +176,8 @@ namespace ms::world {
         // what a chunk generator's function gets (see CUSTOM_ENTITIES.md, Chunk generators)
         const auto adopted = [](const ChunkContext& chunk, const engine::ecs::Entity entity) -> std::optional<engine::ecs::Entity> {
             if (entity == engine::ecs::NullEntity) return std::nullopt;
-            const auto kept = chunk.adopt(entity);
-            return kept == engine::ecs::NullEntity ? std::nullopt : std::optional(kept);
+            const auto member = chunk.addMember(entity);
+            return member == engine::ecs::NullEntity ? std::nullopt : std::optional(member);
         };
         lua.new_usertype<ChunkContext>("ChunkContext", sol::no_constructor,
             "x", sol::readonly_property([](const ChunkContext& chunk) { return chunk.coord.x; }),
@@ -197,7 +197,7 @@ namespace ms::world {
                 return sf::Vector2f{random.uniform(bounds.position.x + inset, bounds.position.x + bounds.size.x - inset),
                                     random.uniform(bounds.position.y + inset, bounds.position.y + bounds.size.y - inset)};
             },
-            // chunk:adopt(entity) -> the entity, now in the chunk's keeping
+            // chunk:adopt(entity) -> the entity, now a member of the chunk
             "adopt", [adopted](const ChunkContext& chunk, const engine::ecs::Entity entity) { return adopted(chunk, entity); },
             // chunk:spawn_enemy(id, position) -> the chunk's new enemy, or nil (unknown id)
             "spawn_enemy", [adopted](const ChunkContext& chunk, const std::string& id, const sf::Vector2f& position) {

@@ -468,7 +468,7 @@ namespace ms::scenes {
         saves::saveInventory(inventory, run);
 
         // the world: every chunk filled so far and everything in it, plus what lies in a
-        // filled chunk without being in its keeping (drops from wave enemies)
+        // filled chunk without being a member of it (drops from wave enemies)
         std::size_t skipped = 0;
         auto records = chunks.exportChunks(ecs, &saves::describeForSave, &skipped);
         std::vector<engine::ecs::Entity> loose;

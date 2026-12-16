@@ -954,36 +954,37 @@ reaches into:
 | Ring | Reach | What happens there |
 |---|---|---|
 | active | 1 more chunk on every side | simulated: things move, think, shoot and collide |
-| loaded | 2 more | generated ahead of the player; what is in them is frozen (dormant) |
+| load | 2 more | generated ahead of the player; their members are frozen (dormant) |
 | unload | 3 more | a loaded chunk is unloaded only once it is past this ring |
 
 A chunk that enters the load ring is queued and filled a couple per step, nearest first
 (the ones already in the active ring at once). The first time, it is generated (see Chunk
-generators). When it is unloaded, what is in its keeping is saved as it was left, and loading
-the chunk again brings it back instead of generating it again, so a chunk is generated once
-per run. Enemies, bodies and scrap lying until collected are kept as recipes, a few dozen bytes
+generators). The entities a chunk generates are its *members*. When it is unloaded, its members
+are stored as they were left, and loading the chunk again restores them instead of generating it
+again, so a chunk is generated once per run. Enemies, bodies and scrap lying until collected are
+stored as recipes, a few dozen bytes
 each: an enemy is made again from its definition where it was, moving as it was, with the health
 it had left, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's progress and
 whatever was done to it since (a script's `set_on_damage`, a slow) start over. A body is made again
 by its kind's `make` from the same seed and scale, so it comes back the same, unless its kind says
 `keep_whole`. Everything else
-(dropped items, script pickups, anything else a generator adopted) is put away whole and comes back exactly as it
-was, the same entity with every component. The ring between "loaded" and "unload" keeps a chunk from
-being saved and brought back every time the ship crosses its edge.
+(dropped items, script pickups, anything else a generator adopted) is stored whole and comes back exactly as it
+was, the same entity with every component. The ring between "load" and "unload" keeps a chunk from
+being stored and restored every time the ship crosses its edge.
 
-What is in an active chunk and moves into another loaded chunk goes into that chunk's
-keeping: an enemy that gave chase belongs to wherever it got to, and is saved there.
+A member of an active chunk that moves into another loaded chunk becomes a member of that
+chunk: an enemy that gave chase belongs to wherever it got to, and is stored there.
 
 Chunks can be grouped, for something that covers several of them (a station, a big body).
 A group is in a ring as soon as any of its chunks is: touching its edge loads the whole
-group, and wakes it all once one chunk of it is in the active ring, and it is saved only once
+group, and wakes it all once one chunk of it is in the active ring, and it is stored only once
 all of it is past the unload ring. So nothing in it is ever half awake, and pieces of it can
 reach across chunk borders. A group's chunks are filled one after another, as soon as its
 nearest chunk's turn comes. A group is a rectangle of at most 6 by 6 chunks, a chunk is in one
 group at most, and groups last for the run. Everything awake in a group collides and is found by
 queries as usual, even outside the active ring.
 
-An entity put away whole stays alive, with no components at all, so handles to it (in `ecs:state`
+An entity stored whole stays alive, with no components at all, so handles to it (in `ecs:state`
 tables, in hooks) still work when it comes back. Meanwhile `ecs:is_entity_alive(e)` is true
 for it but every `has_<component>` is false, so check for the component you need rather
 than only whether the entity is alive.
@@ -1015,16 +1016,16 @@ but only until the next step rebuilds it.
 |---|---|
 | `state_at(position)` | `"active"`, `"loaded"`, `"queued"`, or nil when that chunk is unloaded |
 | `generator_at(position)` | the id of the generator that filled that chunk, or nil |
-| `owner_of(entity)` | the `x, y` of the chunk whose keeping it is in, or nil |
+| `owner_of(entity)` | the `x, y` of the chunk it is a member of, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
-| `keep(entity)` | puts something made at any time in the keeping of the chunk it is in, to be saved with it; false when that chunk isn't loaded or it is kept already |
+| `keep(entity)` | makes something made at any time a member of the chunk it is in, to be stored with it; false when that chunk isn't loaded or it is a member already |
 | `structure_at(position)` | the id of the structure covering that chunk, or nil |
 | `sector_count`, `structure_count` | sectors planned so far, and the structures in them |
 | `add_group(x, y, width, height)` | makes those chunks a group; false when it is bigger than 6 by 6 or overlaps another group |
 | `group_at(position)` | `x, y, width, height` of the group that chunk is in, or nil |
 | `group_count` | how many groups there are |
-| `saved_count`, `stored_count`, `recipe_count` | unloaded chunks kept as they were left, the entities put away whole in them, and the enemies and scrap kept as recipes |
+| `saved_count`, `stored_count`, `recipe_count` | unloaded chunks stored as they were left, the entities stored whole in them, and the enemies and scrap stored as recipes |
 
 `ecs:for_each_<component>` also visits dormant entities. A script that does something to every
 enemy, say, should skip `world.chunks:is_dormant(e)` ones, which are out of sight and frozen.
@@ -1073,13 +1074,13 @@ The `chunk` it gets:
 | `distance` | chunks from where the run started |
 | `generator`, `world` | this generator's id, and the world |
 | `random_point([margin])` | a random point in the chunk, at least margin px from its edges |
-| `spawn_enemy(id, position)` | an enemy in the chunk's keeping, or nil for an unknown id |
-| `spawn_scrap(value, position)` | scrap in the chunk's keeping, lying there until collected |
-| `spawn_body(kind, position [, options])` | a body in the chunk's keeping, or nil for an unknown kind (options as for `world:spawn_body`) |
-| `adopt(entity)` | puts something made another way (`world:spawn_pickup`...) in the chunk's keeping; returns it |
+| `spawn_enemy(id, position)` | an enemy that is a member of the chunk, or nil for an unknown id |
+| `spawn_scrap(value, position)` | scrap that is a member of the chunk, lying there until collected |
+| `spawn_body(kind, position [, options])` | a body that is a member of the chunk, or nil for an unknown kind (options as for `world:spawn_body`) |
+| `adopt(entity)` | makes something made another way (`world:spawn_pickup`...) a member of the chunk; returns it |
 
-What the chunk keeps is frozen while the chunk is only loaded, so a picket waits by its cache
-until the ship comes near, and is saved with the chunk when it unloads (see Chunks and spatial
+The chunk's members are frozen while the chunk is only loaded, so a picket waits by its cache
+until the ship comes near, and they are stored with the chunk when it unloads (see Chunks and spatial
 queries). What the player killed or collected is simply not there any more. A chunk's
 enemies never count towards clearing a wave, and are never brought back near the ship or
 removed for being far away (`when_far`); the chunks look after them.
@@ -1148,8 +1149,8 @@ end
 A structure reaches at most two chunks around the chunk its centre is in, and never out of
 its sector; pieces that would reach further are dropped. The chunks its pieces reach are its
 footprint: they don't run a chunk generator, and each makes the pieces that lie in it when it
-is first filled, in its keeping like anything a generator makes, so they are frozen, saved and
-brought back the same way. A footprint of more than one chunk is a chunk group, so the whole
+is first filled, as its members like anything a generator makes, so they are frozen, stored and
+restored the same way. A footprint of more than one chunk is a chunk group, so the whole
 structure loads and wakes at once. A plan runs in its sector's own random stream: the same run
 seed lays out the same structures. New structures show up on the next run (Restart).
 
@@ -1194,7 +1195,7 @@ bodies.define("beacon", {
 | `radius` | px at scale 1 that it reaches (default 32), for which chunks a structure's piece covers |
 | `on_death(body)` | when its health runs out, before its `death` effects; `body.killer` is who did it (nil when unknown) |
 | `effects` | its own effects by action, as an enemy's JSON `"effects"` but written as Lua tables; they replace `actions.json`'s for it |
-| `keep_whole` | saved with its chunk as it is, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows); a saved run on disk still makes it again from its kind and seed (see Save files) |
+| `keep_whole` | stored whole with its chunk, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows); a saved run on disk still makes it again from its kind and seed (see Save files) |
 | `name` | what the stats screens call it (its id, prettified, without one) |
 | `icon`, `icon_color` | how the stats screens draw it: `"rock"`, `"hole"` or a sprite's name, in `{r, g, b}` (a dashed `?` without) |
 
@@ -1220,8 +1221,8 @@ body isn't made.
 `world:spawn_body(kind, position [, options])` makes one anywhere and returns it (nil for an unknown
 kind, or when `make` failed). The options are all optional: `scale` (default 1), `rotation`
 (degrees), `velocity` (an `sf.Vector2f`, px/s), `spin` (degrees per second) and `seed` (0, the
-default, picks one; `body.seed` gives the same body again). It isn't in any chunk's keeping unless
-a chunk makes it or `world.chunks:keep(entity)` puts it there.
+default, picks one; `body.seed` gives the same body again). It isn't a member of any chunk unless
+a chunk makes it or `world.chunks:keep(entity)` makes it one.
 
 ### Body parts
 
@@ -1330,10 +1331,10 @@ the components.
 F1 shows hitbox outlines and a panel with frame, step, AI (behavior tree) and chunk generation times,
 entity, enemy, projectile, chunk and quadtree node counts, and the number of logged errors. It frames the
 active chunks in cyan with their quadtree nodes in red, and tags each one on screen with its coordinates,
-state, generator (or structure), how many things it keeps and how many entities are indexed in it. The panel
-also counts planned sectors and their structures, saved chunks, the entities put away whole and the ones kept as recipes, with the least memory those take (the components
+state, generator (or structure), how many members it has and how many entities are indexed in it. The panel
+also counts planned sectors and their structures, stored chunks, the entities stored whole and the ones stored as recipes, with the least memory those take (the components
 themselves, not what they point to). The chunk map in the top right outlines chunk groups in yellow and shows every chunk around the view by
-state: active, loaded, queued, saved (unloaded, kept as it was left) or never loaded; the white frame is the
+state: active, loaded, queued, stored (unloaded, stored as it was left) or never loaded; the white frame is the
 view and the white dot the chunk the run started in. F2 cycles what the screen shows: the
 final image, the scene without post-processing, the glow buffer, and the bloom alone. F12 opens a console with the latest
 log lines. Lua typed into it runs in the shared globals (not inside a script's environment),

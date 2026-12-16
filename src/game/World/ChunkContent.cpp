@@ -39,8 +39,8 @@ namespace ms::world {
         }
     }
 
-    engine::ecs::Entity ChunkContext::adopt(const engine::ecs::Entity entity) const {
-        checkOpen("adopt");
+    engine::ecs::Entity ChunkContext::addMember(const engine::ecs::Entity entity) const {
+        checkOpen("adopt"); // its Lua name
         (void)world->getChunks().addMember(world->getECS(), entity, coord);
         return entity;
     }
