@@ -4,14 +4,15 @@
 #include "engine/Spatial/ChunkGrid.h"
 
 namespace ms::engine::spatial {
-    // In a chunk's keeping (see Spatial/ChunkMap.h): made by the chunk's generator,
-    // or moved in from another chunk since. It is frozen while its chunk is loaded but not
-    // active, and put away whole with the chunk when the chunk unloads, to come back as it
-    // was left. When it moves into another loaded chunk that chunk takes it over, so an
-    // enemy giving chase belongs to wherever it got to. Chunk enemies never count towards
-    // clearing a wave.
+    // A member of a chunk (see Spatial/ChunkMap.h): made by the chunk's generator, added
+    // with ChunkMap::addMember, or moved in from another chunk since. This component is the
+    // only record of it. A member is frozen while its chunk is loaded but not active, and
+    // stored with the chunk when the chunk unloads (Spatial/ChunkStore.h), to come back as
+    // it was left. When it moves into another filled chunk it becomes that chunk's member,
+    // so an enemy giving chase belongs to wherever it got to. Chunk enemies never count
+    // towards clearing a wave.
     struct ChunkMember {
-        ChunkCoord home; // the chunk whose keeping it is in
+        ChunkCoord home; // the chunk it is a member of
     };
 
     // In a loaded chunk that isn't active: nothing moves, thinks, shoots, animates or

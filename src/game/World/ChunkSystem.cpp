@@ -35,7 +35,8 @@ namespace ms::world {
 
     engine::ecs::Entity ChunkContext::adopt(const engine::ecs::Entity entity) const {
         checkOpen("adopt");
-        return world->getChunks().adopt(world->getECS(), entity);
+        (void)world->getChunks().addMember(world->getECS(), entity, coord);
+        return entity;
     }
 
     void StructurePlan::checkOpen(const char* what) const {
@@ -121,7 +122,7 @@ namespace ms::world {
         if (!structure.pieces.empty()) sector.structures.push_back(std::move(structure));
     }
 
-    void ChunkSystem::spawnPiece(const engine::spatial::StructurePiece& piece) {
+    void ChunkSystem::spawnPiece(const engine::spatial::StructurePiece& piece, const engine::spatial::ChunkCoord coord) {
         auto& world = getWorld();
         auto& ecs = world.getECS();
         engine::ecs::Entity entity = engine::ecs::NullEntity;
@@ -149,7 +150,7 @@ namespace ms::world {
                 break;
             case RecipeKind::Item: break; // plans don't lay out items
         }
-        if (ecs.isEntityAlive(entity)) (void)world.getChunks().adopt(ecs, entity);
+        if (ecs.isEntityAlive(entity)) (void)world.getChunks().addMember(ecs, entity, coord);
     }
 
     std::optional<engine::spatial::EntityRecipe> ChunkSystem::describe(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
@@ -275,7 +276,7 @@ namespace ms::world {
             const engine::core::ScopedRandomStream stream(engine::core::random(), anySeed(random));
             const auto& grid = chunks.getGrid();
             for (const auto& piece : structure->pieces) {
-                if (grid.coordOf(piece.position) == coord) spawnPiece(piece);
+                if (grid.coordOf(piece.position) == coord) spawnPiece(piece, coord);
             }
             return;
         }

@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "engine/ECS/ECS.h"
-#include "engine/Spatial/ChunkMap.h"
+#include "engine/Spatial/ChunkStore.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Saves/SaveData.h"
 

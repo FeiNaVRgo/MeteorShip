@@ -90,7 +90,7 @@ namespace ms::saves {
         std::optional<TurretSave> turret;
     };
 
-    // an EntityRecipe (engine/Spatial/ChunkMap.h)
+    // an EntityRecipe (engine/Spatial/ChunkStore.h)
     struct EntitySave {
         int kind = 0;          // world::RecipeKind (game/World/ChunkSystem.h)
         std::string id;

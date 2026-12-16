@@ -45,7 +45,7 @@ namespace ms::screens {
                 if (const auto* chunk = chunks.find(coord)) {
                     text += std::format(" {} {}", engine::spatial::nameOf(chunk->state),
                                         chunk->generator.empty() ? std::string("(none)") : chunk->generator);
-                    if (const auto kept = chunks.memberCount(world.getECS(), coord, *chunk)) {
+                    if (const auto kept = chunks.memberCount(world.getECS(), coord)) {
                         text += std::format(", keeps {}", kept);
                     }
                     if (world.getSectors().structureAt(coord)) {
@@ -72,7 +72,7 @@ namespace ms::screens {
                     case engine::spatial::ChunkState::Queued: return 'q';
                 }
             }
-            return chunks.isSaved(coord) ? 's' : '.';
+            return chunks.store().contains(coord) ? 's' : '.';
         }
 
         void writeBox(const ui::graph::TableWriter& box, const int x, const int y, const int w, const int h) {
@@ -164,17 +164,17 @@ namespace ms::screens {
             }
             reports.resize(static_cast<int>(lines.size()));
             // stored ones are alive too, but with nothing on them; they are counted apart
-            out.integer("entities", static_cast<long long>(ecs.getAliveCount() - std::min(ecs.getAliveCount(), chunks.storedEntityCount())));
+            out.integer("entities", static_cast<long long>(ecs.getAliveCount() - std::min(ecs.getAliveCount(), chunks.store().wholeEntityCount())));
             out.integer("enemies", static_cast<long long>(ecs.count<enemies::Enemy>()));
             out.integer("projectiles", static_cast<long long>(ecs.count<combat::Projectile>()));
             out.integer("quadtree_nodes", static_cast<long long>(world.getSpatialIndex().nodeCount()));
             out.integer("active_chunks", static_cast<long long>(chunks.count(engine::spatial::ChunkState::Active)));
             out.integer("loaded_chunks", static_cast<long long>(chunks.count(engine::spatial::ChunkState::Loaded)));
             out.integer("queued_chunks", static_cast<long long>(chunks.count(engine::spatial::ChunkState::Queued)));
-            out.integer("saved_chunks", static_cast<long long>(chunks.savedCount()));
-            out.integer("stored_entities", static_cast<long long>(chunks.storedEntityCount()));
-            out.integer("stored_recipes", static_cast<long long>(chunks.recipeCount()));
-            out.integer("stored_kb", static_cast<long long>((chunks.storedByteCount() + 1023) / 1024));
+            out.integer("saved_chunks", static_cast<long long>(chunks.store().chunkCount()));
+            out.integer("stored_entities", static_cast<long long>(chunks.store().wholeEntityCount()));
+            out.integer("stored_recipes", static_cast<long long>(chunks.store().recipeCount()));
+            out.integer("stored_kb", static_cast<long long>((chunks.store().byteCount() + 1023) / 1024));
             out.integer("chunk_groups", static_cast<long long>(chunks.groupCount()));
             out.integer("sectors", static_cast<long long>(world.getSectors().sectorCount()));
             out.integer("structures", static_cast<long long>(world.getSectors().structureCount()));

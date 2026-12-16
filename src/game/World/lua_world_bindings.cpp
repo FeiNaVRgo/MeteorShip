@@ -102,11 +102,11 @@ namespace ms::world {
             }),
             // unloaded chunks kept as they were left, the entities put away whole in them, and
             // the enemies and scrap kept as recipes to make them again
-            "saved_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().savedCount(); }),
+            "saved_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().store().chunkCount(); }),
             "stored_count", sol::readonly_property([](const ChunksView& view) {
-                return view.world->getChunks().storedEntityCount();
+                return view.world->getChunks().store().wholeEntityCount();
             }),
-            "recipe_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().recipeCount(); }),
+            "recipe_count", sol::readonly_property([](const ChunksView& view) { return view.world->getChunks().store().recipeCount(); }),
             // chunks:state_at(position) -> "active", "loaded", "queued", or nil when unloaded
             "state_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {
                 const auto& chunks = view.world->getChunks();
@@ -156,7 +156,7 @@ namespace ms::world {
             // chunks:keep(entity) -> whether the chunk it is in took it into its keeping (to be
             // saved with it); false when that chunk isn't loaded or a chunk keeps it already
             "keep", [](const ChunksView& view, const engine::ecs::Entity entity) {
-                return view.world->getChunks().takeIn(view.world->getECS(), entity);
+                return view.world->getChunks().addMember(view.world->getECS(), entity);
             },
             // chunks:structure_at(position) -> the id of the structure covering that chunk, or nil
             "structure_at", [](const ChunksView& view, const sf::Vector2f& position) -> std::optional<std::string> {

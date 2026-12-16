@@ -51,20 +51,15 @@ namespace {
                 const auto entity = ecs.createEntity();
                 ecs.addComponent<engine::ecs::Transform>(entity).setPosition(
                     {(static_cast<float>(coord.x) + 0.5f) * Size, (static_cast<float>(coord.y) + 0.5f) * Size});
-                chunks.adopt(ecs, entity);
+                chunks.addMember(ecs, entity, coord);
             }
         }
     };
 
-    // the live entities in a chunk's keeping
-    std::vector<engine::ecs::Entity> aliveIn(engine::ecs::ECS& ecs, const engine::spatial::ChunkMap& chunks, const ChunkCoord coord) {
-        std::vector<engine::ecs::Entity> alive;
-        if (const auto* chunk = chunks.find(coord)) {
-            for (const auto entity : chunk->members) {
-                const auto* member = ecs.tryGetComponent<engine::spatial::ChunkMember>(entity);
-                if (member && member->home == coord) alive.push_back(entity);
-            }
-        }
+    // a chunk's members, oldest first
+    std::vector<engine::ecs::Entity> aliveIn(engine::ecs::ECS& ecs, const engine::spatial::ChunkMap&, const ChunkCoord coord) {
+        auto alive = engine::spatial::ChunkMap::membersOf(ecs, coord);
+        std::ranges::sort(alive);
         return alive;
     }
 
@@ -189,24 +184,24 @@ TEST(unloaded_chunks_come_back_as_they_were_left) {
     // far enough away that the chunk unloads: what is left is put away, alive but bare
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
     CHECK(!chunks.stateOf(coord));
-    CHECK(chunks.isSaved(coord));
+    CHECK(chunks.store().contains(coord));
     CHECK(ecs.isEntityAlive(first[0]) && ecs.isEntityAlive(first[2]));
     CHECK(!ecs.hasComponent<engine::ecs::Transform>(first[0]));
     CHECK(!ecs.hasComponent<engine::spatial::ChunkMember>(first[2]));
-    CHECK(chunks.storedEntityCount() == 25 * 3 - 1);
-    CHECK(chunks.storedByteCount() > 0);
+    CHECK(chunks.store().wholeEntityCount() == 25 * 3 - 1);
+    CHECK(chunks.store().byteCount() > 0);
     // a chunk with nothing left in it is saved too, so it isn't generated again
-    CHECK(chunks.savedCount() >= 25);
+    CHECK(chunks.store().chunkCount() >= 25);
 
     // back again: the same entities as they were left, and nothing generated anew
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     CHECK(filler.filled.size() == generated + 25); // only the chunks around (20, 0) were new
-    CHECK(!chunks.isSaved(coord));
+    CHECK(!chunks.store().contains(coord));
     const auto back = aliveIn(ecs, chunks, coord);
     CHECK((back == std::vector{first[0], first[2]}));
     CHECK(ecs.getComponent<engine::ecs::Transform>(first[2]).getPosition() == middleOf(coord) + sf::Vector2f(10.f, 0.f));
     CHECK(!ecs.hasComponent<engine::spatial::Dormant>(first[0])); // (1, 0) is active again
-    CHECK(chunks.storedEntityCount() == 25 * 3); // now the chunks around (20, 0) are put away
+    CHECK(chunks.store().wholeEntityCount() == 25 * 3); // now the chunks around (20, 0) are put away
 }
 
 TEST(an_entity_destroyed_while_its_chunk_is_saved_stays_gone) {
@@ -237,7 +232,7 @@ TEST(a_chunk_restored_straight_into_the_active_ring_is_awake) {
     CHECK(!ecs.hasComponent<engine::spatial::Dormant>(entity));
 }
 
-TEST(what_moves_goes_into_the_keeping_of_the_chunk_it_is_in) {
+TEST(what_moves_becomes_a_member_of_the_chunk_it_is_in) {
     engine::ecs::ECS ecs;
     engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
@@ -247,8 +242,8 @@ TEST(what_moves_goes_into_the_keeping_of_the_chunk_it_is_in) {
     ecs.getComponent<engine::ecs::Transform>(wanderer).setPosition(middleOf({-1, 0}));
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     CHECK((ecs.getComponent<engine::spatial::ChunkMember>(wanderer).home == ChunkCoord{-1, 0}));
-    CHECK(chunks.memberCount(ecs, {1, 0}, *chunks.find({1, 0})) == 0);
-    CHECK(chunks.memberCount(ecs, {-1, 0}, *chunks.find({-1, 0})) == 2);
+    CHECK(chunks.memberCount(ecs, {1, 0}) == 0);
+    CHECK(chunks.memberCount(ecs, {-1, 0}) == 2);
 
     // into a loaded chunk: frozen there
     ecs.getComponent<engine::ecs::Transform>(wanderer).setPosition(middleOf({-2, 0}));
@@ -278,14 +273,22 @@ TEST(what_moves_into_a_chunk_not_filled_yet_stays_where_it_was) {
     CHECK((ecs.getComponent<engine::spatial::ChunkMember>(wanderer).home == ChunkCoord{2, 0}));
 }
 
-TEST(adopting_only_works_while_a_chunk_is_generated) {
+TEST(only_a_filled_chunk_takes_members) {
     engine::ecs::ECS ecs;
     engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // (2, 0) stays queued
     const auto entity = ecs.createEntity();
-    CHECK(chunks.adopt(ecs, entity) == entity);
+    CHECK(!chunks.addMember(ecs, entity, {2, 0})); // not filled yet
+    CHECK(!chunks.addMember(ecs, entity, {9, 0})); // not loaded at all
     CHECK(!ecs.hasComponent<engine::spatial::ChunkMember>(entity));
-    CHECK(!chunks.generatingChunk());
+    // any filled chunk, wherever the entity is (it has no Transform here)
+    CHECK(chunks.addMember(ecs, entity, {1, 0}));
+    CHECK((ecs.getComponent<engine::spatial::ChunkMember>(entity).home == ChunkCoord{1, 0}));
+    CHECK(!ecs.hasComponent<engine::spatial::Dormant>(entity)); // (1, 0) is active
+    CHECK(!chunks.addMember(ecs, entity, {0, 0})); // a member already
+    CHECK(!chunks.addMember(ecs, engine::ecs::NullEntity, {0, 0}));
 }
 
 TEST(chunk_seeds_depend_on_the_run_and_the_chunk) {
@@ -385,12 +388,12 @@ TEST(common_entities_are_kept_as_recipes_and_made_again) {
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
     CHECK(!ecs.isEntityAlive(first[0])); // gone, kept as a recipe
     CHECK(ecs.isEntityAlive(first[1]));  // put away whole
-    CHECK(chunks.recipeCount() == 1);
-    CHECK(chunks.storedEntityCount() == 25 * 2 - 1);
+    CHECK(chunks.store().recipeCount() == 1);
+    CHECK(chunks.store().wholeEntityCount() == 25 * 2 - 1);
 
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     CHECK(made == 1);
-    CHECK(chunks.recipeCount() == 0);
+    CHECK(chunks.store().recipeCount() == 0);
     const auto back = aliveIn(ecs, chunks, coord);
     CHECK(back.size() == 2);
     const auto remade = std::ranges::find_if(back, [&](const engine::ecs::Entity e) { return ecs.hasComponent<Kind>(e); });
@@ -423,7 +426,7 @@ TEST(a_recipe_that_cant_be_made_again_is_dropped) {
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
     CHECK(made == 1);
     CHECK(aliveIn(ecs, chunks, {1, 0}).empty());
-    CHECK(chunks.recipeCount() == 0);
+    CHECK(chunks.store().recipeCount() == 0);
 }
 
 TEST(chunk_groups_must_be_small_and_apart) {
@@ -493,7 +496,7 @@ TEST(a_group_unloads_only_when_all_of_it_is_past_the_unload_ring) {
     CHECK(!chunks.stateOf({2, 1})); // not in the group: gone
     chunks.update(ecs, viewAt(-5, 0), std::ref(filler), 100);
     CHECK(!chunks.stateOf({-1, 0}) && !chunks.stateOf({2, 0}));
-    CHECK(chunks.isSaved({-1, 0}) && chunks.isSaved({2, 0}));
+    CHECK(chunks.store().contains({-1, 0}) && chunks.store().contains({2, 0}));
 }
 
 TEST(a_group_is_generated_together_nearest_edge_first) {
@@ -510,7 +513,7 @@ TEST(a_group_is_generated_together_nearest_edge_first) {
     CHECK(chunks.stateOf({3, 0}) == ChunkState::Loaded);
 }
 
-TEST(a_loaded_chunk_takes_what_lands_in_it_into_its_keeping) {
+TEST(a_loaded_chunk_takes_what_lands_in_it_as_a_member) {
     engine::ecs::ECS ecs;
     engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
     chunks.reset(1, {0, 0});
@@ -518,17 +521,17 @@ TEST(a_loaded_chunk_takes_what_lands_in_it_into_its_keeping) {
     chunks.update(ecs, viewAt(0, 0), std::ref(filler), 0); // (2, 0) stays queued
     const auto piece = ecs.createEntity();
     ecs.addComponent<engine::ecs::Transform>(piece).setPosition(middleOf({1, 0}));
-    CHECK(chunks.takeIn(ecs, piece));
+    CHECK(chunks.addMember(ecs, piece));
     CHECK((ecs.getComponent<engine::spatial::ChunkMember>(piece).home == ChunkCoord{1, 0}));
-    CHECK(!chunks.takeIn(ecs, piece)); // kept already
-    CHECK(chunks.memberCount(ecs, {1, 0}, *chunks.find({1, 0})) == 2);
+    CHECK(!chunks.addMember(ecs, piece)); // kept already
+    CHECK(chunks.memberCount(ecs, {1, 0}) == 2);
 
     const auto early = ecs.createEntity();
     ecs.addComponent<engine::ecs::Transform>(early).setPosition(middleOf({2, 0}));
-    CHECK(!chunks.takeIn(ecs, early)); // not filled yet
+    CHECK(!chunks.addMember(ecs, early)); // not filled yet
     const auto far = ecs.createEntity();
     ecs.addComponent<engine::ecs::Transform>(far).setPosition(middleOf({9, 0}));
-    CHECK(!chunks.takeIn(ecs, far));   // not loaded at all
+    CHECK(!chunks.addMember(ecs, far));   // not loaded at all
 
     // saved and brought back with the chunk
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
@@ -548,11 +551,11 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     const auto filledAround = filler.filled.size();
     // further on: the first chunks are saved, their entities put away whole
     chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
-    const auto stored = chunks.storedEntityCount();
+    const auto stored = chunks.store().wholeEntityCount();
     CHECK(stored == filledAround);
 
     // on disk everything is a recipe, whole ones included
-    const engine::spatial::ChunkMap::Describe everything =
+    const engine::spatial::DescribeEntity everything =
         [](engine::ecs::ECS& entities, const engine::ecs::Entity entity) -> std::optional<engine::spatial::EntityRecipe> {
             const auto* transform = entities.tryGetComponent<engine::ecs::Transform>(entity);
             if (!transform) return std::nullopt;
@@ -564,7 +567,7 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     CHECK(records.size() == filler.filled.size());
     for (const auto& record : records) CHECK(record.recipes.size() == 1);
     // and the map is as it was: still put away whole
-    CHECK(chunks.storedEntityCount() == stored);
+    CHECK(chunks.store().wholeEntityCount() == stored);
 
     // a run read back: those chunks come from their recipes, the rest are generated
     engine::ecs::ECS other;
@@ -572,7 +575,7 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     int remade = 0;
     again.setRecipes(kindRecipes(other, remade));
     again.importChunks(5, {0, 0}, records);
-    CHECK(again.savedCount() == records.size());
+    CHECK(again.store().chunkCount() == records.size());
     Filler fresh{other, again};
     again.update(other, viewAt(0, 0), std::ref(fresh), 100);
     CHECK(fresh.filled.empty());
@@ -581,6 +584,34 @@ TEST(a_saved_run_keeps_every_filled_chunk_as_recipes) {
     CHECK(back.size() == 1 && other.getComponent<Kind>(back[0]).value == 3);
     again.update(other, viewAt(-20, 0), std::ref(fresh), 100);
     CHECK(fresh.filled.size() == filledAround);
+}
+
+TEST(an_entity_destroyed_while_stored_is_left_out_of_a_saved_run) {
+    engine::ecs::ECS ecs;
+    engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
+    chunks.reset(5, {0, 0});
+    Filler filler{ecs, chunks, 2};
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    const auto first = aliveIn(ecs, chunks, {1, 0});
+    chunks.update(ecs, viewAt(20, 0), std::ref(filler), 100);
+    const auto stored = chunks.store().wholeEntityCount();
+    const auto bytes = chunks.store().byteCount();
+    ecs.destroyEntity(first[0]);
+
+    const engine::spatial::DescribeEntity everything = [](engine::ecs::ECS&, engine::ecs::Entity) {
+        return std::optional(engine::spatial::EntityRecipe{.kind = "kind"});
+    };
+    std::size_t skipped = 99;
+    const auto records = chunks.exportChunks(ecs, everything, &skipped);
+    CHECK(skipped == 0);
+    const auto record = std::ranges::find(records, ChunkCoord{1, 0}, &engine::spatial::ChunkRecord::coord);
+    CHECK(record != records.end() && record->recipes.size() == 1);
+    // and it is forgotten, so the counts stay right
+    CHECK(chunks.store().wholeEntityCount() == stored - 1);
+    CHECK(chunks.store().byteCount() < bytes);
+    chunks.update(ecs, viewAt(0, 0), std::ref(filler), 100);
+    CHECK((aliveIn(ecs, chunks, {1, 0}) == std::vector{first[1]}));
+    CHECK(chunks.store().wholeEntityCount() == 25 * 2); // the chunks around (20, 0), now stored
 }
 
 TEST(a_chunk_map_takes_its_group_size) {

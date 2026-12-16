@@ -53,8 +53,8 @@ namespace ms::world {
         int distance = 0; // chunks from where the run started
         bool open = true;
 
-        // the entity goes into the chunk's keeping (ChunkMap::adopt). Throws once the
-        // call is over.
+        // makes the entity a member of the chunk (ChunkMap::addMember) and returns it.
+        // Throws once the call is over.
         engine::ecs::Entity adopt(engine::ecs::Entity entity) const;
         // throws std::runtime_error when the generation call is over
         void checkOpen(const char* what) const;
@@ -103,8 +103,8 @@ namespace ms::world {
 
         void planSector(engine::spatial::SectorCoord coord, engine::spatial::Sector& sector);
         void generate(engine::spatial::ChunkCoord coord, engine::spatial::Chunk& chunk);
-        // one of a structure's pieces, in the keeping of the chunk being generated
-        void spawnPiece(const engine::spatial::StructurePiece& piece);
+        // one of a structure's pieces, a member of the chunk being generated
+        void spawnPiece(const engine::spatial::StructurePiece& piece, engine::spatial::ChunkCoord coord);
         // an enemy, a body, scrap or (a saved run's) item made again from its recipe, in a
         // random stream of its own
         engine::ecs::Entity make(const engine::spatial::EntityRecipe& recipe, engine::spatial::ChunkCoord coord, std::size_t index);
