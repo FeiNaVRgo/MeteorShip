@@ -1,7 +1,6 @@
 #include "game/Pilots/Pilots.h"
 
 #include <algorithm>
-#include <array>
 #include <functional>
 #include <string>
 #include <utility>
@@ -9,8 +8,8 @@
 #include "engine/ECS/World.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Core/Log.h"
-#include "engine/Core/Reflection.h"
 #include "game/Ship/Abilities.h"
+#include "game/Ship/Controls.h"
 #include "game/Combat/Damage.h"
 #include "game/Ship/Player.h"
 #include "game/Content/Definitions.h"
@@ -41,22 +40,29 @@ namespace ms::pilots {
             return result;
         }
 
-        // the key a pilot's ability names: a key name ("LShift", "l_shift") or a
-        // sf.Keyboard.Key value; the default for its place without one; nullopt (logged
-        // once) for a name or number that is no key
-        std::optional<Key> abilityKey(const sol::object& key, const std::size_t index, const std::string& where) {
+        // what a pilot's ability is used with: the key it names (a key or mouse button name,
+        // "LShift", "l_shift", "MouseRight", or a sf.Keyboard.Key value), else the
+        // player's control for its place; neither (logged once) for a name or number that
+        // is no key
+        void abilityKey(PilotAbilityInfo& info, const sol::object& key, const std::size_t index, const std::string& where) {
             if (key.get_type() == sol::type::number) {
                 const int value = key.as<int>();
-                if (value >= 0 && value < static_cast<int>(sf::Keyboard::KeyCount)) return static_cast<Key>(value);
+                if (value >= 0 && value < static_cast<int>(sf::Keyboard::KeyCount)) {
+                    info.key = engine::input::Input{static_cast<Key>(value)};
+                    return;
+                }
             } else if (key.get_type() == sol::type::string) {
-                if (const auto found = engine::core::enumFromName<Key>(key.as<std::string>())) return found;
+                if (const auto found = engine::input::parseInput(key.as<std::string>())) {
+                    info.key = found;
+                    return;
+                }
             } else {
-                return defaultAbilityKey(index);
+                info.action = ship::abilityAction(index);
+                return;
             }
             engine::log::writeOnce<engine::log::Level::Warn>(
                 where + " key", "{}: no key '{}'; it can't be used", where,
                 key.get_type() == sol::type::string ? key.as<std::string>() : std::to_string(key.as<int>()));
-            return std::nullopt;
         }
 
         // the abilities in the pilot's list, each with the table it was read from
@@ -75,7 +81,7 @@ namespace ms::pilots {
                                       .cooldown = std::max(0.f, number(ability, "cooldown", 0.f)),
                                       .duration = std::max(0.f, number(ability, "duration", 0.f))};
                 if (info.name.empty()) continue;
-                info.key = abilityKey(ability["key"], index - 1, "pilot '" + id + "' ability '" + info.name + "'");
+                abilityKey(info, ability["key"], index - 1, "pilot '" + id + "' ability '" + info.name + "'");
                 result.emplace_back(std::move(info), ability);
             }
             return result;
@@ -93,11 +99,6 @@ namespace ms::pilots {
         sol::protected_function_result call(const sol::protected_function& function, Context& context) {
             return function(&context);
         }
-    }
-
-    std::optional<Key> defaultAbilityKey(const std::size_t index) {
-        constexpr std::array keys{Key::LShift, Key::Space, Key::Q, Key::R};
-        return index < keys.size() ? std::optional(keys[index]) : std::nullopt;
     }
 
     sol::optional<sol::table> pilotTable(sol::state_view lua, const std::string_view id) {
@@ -178,12 +179,12 @@ namespace ms::pilots {
 
         ship::Abilities abilities;
         for (auto& [ability, abilityTable] : readAbilities(*table, info->id)) {
-            if (!ability.key) continue; // nothing to use it with
+            if (!ability.usable()) continue; // nothing to use it with
             const auto use = hook(abilityTable, "use");
             if (!use) continue;
             const std::string what = where + " ability '" + ability.name + "'";
-            ship::Ability part{.name = ability.name, .key = *ability.key, .cooldown = ability.cooldown,
-                                     .duration = ability.duration};
+            ship::Ability part{.name = ability.name, .key = ability.key, .action = ability.action,
+                               .cooldown = ability.cooldown, .duration = ability.duration};
             // false, and only false, says it wasn't used after all
             part.use = [function = *use, what](ship::AbilityContext& context) {
                 const auto result = call(function, context);

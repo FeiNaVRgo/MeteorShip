@@ -7,6 +7,7 @@
 
 #include "engine/Graphics/Drawable.h"
 #include "game/Pilots/PilotStats.h"
+#include "game/Ship/Controls.h"
 #include "game/Ship/Player.h"
 #include "engine/ECS/Transform.h"
 #include "game/Ship/TurretMountLayout.h"
@@ -63,13 +64,21 @@ namespace ms::ship {
     }
 
     bool TurretSystem::isFiring() {
-        const bool mouseDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !ui::Console::isOpen();
-        const auto mouse = sf::Vector2f(sf::Mouse::getPosition(getWorld().getMainWindow()));
+        auto& world = getWorld();
+        // the "fire" control: the left mouse button unless the player changed it (Controls.h)
+        const auto fire = controlsOf(world).input("fire").value_or(sf::Mouse::Button::Left);
+        const bool down = engine::input::isDown(fire) && !ui::Console::isOpen();
+        // a key held while the window is in the background doesn't fire
+        if (!engine::input::isMouse(fire)) {
+            (void)pointerCapture.consumeInteraction(); // clicks on the UI don't matter to a key
+            return down && world.getMainWindow().hasFocus();
+        }
+        const auto mouse = sf::Vector2f(sf::Mouse::getPosition(world.getMainWindow()));
         // a click that started on the UI doesn't fire until the button is let go
-        if (mouseDown && pointerCapture.capturesPointer(mouse)) suppressFiringUntilRelease = true;
+        if (down && pointerCapture.capturesPointer(mouse)) suppressFiringUntilRelease = true;
         suppressFiringUntilRelease |= pointerCapture.consumeInteraction();
-        if (!mouseDown) suppressFiringUntilRelease = false;
-        return mouseDown && !suppressFiringUntilRelease;
+        if (!down) suppressFiringUntilRelease = false;
+        return down && !suppressFiringUntilRelease;
     }
 
     void TurretSystem::synchronizeTurretEntities() {

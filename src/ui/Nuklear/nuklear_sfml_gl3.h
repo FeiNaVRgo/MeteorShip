@@ -36,6 +36,9 @@ NK_API void                 nk_sfml_shutdown(void);
 
 NK_API void                 nk_sfml_device_create(void);
 NK_API void                 nk_sfml_device_destroy(void);
+/* MeteorShip: after the window was made anew, a vertex array for its new context (buffers,
+   program and font texture are shared between contexts; vertex arrays are not) */
+NK_API void                 nk_sfml_device_new_context(void);
 
 #endif
 /*
@@ -141,29 +144,35 @@ nk_sfml_device_create(void)
     dev->attrib_pos = glGetAttribLocation(dev->prog, "Position");
     dev->attrib_uv = glGetAttribLocation(dev->prog, "TexCoord");
     dev->attrib_col = glGetAttribLocation(dev->prog, "Color");
-    {
-        /* buffer setup */
-        GLsizei vs = sizeof(struct nk_sfml_vertex);
-        size_t vp = NK_OFFSETOF(struct nk_sfml_vertex, position);
-        size_t vt = NK_OFFSETOF(struct nk_sfml_vertex, uv);
-        size_t vc = NK_OFFSETOF(struct nk_sfml_vertex, col);
+    glGenBuffers(1, &dev->vbo);
+    glGenBuffers(1, &dev->ebo);
+    nk_sfml_device_new_context();
+}
 
-        glGenBuffers(1, &dev->vbo);
-        glGenBuffers(1, &dev->ebo);
-        glGenVertexArrays(1, &dev->vao);
+NK_API void
+nk_sfml_device_new_context(void)
+{
+    /* buffer setup: the vertex array of the context current now */
+    struct nk_sfml_device* dev = &sfml.ogl;
+    GLsizei vs = sizeof(struct nk_sfml_vertex);
+    size_t vp = NK_OFFSETOF(struct nk_sfml_vertex, position);
+    size_t vt = NK_OFFSETOF(struct nk_sfml_vertex, uv);
+    size_t vc = NK_OFFSETOF(struct nk_sfml_vertex, col);
 
-        glBindVertexArray(dev->vao);
-        glBindBuffer(GL_ARRAY_BUFFER, dev->vbo);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, dev->ebo);
+    glGenVertexArrays(1, &dev->vao);
 
-        glEnableVertexAttribArray((GLuint)dev->attrib_pos);
-        glEnableVertexAttribArray((GLuint)dev->attrib_uv);
-        glEnableVertexAttribArray((GLuint)dev->attrib_col);
+    glBindVertexArray(dev->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, dev->vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, dev->ebo);
 
-        glVertexAttribPointer((GLuint)dev->attrib_pos, 2, GL_FLOAT, GL_FALSE, vs, (void*)vp);
-        glVertexAttribPointer((GLuint)dev->attrib_uv, 2, GL_FLOAT, GL_FALSE, vs, (void*)vt);
-        glVertexAttribPointer((GLuint)dev->attrib_col, 4, GL_UNSIGNED_BYTE, GL_TRUE, vs, (void*)vc);
-    }
+    glEnableVertexAttribArray((GLuint)dev->attrib_pos);
+    glEnableVertexAttribArray((GLuint)dev->attrib_uv);
+    glEnableVertexAttribArray((GLuint)dev->attrib_col);
+
+    glVertexAttribPointer((GLuint)dev->attrib_pos, 2, GL_FLOAT, GL_FALSE, vs, (void*)vp);
+    glVertexAttribPointer((GLuint)dev->attrib_uv, 2, GL_FLOAT, GL_FALSE, vs, (void*)vt);
+    glVertexAttribPointer((GLuint)dev->attrib_col, 4, GL_UNSIGNED_BYTE, GL_TRUE, vs, (void*)vc);
+
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);

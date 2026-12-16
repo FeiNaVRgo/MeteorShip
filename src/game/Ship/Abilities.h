@@ -1,19 +1,20 @@
 #ifndef METEORSHIP_ABILITIES_H
 #define METEORSHIP_ABILITIES_H
 
-// A pilot's abilities, each on a key of its own (AbilitySystem): pressing the key uses it,
+// A pilot's abilities, each on a key of its own (AbilitySystem): pressing the key (the
+// player's control for its place, or one its pilot names) uses it,
 // then it waits out its cooldown. An ability with a duration also gets an end call when
 // that runs out, for effects that last a while (a shield, a burst of fire rate).
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include <SFML/Window/Keyboard.hpp>
-
 #include "engine/ECS/Entity.h"
+#include "engine/Input/Bindings.h"
 #include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine {
@@ -37,7 +38,10 @@ namespace ms::ship {
 
     struct Ability {
         std::string name;
-        sf::Keyboard::Key key = sf::Keyboard::Key::LShift;
+        // its pilot's own key or mouse button; without one, the player's control `action`
+        // (Controls.h: "ability_1" for the first)
+        std::optional<engine::input::Input> key;
+        std::string action = "ability_1";
         float cooldown = 0.f;  // seconds from one use to the next
         float duration = 0.f;  // seconds from a use to its end call; 0: no end call
         float remaining = 0.f; // until it can be used again

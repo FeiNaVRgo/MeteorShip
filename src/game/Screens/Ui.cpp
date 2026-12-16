@@ -9,6 +9,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Core/Reflection.h"
+#include "engine/Input/Bindings.h"
 #include "ui/Nuklear/Nk.h"
 #include "ui/Nuklear/NuklearStyle.h"
 
@@ -45,6 +46,9 @@ namespace ms::screens {
         const bool views = !ui::Console::isOpen();
         if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>()) {
             if (press->button == sf::Mouse::Button::Left && views) stage->pointerPressed(sf::Vector2f(press->position));
+            // the controllers' key(self, name) hear the buttons too, as "MouseLeft"... (the
+            // KEYBINDS settings bind them)
+            if (views) stage->keyPressed(engine::input::inputName(press->button));
         } else if (const auto* release = event.getIf<sf::Event::MouseButtonReleased>()) {
             if (release->button == sf::Mouse::Button::Left && views) stage->pointerReleased(sf::Vector2f(release->position));
         } else if (const auto* move = event.getIf<sf::Event::MouseMoved>()) {
@@ -75,10 +79,26 @@ namespace ms::screens {
 
     void Ui::setLua(sol::state& lua) {
         stage->setLua(lua);
+        luaSet = true;
         // the frame rate, over every scene
-        fpsView = stage->show("fps");
-        stage->model(fpsView)["text"] = "-- FPS";
+        showFps(fpsShown);
     }
+
+    void Ui::showFps(const bool shown) {
+        fpsShown = shown;
+        if (!luaSet) return;
+        if (shown && !fpsView) {
+            fpsView = stage->show("fps");
+            stage->model(fpsView)["text"] = "-- FPS";
+            fpsTime = 0.f;
+            fpsFrames = 0;
+        } else if (!shown && fpsView) {
+            stage->hide(fpsView);
+            fpsView = 0;
+        }
+    }
+
+    void Ui::windowRecreated() { nuklear.windowRecreated(); }
 
     ui::graph::Stage::ViewId Ui::show(const std::string_view view) { return stage->show(view); }
 
@@ -103,7 +123,7 @@ namespace ms::screens {
         fpsTime += seconds;
         ++fpsFrames;
         if (fpsTime >= 0.5f) {
-            if (auto model = stage->model(fpsView); model.valid()) {
+            if (auto model = fpsView ? stage->model(fpsView) : sol::table(); model.valid()) {
                 model["text"] = std::format("{} FPS", static_cast<unsigned>(static_cast<float>(fpsFrames) / fpsTime));
             }
             fpsTime = 0.f;

@@ -43,11 +43,59 @@ settings = {
     graphics = {
         bloom = true, bloom_intensity = 1.0, vignette = 0.35, screen_effects = true,
         lighting = true, ambient = 1.0, normal_maps = true, normal_strength = 1.0,
+        brightness = 0.0, saturation = 1.0, gpu = "fastest",
     },
+    window = { width = 1280, height = 720, fullscreen = false, borderless = false, vsync = false, frame_limit = 0 },
+    audio = { master_volume = 0.8, mute_unfocused = false },
+    gameplay = { seed = 0, pause_unfocused = false, health_bars = true, offscreen_markers = true },
+    display = { show_fps = true },
     gpus = function() return { "NVIDIA GeForce RTX 3060 Laptop GPU", "Intel UHD Graphics" } end,
     collision_gpus = function() return { "NVIDIA GeForce RTX 3060 Laptop GPU" } end,
+    window_sizes = function()
+        return { { width = 1920, height = 1080 }, { width = 1600, height = 900 }, { width = 1280, height = 720 } }
+    end,
     apply_graphics = function() note("settings:apply_graphics()") end,
+    apply_window = function() note("settings:apply_window()") end,
+    apply_audio = function() note("settings:apply_audio()") end,
+    apply_display = function() note("settings:apply_display()") end,
+    reset = function(_, part) call("settings:reset", part) return true end,
     reset_graphics = function() note("settings:reset_graphics()") end,
+    save = function() note("settings:save()") return true end,
+}
+
+-- the player's controls (game/Ship/Controls.h), on their defaults
+local control_list = { "thrust", "reverse", "turn_left", "turn_right", "fire", "interact", "loadout",
+                       "ability_1", "ability_2", "ability_3", "ability_4" }
+local DEFAULT_INPUTS = { thrust = "W", reverse = "S", turn_left = "A", turn_right = "D", fire = "MouseLeft",
+                         interact = "E", loadout = "Tab", ability_1 = "LShift", ability_2 = "Space",
+                         ability_3 = "Q", ability_4 = "R" }
+local inputs = {}
+for action, input in pairs(DEFAULT_INPUTS) do inputs[action] = input end
+local SHORT = { LShift = "SHIFT", RShift = "SHIFT", LControl = "CTRL", LAlt = "ALT", Escape = "ESC",
+                MouseLeft = "MOUSE L", MouseRight = "MOUSE R", MouseMiddle = "MOUSE M" }
+
+controls = {
+    list = function() return control_list end,
+    input = function(action) return inputs[action] end,
+    label = function(name) return SHORT[name] or string.upper(name) end,
+    is_input = function(name) return name ~= "Unknown" end,
+    bind = function(action, name)
+        call("controls.bind", action, name)
+        local swapped
+        for other, input in pairs(inputs) do
+            if other ~= action and input == name then
+                inputs[other] = inputs[action]
+                swapped = other
+            end
+        end
+        inputs[action] = name
+        return true, swapped
+    end,
+    reset = function()
+        note("controls.reset()")
+        for action, input in pairs(DEFAULT_INPUTS) do inputs[action] = input end
+    end,
+    is_down = function() return false end,
 }
 
 ------------------------------------------------------------------------------------------

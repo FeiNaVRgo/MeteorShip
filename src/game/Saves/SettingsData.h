@@ -6,6 +6,7 @@
 #define METEORSHIP_SETTINGSDATA_H
 
 #include <cstdint>
+#include <map>
 #include <string>
 
 #include "engine/App/WindowSettings.h"
@@ -18,6 +19,8 @@ namespace ms::saves {
 
         struct Audio {
             double master_volume = 0.8;
+            // no sound while the game window isn't in front
+            bool mute_unfocused = false;
         } audio;
 
         struct Collision {
@@ -43,6 +46,10 @@ namespace ms::saves {
             double normal_strength = 1.0;
             // shockwaves, chromatic flashes and other full-screen effects from actions
             bool screen_effects = true;
+            // added to the look's brightness (look.json "grade"): below 0 darker
+            double brightness = 0.0;
+            // times the look's saturation: 0 = grey, 1 = as the look has it
+            double saturation = 1.0;
             // which GPU draws, read at start (engine/Graphics/GpuChoice.h): "fastest", or the
             // PCI address of one picked on Settings -> DRAWING ("0000:01:00.0")
             std::string gpu = "fastest";
@@ -52,7 +59,22 @@ namespace ms::saves {
             // 0: a new random seed every run. Anything else: every run uses this seed,
             // so a run logged as "Run seed N" in game.log can be played again
             std::uint64_t seed = 0;
+            // a run pauses when the game window goes to the background
+            bool pause_unfocused = false;
+            // bars over damaged enemies
+            bool health_bars = true;
+            // arrows at the window's edge pointing at enemies off screen
+            bool offscreen_markers = true;
         } gameplay;
+
+        struct Display {
+            // the frame rate in the corner, over every scene
+            bool show_fps = true;
+        } display;
+
+        // the player's controls: an action's id -> its key or mouse button ("thrust": "W",
+        // "fire": "MouseLeft"); game/Ship/Controls.h lists the actions and their defaults
+        std::map<std::string, std::string> controls;
 
         std::string language = "en";
     };

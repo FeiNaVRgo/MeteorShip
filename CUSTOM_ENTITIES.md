@@ -507,7 +507,9 @@ fly it your own way, name a Lua function as its `controller`, from the file's `s
 The controller runs once per simulation step in place of the built-in handling, with a
 `ShipContext`: `world`, `entity` (the ship), `delta_time`, `fly_default()` (runs the built-in
 handling, for controllers that add to it rather than replace it) and `forward()` (the way the
-nose points, length 1). Read keys with `sf.Keyboard.is_key_pressed(sf.Keyboard.Key.LShift)`,
+nose points, length 1). Read the player's controls with `controls.is_down("ability_1")` (the
+actions in `src/game/Ship/Controls.h`, which Settings -> KEYBINDS changes), or any key with
+`sf.Keyboard.is_key_pressed(sf.Keyboard.Key.LShift)`,
 and the handling numbers with `ecs:get_player(entity)` (`thrust`, `reverse_thrust`,
 `turn_rate`, `max_speed`). Change the ship's `velocity` on its rigidbody and turn it with
 `ecs:get_transform(entity):rotate(sf.degrees(angle))`; without `fly_default()` nothing caps the
@@ -537,7 +539,7 @@ pilots.define("vex", {
     stats = { hull = 0.75, speed = 1.2, handling = 1.25, fire_rate = 1.1 },
     loadout = { turrets = { "repeater" }, spells = { "keen_edge", "ricochet_shard" } },
     abilities = {
-        { name = "Blink", key = "LShift", cooldown = 2.5, use = function(context) ... end },
+        { name = "Blink", cooldown = 2.5, use = function(context) ... end }, -- on ABILITY 1
     },
     on_kill = function(context) ... end,
 })
@@ -576,9 +578,12 @@ pilot gets what the spell and turret files mark `"starting": true`; with one, on
 lists (an empty `loadout = {}` starts with nothing). Unknown and `enemy_only` ids are logged
 and left out.
 
-**abilities** each go on a key: `key` is a key name as in `sf.Keyboard.Key` (`"LShift"`,
-`"Space"`, `"Q"`; also `sf.Keyboard.Key.Q`). Without one, the abilities take Left Shift,
-Space, Q and R in list order. Pressing the key runs `use(context)` once, if the ability is
+**abilities** each go on a key. Without a `key`, the abilities take the player's ABILITY 1
+to ABILITY 4 controls in list order (Left Shift, Space, Q and R until the player changes
+them in Settings -> KEYBINDS); a fifth one gets none. `key` fixes one key for it instead,
+whatever the player's controls: a key name as in `sf.Keyboard.Key` (`"LShift"`, `"Space"`,
+`"Q"`; also `sf.Keyboard.Key.Q`) or a mouse button (`"MouseRight"`, `"MouseExtra1"`).
+Pressing the key runs `use(context)` once, if the ability is
 ready, then it waits `cooldown` seconds. With a `duration`, `on_end(context)` runs that many
 seconds later (for effects that last: a shield, a burst of fire rate), and the ability can't
 be used again before then. `use` returning `false` means it wasn't used after all (nothing

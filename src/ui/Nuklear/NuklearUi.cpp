@@ -41,6 +41,12 @@ namespace ms::ui {
 
     void nuklear::NuklearUi::endInput() { nk_input_end(ctx); }
 
+    void nuklear::NuklearUi::windowRecreated() {
+        (void)window.setActive(true);
+        nk_sfml_device_new_context();
+        window.resetGLStates();
+    }
+
     void nuklear::NuklearUi::render() {
         // Nuklear draws with its own GL3 shader, VAO and buffers. push/popGLStates
         // can't save those (they only cover the old attribute stack), so instead we

@@ -6,6 +6,11 @@
 local CARD = 272 -- the card's width
 
 ui.controller("pickup_prompt", {
+    -- the PICK UP control's key (Settings -> KEYBINDS)
+    initialize = function(self)
+        local input = controls and controls.input("interact")
+        if input then self.pick_key.text = controls.label(input) end
+    end,
     update = function(self)
         local model = self.model
         if not model.x then return end

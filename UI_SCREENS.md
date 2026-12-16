@@ -22,8 +22,7 @@ Views so far:
 | View | What it is |
 |---|---|
 | `main_menu` | the title screen |
-| `settings` | SETTINGS |
-| `graphics_settings` | GRAPHICS |
+| `settings` | SETTINGS: tabs for GRAPHICS, WINDOW, AUDIO, KEYBINDS and GAMEPLAY |
 | `save_files` | SAVE FILES |
 | `run_slots` | a save file's run slots, and its name |
 | `pilot_select` | choosing who flies |
@@ -253,8 +252,10 @@ Events a node can name a function for:
 Each of these events has `event.payload`. While something is dragged, the mouse is the UI's.
 
 **Keys:** a controller's `key(self, name)` gets every key pressed while its view is shown
-(`"Escape"`, `"Enter"`, `"A"`, `"F3"`), unless a text field is being typed into. The view on top
-is asked first; returning `true` keeps the key from the views under it.
+(`"Escape"`, `"Enter"`, `"A"`, `"F3"`), unless a text field is being typed into, and every mouse
+button pressed (`"MouseLeft"`, `"MouseRight"`, `"MouseMiddle"`, `"MouseExtra1"`,
+`"MouseExtra2"`), after the click has reached the views. The view on top is asked first;
+returning `true` keeps the key from the views under it.
 
 A node in Lua:
 
@@ -437,19 +438,32 @@ What the run scene writes:
 The run report's controller plays it out itself, and sounds its ticks and stamp with
 `effects.trigger("report_tick")` and `effects.trigger("report_stamp")`.
 
-## What the settings screens use
+## What the settings screen uses
+
+The settings screen (`scripts/lua/ui/settings.lua`) is a list of rows per tab; its header
+says how to add one. Each part of the settings is readable and writable from Lua by its names
+in `settings.json`, and shown with that part's apply:
 
 | Lua | What it is |
 |---|---|
-| `settings.volume` | 0 to 1. Setting it changes the sound at once. |
-| `settings.graphics.<key>` | `bloom`, `bloom_intensity`, `vignette`, `screen_effects`, `lighting`, `ambient`, `normal_maps`, `normal_strength`. Change some, then call `settings:apply_graphics()`. |
-| `settings:reset_graphics()` | The GRAPHICS page's defaults, applied. The drawing GPU stays. |
+| `settings.graphics.<key>` | `bloom`, `bloom_intensity`, `vignette`, `screen_effects`, `lighting`, `ambient`, `normal_maps`, `normal_strength`, `brightness`, `saturation`. Change some, then call `settings:apply_graphics()`. |
+| `settings.window.<key>` | `width`, `height` (the windowed size), `fullscreen`, `borderless`, `vsync`, `frame_limit` (0 = none). `settings:apply_window()` shows them: switching fullscreen makes the window anew. |
+| `settings:window_sizes()` | Sizes the window can have, the biggest first: `{ width, height }`. |
+| `settings.audio.<key>` | `master_volume`, `mute_unfocused`; then `settings:apply_audio()`. `settings.volume` sets the volume and applies it at once. |
+| `settings.gameplay.<key>` | `seed` (0 = random), `pause_unfocused`, `health_bars`, `offscreen_markers`. Read when used: nothing to apply. |
+| `settings.display.show_fps` | The frame rate in the corner; then `settings:apply_display()`. |
+| `settings:reset(part)` | `"graphics"` (the drawing GPU stays), `"window"`, `"audio"`, `"gameplay"`, `"display"` or `"controls"` back to its defaults, applied. |
+| `settings:save()` | Writes `settings.json` now (it is written when the game closes too). |
 | `settings:gpus()`, `settings.gpu` | The GPUs that can draw, fastest first, and which of them draws from the next start (1 = the fastest). |
 | `settings.renderer`, `settings.restart_needed` | The GPU drawing now, and whether `settings.gpu` needs a restart. |
 | `settings.opencl`, `settings:collision_gpus()`, `settings.collision` | Whether this build can run collision on a GPU, which GPUs it can, and which one it does (0 = the CPU). |
+| `controls.list()`, `controls.input(action)` | The player's actions (`thrust`, `reverse`, `turn_left`, `turn_right`, `fire`, `interact`, `loadout`, `ability_1` to `ability_4`; `src/game/Ship/Controls.h`) and the key or button each is on (`"W"`, `"MouseLeft"`). |
+| `controls.label(name)` | That name as the HUD shows it (`"SHIFT"`, `"MOUSE L"`). |
+| `controls.bind(action, name)` | Puts the action on that key or button. Returns `true` and the action that had it, which takes the old one in exchange (or nil); `false` if the name is no key or button. `controls.is_input(name)` checks a name first. |
+| `controls.reset()`, `controls.is_down(action)` | Every action back on its default; whether an action's key is held now (for ship controllers). |
 | `audio.play(name [, volume [, pitch_jitter]])` | A sound from `assets/sounds`. |
 
-Every change is saved to `settings.json` when the game closes.
+Escape, F1-F3, F5 and F12 aren't controls: they stay the game's own.
 
 ## The UI editor
 

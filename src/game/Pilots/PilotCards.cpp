@@ -17,6 +17,7 @@
 #include "game/Content/Catalog.h"
 #include "game/Saves/Profiles.h"
 #include "game/Saves/Unlocks.h"
+#include "game/Ship/Controls.h"
 
 namespace ms::pilots {
     namespace {
@@ -117,8 +118,9 @@ namespace ms::pilots {
             std::string detail;
             if (ability.cooldown > 0.f) detail = std::format("{:g} s cooldown", ability.cooldown);
             if (ability.duration > 0.f) detail += std::format("{}lasts {:g} s", detail.empty() ? "" : ", ", ability.duration);
-            if (!ability.key) detail += detail.empty() ? "no key" : ", no key";
-            card.abilities.push_back({.key = ability.key ? std::string(engine::core::enumIdentifier(*ability.key)) : std::string{},
+            const auto input = ship::abilityInput(game.getControls(), ability.key, ability.action);
+            if (!input) detail += detail.empty() ? "no key" : ", no key";
+            card.abilities.push_back({.key = input ? engine::input::inputName(*input) : std::string{},
                                       .name = ability.name,
                                       .detail = std::move(detail)});
         }

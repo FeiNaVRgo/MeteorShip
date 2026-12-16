@@ -69,6 +69,10 @@ namespace ms::screens {
         void endFrame(sol::state& lua);
         // F12
         void toggleConsole();
+        // the window was made anew (fullscreen switched): Nuklear's OpenGL objects for it
+        void windowRecreated();
+        // the frame rate in the corner, over every scene (Settings -> WINDOW)
+        void showFps(bool shown);
 
         // ---- views: a view file and its Lua controller (UI_SCREENS.md) ----
 
@@ -127,6 +131,8 @@ namespace ms::screens {
         float fpsTime = 0.f;
         unsigned fpsFrames = 0;
         ui::graph::Stage::ViewId fpsView = 0; // the frame rate in the corner (assets/screens/fps.xml)
+        bool fpsShown = true;
+        bool luaSet = false;
 
         [[nodiscard]] sf::Vector2f windowSize() const;
 

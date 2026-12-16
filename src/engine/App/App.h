@@ -136,14 +136,52 @@ namespace ms::engine::app {
             return windowSettings().fullscreen ? sf::VideoMode::getDesktopMode() : sf::VideoMode(windowSize());
         }
 
-        sf::State windowState() { return windowSettings().fullscreen ? sf::State::Fullscreen : sf::State::Windowed; }
+        // borderless fullscreen is a plain window over the whole desktop
+        sf::State windowState() {
+            const auto& window = windowSettings();
+            return window.fullscreen && !window.borderless ? sf::State::Fullscreen : sf::State::Windowed;
+        }
+
+        std::uint32_t windowStyle() {
+            const auto& window = windowSettings();
+            return window.fullscreen && window.borderless ? sf::Style::None : sf::Style::Default;
+        }
+
+        // the window's shape as it was made, to tell what applyWindow() must make anew
+        struct MadeAs {
+            bool fullscreen = false;
+            bool borderless = false;
+        } madeAs;
+
+        void makeWindow() {
+            mainWindow.create(windowMode(), info.title.empty() ? info.name : info.title, windowStyle(), windowState(),
+                              info.context);
+            madeAs = {windowSettings().fullscreen, windowSettings().borderless};
+            if (madeAs.fullscreen && madeAs.borderless) mainWindow.setPosition({0, 0});
+            mainWindow.setView(core::pixelView(sf::Vector2f(mainWindow.getSize())));
+        }
+
+        // vsync, else the frame limit (SFML says never both)
+        void applyFrameRate() {
+            const auto& window = windowSettings();
+            mainWindow.setVerticalSyncEnabled(window.vsync);
+            mainWindow.setFramerateLimit(window.vsync ? 0u : static_cast<unsigned>(std::clamp(window.frame_limit, 0, 1000)));
+        }
+
+        // a windowed window in the middle of the desktop
+        void centerWindow() {
+            const auto desktop = sf::Vector2i(sf::VideoMode::getDesktopMode().size);
+            const auto size = sf::Vector2i(mainWindow.getSize());
+            mainWindow.setPosition({std::max(0, (desktop.x - size.x) / 2), std::max(0, (desktop.y - size.y) / 2)});
+        }
 
         void subscribeToWindowEvents() {
             windowConnections.emplace_back(events.subscribe<sf::Event::Closed>([this](const auto&) { requestClose(); }));
             windowConnections.emplace_back(events.subscribe<sf::Event::Resized>([this](const sf::Event::Resized& event) {
                 // screens drawn with the window's view don't stretch
                 mainWindow.setView(core::pixelView(sf::Vector2f(event.size)));
-                // remembered in the settings, which are written when the game closes
+                // a windowed size is remembered in the settings (fullscreen is the desktop's)
+                if (madeAs.fullscreen) return;
                 windowSettings().width = static_cast<int>(event.size.x);
                 windowSettings().height = static_cast<int>(event.size.y);
             }));
@@ -207,6 +245,9 @@ namespace ms::engine::app {
         // what a new world's systems and scripts find by type besides the engine's
         // (makeWorld): the game's own tables and services
         virtual void provideServices(World&) {}
+        // applyWindow() made the window anew (fullscreen on or off): OpenGL objects that
+        // contexts don't share (vertex arrays) must be made again
+        virtual void windowRecreated() {}
 
     public:
         explicit App(AppInfo<Settings> appInfo)
@@ -215,13 +256,16 @@ namespace ms::engine::app {
               settings(saveDirs.settings / "settings.json"),
               steam(startSteam(info.steam)),
               gpuSetup(graphics::chooseGpu(info.gpu ? info.gpu(*settings.operator->()) : std::string("fastest"))),
-              mainWindow(windowMode(), info.title.empty() ? info.name : info.title, sf::Style::Default, windowState(),
+              mainWindow(windowMode(), info.title.empty() ? info.name : info.title, windowStyle(), windowState(),
                          info.context),
               openGl(graphics::loadOpenGl(mainWindow)),
               assetManager(info.assetFolders),
               sceneManager(worldBox.getWorlds()) {
             log::info("GPU: {}", gpuSetup.summary);
             log::info("OpenGL draws on {} ({}, OpenGL {})", openGl.renderer, openGl.vendor, openGl.version);
+            madeAs = {windowSettings().fullscreen, windowSettings().borderless};
+            if (madeAs.fullscreen && madeAs.borderless) mainWindow.setPosition({0, 0});
+            applyFrameRate();
             scripts.setModuleFolder(info.scripts);
             subscribeToWindowEvents();
         }
@@ -260,6 +304,53 @@ namespace ms::engine::app {
 
         // the loop stops after the current frame
         void requestClose() { closeRequested = true; }
+
+        // Shows the window settings as they are now: fullscreen on or off (or borderless)
+        // makes the window anew (then windowRecreated()), a windowed size resizes it, and
+        // vsync and the frame limit apply. Call it between frames, not while drawing.
+        void applyWindow() {
+            const auto& wanted = windowSettings();
+            const bool remake = wanted.fullscreen != madeAs.fullscreen ||
+                                (wanted.fullscreen && wanted.borderless != madeAs.borderless);
+            if (remake) {
+                const bool windowed = !wanted.fullscreen;
+                makeWindow();
+                if (windowed) centerWindow();
+                log::info("Window made anew: {}x{}{}", mainWindow.getSize().x, mainWindow.getSize().y,
+                          wanted.fullscreen ? (wanted.borderless ? ", borderless" : ", fullscreen") : "");
+                windowRecreated();
+            } else if (!wanted.fullscreen && mainWindow.getSize() != windowSize()) {
+                mainWindow.setSize(windowSize());
+                mainWindow.setView(core::pixelView(sf::Vector2f(mainWindow.getSize())));
+                centerWindow();
+            }
+            applyFrameRate();
+        }
+
+        // Window sizes to offer for a windowed window, the biggest first: the screen's
+        // modes that fit on the desktop and are at least the minimum, the desktop's own
+        // among them.
+        [[nodiscard]] std::vector<sf::Vector2u> windowSizes() const {
+            const auto desktop = sf::VideoMode::getDesktopMode().size;
+            std::vector<sf::Vector2u> sizes{desktop};
+            const auto fits = [&](const sf::Vector2u size) {
+                return size.x >= info.minimumWindow.x && size.y >= info.minimumWindow.y && size.x <= desktop.x &&
+                       size.y <= desktop.y;
+            };
+            for (const auto& mode : sf::VideoMode::getFullscreenModes()) {
+                if (fits(mode.size) && std::ranges::find(sizes, mode.size) == sizes.end()) sizes.push_back(mode.size);
+            }
+            // a screen that lists no modes: the usual ones that fit
+            if (sizes.size() == 1) {
+                for (const sf::Vector2u size : {sf::Vector2u{1280, 720}, sf::Vector2u{1600, 900}, sf::Vector2u{1920, 1080}}) {
+                    if (fits(size) && std::ranges::find(sizes, size) == sizes.end()) sizes.push_back(size);
+                }
+            }
+            std::ranges::sort(sizes, [](const sf::Vector2u a, const sf::Vector2u b) {
+                return a.x != b.x ? a.x > b.x : a.y > b.y;
+            });
+            return sizes;
+        }
 
         // F5: before/afterReload around the scripts run again and every shader recompiled
         void reload() {

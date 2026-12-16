@@ -15,6 +15,7 @@
 
 #include "engine/App/App.h"
 #include "engine/Behavior/BehaviorTreeRegistry.h"
+#include "engine/Input/Bindings.h"
 #include "game/Content/ActionTable.h"
 #include "game/Content/Look.h"
 #include "game/Run/RunSetup.h"
@@ -55,6 +56,10 @@ namespace ms {
         run::RunSetup runSetup;
         // every enemy's tree comes from here, with the game's nodes (Enemies/Behavior/Nodes.h)
         engine::behavior::BehaviorTreeRegistry behaviorTrees;
+        // the player's keys and buttons (game/Ship/Controls.h), kept in the settings
+        engine::input::ActionMap controls;
+        // whether the window is in front, from its focus events
+        bool focused = true;
 
         // reads actions.json and look.json and applies the look
         void loadEffects();
@@ -74,8 +79,11 @@ namespace ms {
         void endInput() override;
         void beginFrame(float seconds) override;
         void endFrame() override;
-        // the action table, which the drawing and effects find through every world
+        // the action table, the controls and the gameplay settings, which systems find
+        // through every world
         void provideServices(engine::World& world) override;
+        // fullscreen switched: the UI's OpenGL objects for the new window
+        void windowRecreated() override;
 
     public:
         Game();
@@ -92,6 +100,13 @@ namespace ms {
         [[nodiscard]] const content::Look& getLook() const { return look; }
         // the look with the player's graphics settings on top -> the render pipeline
         void applyGraphicsSettings();
+        // the volume, silent while the window is in the background if the player asked
+        void applyAudioSettings();
+        // the frame rate in the corner shown or not, as the settings say
+        void applyDisplaySettings();
+        // the player's keys and buttons for the ship and the run (game/Ship/Controls.h)
+        engine::input::ActionMap& getControls() { return controls; }
+        [[nodiscard]] bool isFocused() const { return focused; }
         // re-reads actions.json and look.json, applies the look and restarts its post
         // effects (F5, and effects.reload() in Lua)
         void reloadEffects();

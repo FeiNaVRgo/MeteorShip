@@ -1,28 +1,42 @@
-<!-- SETTINGS: which GPU draws, which runs collision, the volume. Controller:
-     scripts/lua/ui/settings.lua. -->
+<!-- SETTINGS: a tab for each part of the settings (GRAPHICS, WINDOW, AUDIO, KEYBINDS,
+     GAMEPLAY) over the list of that part's settings, one row each: a heading, or a name
+     with its control (a switch, a slider, a list, a key, a text field) and what it is set to.
+     The controller builds the rows; every change shows at once and BACK saves them.
+     Controller: scripts/lua/ui/settings.lua. -->
 <StackPane>
-  <VBox styleClass="panel" prefWidth="600">
+  <VBox styleClass="panel" prefWidth="740" prefHeight="640" StackPane.margin="16">
     <Label text="SETTINGS" styleClass="title"/>
+    <HBox spacing="8">
+      <Repeat items="${tabs}">
+        <Button text="${label}" styleClass="${style}" onAction="#tab" prefHeight="36" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      </Repeat>
+    </HBox>
     <Region styleClass="rule"/>
-    <HBox styleClass="row">
-      <Label text="DRAWING" styleClass="field-label" prefWidth="130"/>
-      <ComboBox items="${drawing_options}" value="${drawing}" onAction="#drawing" HBox.hgrow="ALWAYS" prefWidth="0"/>
-      <Region prefWidth="56"/>
-    </HBox>
-    <HBox styleClass="row">
-      <Label text="COLLISION" styleClass="field-label" prefWidth="130"/>
-      <ComboBox items="${collision_options}" value="${collision}" onAction="#collision" HBox.hgrow="ALWAYS" prefWidth="0"/>
-      <Region prefWidth="56"/>
-    </HBox>
-    <HBox styleClass="row">
-      <Label text="VOLUME" styleClass="field-label" prefWidth="130"/>
-      <Slider value="${volume}" min="0" max="1" blockIncrement="0.05" onAction="#volume" HBox.hgrow="ALWAYS" prefWidth="0"/>
-      <Label text="${volume_percent}%" font="number" alignment="CENTER_RIGHT" prefWidth="56"/>
-    </HBox>
-    <Label text="${renderer_note}" styleClass="note"/>
+    <ScrollPane VBox.vgrow="ALWAYS" prefHeight="0">
+      <VBox spacing="6" padding="0 10 0 0">
+        <Repeat items="${rows}">
+          <Label text="${label}" styleClass="column-title" visible="${heading}" managed="${heading}" padding="10 0 2 0"/>
+          <HBox styleClass="row" visible="${control}" managed="${control}" disable="${off}" tooltip="${tip}">
+            <Label text="${label}" styleClass="field-label" prefWidth="250"/>
+            <CheckBox visible="${toggle}" managed="${toggle}" selected="${on}" onAction="#set"/>
+            <Region visible="${toggle}" managed="${toggle}" HBox.hgrow="ALWAYS"/>
+            <Slider visible="${slider}" managed="${slider}" value="${value}" min="${min}" max="${max}" blockIncrement="${step}"
+                    onAction="#set" HBox.hgrow="ALWAYS" prefWidth="0"/>
+            <ComboBox visible="${choice}" managed="${choice}" items="${options}" value="${picked}" onAction="#set"
+                      HBox.hgrow="ALWAYS" prefWidth="0"/>
+            <Button visible="${key}" managed="${key}" text="${key_text}" styleClass="${key_style}" onAction="#listen"
+                    prefHeight="30" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+            <TextField visible="${field}" managed="${field}" text="${text}" maxLength="18" onAction="#set"
+                       prefHeight="30" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+            <Label text="${shown}" font="number" alignment="CENTER_RIGHT" prefWidth="84"/>
+          </HBox>
+        </Repeat>
+      </VBox>
+    </ScrollPane>
+    <Label text="${note}" styleClass="note" textFill="${note_color}" wrapText="true"/>
     <Region styleClass="rule"/>
     <HBox spacing="8">
-      <Button text="GRAPHICS" styleClass="secondary" onAction="#graphics" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Button text="${defaults_text}" styleClass="secondary" onAction="#defaults" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
       <Button text="BACK" onAction="#back" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
     </HBox>
   </VBox>

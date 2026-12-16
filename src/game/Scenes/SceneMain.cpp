@@ -69,6 +69,7 @@
 #include "game/Combat/HitSystem.h"
 #include "game/Inventory/PickupSystem.h"
 #include "game/Ship/AbilitySystem.h"
+#include "game/Ship/Controls.h"
 #include "game/Ship/PlayerSystem.h"
 #include "game/Ship/TurretSystem.h"
 #include "game/Combat/ProjectileSystem.h"
@@ -220,16 +221,30 @@ namespace ms::scenes {
                 case Key::Escape: // pause while playing, resume while paused; nothing during game over
                     setPaused(state == State::Playing);
                     break;
-                case Key::Tab: // the loadout: every slot, drag and drop; the game keeps running
-                    if (state == State::Playing) loadoutOpen = !loadoutOpen;
-                    break;
-                case Key::E: // picks up the item the prompt names (on the next step)
-                    if (auto* reach = playerReach(); reach && state == State::Playing) reach->interactRequested = true;
-                    break;
                 default:
+                    controlPressed(sf::Event(key));
                     break;
             }
         });
+        listen<sf::Event::MouseButtonPressed>([this](const sf::Event::MouseButtonPressed& press) {
+            // a click on a view is the view's
+            if (game.getUi().capturesPointer(sf::Vector2f(press.position))) return;
+            controlPressed(sf::Event(press));
+        });
+        listen<sf::Event::FocusLost>([this](const sf::Event::FocusLost&) {
+            if (state == State::Playing && game.getSettings()->gameplay.pause_unfocused) setPaused(true);
+        });
+    }
+
+    void SceneMain::controlPressed(const sf::Event& event) {
+        if (state != State::Playing) return;
+        const auto& controls = game.getControls();
+        // the loadout: every slot, drag and drop; the game keeps running
+        if (controls.pressedBy("loadout", event)) loadoutOpen = !loadoutOpen;
+        // picks up the item the prompt names (on the next step)
+        if (controls.pressedBy("interact", event)) {
+            if (auto* reach = playerReach()) reach->interactRequested = true;
+        }
     }
 
     void SceneMain::init() {
@@ -1108,6 +1123,7 @@ namespace ms::scenes {
 
     void SceneMain::drawEnemyIndicators() {
         indicatorPositions.clear();
+        if (!game.getSettings()->gameplay.offscreen_markers) return;
         // not the frozen ones out in loaded chunks
         world->getECS().view<enemies::Enemy, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
             [this](const engine::ecs::Entity, const enemies::Enemy&, const engine::ecs::Transform& transform) {
@@ -1445,8 +1461,9 @@ namespace ms::scenes {
         abilityReadings.clear();
         if (const auto* abilities = world->getECS().tryGetComponent<ship::Abilities>(player); abilities && hull.present && !hull.dead) {
             for (const auto& ability : abilities->list) {
+                const auto input = ship::abilityInput(game.getControls(), ability.key, ability.action);
                 abilityReadings.push_back({.name = ability.name,
-                                           .key = std::string(engine::core::enumIdentifier(ability.key)),
+                                           .key = input ? engine::input::inputName(*input) : std::string{},
                                            .readiness = ability.readiness(),
                                            .remaining = ability.remaining,
                                            .active = ability.active});

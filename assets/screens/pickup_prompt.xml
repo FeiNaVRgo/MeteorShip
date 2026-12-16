@@ -8,7 +8,7 @@
       <Include fx:id="left_card" source="item_card" visible="${card_left}" translateY="${card_shift}"/>
     </StackPane>
     <HBox fx:id="strip" styleClass="prompt">
-      <KeyCap text="E" styleClass="prompt-key" visible="${room}"/>
+      <KeyCap fx:id="pick_key" text="E" styleClass="prompt-key" visible="${room}"/>
       <Label text="${line}" font="body" textFill="${line_color}"/>
     </HBox>
     <StackPane prefWidth="272" alignment="TOP_LEFT">

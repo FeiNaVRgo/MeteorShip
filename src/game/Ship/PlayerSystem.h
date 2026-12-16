@@ -9,6 +9,7 @@
 #include <SFML/Window/Keyboard.hpp>
 
 #include "game/Combat/Health.h"
+#include "game/Ship/Controls.h"
 #include "game/Ship/Player.h"
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
@@ -19,25 +20,28 @@
 #include "engine/Core/Math.h"
 
 namespace ms::ship {
-    // The built-in ship handling: W/S push the ship's Rigidbody forward/back, A/D turn
+    // The built-in ship handling: thrust/reverse (W/S unless the player changed them, see
+    // Controls.h) push the ship's Rigidbody forward/back, turn_left/turn_right (A/D) turn
     // it, and its speed is capped at Player::maxSpeed; the Rigidbody's drag lets it
     // glide to a stop. Lua controllers call it as context:fly_default().
-    inline void flyWithKeyboard(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const float deltaTime) {
+    inline void flyWithKeyboard(engine::World& world, const engine::ecs::Entity ship, const float deltaTime) {
+        auto& ecs = world.getECS();
         auto* player = ecs.tryGetComponent<Player>(ship);
         auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(ship);
         auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(ship);
         if (!player || !transform || !body) return;
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
+        const auto& controls = controlsOf(world);
+        if (controls.isDown("turn_left")) {
             transform->rotate(sf::degrees(-player->turnRate * deltaTime));
         }
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) {
+        if (controls.isDown("turn_right")) {
             transform->rotate(sf::degrees(player->turnRate * deltaTime));
         }
         const auto forward = engine::core::angleToVector(transform->getRotation()).normalized();
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
+        if (controls.isDown("thrust")) {
             body->velocity += forward * player->thrust * deltaTime;
         }
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) {
+        if (controls.isDown("reverse")) {
             body->velocity -= forward * player->reverseThrust * deltaTime;
         }
         if (body->velocity.lengthSquared() > player->maxSpeed * player->maxSpeed) {
@@ -77,7 +81,7 @@ namespace ms::ship {
                     ShipContext context{.world = world, .entity = ship, .deltaTime = deltaTime};
                     if (controller(context)) continue;
                 }
-                flyWithKeyboard(ecs, ship, deltaTime);
+                flyWithKeyboard(world, ship, deltaTime);
             }
         }
 

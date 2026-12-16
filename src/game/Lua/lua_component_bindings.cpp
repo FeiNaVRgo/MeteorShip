@@ -87,7 +87,7 @@ namespace ms::lua {
             "delta_time", sol::readonly_property([](const ship::ShipContext& context) { return context.deltaTime; }),
             // the built-in W/A/S/D handling, for controllers that add to it rather than replace it
             "fly_default", [](const ship::ShipContext& context) {
-                ship::flyWithKeyboard(context.world.getECS(), context.entity, context.deltaTime);
+                ship::flyWithKeyboard(context.world, context.entity, context.deltaTime);
             },
             // the way the ship's nose points, length 1
             "forward", [](const ship::ShipContext& context) {

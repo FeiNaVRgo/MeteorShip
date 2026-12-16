@@ -45,6 +45,10 @@ namespace ms::ui::nuklear {
         void handle(const sf::Event& event);
         void endInput();
 
+        // the window was made anew (App::applyWindow): its new OpenGL context, current now,
+        // gets the vertex array contexts don't share
+        void windowRecreated();
+
         // draws the widgets built this frame
         void render();
         // the same into a target of that size whose framebuffer the caller has bound (a preview

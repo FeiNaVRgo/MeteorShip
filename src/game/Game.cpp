@@ -14,6 +14,7 @@
 #include "game/Drawing/Actions.h"
 #include "game/Enemies/Behavior/Nodes.h"
 #include "game/Screens/Ui.h"
+#include "game/Ship/Controls.h"
 
 // the game's Steam app id, from CMake (METEORSHIP_STEAM_APP_ID); 0 while developing
 #ifndef METEORSHIP_STEAM_APP_ID
@@ -47,7 +48,8 @@ namespace ms {
     Game::Game()
         : GameApp(appInfo()),
           ui(std::make_unique<screens::Ui>(getMainWindow())),
-          profiles(getSaveDirs().saves, getSaveDirs().backups) {
+          profiles(getSaveDirs().saves, getSaveDirs().backups),
+          controls(ship::controlActions(), getSettings()->controls) {
         auto& settings = getSettings();
         auto& collisionDetector = getCollisionDetector();
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
@@ -58,6 +60,7 @@ namespace ms {
         enemies::behavior::registerNodes(behaviorTrees, *this);
         lua::lua_bind(scripts.state(), *this);
         // the views' controllers run in the same state, and find sprites by name in the assets
+        ui->showFps(settings->display.show_fps);
         ui->setLua(scripts.state());
         ui->setPictures([&assets](const std::string_view name) { return assets.findSprite(name); });
 #ifndef NDEBUG
@@ -69,7 +72,7 @@ namespace ms {
         getRenderPipeline().init(assets);
         loadEffects();
         getAudio().loadSounds(engine::files::dataPath("assets/sounds"));
-        getAudio().setMasterVolume(static_cast<float>(settings->audio.master_volume));
+        applyAudioSettings();
 
         // the definitions (which draw turret sprites, so after the assets) and the save files
         catalog = std::make_unique<content::Catalog>(
@@ -80,7 +83,7 @@ namespace ms {
         auto& sceneManager = getSceneManager();
         sceneManager.addScene<scenes::SceneMain>(*this, "main");
         // scenes that are only a view (assets/screens) and its controller (scripts/lua/ui)
-        for (const char* screen : {"main_menu", "settings", "graphics_settings", "save_files", "run_slots", "pilot_select", "collection", "record"}) {
+        for (const char* screen : {"main_menu", "settings", "save_files", "run_slots", "pilot_select", "collection", "record"}) {
             sceneManager.addScene<scenes::SceneScreen>(*this, screen);
         }
         sceneManager.changeScene("main_menu");
@@ -95,7 +98,11 @@ namespace ms {
     void Game::provideServices(engine::World& world) {
         // the pointer itself, so every world sees the table F5 loads in its place
         world.getServices().provide(actions);
+        world.getServices().provide(controls);
+        world.getServices().provide(getSettings()->gameplay);
     }
+
+    void Game::windowRecreated() { ui->windowRecreated(); }
 
     void Game::loadEffects() {
         actions = content::loadActionTable(engine::files::dataPath("assets/effects/actions.json"),
@@ -116,8 +123,18 @@ namespace ms {
         merged.normalMaps = video.normal_maps;
         merged.normalStrength = static_cast<float>(std::clamp(video.normal_strength, 0.0, 2.0));
         merged.screenEffects = video.screen_effects;
+        merged.brightness = look.settings.brightness + static_cast<float>(std::clamp(video.brightness, -0.5, 0.5));
+        merged.saturation = look.settings.saturation * static_cast<float>(std::clamp(video.saturation, 0.0, 2.0));
         getRenderPipeline().settings = merged;
     }
+
+    void Game::applyAudioSettings() {
+        const auto& audio = getSettings()->audio;
+        const bool silent = audio.mute_unfocused && !focused;
+        getAudio().setMasterVolume(silent ? 0.f : static_cast<float>(std::clamp(audio.master_volume, 0.0, 1.0)));
+    }
+
+    void Game::applyDisplaySettings() { ui->showFps(getSettings()->display.show_fps); }
 
     void Game::reloadEffects() {
         loadEffects();
@@ -159,6 +176,10 @@ namespace ms {
     void Game::beginInput() { ui->beginInput(); }
 
     GameApp::EventRoute Game::routeEvent(const sf::Event& event) {
+        if (event.is<sf::Event::FocusLost>() || event.is<sf::Event::FocusGained>()) {
+            focused = event.is<sf::Event::FocusGained>();
+            applyAudioSettings();
+        }
         if (const auto* key = event.getIf<sf::Event::KeyPressed>();
             key && (key->code == sf::Keyboard::Key::F12 || (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape))) {
             ui->toggleConsole();

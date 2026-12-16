@@ -59,7 +59,7 @@ namespace ms::pilots {
                             wrong(where .. ": 'on_end' must be a function(context)")
                         end
                         if ability.key ~= nil and type(ability.key) ~= "string" and type(ability.key) ~= "number" then
-                            wrong(where .. ": 'key' must be a key name (\"LShift\") or sf.Keyboard.Key.<name>")
+                            wrong(where .. ": 'key' must be a key or mouse button name (\"LShift\", \"MouseRight\") or sf.Keyboard.Key.<name>")
                         end
                         for _, key in ipairs({ "cooldown", "duration" }) do
                             if ability[key] ~= nil and (type(ability[key]) ~= "number" or ability[key] < 0) then

@@ -13,6 +13,7 @@
 
 #include <boost/signals2/connection.hpp>
 #include <SFML/System/Vector2.hpp>
+#include <SFML/Window/Event.hpp>
 
 #include "engine/ECS/Entity.h"
 #include "game/Combat/CombatEvents.h"
@@ -242,6 +243,8 @@ namespace ms::scenes {
         void throwItem(const inventory::SlotAddress& source, sf::Vector2f releasedAt);
         void enterGameOver();
         void setPaused(bool paused);
+        // a key or mouse button went down: the loadout and interact controls (Controls.h)
+        void controlPressed(const sf::Event& event);
 
         void openShop();
         // puts a bought item into the inventory; false when there's no room for it

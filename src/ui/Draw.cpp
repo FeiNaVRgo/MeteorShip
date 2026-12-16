@@ -208,9 +208,22 @@ namespace ms::ui::draw {
     }
 
     std::string keyName(const std::string_view key) {
-        if (key == "LShift" || key == "RShift") return "SHIFT";
-        if (key == "LControl" || key == "RControl") return "CTRL";
-        if (key == "LAlt" || key == "RAlt") return "ALT";
+        static constexpr std::pair<std::string_view, std::string_view> Short[] = {
+            {"LShift", "SHIFT"}, {"RShift", "SHIFT"}, {"LControl", "CTRL"}, {"RControl", "CTRL"},
+            {"LAlt", "ALT"}, {"RAlt", "ALT"}, {"LSystem", "SUPER"}, {"RSystem", "SUPER"},
+            {"Escape", "ESC"}, {"Backspace", "BKSP"}, {"PageUp", "PG UP"}, {"PageDown", "PG DN"},
+            {"Semicolon", ";"}, {"Comma", ","}, {"Period", "."}, {"Apostrophe", "'"}, {"Slash", "/"},
+            {"Backslash", "\\"}, {"Grave", "`"}, {"Equal", "="}, {"Hyphen", "-"}, {"LBracket", "["},
+            {"RBracket", "]"}, {"Add", "NUM +"}, {"Subtract", "NUM -"}, {"Multiply", "NUM *"}, {"Divide", "NUM /"},
+            {"MouseLeft", "MOUSE L"}, {"MouseRight", "MOUSE R"}, {"MouseMiddle", "MOUSE M"},
+            {"MouseExtra1", "MOUSE 4"}, {"MouseExtra2", "MOUSE 5"},
+        };
+        for (const auto& [from, to] : Short) {
+            if (key == from) return std::string(to);
+        }
+        // Num1 is the 1 above the letters; Numpad1 the keypad's
+        if (key.size() == 4 && key.starts_with("Num")) return std::string(key.substr(3));
+        if (key.starts_with("Numpad")) return "NUM " + std::string(key.substr(6));
         std::string name(key);
         for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         return name;

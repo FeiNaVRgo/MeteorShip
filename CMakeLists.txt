@@ -31,7 +31,8 @@ find_package(tinyxml2 CONFIG REQUIRED)
 #             window, the subsystems and the main loop a game derives from), Core (log,
 #             maths, reflection), Files, Saves, Assets, ECS, Physics, Spatial (chunks,
 #             sectors, the spatial index), Graphics, Behavior (behavior trees), Scripting (the
-#             Lua runtime and sf.* bindings), Audio, Events, Platform, Scenes. A subsystem's
+#             Lua runtime and sf.* bindings), Audio, Events, Input (actions bound to keys and
+#             mouse buttons), Platform, Scenes. A subsystem's
 #             components and systems sit with it. Namespace ms::engine. It uses nothing from
 #             src/ui or src/game.
 # src/ui:     the UI library: views (XML + a stylesheet + Lua controllers) in a scene graph,
@@ -202,6 +203,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Waves.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Loot.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Unlocks.cpp"

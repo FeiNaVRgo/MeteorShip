@@ -17,6 +17,7 @@
 #include "game/Drawing/GravityLensDrawing.h"
 #include "game/Drawing/Tint.h"
 #include "game/Enemies/Enemy.h"
+#include "game/Saves/SettingsData.h"
 
 namespace ms::drawing {
     // The engine's sprite drawing (engine/Graphics/SpriteRenderSystem.h) with what is
@@ -63,8 +64,13 @@ namespace ms::drawing {
         }
 
         // Health bars over damaged entities: every enemy (with its HealthBar's look, or the
-        // default one), and anything else with a HealthBar.
+        // default one), and anything else with a HealthBar; none while the gameplay
+        // settings (a service of the world) say so.
         void overlays(engine::World& world, Batch& objects) override {
+            // none when the player turned them off (Settings -> GAMEPLAY)
+            if (const auto* gameplay = world.getServices().find<saves::SettingsData::Gameplay>(); gameplay && !gameplay->health_bars) {
+                return;
+            }
             static const combat::HealthBar defaultBar;
             auto& ecs = world.getECS();
             sf::VertexArray bars(sf::PrimitiveType::Triangles);

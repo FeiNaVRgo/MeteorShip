@@ -84,10 +84,11 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
     CHECK(amy.shipStats.hull == 0.5f && amy.shipStats.speed == 1.f);
     CHECK(amy.stats.fireRate == 2.f);
     CHECK(amy.abilities.size() == 3);
-    CHECK(amy.abilities[0].key == sf::Keyboard::Key::LShift); // the first default key
-    CHECK(amy.abilities[1].key == sf::Keyboard::Key::Q);
+    // the player's control for its place
+    CHECK(!amy.abilities[0].key && amy.abilities[0].action == "ability_1" && amy.abilities[0].usable());
+    CHECK(amy.abilities[1].key == engine::input::Input{sf::Keyboard::Key::Q} && amy.abilities[1].action.empty());
     CHECK(amy.abilities[1].cooldown == 3.f && amy.abilities[1].duration == 1.f);
-    CHECK(!amy.abilities[2].key); // logged; it can't be used
+    CHECK(!amy.abilities[2].usable()); // logged; it can't be used
     // a loadout lists the whole kit: no spells means none
     CHECK((amy.turrets == std::vector<std::string>{"repeater"}));
     CHECK(amy.spells && amy.spells->empty());
@@ -138,6 +139,6 @@ TEST(shipped_pilots_load_with_their_ships) {
         const auto ship = loader.loadShip(engine::files::dataPath("assets/ships/" + pilot.ship + ".json"),
                                           inventory::DefaultTurretMountCount);
         CHECK(ship.turretMounts.size() >= pilot.turrets.value_or(std::vector<std::string>{}).size());
-        for (const auto& ability : pilot.abilities) CHECK(ability.key.has_value());
+        for (const auto& ability : pilot.abilities) CHECK(ability.usable());
     }
 }

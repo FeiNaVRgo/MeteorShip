@@ -9,7 +9,7 @@
     <HBox prefHeight="26" spacing="8" alignment="CENTER_LEFT" fillHeight="false">
       <Label text="LOADOUT" font="number-large" textFill="cyan" halo="true"/>
       <Region HBox.hgrow="ALWAYS"/>
-      <KeyCap text="TAB"/>
+      <KeyCap fx:id="close_key" text="TAB"/>
       <Label text="CLOSE" styleClass="field-label"/>
     </HBox>
     <Region prefHeight="14"/>

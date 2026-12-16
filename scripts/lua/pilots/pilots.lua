@@ -21,7 +21,7 @@ pilots.define("rook", {
     ship = "player_ship",
     abilities = {
         {
-            name = "Overdrive", key = "LShift", cooldown = 12, duration = 4,
+            name = "Overdrive", cooldown = 12, duration = 4,
             use = function(context)
                 local stats = context.ecs:get_pilot_stats(context.entity)
                 stats.fire_rate = stats.fire_rate * OVERDRIVE
@@ -51,7 +51,7 @@ pilots.define("vex", {
     loadout = { turrets = { "repeater" }, spells = { "keen_edge", "ricochet_shard" } },
     abilities = {
         {
-            name = "Blink", key = "LShift", cooldown = 2.5,
+            name = "Blink", cooldown = 2.5,
             use = function(context)
                 local ship = context.entity
                 local transform = context.ecs:get_transform(ship)
@@ -82,7 +82,7 @@ pilots.define("bastion", {
     loadout = { turrets = { "scatter_cannon" }, spells = { "heavy_payload", "mend" } },
     abilities = {
         {
-            name = "Bulwark", key = "LShift", cooldown = 14, duration = 3,
+            name = "Bulwark", cooldown = 14, duration = 3,
             use = function(context)
                 context.ecs:get_health(context.entity).invulnerable_for = context.duration
             end,

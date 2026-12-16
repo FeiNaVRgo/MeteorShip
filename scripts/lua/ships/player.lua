@@ -1,4 +1,5 @@
--- An example ship controller: the built-in W/A/S/D flying, plus a dash on Left Shift.
+-- An example ship controller: the built-in flying, plus a dash on the player's ABILITY 1
+-- control (Left Shift unless they changed it in Settings -> KEYBINDS).
 -- Turn it on in assets/ships/player_ship.json:
 --
 --   "script": "scripts/lua/ships/player.lua",
@@ -20,8 +21,8 @@ function fly_with_dash(context)
     state.dashing = math.max(0, (state.dashing or 0) - dt)
     state.dash_cooldown = math.max(0, (state.dash_cooldown or 0) - dt)
 
-    -- a dash starts on the press, not while Shift is held
-    local shift = sf.Keyboard.is_key_pressed(sf.Keyboard.Key.LShift)
+    -- a dash starts on the press, not while the key is held
+    local shift = controls.is_down("ability_1")
     if shift and not state.shift_was_down and state.dash_cooldown == 0 then
         local body = context.world.ecs:get_rigidbody(ship)
         body.velocity = body.velocity + context:forward() * DASH_SPEED

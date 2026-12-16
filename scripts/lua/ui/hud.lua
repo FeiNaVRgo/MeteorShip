@@ -12,7 +12,14 @@ local TURRET = {
     auto = { frame = "cyan-mid", tag = "A", tag_fill = "background", tag_color = "label" },
 }
 
+-- a control's key as the HUD shows it ("TAB"), from Settings -> KEYBINDS
+local function key_of(action, fallback)
+    local input = controls and controls.input(action)
+    return input and controls.label(input) or fallback
+end
+
 ui.controller("hud", {
+    initialize = function(self) self.loadout_key.text = key_of("loadout", "TAB") end,
     update = function(self)
         local model = self.model
         if model.turrets == nil then return end -- no readings yet

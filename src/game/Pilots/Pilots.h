@@ -13,10 +13,10 @@
 #include <string_view>
 #include <vector>
 
-#include <SFML/Window/Keyboard.hpp>
 #include <sol/sol.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/Input/Bindings.h"
 #include "game/Pilots/PilotStats.h"
 
 namespace ms::engine {
@@ -30,15 +30,18 @@ namespace ms::pilots {
     // the ship a pilot flies when it names none: assets/ships/player_ship.json
     inline constexpr std::string_view DefaultShip = "player_ship";
 
-    // the key an ability is on when it names none, by its place in the list
-    // (LShift, Space, Q, R; the rest go without a key)
-    [[nodiscard]] std::optional<sf::Keyboard::Key> defaultAbilityKey(std::size_t index);
-
     struct PilotAbilityInfo {
         std::string name;
-        std::optional<sf::Keyboard::Key> key; // nullopt: none it can be used with
+        // the key or mouse button its pilot names ("key"); nullopt: the player's control for
+        // its place in the list (`action`, ship/Controls.h: ability_1 ... ability_4)
+        std::optional<engine::input::Input> key;
+        // empty when it has a key of its own, or no control is left for its place (or its
+        // "key" names none): then nothing uses it
+        std::string action;
         float cooldown = 0.f;
         float duration = 0.f;
+
+        [[nodiscard]] bool usable() const { return key || !action.empty(); }
     };
 
     // a pilot's stats that change the ship when it is made (the rest are PilotStats)

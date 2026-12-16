@@ -3,11 +3,12 @@
      scripts/lua/ui/hud.lua, works out what they show. It never takes the mouse. -->
 <StackPane mouseTransparent="true">
 
-  <!-- top left: each turret's sprite, aim and mana; the loadout takes its place on TAB -->
+  <!-- top left: each turret's sprite, aim and mana; the loadout takes its place on TAB (or
+       whatever the LOADOUT control is on: the controller writes its key) -->
   <VBox styleClass="hud-box" visible="${!loadout_open}" StackPane.alignment="TOP_LEFT" StackPane.margin="16" minWidth="232">
     <HBox spacing="6" alignment="CENTER_LEFT">
       <Label text="TURRETS" styleClass="hud-label" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-      <KeyCap text="TAB" styleClass="accent"/>
+      <KeyCap fx:id="loadout_key" text="TAB" styleClass="accent"/>
       <Label text="loadout" styleClass="hint"/>
     </HBox>
     <HBox spacing="8">

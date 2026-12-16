@@ -6,12 +6,12 @@
 #include <vector>
 
 #include <SFML/Graphics/RenderWindow.hpp>
-#include <SFML/Window/Keyboard.hpp>
 
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
 #include "ui/Console.h"
 #include "game/Ship/Abilities.h"
+#include "game/Ship/Controls.h"
 #include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 
@@ -36,6 +36,7 @@ namespace ms::ship {
             auto& ecs = world.getECS();
             // SFML reads the keyboard whichever window has it, so typing elsewhere would count
             const bool typing = ui::Console::isOpen() || !world.getMainWindow().hasFocus();
+            const auto& controls = controlsOf(world);
             // collected first: uses run Lua, which may add entities while the view walks
             calls.clear();
             ecs.view<Abilities>().each([&](const engine::ecs::Entity ship, Abilities& abilities) {
@@ -47,7 +48,8 @@ namespace ms::ship {
                         ability.active = std::max(0.f, ability.active - deltaTime);
                         if (ability.active == 0.f && ability.end) calls.push_back({ship, index, true});
                     }
-                    const bool down = alive && !typing && sf::Keyboard::isKeyPressed(ability.key);
+                    const auto input = abilityInput(controls, ability.key, ability.action);
+                    const bool down = alive && !typing && input && engine::input::isDown(*input);
                     // not while it is still running: its end call comes first
                     if (down && !ability.keyWasDown && ability.ready() && ability.active == 0.f && ability.use) {
                         calls.push_back({ship, index, false});

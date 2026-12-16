@@ -80,7 +80,8 @@ namespace ms::ui::draw {
                 Align align = Align::Left);
     // the text broken into lines no wider than `width`, at spaces
     [[nodiscard]] std::vector<std::string> wrap(const Font& font, std::string_view text, float width);
-    // a key's name as short as it can be shown: "LShift" -> "SHIFT"
+    // a key's or mouse button's name (engine/Input/Bindings.h) as short as it can be shown:
+    // "LShift" -> "SHIFT", "Num1" -> "1", "MouseRight" -> "MOUSE R"
     [[nodiscard]] std::string keyName(std::string_view key);
     // a key's name in a small filled box ("SHIFT", "E"), its left end at x and centred on
     // centerY; returns how wide it is

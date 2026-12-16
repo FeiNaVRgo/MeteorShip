@@ -5,17 +5,22 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <sol/sol.hpp>
 
+#include "engine/Core/Log.h"
 #include "engine/Graphics/GpuChoice.h"
-#include "game/Saves/SettingsData.h"
+#include "engine/Input/Bindings.h"
+#include "engine/Scripting/lua_reflection.h"
 #include "game/Game.h"
+#include "game/Saves/SettingsData.h"
+#include "ui/Draw.h"
 
 namespace ms::screens {
     namespace {
-        using Graphics = saves::SettingsData::Graphics;
+        using Data = saves::SettingsData;
 
         // the one `settings` object scripts see
         struct SettingsAccess {
@@ -28,36 +33,78 @@ namespace ms::screens {
             const auto* gpu = engine::graphics::resolveGpu(gpus, game.getSettings()->graphics.gpu);
             return gpu ? static_cast<int>(gpu - gpus.data()) : 0;
         }
+
+        // one part of the settings back to its defaults, shown at once; false for no such part
+        bool reset(Game& game, const std::string& part) {
+            auto& data = *game.getSettings().operator->();
+            if (part == "graphics") {
+                const auto gpu = data.graphics.gpu; // which GPU draws takes a restart: kept
+                data.graphics = Data::Graphics{};
+                data.graphics.gpu = gpu;
+                game.applyGraphicsSettings();
+            } else if (part == "window") {
+                game.windowSettings() = engine::app::WindowSettings{};
+                game.applyWindow();
+            } else if (part == "audio") {
+                data.audio = Data::Audio{};
+                game.applyAudioSettings();
+            } else if (part == "gameplay") {
+                data.gameplay = Data::Gameplay{};
+            } else if (part == "display") {
+                data.display = Data::Display{};
+                game.applyDisplaySettings();
+            } else if (part == "controls") {
+                game.getControls().reset();
+            } else {
+                return false;
+            }
+            return true;
+        }
     }
 
     void lua_settings_bind(sol::state& lua, Game& game) {
-        lua.new_usertype<Graphics>("GraphicsSettings", sol::no_constructor,
-            "bloom", &Graphics::bloom,
-            "bloom_intensity", &Graphics::bloom_intensity,
-            "vignette", &Graphics::vignette,
-            "lighting", &Graphics::lighting,
-            "ambient", &Graphics::ambient,
-            "normal_maps", &Graphics::normal_maps,
-            "normal_strength", &Graphics::normal_strength,
-            "screen_effects", &Graphics::screen_effects);
+        // each part's fields by their names in settings.json
+        engine::scripting::new_reflected_view<Data::Graphics>(lua, "GraphicsSettings");
+        engine::scripting::new_reflected_view<engine::app::WindowSettings>(lua, "WindowSettings");
+        engine::scripting::new_reflected_view<Data::Audio>(lua, "AudioSettings");
+        engine::scripting::new_reflected_view<Data::Gameplay>(lua, "GameplaySettings");
+        engine::scripting::new_reflected_view<Data::Display>(lua, "DisplaySettings");
 
         lua.new_usertype<SettingsAccess>("Settings", sol::no_constructor,
             "volume", sol::property(
                 [](const SettingsAccess& access) { return access.game->getSettings()->audio.master_volume; },
                 [](const SettingsAccess& access, const double volume) {
-                    const double clamped = std::clamp(volume, 0.0, 1.0);
-                    access.game->getSettings()->audio.master_volume = clamped;
-                    access.game->getAudio().setMasterVolume(static_cast<float>(clamped));
+                    access.game->getSettings()->audio.master_volume = std::clamp(volume, 0.0, 1.0);
+                    access.game->applyAudioSettings();
                 }),
             "graphics", sol::readonly_property(
-                [](const SettingsAccess& access) -> Graphics& { return access.game->getSettings()->graphics; }),
+                [](const SettingsAccess& access) -> Data::Graphics& { return access.game->getSettings()->graphics; }),
+            "window", sol::readonly_property(
+                [](const SettingsAccess& access) -> engine::app::WindowSettings& { return access.game->windowSettings(); }),
+            "audio", sol::readonly_property(
+                [](const SettingsAccess& access) -> Data::Audio& { return access.game->getSettings()->audio; }),
+            "gameplay", sol::readonly_property(
+                [](const SettingsAccess& access) -> Data::Gameplay& { return access.game->getSettings()->gameplay; }),
+            "display", sol::readonly_property(
+                [](const SettingsAccess& access) -> Data::Display& { return access.game->getSettings()->display; }),
             "apply_graphics", [](const SettingsAccess& access) { access.game->applyGraphicsSettings(); },
-            "reset_graphics", [](const SettingsAccess& access) {
-                auto& graphics = access.game->getSettings()->graphics;
-                const auto gpu = graphics.gpu; // the DRAWING choice is on the other page
-                graphics = Graphics{};
-                graphics.gpu = gpu;
-                access.game->applyGraphicsSettings();
+            "apply_window", [](const SettingsAccess& access) { access.game->applyWindow(); },
+            "apply_audio", [](const SettingsAccess& access) { access.game->applyAudioSettings(); },
+            "apply_display", [](const SettingsAccess& access) { access.game->applyDisplaySettings(); },
+            "reset", [](const SettingsAccess& access, const std::string& part) { return reset(*access.game, part); },
+            "reset_graphics", [](const SettingsAccess& access) { (void)reset(*access.game, "graphics"); },
+            "save", [](const SettingsAccess& access) {
+                const auto saved = access.game->getSettings().save();
+                if (!saved) engine::log::warn("Settings: {}", saved.error());
+                return saved.has_value();
+            },
+            "window_sizes", [](const SettingsAccess& access, sol::this_state state) {
+                sol::state_view view(state);
+                auto list = view.create_table();
+                for (const auto size : access.game->windowSizes()) {
+                    list.add(view.create_table_with("width", size.x, "height", size.y));
+                }
+                return list;
             },
             "gpus", [](const SettingsAccess& access) {
                 std::vector<std::string> names;
@@ -103,6 +150,30 @@ namespace ms::screens {
                     }
                 }));
         lua["settings"] = SettingsAccess{&game};
+
+        // the player's keys and buttons (game/Ship/Controls.h)
+        auto controls = lua.create_named_table("controls");
+        controls.set_function("list", [&game](sol::this_state state) {
+            sol::state_view view(state);
+            auto list = view.create_table();
+            for (const auto& action : game.getControls().list()) list.add(action.id);
+            return list;
+        });
+        controls.set_function("input", [&game](const std::string& action) -> sol::optional<std::string> {
+            const auto input = game.getControls().input(action);
+            if (!input) return sol::nullopt;
+            return engine::input::inputName(*input);
+        });
+        controls.set_function("label", [](const std::string& name) { return ui::draw::keyName(name); });
+        controls.set_function("is_input", [](const std::string& name) { return engine::input::parseInput(name).has_value(); });
+        controls.set_function("bind", [&game](const std::string& action, const std::string& name) -> std::tuple<bool, sol::optional<std::string>> {
+            const auto input = engine::input::parseInput(name);
+            if (!input || !game.getControls().input(action)) return {false, sol::nullopt};
+            const auto swapped = game.getControls().bind(action, *input);
+            return {true, swapped ? sol::optional<std::string>(*swapped) : sol::nullopt};
+        });
+        controls.set_function("reset", [&game] { game.getControls().reset(); });
+        controls.set_function("is_down", [&game](const std::string& action) { return game.getControls().isDown(action); });
 
         auto audio = lua.create_named_table("audio");
         audio.set_function("play", [&game](const std::string& name, const sol::optional<float> volume,

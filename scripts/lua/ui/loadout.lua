@@ -33,7 +33,12 @@ local function style_slots(self, slots)
 end
 
 ui.controller("loadout", {
-    initialize = function(self) self.time = 0 end,
+    initialize = function(self)
+        self.time = 0
+        -- the LOADOUT control closes it too (Settings -> KEYBINDS)
+        local input = controls and controls.input("loadout")
+        if input then self.close_key.text = controls.label(input) end
+    end,
 
     update = function(self, seconds)
         self.time = self.time + seconds
