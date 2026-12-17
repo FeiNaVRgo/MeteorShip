@@ -2,9 +2,7 @@
 #define METEORSHIP_CHUNKSTORE_H
 
 #include <cstddef>
-#include <cstdint>
 #include <functional>
-#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -12,33 +10,11 @@
 #include <variant>
 #include <vector>
 
-#include <boost/json/value.hpp>
-#include <SFML/System/Vector2.hpp>
-
 #include "engine/ECS/ECS.h"
 #include "engine/Spatial/ChunkGrid.h"
+#include "engine/Spatial/EntityRecipe.h"
 
 namespace ms::engine::spatial {
-    // A common entity stored as what it takes to make it again, instead of whole: a few
-    // dozen bytes instead of every component. Also what a saved run keeps of every entity
-    // (ChunkRecord). The engine only keeps recipes and hands them back: which kinds there
-    // are, and what each keeps in `data`, is the game's (MeteorShip: world::RecipeKind,
-    // game/World/ChunkContent.h).
-    struct EntityRecipe {
-        std::string kind;        // which of the game's ways to make it again ("enemy", "body"...)
-        std::string id;          // which one of its kind: a definition, a body kind...
-        sf::Vector2f position;
-        float rotation = 0.f;    // degrees
-        sf::Vector2f velocity;   // px/s
-        float spin = 0.f;        // degrees per second
-        float scale = 1.f;       // its size
-        std::uint64_t seed = 0;  // what its kind made it from
-        float life = std::numeric_limits<float>::infinity(); // seconds until it vanishes
-        // anything else its kind keeps (the health it had left, what it is worth, what it
-        // holds), written and read by the game; a number or null costs nothing extra
-        boost::json::value data;
-    };
-
     // The recipe for an entity, or nullopt when there is none
     using DescribeEntity = std::function<std::optional<EntityRecipe>(ecs::ECS&, ecs::Entity)>;
     // Makes an entity again from its recipe; NullEntity when it can't any more (an enemy

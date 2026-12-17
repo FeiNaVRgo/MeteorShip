@@ -620,6 +620,25 @@ TEST(an_entity_destroyed_while_stored_is_left_out_of_a_saved_run) {
     CHECK(chunks.store().wholeEntityCount() == 25 * 2); // the chunks around (20, 0), now stored
 }
 
+TEST(a_chunk_map_puts_its_rings_in_order) {
+    using engine::spatial::ChunkRings;
+    CHECK((ChunkRings{}.ordered() == ChunkRings{}));
+    CHECK((ChunkRings{.active = 2, .load = 1, .unload = 0}.ordered() == ChunkRings{.active = 2, .load = 2, .unload = 2}));
+    CHECK((ChunkRings{.active = -1, .load = -3, .unload = 4}.ordered() == ChunkRings{.active = 0, .load = 0, .unload = 4}));
+
+    // a load ring inside the active ring loads no more than the active ring, and the unload
+    // ring is never inside the load ring
+    engine::ecs::ECS ecs;
+    engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size), {.rings = {.active = 2, .load = 1, .unload = 0}}};
+    CHECK((chunks.getRings() == ChunkRings{.active = 2, .load = 2, .unload = 2}));
+    chunks.reset(1, {0, 0});
+    Filler filler{ecs, chunks};
+    chunks.update(ecs, viewAt(0, 0), filler.hooks(), 0);
+    CHECK(chunks.size() == 25);
+    CHECK(chunks.count(ChunkState::Active) == 25);
+    CHECK((chunks.unloadRing() == ChunkRange{{-2, -2}, {2, 2}}));
+}
+
 TEST(a_chunk_map_takes_its_group_size) {
     engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size), {.maxGroupSide = 2}};
     chunks.reset(1, {0, 0});

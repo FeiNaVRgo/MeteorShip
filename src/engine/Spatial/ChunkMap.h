@@ -34,10 +34,21 @@ namespace ms::engine::spatial {
     };
 
     // How far each ring reaches past the chunks the view reaches into, in chunks.
+    // Each ring reaches at least as far as the one before it; a ChunkMap puts the rings it
+    // is given in order (ordered()).
     struct ChunkRings {
         int active = 1; // simulated and indexed
         int load = 2;   // generated ahead of the player and kept frozen
         int unload = 3; // a loaded chunk is unloaded only once it is further out than this
+
+        bool operator==(const ChunkRings&) const = default;
+
+        // none below 0, and none reaching less far than the one before it
+        [[nodiscard]] ChunkRings ordered() const {
+            const int a = std::max(active, 0);
+            const int l = std::max(load, a);
+            return {.active = a, .load = l, .unload = std::max(unload, l)};
+        }
     };
 
     // How a chunk map streams: its rings, how many chunks it fills per step beyond the
@@ -108,7 +119,7 @@ namespace ms::engine::spatial {
 
     public:
         explicit ChunkMap(const ChunkGrid grid, const ChunkMapConfig& config = {})
-            : grid(grid), rings(config.rings), generationsPerStep(config.generationsPerStep),
+            : grid(grid), rings(config.rings.ordered()), generationsPerStep(config.generationsPerStep),
               maxGroupSide(config.maxGroupSide) {}
 
         // A new run: forgets every chunk, stored chunk and group (the entities, the bare
@@ -129,6 +140,7 @@ namespace ms::engine::spatial {
         void importChunks(std::uint64_t seed, ChunkCoord origin, std::vector<ChunkRecord> records);
 
         [[nodiscard]] const ChunkGrid& getGrid() const { return grid; }
+        // the rings as given, put in order (ChunkRings::ordered)
         [[nodiscard]] const ChunkRings& getRings() const { return rings; }
         [[nodiscard]] int getMaxGroupSide() const { return maxGroupSide; }
         [[nodiscard]] ChunkCoord getOrigin() const { return origin; }
@@ -136,7 +148,7 @@ namespace ms::engine::spatial {
         // the unload ring around a view that reaches into viewRange: the chunks that may be
         // loaded, and so the sectors that must be planned first
         [[nodiscard]] ChunkRange unloadRingFor(const ChunkRange& viewRange) const {
-            return viewRange.grown(std::max({rings.unload, rings.load, rings.active}));
+            return viewRange.grown(rings.unload);
         }
         // the range the view reaches into, and the rings around it, as the last update()
         // placed them

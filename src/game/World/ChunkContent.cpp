@@ -116,8 +116,11 @@ namespace ms::world {
             std::unordered_map<std::string, engine::scripting::LuaFunctionRef> functions; // by generator id
             std::unordered_map<std::string, engine::scripting::LuaFunctionRef> plans;     // by structure id
 
-            // one of a structure's pieces, a member of the chunk being generated
-            void spawnPiece(const engine::spatial::StructurePiece& piece, engine::spatial::ChunkCoord coord);
+            // A new entity of the recipe's kind, exactly where the recipe puts it (a body also
+            // turned, moving and sized as it says); NullEntity when nothing makes that kind or
+            // its spawner can't (an enemy definition that is gone). Both a structure's pieces
+            // and the recipes of stored chunks come from here.
+            engine::ecs::Entity spawn(const engine::spatial::EntityRecipe& recipe);
             engine::scripting::LuaFunctionRef* functionOf(const content::ChunkGeneratorDefinition& generator);
             engine::scripting::LuaFunctionRef* planOf(const content::StructureDefinition& structure);
 
@@ -132,8 +135,8 @@ namespace ms::world {
             // ChunkHooks::planSector, generate and make (see chunkHooks)
             void planSector(engine::spatial::SectorCoord coord, engine::spatial::Sector& sector);
             void generate(engine::spatial::ChunkCoord coord, engine::spatial::Chunk& chunk);
-            // an enemy, a body, scrap or (a saved run's) item made again from its recipe, in a
-            // random stream of its own
+            // a stored entity made again from its recipe (spawn), in a random stream of its
+            // own, and turned, moving and hurt as it was
             engine::ecs::Entity make(const engine::spatial::EntityRecipe& recipe, engine::spatial::ChunkCoord coord,
                                      std::size_t index);
         };
@@ -163,49 +166,19 @@ namespace ms::world {
             if (!structure.pieces.empty()) sector.structures.push_back(std::move(structure));
         }
 
-        void ChunkContent::spawnPiece(const engine::spatial::StructurePiece& piece, const engine::spatial::ChunkCoord coord) {
-            auto& ecs = world.getECS();
-            engine::ecs::Entity entity = engine::ecs::NullEntity;
-            const auto kind = recipeKindOf(piece.kind);
-            if (!kind) {
-                engine::log::writeOnce<engine::log::Level::Warn>("structure piece " + piece.kind,
-                                                                 "A structure has a piece of unknown kind '{}'; it is left out",
-                                                                 piece.kind);
-                return;
-            }
-            switch (*kind) {
-                case RecipeKind::Body:
-                    entity = spawnBody(world, piece.id, piece.position,
-                                       {.scale = piece.scale, .rotation = piece.rotation,
-                                        .velocity = piece.velocity, .spin = piece.spin, .seed = piece.seed});
-                    break;
-                case RecipeKind::Enemy: entity = spawnEnemy(world, piece.id, piece.position); break;
-                case RecipeKind::Scrap:
-                    entity = spawnScrap(world, piece.data.is_number() ? piece.data.to_number<int>() : 0, piece.position,
-                                        inventory::Pickup::Forever);
-                    // exactly where the plan put it
-                    if (auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity)) {
-                        transform->setPosition(piece.position);
-                    }
-                    break;
-                case RecipeKind::Item: break; // plans don't lay out items
-            }
-            if (ecs.isEntityAlive(entity)) (void)world.getChunks().addMember(ecs, entity, coord);
-        }
-
-        engine::ecs::Entity ChunkContent::make(const engine::spatial::EntityRecipe& recipe, const engine::spatial::ChunkCoord coord, const std::size_t index) {
-            auto& ecs = world.getECS();
-            // whatever making it rolls (and its on_spawn) draws from a stream of its own, so
-            // loading a chunk doesn't change the run's other rolls
-            const engine::core::ScopedRandomStream stream(engine::core::random(),
-                                                     world.getChunks().seedOf(coord) + 0x9e3779b97f4a7c15ULL * (index + 1));
-            engine::ecs::Entity entity = engine::ecs::NullEntity;
+        engine::ecs::Entity ChunkContent::spawn(const engine::spatial::EntityRecipe& recipe) {
             const auto kind = recipeKindOf(recipe.kind);
-            if (!kind) return engine::ecs::NullEntity; // a kind this build doesn't know
+            if (!kind) {
+                engine::log::writeOnce<engine::log::Level::Warn>(
+                    "recipe kind " + recipe.kind, "Nothing makes things of kind '{}' (a structure piece or a saved run's); "
+                    "they are left out", recipe.kind);
+                return engine::ecs::NullEntity;
+            }
+            engine::ecs::Entity entity = engine::ecs::NullEntity;
             switch (*kind) {
                 case RecipeKind::Enemy: entity = spawnEnemy(world, recipe.id, recipe.position); break;
                 case RecipeKind::Scrap:
-                    // lying until collected, or (a saved run's) what it had left
+                    // lying until collected, or (a saved run's) with the time it had left
                     entity = spawnScrap(world, recipe.data.is_number() ? recipe.data.to_number<int>() : 0, recipe.position,
                                         recipe.life);
                     break;
@@ -218,16 +191,33 @@ namespace ms::world {
                     if (makeItem) entity = makeItem(recipe);
                     break;
             }
+            auto& ecs = world.getECS();
             if (!ecs.isEntityAlive(entity)) return engine::ecs::NullEntity;
+            // exactly there (scrap would land a little scattered)
             if (auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity)) {
                 transform->setPosition(recipe.position);
+            }
+            return entity;
+        }
+
+        engine::ecs::Entity ChunkContent::make(const engine::spatial::EntityRecipe& recipe, const engine::spatial::ChunkCoord coord,
+                                               const std::size_t index) {
+            // whatever making it rolls (and its on_spawn) draws from a stream of its own, so
+            // loading a chunk doesn't change the run's other rolls
+            const engine::core::ScopedRandomStream stream(engine::core::random(),
+                                                          world.getChunks().seedOf(coord) + 0x9e3779b97f4a7c15ULL * (index + 1));
+            const auto entity = spawn(recipe);
+            if (entity == engine::ecs::NullEntity) return entity;
+            auto& ecs = world.getECS();
+            if (auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity)) {
                 transform->setRotation(sf::degrees(recipe.rotation));
             }
             if (auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(entity)) {
                 body->velocity = recipe.velocity;
                 body->spin = recipe.spin;
             }
-            if ((*kind == RecipeKind::Enemy || *kind == RecipeKind::Body) && recipe.data.is_number()) {
+            const auto kind = recipeKindOf(recipe.kind);
+            if ((kind == RecipeKind::Enemy || kind == RecipeKind::Body) && recipe.data.is_number()) {
                 if (auto* health = ecs.tryGetComponent<combat::Health>(entity)) {
                     health->current = std::clamp(recipe.data.to_number<float>(), 0.f, health->max);
                 }
@@ -272,7 +262,10 @@ namespace ms::world {
                 const engine::core::ScopedRandomStream stream(engine::core::random(), anySeed(random));
                 const auto& grid = chunks.getGrid();
                 for (const auto& piece : structure->pieces) {
-                    if (grid.coordOf(piece.position) == coord) spawnPiece(piece, coord);
+                    if (grid.coordOf(piece.recipe.position) != coord) continue;
+                    if (const auto entity = spawn(piece.recipe); entity != engine::ecs::NullEntity) {
+                        (void)chunks.addMember(world.getECS(), entity, coord);
+                    }
                 }
                 return;
             }

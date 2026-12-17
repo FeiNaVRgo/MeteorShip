@@ -243,24 +243,27 @@ namespace ms::world {
                 const auto found = world::bodyKind(sol::state_view(state.lua_state()), kind);
                 if (!found) throw std::runtime_error("plan:body: no body kind '" + kind + "' (bodies.define makes one)");
                 const auto placement = placementOf(options, "plan:body");
-                plan.add({.kind = recipeKindName(RecipeKind::Body), .id = kind, .position = position,
-                          .rotation = placement.rotation, .velocity = placement.velocity, .spin = placement.spin,
-                          .scale = placement.scale,
-                          // what its make draws from, from the sector's stream like everything else here
-                          .seed = engine::core::random().integer<std::uint64_t>(1, std::numeric_limits<std::uint64_t>::max()),
+                plan.add({.recipe = {.kind = recipeKindName(RecipeKind::Body), .id = kind, .position = position,
+                                     .rotation = placement.rotation, .velocity = placement.velocity,
+                                     .spin = placement.spin, .scale = placement.scale,
+                                     // what its make draws from, from the sector's stream like everything else here
+                                     .seed = engine::core::random().integer<std::uint64_t>(
+                                         1, std::numeric_limits<std::uint64_t>::max())},
                           .radius = found->get_or("radius", world::DefaultBodyRadius) * placement.scale});
                 return *found;
             },
             // plan:enemy(id, position)
             "enemy", [](const StructurePlan& plan, const std::string& id, const sf::Vector2f& position) {
                 plan.checkOpen("enemy");
-                plan.add({.kind = recipeKindName(RecipeKind::Enemy), .id = id, .position = position, .radius = 64.f});
+                plan.add({.recipe = {.kind = recipeKindName(RecipeKind::Enemy), .id = id, .position = position},
+                          .radius = 64.f});
             },
             // plan:scrap(value, position)
             "scrap", [](const StructurePlan& plan, const int value, const sf::Vector2f& position) {
                 plan.checkOpen("scrap");
                 if (value <= 0) throw std::runtime_error("plan:scrap: the value must be above 0");
-                plan.add({.kind = recipeKindName(RecipeKind::Scrap), .position = position, .radius = 16.f, .data = value});
+                plan.add({.recipe = {.kind = recipeKindName(RecipeKind::Scrap), .position = position, .data = value},
+                          .radius = 16.f});
             });
 
         // body kinds: bodies.define and bodies.kinds (World/BodyRegistry.h), and what

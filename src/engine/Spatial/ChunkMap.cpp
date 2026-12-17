@@ -113,7 +113,7 @@ namespace ms::engine::spatial {
                           const std::optional<std::size_t> budget) {
         view = viewRange;
         active = viewRange.grown(rings.active);
-        load = viewRange.grown(std::max(rings.load, rings.active));
+        load = viewRange.grown(rings.load);
         unload = unloadRingFor(viewRange);
 
         unloadFarUnits(ecs, hooks);

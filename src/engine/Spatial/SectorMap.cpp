@@ -35,7 +35,7 @@ namespace ms::engine::spatial {
         const auto area = grid.boundsOf(reach);
         const auto boundsOf = [](const StructurePiece& piece) {
             const sf::Vector2f half{piece.radius, piece.radius};
-            return sf::FloatRect(piece.position - half, half * 2.f);
+            return sf::FloatRect(piece.recipe.position - half, half * 2.f);
         };
         // strictly inside, so a piece touching the far edge doesn't reach one chunk more
         std::erase_if(structure.pieces, [&](const StructurePiece& piece) {
