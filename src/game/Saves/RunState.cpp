@@ -152,7 +152,7 @@ namespace ms::saves {
     std::optional<ItemSave> readItemData(const boost::json::value& data) {
         try {
             ItemSave item;
-            savestate::detail::from_json_into(data, item);
+            savestate::decode_into(data, item);
             return item;
         } catch (const std::exception& error) {
             engine::log::writeOnce<engine::log::Level::Warn>("saved item", "A saved item can't be read: {}", error.what());

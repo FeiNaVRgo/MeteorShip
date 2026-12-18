@@ -1,6 +1,7 @@
-// Reflection-driven JSON (de)serialization: encode(value) / decode<T>(json) for any
-// aggregate, container, optional or enum, field by field, with error paths such as
-// "window.width: expected number". Types that need their own format provide
+// Reflection-driven JSON (de)serialization: encode(value) / decode<T>(json) /
+// decode_into(json, value) for any aggregate, container, optional or enum, field by field,
+// with error paths such as "window.width: expected number". Archive.h puts << and >> on
+// top; SaveFile.h keeps one value in a versioned file. Types that need their own format provide
 // tag_invoke(to_json_tag, ...) / tag_invoke(from_json_tag, std::type_identity<T>, ...).
 //
 // Clang (and so CLion's clangd) can't parse reflection yet, so the few reflection
@@ -252,7 +253,7 @@ namespace ms::engine::saves {
         template<typename T>
         void members_to_json(const T& val, boost::json::object& obj) {
             template for (constexpr auto base : bases_v<T>) {
-                static_assert(std::meta::is_public(base), "SaveState: base classes must be public");
+                static_assert(std::meta::is_public(base), "saves: base classes must be public");
                 using B = typename [:std::meta::type_of(base):];
                 members_to_json<B>(static_cast<const B&>(val), obj);
             }
@@ -264,7 +265,7 @@ namespace ms::engine::saves {
         template<typename T>
         void members_from_json(const boost::json::object& obj, T& val) {
             template for (constexpr auto base : bases_v<T>) {
-                static_assert(std::meta::is_public(base), "SaveState: base classes must be public");
+                static_assert(std::meta::is_public(base), "saves: base classes must be public");
                 using B = typename [:std::meta::type_of(base):];
                 members_from_json<B>(obj, static_cast<B&>(val));
             }
@@ -317,7 +318,7 @@ namespace ms::engine::saves {
                                               std::make_index_sequence<members_v<T>.size()>{});
             } else {
                 static_assert(dependent_false_v<T>,
-                              "SaveState: type has no default constructor and is not an aggregate; "
+                              "saves: type has no default constructor and is not an aggregate; "
                               "provide a tag_invoke(from_json_tag, ...) overload");
             }
         }
@@ -345,7 +346,7 @@ namespace ms::engine::saves {
                 return val.has_value() ? to_json(*val) : boost::json::value(nullptr);
             } else if constexpr (is_unique_ptr<T>::value) {
                 static_assert(!std::is_polymorphic_v<typename T::element_type>,
-                              "SaveState: unique_ptr to a polymorphic type is not supported");
+                              "saves: unique_ptr to a polymorphic type is not supported");
                 return val ? to_json(*val) : boost::json::value(nullptr);
             } else if constexpr (is_std_vector<T>::value || is_std_array<T>::value) {
                 boost::json::array arr;
@@ -364,18 +365,18 @@ namespace ms::engine::saves {
                 return boost::json::value(std::move(obj));
             } else if constexpr (std::is_class_v<T>) {
                 static_assert(!std::is_polymorphic_v<T>,
-                              "SaveState: polymorphic types are not supported; provide a tag_invoke overload");
+                              "saves: polymorphic types are not supported; provide a tag_invoke overload");
                 boost::json::object obj;
                 members_to_json(val, obj);
                 return boost::json::value(std::move(obj));
             } else {
-                static_assert(dependent_false_v<T>, "Type is not supported by the SaveState serializer.");
+                static_assert(dependent_false_v<T>, "saves: this type can't be written to JSON");
             }
         }
 
         template<typename T>
         void from_json_into(const boost::json::value& jv, T& val) {
-            static_assert(!std::is_const_v<T>, "SaveState: cannot deserialize into a const object");
+            static_assert(!std::is_const_v<T>, "saves: cannot deserialize into a const object");
 
             if constexpr (has_custom_from_json<T>) {
                 val = tag_invoke(from_json_tag{}, std::type_identity<T>{}, jv);
@@ -402,7 +403,7 @@ namespace ms::engine::saves {
             } else if constexpr (is_unique_ptr<T>::value) {
                 using V = typename T::element_type;
                 static_assert(!std::is_polymorphic_v<V>,
-                              "SaveState: unique_ptr to a polymorphic type is not supported");
+                              "saves: unique_ptr to a polymorphic type is not supported");
                 if (jv.is_null()) {
                     val.reset();
                 } else if (val) {
@@ -455,16 +456,16 @@ namespace ms::engine::saves {
                 }
             } else if constexpr (std::is_class_v<T>) {
                 static_assert(!std::is_polymorphic_v<T>,
-                              "SaveState: polymorphic types are not supported; provide a tag_invoke overload");
+                              "saves: polymorphic types are not supported; provide a tag_invoke overload");
                 members_from_json(expect_object(jv), val);
             } else {
-                static_assert(dependent_false_v<T>, "Type is not supported by the SaveState deserializer.");
+                static_assert(dependent_false_v<T>, "saves: this type can't be read from JSON");
             }
         }
 
         template<typename T>
         T from_json_new(const boost::json::value& jv) {
-            static_assert(!std::is_reference_v<T>, "SaveState: cannot construct a reference from JSON");
+            static_assert(!std::is_reference_v<T>, "saves: cannot construct a reference from JSON");
 
             if constexpr (!std::same_as<T, std::remove_cv_t<T>>) {
                 return from_json_new<std::remove_cv_t<T>>(jv);
@@ -489,7 +490,7 @@ namespace ms::engine::saves {
                 return object_to_new<T>(expect_object(jv));
             } else {
                 static_assert(dependent_false_v<T>,
-                              "SaveState: type has no default constructor and is not an aggregate; "
+                              "saves: type has no default constructor and is not an aggregate; "
                               "provide a tag_invoke(from_json_tag, ...) overload");
             }
         }
@@ -508,6 +509,23 @@ namespace ms::engine::saves {
     template<typename T>
     T decode_field(const boost::json::value& jv, std::string_view name) {
         return detail::read_member<T>(detail::expect_object(jv), name);
+    }
+
+    // Reads jv into an existing value: a field the JSON leaves out keeps what it had (so
+    // a file written before a field was added still loads). Throws JsonError naming the
+    // path of what doesn't fit ("ship.health: expected number").
+    template<typename T>
+    void decode_into(const boost::json::value& jv, T& value) {
+        detail::from_json_into(jv, value);
+    }
+
+    // JSON as text: indented for files people may read, else on one line
+    inline std::string to_text(const boost::json::value& jv, const bool pretty = true) {
+        if (!pretty) return boost::json::serialize(jv);
+        std::string text;
+        detail::pretty_print(text, jv);
+        text.push_back('\n');
+        return text;
     }
 
 } // namespace ms::engine::saves

@@ -1,10 +1,11 @@
 #ifndef METEORSHIP_SAVEDATA_H
 #define METEORSHIP_SAVEDATA_H
 
-// What the save files hold, as plain structs written and read field by field by
-// savestate::encode / decode (engine/Saves/Serialization.h): the JSON keys
-// are the member names. A field missing from a file keeps its default here, so older
-// files still load after fields are added.
+// What the save files hold, as plain structs written and read field by field
+// (engine/Saves/Serialization.h): the JSON keys are the member names. Each file is
+// versioned (engine/Saves/SaveFile.h; game/Saves/Migrations.h has the versions). A field
+// missing from a file keeps its default here, so older files still load after fields are
+// added.
 //
 //   <save dir>/saves/profile_<1..5>/profile.json   a save file: ProfileData
 //   <save dir>/saves/profile_<1..5>/run_<1..3>.json a run in progress: RunSave
@@ -49,7 +50,6 @@ namespace ms::saves {
 
     // A save file: who it is, how it has gone so far, and its runs in progress.
     struct ProfileData {
-        int version = 1;
         std::string name;
         std::string created;
         std::string lastPlayed;
@@ -141,7 +141,6 @@ namespace ms::saves {
     };
 
     struct RunSave {
-        int version = 1;
         SlotSummary summary;
         std::string pilot;
         std::uint64_t seed = 0;

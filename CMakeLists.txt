@@ -184,6 +184,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Migrations.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Loot.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Unlocks.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/UnlockRules.cpp"

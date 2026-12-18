@@ -11,46 +11,13 @@
 
 #include "engine/Files/FileIO.h"
 #include "engine/Core/Log.h"
-#include "engine/Saves/Serialization.h"
+#include "engine/Saves/SaveFile.h"
+#include "game/Saves/Migrations.h"
 #include "game/Saves/Unlocks.h"
 
 namespace ms::saves {
-    namespace savestate = engine::saves;
-
     namespace {
         const std::optional<ProfileData> NoProfile;
-
-        // `T` read from the file; nullopt when there is no file, or (logged) it is broken
-        template<typename T>
-        std::optional<T> readFile(const std::filesystem::path& path, const std::string_view what) {
-            const auto text = engine::files::tryReadTextFile(path);
-            if (!text) return std::nullopt;
-            try {
-                T value{};
-                savestate::detail::from_json_into(boost::json::parse(*text), value);
-                return value;
-            } catch (const std::exception& error) {
-                engine::log::error("Could not read {} {}: {}", what, path.string(), error.what());
-                return std::nullopt;
-            }
-        }
-
-        bool writeFile(const std::filesystem::path& path, const boost::json::value& value, const bool pretty) {
-            std::error_code ignore;
-            std::filesystem::create_directories(path.parent_path(), ignore);
-            std::string text;
-            if (pretty) {
-                savestate::detail::pretty_print(text, value);
-                text.push_back('\n');
-            } else {
-                text = boost::json::serialize(value);
-            }
-            if (const auto error = engine::files::writeTextFileAtomic(path, text)) {
-                engine::log::error("Could not save: {}", *error);
-                return false;
-            }
-            return true;
-        }
     }
 
     std::string nowText() {
@@ -75,7 +42,7 @@ namespace ms::saves {
             auto& profile = profiles[static_cast<std::size_t>(index)];
             profile.reset();
             if (root.empty()) continue;
-            profile = readFile<ProfileData>(folderOf(index) / "profile.json", "save file");
+            profile = engine::saves::readFile<ProfileData>(folderOf(index) / "profile.json", profileFormat(), backups);
             // one slot per run slot, whatever the file had
             if (profile) profile->slots.resize(SlotCount);
         }
@@ -111,6 +78,11 @@ namespace ms::saves {
         const auto folder = folderOf(index);
         std::error_code error;
         if (root.empty() || !std::filesystem::exists(folder, error)) return;
+        // nothing left in it (its file was set aside as unreadable): just gone
+        if (std::filesystem::is_empty(folder, error)) {
+            std::filesystem::remove(folder, error);
+            return;
+        }
         // moved aside rather than removed, so a slip of the mouse can be undone by hand
         const auto stamp = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
         const auto kept = backups / std::format("{}-{:%Y%m%d-%H%M%S}", folder.filename().string(), stamp);
@@ -130,18 +102,18 @@ namespace ms::saves {
     bool Profiles::save(const int index) {
         const auto* profile = get(index);
         if (!profile || root.empty()) return false;
-        return writeFile(folderOf(index) / "profile.json", savestate::encode(*profile), true);
+        return engine::saves::writeFile(folderOf(index) / "profile.json", profileFormat(), *profile).has_value();
     }
 
     std::optional<RunSave> Profiles::loadRun(const int index, const int slot) const {
         if (!validIndex(index) || !validSlot(slot) || root.empty()) return std::nullopt;
-        return readFile<RunSave>(runFile(index, slot), "run");
+        return engine::saves::readFile<RunSave>(runFile(index, slot), runFormat(), backups);
     }
 
     bool Profiles::saveRun(const int index, const int slot, const RunSave& run) {
         auto* profile = get(index);
         if (!profile || !validSlot(slot) || root.empty()) return false;
-        if (!writeFile(runFile(index, slot), savestate::encode(run), false)) return false;
+        if (!engine::saves::writeFile(runFile(index, slot), runFormat(), run, false)) return false;
         profile->slots[static_cast<std::size_t>(slot)] = run.summary;
         profile->lastPlayed = run.summary.savedAt;
         return save(index);

@@ -9,8 +9,16 @@
 #include <string>
 #include <vector>
 
+#include <optional>
+
+#include <boost/json.hpp>
+
 #include "engine/Files/FileIO.h"
+#include "engine/Saves/Archive.h"
+#include "engine/Saves/SaveFile.h"
+#include "game/Saves/Migrations.h"
 #include "game/Saves/Profiles.h"
+#include "game/Saves/SettingsData.h"
 #include "game/Run/Shop.h"
 #include "game/Run/Waves.h"
 
@@ -82,9 +90,128 @@ TEST(a_broken_save_file_shows_as_empty_and_is_kept_when_replaced) {
     Profiles profiles(folder.path / "saves", folder.path / "backups");
     profiles.load();
     CHECK(!profiles.at(1));
+    CHECK(filesIn(folder.path / "backups") == 1); // set aside when it was read
+    CHECK(!std::filesystem::exists(file));
     profiles.create(1, "Fresh");
-    CHECK(filesIn(folder.path / "backups") == 1);
+    CHECK(filesIn(folder.path / "backups") == 1); // the empty folder isn't kept as well
     CHECK(profiles.at(1)->name == "Fresh");
+}
+
+TEST(a_save_file_from_before_versions_is_set_aside) {
+    const TempFolder folder;
+    // what profile.json looked like before saves were versioned: the fields at the top
+    const auto file = folder.path / "saves" / "profile_1" / "profile.json";
+    std::filesystem::create_directories(file.parent_path());
+    CHECK(engine::files::writeTextFile(file, R"({"version": 1, "name": "Old", "bestScore": 5})"));
+    Profiles profiles(folder.path / "saves", folder.path / "backups");
+    profiles.load();
+    CHECK(!profiles.at(0));
+    CHECK(filesIn(folder.path / "backups") == 1);
+
+    // one written now carries its version and its data apart
+    profiles.create(0, "New");
+    const auto written = boost::json::parse(*engine::files::tryReadTextFile(file)).as_object();
+    CHECK(written.at("version").as_int64() == saves::profileFormat().version);
+    CHECK(written.at("data").as_object().at("name").as_string() == "New");
+}
+
+namespace {
+    struct Stats {
+        int kills = 0;
+        std::string pilot = "rook";
+        std::vector<float> times;
+        std::optional<int> best;
+    };
+
+    struct Kept {
+        int count = 0;
+        std::string label;
+    };
+}
+
+TEST(writer_and_reader_put_values_under_keys_and_back) {
+    engine::saves::Writer out;
+    out["stats"] << Stats{.kills = 3, .pilot = "vex", .times = {1.5f, 2.f}, .best = 9};
+    out["count"] << 7;
+    const boost::json::value file = std::move(out).json();
+
+    const engine::saves::Reader in(file);
+    Stats stats;
+    int count = 0;
+    std::string untouched = "kept";
+    in["stats"] >> stats;
+    in["count"] >> count;
+    in["missing"] >> untouched; // not there: left as it was
+    CHECK(stats.kills == 3 && stats.pilot == "vex" && stats.times.size() == 2 && stats.best == std::optional<int>(9));
+    CHECK(count == 7 && untouched == "kept");
+    CHECK(in["stats"] && !in["missing"]);
+
+    // a value that doesn't fit names where
+    const auto broken = boost::json::parse(R"({"stats": {"kills": "many"}})");
+    std::string message;
+    try {
+        engine::saves::Reader(broken)["stats"] >> stats;
+    } catch (const engine::saves::JsonError& error) {
+        message = error.what();
+    }
+    CHECK(message == "stats.kills: expected number, got string");
+}
+
+TEST(versioned_files_migrate_or_are_set_aside) {
+    const TempFolder folder;
+    const auto backups = folder.path / "backups";
+    const engine::saves::Format format{
+        .what = "test", .version = 3, .migrations = {
+            {.from = 1, .apply = [](boost::json::object& file) { file["data"].as_object()["count"] = 10; }},
+            {.from = 2, .apply = [](boost::json::object& file) {
+                 auto& data = file["data"].as_object();
+                 data["label"] = data["name"]; // renamed
+                 data.erase("name");
+             }},
+        }};
+    const auto write = [&](const std::string& name, const std::string& text) {
+        CHECK(engine::files::writeTextFile(folder.path / name, text));
+        return folder.path / name;
+    };
+
+    // version 1 goes through both migrations
+    const auto old = engine::saves::readFile<Kept>(write("old.json", R"({"version": 1, "data": {"name": "a"}})"), format, backups);
+    CHECK(old && old->count == 10 && old->label == "a");
+    // the current version reads as it is; a missing file is nothing, quietly
+    CHECK(engine::saves::readFile<Kept>(write("now.json", R"({"version": 3, "data": {"count": 2}})"), format, backups)->count == 2);
+    CHECK(!engine::saves::readFile<Kept>(folder.path / "none.json", format, backups));
+    CHECK(filesIn(backups) == 0);
+
+    // no version (0, nothing migrates it), a newer one, and a broken one: set aside
+    CHECK(!engine::saves::readFile<Kept>(write("zero.json", R"({"data": {"count": 1}})"), format, backups));
+    CHECK(!engine::saves::readFile<Kept>(write("newer.json", R"({"version": 4, "data": {}})"), format, backups));
+    CHECK(!engine::saves::readFile<Kept>(write("broken.json", "{ nope"), format, backups));
+    CHECK(filesIn(backups) == 3);
+    CHECK(!std::filesystem::exists(folder.path / "zero.json"));
+
+    // written back with the current version
+    CHECK(engine::saves::writeFile(folder.path / "out.json", format, Kept{.count = 4, .label = "b"}));
+    const auto back = engine::saves::readFile<Kept>(folder.path / "out.json", format, backups);
+    CHECK(back && back->count == 4 && back->label == "b");
+}
+
+TEST(settings_from_before_versions_keep_their_values) {
+    const TempFolder folder;
+    // settings.json as SaveState wrote it: under "settings", no version
+    const auto path = folder.path / "settings.json";
+    CHECK(engine::files::writeTextFile(path, R"({"settings": {"audio": {"master_volume": 0.25}, "controls": {"thrust": "Up"}}})"));
+    {
+        engine::saves::File<saves::SettingsData> settings(path, saves::settingsFormat(), folder.path / "backups");
+        CHECK(settings->audio.master_volume == 0.25);
+        CHECK(settings->controls.at("thrust") == "Up");
+        CHECK(settings->graphics.bloom == saves::SettingsData{}.graphics.bloom); // left out: its default
+        CHECK(settings.save());
+    }
+    const auto written = boost::json::parse(*engine::files::tryReadTextFile(path)).as_object();
+    CHECK(written.at("version").as_int64() == 1 && !written.contains("settings"));
+    engine::saves::File<saves::SettingsData> again(path, saves::settingsFormat(), folder.path / "backups");
+    CHECK(again->audio.master_volume == 0.25);
+    CHECK(filesIn(folder.path / "backups") == 0);
 }
 
 TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {

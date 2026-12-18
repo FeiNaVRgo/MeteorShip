@@ -622,6 +622,12 @@ saves/profile_<1..5>/run_<1..3>.json  a run in progress
 
 A deleted save file is moved into the `backups` folder next to `saves`, not removed.
 
+Every file (these and `settings.json`) is `{"version": N, "data": {...}}`. When what a file
+holds changes in a way an older file can't be read into, its version goes up and a migration
+in `src/game/Saves/Migrations.cpp` brings older files along; a file nothing can bring up to
+date (or a broken one) is moved into `backups` and the game goes on without it. Adding a
+field needs no migration: a file that leaves it out gets its default.
+
 **When a run is saved:** as it starts, when a wave is cleared (the shop opens), and when
 the shop is closed. Quitting mid-wave and carrying on later starts from the last of those.
 When the ship is lost the slot is emptied, and the save file keeps the run's records
@@ -1352,7 +1358,7 @@ commands, and Escape or F12 closes it.
 
 Every run writes `Run seed N` to game.log. Spawns, drops, the shop, turret shuffles, spread, crits and
 `math.random` in scripts all draw from that seed, so putting N into `gameplay.seed` in
-settings.json makes the following runs roll the same way (0 means a new seed each run).
+settings.json (under `data`) makes the following runs roll the same way (0 means a new seed each run).
 `math.randomseed(n)` in a script reseeds the same generator.
 
 ## Reserved

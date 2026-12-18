@@ -11,6 +11,7 @@
 #include "engine/Scripting/LuaApiDump.h"
 #include "engine/Core/Log.h"
 #include "game/Lua/lua_bindings.h"
+#include "game/Saves/Migrations.h"
 #include "game/Scenes/SceneMain.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Content/Catalog.h"
@@ -46,6 +47,7 @@ namespace ms {
             .clearColor = sf::Color::Black,
             .window = [](saves::SettingsData& settings) -> engine::app::WindowSettings& { return settings.window; },
             .gpu = [](const saves::SettingsData& settings) { return settings.graphics.gpu; },
+            .settingsFormat = saves::settingsFormat(),
 #ifdef METEORSHIP_DATA_DIR
             // a development build reads the engine's shaders and kernel from the source folder
             // too, like the game's data, so F5 picks up edits to them

@@ -4,7 +4,8 @@
 // The shell a game built on the engine runs in. App<Settings> makes, in this order:
 //   - the save folders (saves::config_save_dir) with the log opened in them, so whatever
 //     comes after logs into the file;
-//   - the player's settings, a Settings struct of the game's, kept in settings.json;
+//   - the player's settings, a Settings struct of the game's, kept in settings.json as a
+//     versioned file (engine/Saves/SaveFile.h; AppInfo::settingsFormat) and saved on exit;
 //   - Steam (it hooks the overlay into OpenGL, so before the window);
 //   - the GPU choice (OpenGL settles on a GPU when its first context is made);
 //   - the Lua state, declared above everything that keeps Lua objects so those go first;
@@ -54,7 +55,7 @@
 #include "engine/Physics/OpenCLCollisionDetector.h"
 #include "engine/Platform/Steam.h"
 #include "engine/Saves/SavePath.h"
-#include "engine/Saves/Settings.h"
+#include "engine/Saves/SaveFile.h"
 #include "engine/Scenes/SceneManager.h"
 #include "engine/Scripting/ScriptManager.h"
 
@@ -77,6 +78,9 @@ namespace ms::engine::app {
         // fastest GPU
         std::function<WindowSettings&(Settings&)> window;
         std::function<std::string(const Settings&)> gpu;
+        // settings.json's version and the migrations that bring an older one up to it
+        // (engine/Saves/SaveFile.h)
+        saves::Format settingsFormat{.what = "settings"};
         // the engine's source folder (src/engine), read before the engine's built-in
         // shaders and kernel so F5 picks up edits to them; empty in a build you hand out
         // (engine/Assets/EngineFiles.h)
@@ -89,7 +93,7 @@ namespace ms::engine::app {
 
         AppInfo<Settings> info;
         saves::SaveDirs saveDirs;
-        saves::Settings<Settings> settings;
+        saves::File<Settings> settings;
         WindowSettings defaultWindow; // when the game's settings keep none
         std::unique_ptr<platform::Steam> steam;
         graphics::GpuSetup gpuSetup;
@@ -258,9 +262,9 @@ namespace ms::engine::app {
         explicit App(AppInfo<Settings> appInfo)
             : info(std::move(appInfo)),
               saveDirs(openSaveDirsAndLog(info)),
-              settings(saveDirs.settings / "settings.json"),
+              settings(saveDirs.settings / "settings.json", info.settingsFormat, saveDirs.backups),
               steam(startSteam(info.steam)),
-              gpuSetup(graphics::chooseGpu(info.gpu ? info.gpu(*settings.operator->()) : std::string("fastest"))),
+              gpuSetup(graphics::chooseGpu(info.gpu ? info.gpu(settings.get()) : std::string("fastest"))),
               mainWindow(windowMode(), info.title.empty() ? info.name : info.title, windowStyle(), windowState(),
                          info.context),
               openGl(graphics::loadOpenGl(mainWindow)),
@@ -283,6 +287,7 @@ namespace ms::engine::app {
             // still there (a game's own members go even before this; see clearScenes)
             sceneManager.clear();
             worldBox.getWorlds().clear();
+            (void)settings.save(); // a failure is logged
             log::info("{} shut down", info.name);
         }
 
@@ -404,9 +409,9 @@ namespace ms::engine::app {
         audio::AudioManager& getAudio() { return audio; }
         graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }
         physics::OpenCLCollisionDetector& getCollisionDetector() { return collisionDetector; }
-        saves::Settings<Settings>& getSettings() { return settings; }
+        saves::File<Settings>& getSettings() { return settings; }
         // where the settings keep the window (a default one when they keep none)
-        WindowSettings& windowSettings() { return info.window ? info.window(*settings.operator->()) : defaultWindow; }
+        WindowSettings& windowSettings() { return info.window ? info.window(settings.get()) : defaultWindow; }
         // folders under the save directory; all paths are empty if none could be made
         [[nodiscard]] const saves::SaveDirs& getSaveDirs() const { return saveDirs; }
         // the GPUs OpenGL could draw on, fastest first, and the one picked at start
