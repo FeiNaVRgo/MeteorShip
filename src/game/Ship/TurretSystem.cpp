@@ -16,8 +16,6 @@
 #include "game/Inventory/InventoryEvents.h"
 #include "game/Combat/Queries.h"
 #include "game/Combat/Targeting.h"
-#include "ui/Console.h"
-#include "ui/PointerCapture.h"
 #include "engine/Core/Math.h"
 
 namespace ms::ship {
@@ -58,27 +56,13 @@ namespace ms::ship {
 
     void TurretSystem::reset() {
         turretEntities.clear();
-        suppressFiringUntilRelease = false;
         spritesForVersion.reset();
         shots.clear();
     }
 
     bool TurretSystem::isFiring() {
-        auto& world = getWorld();
         // the "fire" control: the left mouse button unless the player changed it (Controls.h)
-        const auto fire = controlsOf(world).input("fire").value_or(sf::Mouse::Button::Left);
-        const bool down = engine::input::isDown(fire) && !ui::Console::isOpen();
-        // a key held while the window is in the background doesn't fire
-        if (!engine::input::isMouse(fire)) {
-            (void)pointerCapture.consumeInteraction(); // clicks on the UI don't matter to a key
-            return down && world.getMainWindow().hasFocus();
-        }
-        const auto mouse = sf::Vector2f(sf::Mouse::getPosition(world.getMainWindow()));
-        // a click that started on the UI doesn't fire until the button is let go
-        if (down && pointerCapture.capturesPointer(mouse)) suppressFiringUntilRelease = true;
-        suppressFiringUntilRelease |= pointerCapture.consumeInteraction();
-        if (!down) suppressFiringUntilRelease = false;
-        return down && !suppressFiringUntilRelease;
+        return isHeld(getWorld(), "fire");
     }
 
     void TurretSystem::synchronizeTurretEntities() {

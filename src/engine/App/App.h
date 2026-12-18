@@ -52,6 +52,7 @@
 #include "engine/Graphics/GpuChoice.h"
 #include "engine/Graphics/OpenGl.h"
 #include "engine/Graphics/RenderPipeline.h"
+#include "engine/Input/InputStack.h"
 #include "engine/Physics/OpenCLCollisionDetector.h"
 #include "engine/Platform/Steam.h"
 #include "engine/Saves/SavePath.h"
@@ -104,6 +105,8 @@ namespace ms::engine::app {
         sf::RenderWindow mainWindow;
         graphics::OpenGlInfo openGl;
         EventBus events;
+        // the layers the keyboard and mouse go through before the bus hears them
+        input::InputStack inputStack;
         AssetManager assetManager;
         // owns render textures, so it must go before the window closes (declared after it)
         graphics::RenderPipeline renderPipeline;
@@ -196,8 +199,8 @@ namespace ms::engine::app {
             }));
         }
 
-        // the window's events to the game's hooks, the bus and its UI, then the current
-        // world's queued events to the bus
+        // the window's events through the input layers (the bus hears what none of them
+        // took), then the current world's queued events to the bus
         void handleEvents() {
             beginInput();
             while (auto event = mainWindow.pollEvent()) {
@@ -205,10 +208,7 @@ namespace ms::engine::app {
                     reload();
                     continue;
                 }
-                const auto route = routeEvent(*event);
-                if (route == EventRoute::Taken) continue;
-                if (route == EventRoute::Everyone) events.publish(*event);
-                uiEvent(*event);
+                if (inputStack.handle(*event) == input::Handled::Passed) events.publish(*event);
             }
             endInput();
             if (const auto world = getCurrentWorld()) world->getEventDispatcher().drainInto(events);
@@ -229,13 +229,6 @@ namespace ms::engine::app {
         }
 
     protected:
-        // where a window event goes after the game's hooks have looked at it
-        enum class EventRoute {
-            Everyone, // the event bus, then the game's UI (uiEvent)
-            UiOnly,   // only the game's UI (typing into a text field, an open console)
-            Taken,    // nowhere else: the game handled it (a global key)
-        };
-
         // ---- the game's hooks ----
 
         // run() first calls start(): what needs the whole game made (a main script)
@@ -243,10 +236,8 @@ namespace ms::engine::app {
         // F5 (AppInfo::reloadKey): before the scripts run again, and after scripts and shaders
         virtual void beforeReload() {}
         virtual void afterReload() {}
-        // each frame, around the window's events
+        // each frame, around the window's events (which go through getInput()'s layers)
         virtual void beginInput() {}
-        virtual EventRoute routeEvent(const sf::Event&) { return EventRoute::Everyone; }
-        virtual void uiEvent(const sf::Event&) {}
         virtual void endInput() {}
         // each frame, around the scene's update and UI
         virtual void beginFrame(float) {}
@@ -382,6 +373,7 @@ namespace ms::engine::app {
             services.provide(assetManager);
             services.provide(audio);
             services.provide(scripts);
+            services.provide(inputStack);
             provideServices(*world);
             return world;
         }
@@ -405,6 +397,8 @@ namespace ms::engine::app {
         platform::Steam& getSteam() { return *steam; }
         scripting::ScriptManager& getScripts() { return scripts; }
         EventBus& getEvents() { return events; }
+        // the layers the keyboard and mouse go through; a world's systems find it as a service
+        input::InputStack& getInput() { return inputStack; }
         AssetManager& getAssetManager() { return assetManager; }
         audio::AudioManager& getAudio() { return audio; }
         graphics::RenderPipeline& getRenderPipeline() { return renderPipeline; }

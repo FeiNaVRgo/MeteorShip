@@ -742,8 +742,6 @@ namespace ms::ui::graph {
         return pick(position) != nullptr;
     }
 
-    bool Stage::consumeInteraction() { return std::exchange(interaction, false); }
-
     void Stage::queue(Node& node, const Event event, const std::optional<double> number, const std::optional<bool> truth,
                       std::optional<std::string> text) {
         if (!hasHandler(node, event)) return;
@@ -949,7 +947,7 @@ namespace ms::ui::graph {
         dragTo(position);
     }
 
-    void Stage::pointerPressed(const sf::Vector2f position) {
+    bool Stage::pointerPressed(const sf::Vector2f position) {
         pointer = position;
         if (auto* open = combo.get()) {
             // a press anywhere closes the list; on an option it picks it
@@ -964,15 +962,13 @@ namespace ms::ui::graph {
             open->pseudo &= static_cast<std::uint8_t>(~PseudoState::Showing);
             open->styleDirty = true;
             combo = {};
-            interaction = true;
-            return;
+            return true; // closing the list is all it does
         }
         Node* node = pick(position);
         // a press anywhere but on it ends typing into a text field
         focus(node && node->kind == Kind::TextField && !node->disabled() ? node : nullptr);
-        if (!node) return;
-        interaction = true;
-        if (node->disabled()) return;
+        if (!node) return false;
+        if (node->disabled()) return true;
         pressed = NodeRef(*node);
         node->pseudo |= PseudoState::Pressed;
         node->styleDirty = true;
@@ -997,6 +993,7 @@ namespace ms::ui::graph {
             combo = NodeRef(*node);
             node->pseudo |= PseudoState::Showing;
         }
+        return true;
     }
 
     void Stage::pointerReleased(const sf::Vector2f position) {
@@ -1021,7 +1018,6 @@ namespace ms::ui::graph {
                 pending.push_back({.target = NodeRef(*source), .event = Event::DragDone, .at = position, .payload = payload});
             }
             drag.reset();
-            interaction = true;
             if (node) {
                 node->pseudo &= static_cast<std::uint8_t>(~PseudoState::Pressed);
                 node->styleDirty = true;
@@ -1068,9 +1064,10 @@ namespace ms::ui::graph {
         }
     }
 
-    void Stage::dispatch() {
+    bool Stage::dispatch() {
         collect();
-        if (!lua) return;
+        if (!lua) return false;
+        bool keyTaken = false;
         auto events = std::exchange(pending, {});
         for (auto& event : events) {
             Node* node = event.target.get();
@@ -1126,9 +1123,13 @@ namespace ms::ui::graph {
                     report(view->name, "key(self, name)", result);
                     continue;
                 }
-                if (result.get_type() == sol::type::boolean && result.get<bool>()) break;
+                if (result.get_type() == sol::type::boolean && result.get<bool>()) {
+                    keyTaken = true;
+                    break;
+                }
             }
         }
         collect();
+        return keyTaken;
     }
 }

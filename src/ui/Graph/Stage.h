@@ -6,8 +6,9 @@
 // nodes and its Lua controller when a scene shows it, feeds the controller the mouse, and
 // every frame runs the pulse: controllers' update, bindings, styles, layout, drawing.
 //
-// A frame: input (pointer*, wheel) during the window's events; dispatch() once they are in,
-// which runs the controllers' handlers (never while anything draws); pulse() at the end.
+// A frame: input (pointer*, wheel, keys) during the window's events, each followed by
+// dispatch(), which runs the controllers' handlers it asked for (never while anything
+// draws), so the game knows whether a key was taken; pulse() at the end.
 
 #include <cstdint>
 #include <filesystem>
@@ -53,7 +54,8 @@ namespace ms::ui::graph {
 
         // ---- input, in window pixels ----
         void pointerMoved(sf::Vector2f position);
-        void pointerPressed(sf::Vector2f position);
+        // true when the press is the UI's: on a node that takes the mouse, or closing an open list
+        bool pointerPressed(sf::Vector2f position);
         void pointerReleased(sf::Vector2f position);
         void pointerLeft();
         void wheel(sf::Vector2f position, float delta);
@@ -68,12 +70,12 @@ namespace ms::ui::graph {
         [[nodiscard]] bool dragging() const;
         // where the node with that fx:id in that view was laid out (window pixels), if it is shown
         [[nodiscard]] std::optional<sf::FloatRect> bounds(ViewId view, std::string_view id) const;
-        // runs the handlers the input asked for
-        void dispatch();
-        // a node that takes the mouse is under it (the game doesn't fire through it)
+        // Runs the handlers the input asked for; true when a controller's key(self, name)
+        // took a key (returned true), which then isn't the game's.
+        bool dispatch();
+        // a node that takes the mouse is under it, something is dragged, or a ComboBox's open
+        // list is there: a press there is the UI's (the game doesn't fire through it)
         [[nodiscard]] bool captures(sf::Vector2f position) const;
-        // true once after a press landed on a node
-        bool consumeInteraction();
 
         // ---- files ----
         // every half second of `seconds`: files saved since are read again
@@ -132,7 +134,6 @@ namespace ms::ui::graph {
         std::vector<NodeRef> hoverChain;
         float hoverTime = 0.f; // how long the mouse has rested on `hovered` (its tooltip)
         float time = 0.f;
-        bool interaction = false;
 
         // the file's entry, read the first time it is asked for (from `text` instead of its file, if given)
         Entry* entry(std::string_view name, std::optional<std::string> text = std::nullopt);

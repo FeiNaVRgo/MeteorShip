@@ -102,6 +102,20 @@ namespace ms::engine::scripting {
         }
     }
 
+    std::string push_window_event(lua_State* L, const sf::Event& event) {
+        std::string name;
+        event.visit([&]<typename E>(const E& data) {
+            if constexpr (SfmlEventTypes::contains<E>) {
+                // described once per kind, as luaEvents describes it for on_<name>
+                static const LuaEvent described = describe(eventType<E>(), core::toSnakeCase(core::typeIdentifier<E>()),
+                                                           core::describeFields<E>(LuaFields::SnakeCase));
+                pushEvent(L, described, &data);
+                name = described.luaName;
+            }
+        });
+        return name;
+    }
+
     void lua_event_bind(sol::state& lua) {
         lua.new_usertype<boost::signals2::connection>("EventConnection", sol::no_constructor,
             "connected", &boost::signals2::connection::connected,

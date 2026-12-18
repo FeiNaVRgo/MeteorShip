@@ -174,7 +174,11 @@ namespace ms::screens {
             return {true, swapped ? sol::optional<std::string>(*swapped) : sol::nullopt};
         });
         controls.set_function("reset", [&game] { game.getControls().reset(); });
-        controls.set_function("is_down", [&game](const std::string& action) { return game.getControls().isDown(action); });
+        // held for the world: not while it was pressed onto a view or typed into the console
+        controls.set_function("is_down", [&game](const std::string& action) {
+            const auto input = game.getControls().input(action);
+            return input && game.getInput().isDown(*input);
+        });
 
         auto audio = lua.create_named_table("audio");
         audio.set_function("play", [&game](const std::string& name, const sol::optional<float> volume,

@@ -6,6 +6,8 @@
 // settings.json); while the game runs, Game's engine::input::ActionMap holds them, a
 // service of every world:
 //
+// Systems ask isHeld(world, "thrust"): held for the world, under the views and the console.
+//
 //   thrust, reverse, turn_left, turn_right   W, S, A, D (flyWithKeyboard)
 //   fire                                     the left mouse button (TurretSystem)
 //   interact                                 E: picks up the item in reach
@@ -40,6 +42,12 @@ namespace ms::ship {
     [[nodiscard]] const engine::input::ActionMap& controlsOf(const engine::World& world);
     // the defaults, for a world the game didn't make (tests)
     [[nodiscard]] const engine::input::ActionMap& defaultControls();
+
+    // The action's input is held for the world (engine/Input/InputStack.h): its press went
+    // past every input layer (not onto a view, not into the console), and the window is in
+    // front. False for a world the game didn't make (tests) and an unknown action.
+    [[nodiscard]] bool isHeld(engine::World& world, std::string_view action);
+    [[nodiscard]] bool isHeld(engine::World& world, const engine::input::Input& input);
 
     // what an ability is used with now: its pilot's own key, else its action's input;
     // nullopt for neither

@@ -149,7 +149,7 @@ namespace ms::scenes {
         world->registerSystem<combat::HitResponseSystem>(game.getEvents());
         world->registerSystem<combat::HealthSystem>();
         // the UI says when a click was its own (the loadout, the shop), so the turrets hold fire
-        world->registerSystem<ship::TurretSystem>(inventory, game.getUi());
+        world->registerSystem<ship::TurretSystem>(inventory);
         world->registerSystem<enemies::EnemyWeaponSystem>();
         world->registerSystem<inventory::PickupSystem>([this](const inventory::Pickup& pickup) { return collectPickup(pickup); });
         // presentation: these keep going after game over (see update)
@@ -205,45 +205,48 @@ namespace ms::scenes {
             runPilotHook(engine::ecs::NullEntity, e.wave, false);
             checkUnlocks();
         });
-        listen<sf::Event::KeyPressed>([this](const sf::Event::KeyPressed& key) {
-            using Key = sf::Keyboard::Key;
-            switch (key.code) {
-                case Key::F1:
-                    world->debugDraw = !world->debugDraw;
-                    break;
-                case Key::F2: // final image / scene / glow buffer / bloom / light buffer / normals
-                    game.getRenderPipeline().cycleDebugView();
-                    break;
-                case Key::F3: // saves this frame's render buffers as PNGs, for tuning
-                    captureRequested = true;
-                    break;
-                case Key::Escape: // pause while playing, resume while paused; nothing during game over
-                    setPaused(state == State::Playing);
-                    break;
-                default:
-                    controlPressed(sf::Event(key));
-                    break;
-            }
-        });
-        listen<sf::Event::MouseButtonPressed>([this](const sf::Event::MouseButtonPressed& press) {
-            // a click on a view is the view's
-            if (game.getUi().capturesPointer(sf::Vector2f(press.position))) return;
-            controlPressed(sf::Event(press));
-        });
         listen<sf::Event::FocusLost>([this](const sf::Event::FocusLost&) {
             if (state == State::Playing && game.getSettings()->gameplay.pause_unfocused) setPaused(true);
         });
+        game.getInput().add(keys, engine::input::LayerPlace::World);
     }
 
-    void SceneMain::controlPressed(const sf::Event& event) {
-        if (state != State::Playing) return;
+    engine::input::Handled SceneMain::Keys::handle(const sf::Event& event) {
+        using engine::input::Handled;
+        using Key = sf::Keyboard::Key;
+        if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
+            switch (key->code) {
+                case Key::F1:
+                    scene.world->debugDraw = !scene.world->debugDraw;
+                    return Handled::Taken;
+                case Key::F2: // final image / scene / glow buffer / bloom / light buffer / normals
+                    scene.game.getRenderPipeline().cycleDebugView();
+                    return Handled::Taken;
+                case Key::F3: // saves this frame's render buffers as PNGs, for tuning
+                    scene.captureRequested = true;
+                    return Handled::Taken;
+                case Key::Escape: // pause while playing, resume while paused; nothing during game over
+                    scene.setPaused(scene.state == State::Playing);
+                    return Handled::Taken;
+                default:
+                    break;
+            }
+        }
+        return scene.controlPressed(event) ? Handled::Taken : Handled::Passed;
+    }
+
+    bool SceneMain::controlPressed(const sf::Event& event) {
         const auto& controls = game.getControls();
+        const bool loadout = controls.pressedBy("loadout", event);
+        const bool interact = controls.pressedBy("interact", event);
+        if (state != State::Playing) return loadout || interact;
         // the loadout: every slot, drag and drop; the game keeps running
-        if (controls.pressedBy("loadout", event)) loadoutOpen = !loadoutOpen;
+        if (loadout) loadoutOpen = !loadoutOpen;
         // picks up the item the prompt names (on the next step)
-        if (controls.pressedBy("interact", event)) {
+        if (interact) {
             if (auto* reach = playerReach()) reach->interactRequested = true;
         }
+        return loadout || interact;
     }
 
     void SceneMain::init() {
@@ -662,6 +665,7 @@ namespace ms::scenes {
             (void)game.getProfiles().save(runProfile);
         }
         connections.clear();
+        game.getInput().remove(keys);
         removeRunApi();
         for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView, &debugView}) {
             game.getUi().hide(*view);

@@ -255,7 +255,15 @@ Each of these events has `event.payload`. While something is dragged, the mouse 
 (`"Escape"`, `"Enter"`, `"A"`, `"F3"`), unless a text field is being typed into, and every mouse
 button pressed (`"MouseLeft"`, `"MouseRight"`, `"MouseMiddle"`, `"MouseExtra1"`,
 `"MouseExtra2"`), after the click has reached the views. The view on top is asked first;
-returning `true` keeps the key from the views under it.
+returning `true` keeps the key from the views under it and from the game: the main scene's
+keys (Escape pauses) and the scripts' `on_key_pressed` listeners don't hear it.
+
+**The views and the game:** the views are an input layer over the game (CUSTOM_ENTITIES.md,
+Input layers). A press on a node that takes the mouse (one with a handler, a button, a slider,
+a text field) is the views', and stays theirs until it is let go: the turrets don't fire
+through a click, even while it is held. So is everything while a text field is typed into.
+Presses anywhere else, and keys no controller takes, go on to the game. Handlers run as each
+event comes in, so the next event already finds what they did.
 
 A node in Lua:
 

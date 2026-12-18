@@ -29,11 +29,6 @@ namespace ms::engine::input {
         return std::string(MousePrefix) + std::string(core::enumIdentifier(std::get<sf::Mouse::Button>(input)));
     }
 
-    bool isDown(const Input& input) {
-        if (const auto* key = std::get_if<sf::Keyboard::Key>(&input)) return sf::Keyboard::isKeyPressed(*key);
-        return sf::Mouse::isButtonPressed(std::get<sf::Mouse::Button>(input));
-    }
-
     bool pressedBy(const Input& input, const sf::Event& event) {
         if (const auto* key = std::get_if<sf::Keyboard::Key>(&input)) {
             const auto* pressed = event.getIf<sf::Event::KeyPressed>();
@@ -76,11 +71,6 @@ namespace ms::engine::input {
     std::optional<Input> ActionMap::input(const std::string_view action) const {
         const auto* found = find(action);
         return found ? std::optional(*found) : std::nullopt;
-    }
-
-    bool ActionMap::isDown(const std::string_view action) const {
-        const auto* found = find(action);
-        return found && input::isDown(*found);
     }
 
     bool ActionMap::pressedBy(const std::string_view action, const sf::Event& event) const {

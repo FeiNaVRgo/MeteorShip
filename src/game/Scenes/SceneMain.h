@@ -16,6 +16,7 @@
 #include <SFML/Window/Event.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/Input/InputStack.h"
 #include "engine/Saves/Parts.h"
 #include "game/Combat/CombatEvents.h"
 #include "engine/Events/Event.h"
@@ -118,6 +119,19 @@ namespace ms::scenes {
         std::string shopMessage; // the last thing the shop said ("Bought ...")
 
         engine::saves::Parts runParts; // listRunParts
+
+        // The run's own keys, under the views and the scripts' layers (LayerPlace::World):
+        // Escape pauses and resumes, F1-F3 the debug views, and the loadout and interact
+        // controls. It takes what it acts on; the rest goes on to the game's listeners, and
+        // what is held goes to the world (Controls.h: isHeld).
+        class Keys final : public engine::input::InputLayer {
+            SceneMain& scene;
+
+        public:
+            explicit Keys(SceneMain& owner) : scene(owner) {}
+            engine::input::Handled handle(const sf::Event& event) override;
+        };
+        Keys keys{*this};
 
         // what the views asked for through Lua's `run` (installRunApi), carried out at the
         // start of the next update, so the scene is never torn down while a view's Lua runs
@@ -248,8 +262,9 @@ namespace ms::scenes {
         void throwItem(const inventory::SlotAddress& source, sf::Vector2f releasedAt);
         void enterGameOver();
         void setPaused(bool paused);
-        // a key or mouse button went down: the loadout and interact controls (Controls.h)
-        void controlPressed(const sf::Event& event);
+        // a key or mouse button went down: the loadout and interact controls (Controls.h);
+        // true when it is one of them (taken, even when it does nothing now)
+        bool controlPressed(const sf::Event& event);
 
         void openShop();
         // puts a bought item into the inventory; false when there's no room for it

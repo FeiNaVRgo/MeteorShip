@@ -15,7 +15,6 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
-#include "ui/Console.h"
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
 
@@ -30,18 +29,17 @@ namespace ms::ship {
         auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(ship);
         auto* body = ecs.tryGetComponent<engine::physics::Rigidbody>(ship);
         if (!player || !transform || !body) return;
-        const auto& controls = controlsOf(world);
-        if (controls.isDown("turn_left")) {
+        if (isHeld(world, "turn_left")) {
             transform->rotate(sf::degrees(-player->turnRate * deltaTime));
         }
-        if (controls.isDown("turn_right")) {
+        if (isHeld(world, "turn_right")) {
             transform->rotate(sf::degrees(player->turnRate * deltaTime));
         }
         const auto forward = engine::core::angleToVector(transform->getRotation()).normalized();
-        if (controls.isDown("thrust")) {
+        if (isHeld(world, "thrust")) {
             body->velocity += forward * player->thrust * deltaTime;
         }
-        if (controls.isDown("reverse")) {
+        if (isHeld(world, "reverse")) {
             body->velocity -= forward * player->reverseThrust * deltaTime;
         }
         if (body->velocity.lengthSquared() > player->maxSpeed * player->maxSpeed) {
@@ -58,8 +56,6 @@ namespace ms::ship {
 
     public:
         void update(const float deltaTime) override {
-            // keys typed into the console don't fly the ship
-            if (ui::Console::isOpen()) return;
             auto& world = getWorld();
             auto& ecs = world.getECS();
             // collected first: a controller may add entities (effects, shots), which

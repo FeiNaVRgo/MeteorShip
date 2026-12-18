@@ -9,7 +9,6 @@
 
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
-#include "ui/Console.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/ShipEvents.h"
@@ -20,8 +19,8 @@ namespace ms::ship {
     // down, uses one when its key goes down while it is ready (and not still running),
     // and calls its end when its duration runs out. Each use triggers the "ability" action
     // on the ship and puts the ability on cooldown, unless its use function said it wasn't
-    // used. A destroyed ship uses nothing, and keys typed into the console, or while the
-    // game window isn't in front, don't count.
+    // used. A destroyed ship uses nothing, and only keys held for the world count (not ones
+    // typed into the console or a text field, or pressed while the window is behind).
     class AbilitySystem : public engine::ecs::System {
         struct Call {
             engine::ecs::Entity ship;
@@ -34,8 +33,6 @@ namespace ms::ship {
         void update(const float deltaTime) override {
             auto& world = getWorld();
             auto& ecs = world.getECS();
-            // SFML reads the keyboard whichever window has it, so typing elsewhere would count
-            const bool typing = ui::Console::isOpen() || !world.getMainWindow().hasFocus();
             const auto& controls = controlsOf(world);
             // collected first: uses run Lua, which may add entities while the view walks
             calls.clear();
@@ -49,7 +46,7 @@ namespace ms::ship {
                         if (ability.active == 0.f && ability.end) calls.push_back({ship, index, true});
                     }
                     const auto input = abilityInput(controls, ability.key, ability.action);
-                    const bool down = alive && !typing && input && engine::input::isDown(*input);
+                    const bool down = alive && input && isHeld(world, *input);
                     // not while it is still running: its end call comes first
                     if (down && !ability.keyWasDown && ability.ready() && ability.active == 0.f && ability.use) {
                         calls.push_back({ship, index, false});

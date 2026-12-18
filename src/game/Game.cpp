@@ -27,17 +27,6 @@
 #endif
 
 namespace ms {
-    namespace {
-        // while the console is open, keys and clicks only go to it, so typing
-        // doesn't steer the ship or pause the game
-        bool consoleTakes(const sf::Event& event) {
-            return ui::Console::isOpen() &&
-                   (event.is<sf::Event::KeyPressed>() || event.is<sf::Event::KeyReleased>() ||
-                    event.is<sf::Event::TextEntered>() || event.is<sf::Event::MouseButtonPressed>() ||
-                    event.is<sf::Event::MouseButtonReleased>());
-        }
-    }
-
     engine::app::AppInfo<saves::SettingsData> appInfo() {
         return {
             .name = "MeteorShip",
@@ -60,7 +49,14 @@ namespace ms {
         : GameApp(appInfo()),
           ui(std::make_unique<screens::Ui>(getMainWindow())),
           profiles(getSaveDirs().saves, getSaveDirs().backups),
-          controls(ship::controlActions(), getSettings()->controls) {
+          controls(ship::controlActions(), getSettings()->controls),
+          luaLayers(getInput()) {
+        // the console above everything, then the views; scenes add their own under them
+        getInput().add(ui->consoleLayer(), engine::input::LayerPlace::Tools);
+        getInput().add(*ui, engine::input::LayerPlace::Ui);
+        focusLost = getEvents().subscribe<sf::Event::FocusLost>([this](const auto&) { applyAudioSettings(); });
+        focusGained = getEvents().subscribe<sf::Event::FocusGained>([this](const auto&) { applyAudioSettings(); });
+
         auto& settings = getSettings();
         auto& collisionDetector = getCollisionDetector();
         collisionDetector.setMinimumPairs(static_cast<std::size_t>(std::max(0, settings->collision.gpu_min_pairs)));
@@ -110,6 +106,8 @@ namespace ms {
         // The scenes and their worlds first, while the catalog, the UI, the BT factory and
         // the App's Lua state and assets are all still alive.
         clearScenes();
+        getInput().remove(ui->consoleLayer());
+        getInput().remove(*ui);
     }
 
     void Game::provideServices(engine::World& world) {
@@ -149,7 +147,7 @@ namespace ms {
 
     void Game::applyAudioSettings() {
         const auto& audio = getSettings()->audio;
-        const bool silent = audio.mute_unfocused && !focused;
+        const bool silent = audio.mute_unfocused && !getInput().hasFocus();
         getAudio().setMasterVolume(silent ? 0.f : static_cast<float>(std::clamp(audio.master_volume, 0.0, 1.0)));
     }
 
@@ -183,6 +181,8 @@ namespace ms {
 
     void Game::beforeReload() {
         behaviorTrees.forgetTrees();
+        // the scripts add their layers again as they run
+        luaLayers.clear();
         // listeners the scripts registered come back when the scripts run again
         (void)getScripts().state().safe_script("if effects then effects._frame = {} end");
     }
@@ -193,24 +193,6 @@ namespace ms {
     }
 
     void Game::beginInput() { ui->beginInput(); }
-
-    GameApp::EventRoute Game::routeEvent(const sf::Event& event) {
-        if (event.is<sf::Event::FocusLost>() || event.is<sf::Event::FocusGained>()) {
-            focused = event.is<sf::Event::FocusGained>();
-            applyAudioSettings();
-        }
-        if (const auto* key = event.getIf<sf::Event::KeyPressed>();
-            key && (key->code == sf::Keyboard::Key::F12 || (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape))) {
-            ui->toggleConsole();
-            return EventRoute::Taken;
-        }
-        // while a text field is typed into, the keys are the UI's only
-        const bool typing = ui->takesKeyboard() && (event.is<sf::Event::KeyPressed>() || event.is<sf::Event::KeyReleased>() ||
-                                                     event.is<sf::Event::TextEntered>());
-        return consoleTakes(event) || typing ? EventRoute::UiOnly : EventRoute::Everyone;
-    }
-
-    void Game::uiEvent(const sf::Event& event) { ui->handle(event); }
 
     void Game::endInput() { ui->endInput(); }
 

@@ -41,38 +41,59 @@ namespace ms::screens {
 
     void Ui::beginInput() { nuklear.beginInput(); }
 
-    void Ui::handle(const sf::Event& event) {
-        // while the console is open, the mouse is its own
-        const bool views = !ui::Console::isOpen();
-        if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>()) {
-            if (press->button == sf::Mouse::Button::Left && views) stage->pointerPressed(sf::Vector2f(press->position));
-            // the controllers' key(self, name) hear the buttons too, as "MouseLeft"... (the
-            // KEYBINDS settings bind them)
-            if (views) stage->keyPressed(engine::input::inputName(press->button));
-        } else if (const auto* release = event.getIf<sf::Event::MouseButtonReleased>()) {
-            if (release->button == sf::Mouse::Button::Left && views) stage->pointerReleased(sf::Vector2f(release->position));
-        } else if (const auto* move = event.getIf<sf::Event::MouseMoved>()) {
-            if (views) stage->pointerMoved(sf::Vector2f(move->position));
-        } else if (const auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>()) {
-            if (views) stage->wheel(sf::Vector2f(wheel->position), wheel->delta);
-        } else if (const auto* typed = event.getIf<sf::Event::TextEntered>()) {
-            if (views) stage->textEntered(typed->unicode);
-        } else if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
-            if (views) stage->keyPressed(engine::core::enumIdentifier(key->code));
-        } else if (event.is<sf::Event::MouseLeft>() || event.is<sf::Event::FocusLost>()) {
-            stage->pointerLeft();
-        }
-        nuklear.handle(event);
+    void Ui::see(const sf::Event& event) {
+        if (event.is<sf::Event::MouseLeft>() || event.is<sf::Event::FocusLost>()) stage->pointerLeft();
     }
 
-    bool Ui::capturesPointer(const sf::Vector2f position) const { return stage->captures(position); }
+    engine::input::Handled Ui::handle(const sf::Event& event) {
+        bool taken = false;
+        if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>()) {
+            const sf::Vector2f at(press->position);
+            if (press->button == sf::Mouse::Button::Left) {
+                taken = stage->pointerPressed(at);
+            } else {
+                taken = stage->captures(at);
+            }
+            // the controllers' key(self, name) hear the buttons too, as "MouseLeft"... (the
+            // KEYBINDS settings bind them)
+            stage->keyPressed(engine::input::inputName(press->button));
+        } else if (const auto* release = event.getIf<sf::Event::MouseButtonReleased>()) {
+            // (a release comes here only when the press was the views', or nobody's)
+            if (release->button == sf::Mouse::Button::Left) stage->pointerReleased(sf::Vector2f(release->position));
+        } else if (const auto* move = event.getIf<sf::Event::MouseMoved>()) {
+            stage->pointerMoved(sf::Vector2f(move->position));
+            taken = stage->dragging();
+        } else if (const auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>()) {
+            taken = stage->captures(sf::Vector2f(wheel->position));
+            stage->wheel(sf::Vector2f(wheel->position), wheel->delta);
+        } else if (const auto* typed = event.getIf<sf::Event::TextEntered>()) {
+            taken = stage->typing();
+            stage->textEntered(typed->unicode);
+        } else if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
+            taken = stage->typing(); // Backspace, Enter and Escape are the text field's then
+            stage->keyPressed(engine::core::enumIdentifier(key->code));
+        }
+        // the controllers' handlers run now: what they did is there for the next event, and
+        // a key one of them took goes no further
+        if (stage->dispatch()) taken = true;
+        return taken ? engine::input::Handled::Taken : engine::input::Handled::Passed;
+    }
 
-    bool Ui::consumeInteraction() { return stage->consumeInteraction(); }
+    void Ui::ConsoleLayer::see(const sf::Event& event) { owner.nuklear.handle(event); }
+
+    engine::input::Handled Ui::ConsoleLayer::handle(const sf::Event& event) {
+        const auto* key = event.getIf<sf::Event::KeyPressed>();
+        if (key && (key->code == sf::Keyboard::Key::F12 || (ui::Console::isOpen() && key->code == sf::Keyboard::Key::Escape))) {
+            owner.toggleConsole();
+            return engine::input::Handled::Taken;
+        }
+        return engine::input::Handled::Passed;
+    }
 
     void Ui::endInput() {
         nuklear.endInput();
-        // the controllers' handlers run now, before the scene's update and never while drawing
-        stage->dispatch();
+        // anything the input asked for that hasn't run yet, before the scene's update
+        (void)stage->dispatch();
     }
 
     // ---- views ----

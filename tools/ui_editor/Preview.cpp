@@ -298,7 +298,7 @@ namespace ms::ui_editor {
         // included views and the stylesheet saved since
         stage.poll(seconds);
         // the handlers the mouse asked for, then the models as a scene would write them
-        stage.dispatch();
+        (void)stage.dispatch();
         for (auto& view : live->shown) {
             if (!view.update.valid()) continue;
             auto model = stage.model(view.id);
@@ -338,7 +338,7 @@ namespace ms::ui_editor {
         if (live) live->stage->pointerMoved(position);
     }
     void Preview::pointerPressed(const sf::Vector2f position) {
-        if (live) live->stage->pointerPressed(position);
+        if (live) (void)live->stage->pointerPressed(position);
     }
     void Preview::pointerReleased(const sf::Vector2f position) {
         if (live) live->stage->pointerReleased(position);

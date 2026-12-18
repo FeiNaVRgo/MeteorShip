@@ -16,6 +16,7 @@
 #include "engine/App/App.h"
 #include "engine/Behavior/BehaviorTreeRegistry.h"
 #include "engine/Input/Bindings.h"
+#include "engine/Input/LuaLayers.h"
 #include "game/Content/ActionTable.h"
 #include "game/Content/Look.h"
 #include "game/Run/RunSetup.h"
@@ -58,8 +59,11 @@ namespace ms {
         engine::behavior::BehaviorTreeRegistry behaviorTrees;
         // the player's keys and buttons (game/Ship/Controls.h), kept in the settings
         engine::input::ActionMap controls;
-        // whether the window is in front, from its focus events
-        bool focused = true;
+        // the window coming to the front or going behind (the volume follows it)
+        boost::signals2::scoped_connection focusLost;
+        boost::signals2::scoped_connection focusGained;
+        // layers scripts added (input.add_layer), dropped when the scripts run again
+        engine::input::LuaLayers luaLayers;
 
         // reads actions.json and look.json and applies the look
         void loadEffects();
@@ -71,11 +75,9 @@ namespace ms {
         // listeners dropped; afterwards the effects and the screens are read again
         void beforeReload() override;
         void afterReload() override;
-        // F12 (and Escape while it is open) toggles the console; while it is open, or a text
-        // field is typed into, keys only go to the UI
+        // the window's events go through the input stack (the console's layer on top, then
+        // the views', then a scene's); these bracket them for Nuklear and the views
         void beginInput() override;
-        EventRoute routeEvent(const sf::Event& event) override;
-        void uiEvent(const sf::Event& event) override;
         void endInput() override;
         void beginFrame(float seconds) override;
         void endFrame() override;
@@ -106,7 +108,8 @@ namespace ms {
         void applyDisplaySettings();
         // the player's keys and buttons for the ship and the run (game/Ship/Controls.h)
         engine::input::ActionMap& getControls() { return controls; }
-        [[nodiscard]] bool isFocused() const { return focused; }
+        // the layers scripts add, for the Lua bindings
+        engine::input::LuaLayers& getLuaLayers() { return luaLayers; }
         // re-reads actions.json and look.json, applies the look and restarts its post
         // effects (F5, and effects.reload() in Lua)
         void reloadEffects();

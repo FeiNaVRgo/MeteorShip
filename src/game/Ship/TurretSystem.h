@@ -19,14 +19,11 @@ namespace ms::inventory {
     class Turret;
 }
 
-namespace ms::ui {
-    class PointerCapture;
-}
 namespace ms::ship {
     // The player's turrets: an entity per mounted turret that follows its hardpoint,
     // aims at the mouse (manual), or in automatic mode at what its "target" function
-    // picks (else the nearest visible enemy), and fires while the left button is held,
-    // unless the click landed on the UI.
+    // picks (else the nearest visible enemy), and fires while "fire" (the left button) is
+    // held for the world: a click that landed on a view doesn't fire, even while held.
     class TurretSystem : public engine::ecs::System {
         struct ShotRequest {
             std::size_t mountIndex;
@@ -36,8 +33,6 @@ namespace ms::ship {
         };
 
         inventory::Inventory& inventory;
-        ui::PointerCapture& pointerCapture;
-        bool suppressFiringUntilRelease = false;
         std::vector<std::optional<engine::ecs::Entity>> turretEntities;
         // the inventory version the turret sprites were last copied from (M9)
         std::optional<std::uint64_t> spritesForVersion;
@@ -63,7 +58,7 @@ namespace ms::ship {
                                                            sf::Vector2f mountPosition, sf::Vector2f mouseTarget) const;
 
     public:
-        TurretSystem(inventory::Inventory& inventory, ui::PointerCapture& ui) : inventory(inventory), pointerCapture(ui) {}
+        explicit TurretSystem(inventory::Inventory& inventory) : inventory(inventory) {}
 
         void update(float elapsedTime) override;
         void reset() override;

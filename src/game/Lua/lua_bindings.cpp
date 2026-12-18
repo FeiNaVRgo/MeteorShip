@@ -22,6 +22,7 @@ namespace ms::lua {
         engine::scripting::lua_sfml_bind(lua);       // sf.* value types, keys and mouse, the window
         engine::scripting::lua_image_bind(lua);      // sf.Image, for sprites drawn by scripts
         engine::scripting::lua_event_bind(lua);      // the event bus: on_<event>(fn) for every marked event
+        game.getLuaLayers().bind(lua);               // input: layers scripts add, held keys
         drawing::lua_effects_bind(lua, game);        // Light, LightFade and the effects table
         inventory::lua_inventory_bind(lua);          // spells, turrets, their enums and hook contexts
         lua_component_bind(lua);                     // enemy, pickup, damage and ship hook contexts; BT handles

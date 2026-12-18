@@ -509,11 +509,12 @@ The controller runs once per simulation step in place of the built-in handling, 
 handling, for controllers that add to it rather than replace it) and `forward()` (the way the
 nose points, length 1). Read the player's controls with `controls.is_down("ability_1")` (the
 actions in `src/game/Ship/Controls.h`, which Settings -> KEYBINDS changes), or any key with
-`sf.Keyboard.is_key_pressed(sf.Keyboard.Key.LShift)`,
+`input.is_down("LShift")`: both are held for the world (see Input layers), so they are false
+while the F12 console is open, a text field is typed into, or the press landed on a view;
 and the handling numbers with `ecs:get_player(entity)` (`thrust`, `reverse_thrust`,
 `turn_rate`, `max_speed`). Change the ship's `velocity` on its rigidbody and turn it with
 `ecs:get_transform(entity):rotate(sf.degrees(angle))`; without `fly_default()` nothing caps the
-speed. It doesn't run while the F12 console is open or after the ship is destroyed.
+speed. It doesn't run after the ship is destroyed.
 `scripts/lua/ships/player.lua` is a working example: the built-in flying plus a dash on Left
 Shift.
 
@@ -963,11 +964,42 @@ Scripts can listen for what happens in a run with `game.event_handler:on_<event>
 Every action of [SHADERS.md](SHADERS.md) (Actions) is an event too, from `on_critical_hit`
 to `on_shop_opened`; that table names them. `source` and `killer` are nil when nobody is
 credited. Window input works the same way
-(`on_key_pressed`, `on_mouse_button_pressed`... see `scripts/lua/main.lua`).
+(`on_key_pressed`, `on_mouse_button_pressed`... see `scripts/lua/main.lua`), for what no input
+layer took (see Input layers).
 `game.event_handler:on(name, fn)` does the same by name (`on("entity_died", fn)`), and the
 `events` table lists every event Lua can listen to with its fields
 (`events.entity_damaged` is `{"entity", "source", "amount", "critical"}`). Each call returns a
 connection; `connection:disconnect()` stops it.
+
+### Input layers
+
+The keyboard and the mouse go through layers, top first, and a layer that takes an event keeps
+it from the ones under it: the F12 console, then the views (a press on a node that takes the
+mouse, a key a controller's `key(self, name)` returns `true` for, everything while a text field
+is typed into), then layers scripts add, then the main scene's own keys (Escape, F1-F3, the
+loadout and interact controls). What none of them takes goes to the `on_key_pressed`... listeners.
+Under all of them is the world: the ship's controls and `input.is_down` read only what is held
+for it, so a click on a button never fires the turrets, even while it is held, and nothing
+counts while the console is open or the window is behind.
+
+```lua
+-- M for a map, before the main scene's keys hear it
+local layer = input.add_layer(function(name, event)
+    if name == "key_pressed" and event.code == sf.Keyboard.Key.M then
+        toggle_map()
+        return true -- taken
+    end
+end)
+input.remove_layer(layer)
+```
+
+The function gets each input event that reaches its layer as the listeners get it (`name` is
+`"key_pressed"`, `"key_released"`, `"mouse_button_pressed"`, `"mouse_button_released"`,
+`"mouse_moved"`, `"mouse_wheel_scrolled"` or `"text_entered"`). A press it takes is its own until
+it is let go, so its release comes to it too. A second argument puts the layer elsewhere:
+`"tools"` (over everything), `"ui"` (with the views), `"scripts"` (the default) or `"world"`. Layers
+last until removed, or until F5 runs the scripts again. In C++ a layer is an
+`engine::input::InputLayer` (`src/engine/Input/InputStack.h`) added to `game.getInput()`.
 
 A new event in C++ is a small struct marked `MS_EVENT` next to the code that raises it
 (`engine/Events/EventMark.h`); Lua hears it as `on_<name in snake_case>` with no other step.

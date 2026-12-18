@@ -3,10 +3,12 @@
 
 // Everything on screen that isn't the game world: the one place the game's UI lives.
 //
-// Game owns the Ui: it feeds it the window's events (handle), lets the current scene draw
-// its screens with it, then calls endFrame, which adds the console and the frame rate and
-// draws it all. Ui owns Nuklear, the look (ui::Look: fonts, colours and pictures, from
-// assets/screens/look.json) and the console.
+// Game owns the Ui: the Ui is the input layer of the views (engine/Input/InputStack.h,
+// LayerPlace::Ui) and has the console's (consoleLayer(), LayerPlace::Tools), which Game puts
+// in the App's input stack; it lets the current scene draw its screens with it, then calls
+// endFrame, which adds the console and the frame rate and draws it all. Ui owns Nuklear,
+// the look (ui::Look: fonts, colours and pictures, from assets/screens/look.json) and the
+// console.
 //
 // Every screen is a view; Ui.cpp keeps the console (F12, a ui library tool) and the layer
 // the views are drawn in. UiHudData.cpp writes the HUD's and item cards' models.
@@ -31,12 +33,12 @@
 #include <sol/forward.hpp>
 
 #include "engine/Graphics/AnimatedSprite.h"
+#include "engine/Input/InputStack.h"
 #include "game/Screens/UiViews.h"
 #include "ui/Console.h"
 #include "ui/Graph/Stage.h"
 #include "ui/Look.h"
 #include "ui/Nuklear/NuklearUi.h"
-#include "ui/PointerCapture.h"
 
 namespace sf {
     class Event;
@@ -50,7 +52,20 @@ namespace ms::inventory {
 }
 
 namespace ms::screens {
-    class Ui final : public ui::PointerCapture {
+    class Ui final : public engine::input::InputLayer {
+        // F12 opens and closes the console, as does Escape while it is open; while it is
+        // open, no input gets past it. Every window event goes into Nuklear, which the
+        // console types with.
+        class ConsoleLayer final : public engine::input::InputLayer {
+            Ui& owner;
+
+        public:
+            explicit ConsoleLayer(Ui& ui) : owner(ui) {}
+            void see(const sf::Event& event) override;
+            engine::input::Handled handle(const sf::Event& event) override;
+            [[nodiscard]] bool blocks() const override { return ui::Console::isOpen(); }
+        };
+
     public:
         explicit Ui(sf::RenderWindow& window);
         ~Ui() override;
@@ -60,8 +75,14 @@ namespace ms::screens {
         // ---- a frame: input, then the scene's screens, then endFrame ----
 
         void beginInput();
-        // every window event (also while the console is open: it types into Nuklear)
-        void handle(const sf::Event& event);
+        // ---- the views' input layer: a press on a node that takes the mouse, a key a
+        // controller's key(self, name) takes (returns true), and everything while a text
+        // field is typed into are the views'; the rest goes on to the game ----
+        void see(const sf::Event& event) override;
+        engine::input::Handled handle(const sf::Event& event) override;
+        [[nodiscard]] bool blocks() const override { return stage->typing(); }
+        // the console's layer (F12), for the top of the stack
+        [[nodiscard]] engine::input::InputLayer& consoleLayer() { return consoleKeys; }
         void endInput();
         // before the scene draws; `seconds` since the last frame
         void beginFrame(float seconds);
@@ -86,8 +107,6 @@ namespace ms::screens {
         [[nodiscard]] sol::table model(ui::graph::Stage::ViewId view);
         // F5: every view file and the stylesheet read again, every view made anew
         void reloadScreens();
-        // a text field is being typed into: the keyboard is the UI's, not the game's
-        [[nodiscard]] bool takesKeyboard() const { return stage->typing(); }
         // where an <ImageView image="name"> finds a sprite by its name (the asset manager's); the
         // UI animates each one it shows (a portrait blinks)
         void setPictures(std::function<const engine::graphics::AnimatedSprite*(std::string_view)> lookup);
@@ -111,10 +130,6 @@ namespace ms::screens {
         void showMessage(std::string message);
 
 
-        // the mouse is over a view, or drags something: the game doesn't fire through it
-        [[nodiscard]] bool capturesPointer(sf::Vector2f position) const override;
-        bool consumeInteraction() override;
-
     private:
         sf::RenderWindow& window;
         // the fonts (baked into nuklear's atlas as it is made), colours, dither and pictures
@@ -122,6 +137,7 @@ namespace ms::screens {
         ui::nuklear::NuklearUi nuklear;
         nk_context* ctx = nullptr;
         ui::Console console;
+        ConsoleLayer consoleKeys{*this};
         // the views and their scene graphs
         std::unique_ptr<ui::graph::Stage> stage;
         float frameSeconds = 0.f;

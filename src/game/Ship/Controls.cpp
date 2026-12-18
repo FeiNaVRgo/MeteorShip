@@ -3,6 +3,7 @@
 #include <map>
 
 #include "engine/ECS/World.h"
+#include "engine/Input/InputStack.h"
 
 namespace ms::ship {
     std::vector<engine::input::ActionMap::Action> controlActions() {
@@ -35,6 +36,16 @@ namespace ms::ship {
     const engine::input::ActionMap& controlsOf(const engine::World& world) {
         const auto* controls = world.getServices().find<engine::input::ActionMap>();
         return controls ? *controls : defaultControls();
+    }
+
+    bool isHeld(engine::World& world, const engine::input::Input& input) {
+        const auto* stack = world.getServices().find<engine::input::InputStack>();
+        return stack && stack->isDown(input);
+    }
+
+    bool isHeld(engine::World& world, const std::string_view action) {
+        const auto input = controlsOf(world).input(action);
+        return input && isHeld(world, *input);
     }
 
     std::optional<engine::input::Input> abilityInput(const engine::input::ActionMap& controls,

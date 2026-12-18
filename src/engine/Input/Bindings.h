@@ -7,7 +7,7 @@
 // saved with the rest:
 //
 //   ActionMap controls({{"thrust", Key::W}, {"fire", sf::Mouse::Button::Left}}, settings->keys);
-//   if (controls.isDown("thrust")) ...
+//   if (input.isDown(*controls.input("thrust"))) ... // held for the world (InputStack.h)
 //   if (controls.pressedBy("loadout", event)) ...   // a KeyPressed or MouseButtonPressed
 //   controls.bind("thrust", *parseInput("Up"));      // the action that had Up gets W
 //
@@ -34,8 +34,6 @@ namespace ms::engine::input {
     [[nodiscard]] std::optional<Input> parseInput(std::string_view name);
     // the name parseInput reads back
     [[nodiscard]] std::string inputName(const Input& input);
-    // held down now (whatever window has the keyboard: callers check focus)
-    [[nodiscard]] bool isDown(const Input& input);
     // the event is this input going down
     [[nodiscard]] bool pressedBy(const Input& input, const sf::Event& event);
     [[nodiscard]] inline bool isMouse(const Input& input) { return std::holds_alternative<sf::Mouse::Button>(input); }
@@ -64,7 +62,6 @@ namespace ms::engine::input {
         [[nodiscard]] const std::vector<Action>& list() const { return actions; }
         // nullopt for an action the map doesn't have
         [[nodiscard]] std::optional<Input> input(std::string_view action) const;
-        [[nodiscard]] bool isDown(std::string_view action) const;
         [[nodiscard]] bool pressedBy(std::string_view action, const sf::Event& event) const;
 
         // Binds the action to the input. Another action that had the input takes this
