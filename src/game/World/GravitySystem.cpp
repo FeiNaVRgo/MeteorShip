@@ -12,6 +12,7 @@
 #include "game/Inventory/Pickup.h"
 #include "game/Ship/Player.h"
 #include "game/Combat/Projectile.h"
+#include "game/World/WorldEvents.h"
 #include "game/Drawing/Actions.h"
 #include "game/Combat/DealDamage.h"
 #include "game/Combat/Queries.h"
@@ -64,7 +65,7 @@ namespace ms::world {
         swallowed.clear();
     }
 
-    void GravitySystem::swallow(const Swallowed& meal) {
+    void GravitySystem::swallow(const Meal& meal) {
         auto& world = getWorld();
         auto& ecs = world.getECS();
         const auto entity = meal.entity;
@@ -74,9 +75,10 @@ namespace ms::world {
             return;
         }
 
-        drawing::ActionDetails details{.source = meal.hole};
-        if (const auto* own = ecs.tryGetComponent<drawing::ActionEffects>(meal.hole)) details.effects = own->table;
-        drawing::triggerAction(world, "swallow", entity, meal.position, details);
+        // the hole's own "swallow" effects first
+        const auto* own = ecs.tryGetComponent<drawing::ActionEffects>(meal.hole);
+        world.raise(Swallowed{.entity = entity, .hole = meal.hole, .position = meal.position,
+                              .effects = own ? own->table.get() : nullptr});
         if (!ecs.isEntityAlive(entity)) return;
 
         // ships and enemies die as they would to anything else, so the score, loot, game

@@ -7,7 +7,6 @@
 #include "game/Combat/Health.h"
 #include "game/Pilots/PilotStats.h"
 #include "engine/ECS/World.h"
-#include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 
 namespace ms::combat {
@@ -49,22 +48,16 @@ namespace ms::combat {
         health->lastAttacker = credited;
 
         // read before the effects run: they add entities, which may move components
-        const auto position = damage.position ? damage.position : positionOf(ecs, target);
-        const drawing::ActionDetails details{
-            .amount = amount,
-            .critical = damage.critical,
-            .damageType = damage.type,
-            .source = health->lastAttacker,
-            .projectile = ecs.hasComponent<Projectile>(damage.source) ? damage.source : engine::ecs::NullEntity,
-        };
+        const auto position = damage.position.value_or(positionOf(ecs, target).value_or(sf::Vector2f{}));
+        const auto source = health->lastAttacker;
+        const auto projectile = ecs.hasComponent<Projectile>(damage.source) ? damage.source : engine::ecs::NullEntity;
 
-        // for Lua's on_entity_damaged and any C++ listener, after this step
-        world.getEventDispatcher().push(combat::EntityDamaged{
-            .entity = target, .source = details.source, .amount = amount, .critical = damage.critical});
-        // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json
-        drawing::triggerAction(world, "hit", target, position, details);
-        if (damage.critical) drawing::triggerAction(world, "crit", target, position, details);
-        if (nowLow) drawing::triggerAction(world, "low_health", target, position, details);
+        // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json;
+        // Lua's on_entity_damaged and C++ listeners hear it after the step
+        world.raise(EntityDamaged{.entity = target, .source = source, .projectile = projectile, .amount = amount,
+                                  .critical = damage.critical, .damageType = damage.type, .position = position});
+        if (damage.critical) world.raise(CriticalHit{.entity = target, .source = source, .amount = amount, .position = position});
+        if (nowLow) world.raise(LowHealth{.entity = target, .position = position});
         return true;
     }
 }

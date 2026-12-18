@@ -14,7 +14,7 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/World.h"
-#include "game/Drawing/Actions.h"
+#include "game/Inventory/InventoryEvents.h"
 #include "game/Combat/Queries.h"
 
 namespace ms::inventory {
@@ -100,7 +100,7 @@ namespace ms::inventory {
 
             // after the view, because effects add entities
             for (const auto entity : expiring) {
-                if (ecs.isEntityAlive(entity)) drawing::triggerAction(getWorld(), "pickup_expiring", entity);
+                if (ecs.isEntityAlive(entity)) getWorld().raise(PickupExpiring{.entity = entity});
             }
 
             // E was pressed: the interactable pickup is collected like a touched one

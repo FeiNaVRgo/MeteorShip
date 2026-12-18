@@ -1,5 +1,6 @@
 #include "game/Scenes/SceneMain.h"
 #include "game/Run/RunEvents.h"
+#include "game/Inventory/InventoryEvents.h"
 
 #include <algorithm>
 #include <cctype>
@@ -370,7 +371,7 @@ namespace ms::scenes {
             }
             constexpr float ToastSeconds = 5.f;
             toasts.push_back({.text = std::format("UNLOCKED {}: {}", kind, name), .timeLeft = ToastSeconds});
-            drawing::triggerAction(*world, "unlock", engine::ecs::NullEntity);
+            world->raise(run::Unlocked{.kind = engine::core::Name(kind), .id = engine::core::Name(id)});
         }
     }
 
@@ -913,8 +914,6 @@ namespace ms::scenes {
         }
         // a body's kind may leave something behind (a rock its scrap and smaller rocks)
         world::bodyDied(*world, game.getScripts(), event.entity, event.killer);
-        // the entity is still there, so its own "death" effects (explosion, sound) can find it
-        drawing::triggerAction(*world, "death", event.entity, position, {.source = event.killer});
     }
 
     bool SceneMain::collectPickup(const inventory::Pickup& pickup) {
@@ -926,7 +925,7 @@ namespace ms::scenes {
             scrapFraction -= static_cast<float>(gained);
             scrap += gained;
             count(saves::counter::ScrapCollected, gained);
-            drawing::triggerAction(*world, "pickup_scrap", player);
+            world->raise(inventory::ScrapPickedUp{.entity = player, .amount = gained});
             return true;
         }
         // an item: it goes back into the inventory just as it was thrown out
@@ -950,7 +949,7 @@ namespace ms::scenes {
         if (pickup.turret) markFound(*pickup.turret);
         count(saves::counter::ItemsPickedUp);
         game.getUi().showMessage("Picked up " + name + ".");
-        drawing::triggerAction(*world, "pickup", player);
+        world->raise(inventory::ItemPickedUp{.entity = player});
         engine::log::info("Picked up {}", name);
         return true;
     }
@@ -972,7 +971,7 @@ namespace ms::scenes {
         const auto toss = [&](auto item) {
             if (!item) return;
             game.getUi().showMessage("Threw out " + item->getName() + ". Fly close and press E to pick it up again.");
-            drawing::triggerAction(*world, "throw_item", factory.spawnItem(std::move(*item), start, velocity));
+            world->raise(inventory::ItemThrown{.entity = factory.spawnItem(std::move(*item), start, velocity)});
         };
         if (source.holdsSpell()) {
             toss(inventory.takeSpell(source));
@@ -1009,7 +1008,7 @@ namespace ms::scenes {
         shopWave = waves.getDirector().waveNumber();
         shop.open(engine::core::random().engine());
         shopMessage.clear();
-        drawing::triggerAction(*world, "shop_open", engine::ecs::NullEntity);
+        world->raise(run::ShopOpened{.wave = shopWave});
         engine::log::info("Wave {} cleared; shop open with {} scrap", shopWave, scrap);
     }
 
@@ -1046,7 +1045,7 @@ namespace ms::scenes {
                 shop.buy(action.offer, scrap);
                 count(saves::counter::ItemsBought);
                 count(saves::counter::ScrapSpent, item.price);
-                drawing::triggerAction(*world, "shop_buy", engine::ecs::NullEntity);
+                world->raise(run::ItemBought{.price = item.price});
                 break;
             }
             case Kind::Repair: {
@@ -1058,7 +1057,7 @@ namespace ms::scenes {
                 count(saves::counter::ScrapSpent, run::Shop::RepairPrice);
                 shopMessage = "Hull repaired";
                 // on the ship, so a repair can glow on it
-                drawing::triggerAction(*world, "shop_repair", player);
+                world->raise(run::HullRepaired{.entity = player});
                 break;
             }
             case Kind::Reroll: {

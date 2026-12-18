@@ -15,6 +15,7 @@
 #include "game/Game.h"
 #include "game/Drawing/Actions.h"
 #include "game/Drawing/Effects.h"
+#include "game/Drawing/ScriptAction.h"
 #include "engine/Core/Reflection.h"
 #include "engine/Scripting/LuaBind.h"
 
@@ -114,19 +115,11 @@ namespace ms::drawing {
 
         auto effects = lua.create_named_table("effects");
 
-        // Listeners live in Lua tables, so Actions.cpp can find them and F5 can clear
+        // Frame hooks live in a Lua table, so Actions.cpp can find them and F5 can clear
         // them before the scripts that made them run again.
         lua.script(R"(
-            effects._listeners = {}
             effects._frame = {}
             effects._next = 0
-            function effects.on(action, fn)
-                effects._next = effects._next + 1
-                local list = effects._listeners[action] or {}
-                effects._listeners[action] = list
-                list[effects._next] = fn
-                return effects._next
-            end
             function effects.every_frame(fn)
                 effects._next = effects._next + 1
                 effects._frame[effects._next] = fn
@@ -134,7 +127,6 @@ namespace ms::drawing {
             end
             function effects.off(id)
                 effects._frame[id] = nil
-                for _, list in pairs(effects._listeners) do list[id] = nil end
             end
         )");
 
@@ -150,11 +142,14 @@ namespace ms::drawing {
             game.reloadEffects();
         };
 
-        effects["trigger"] = [&game](const std::string& action, sol::optional<engine::ecs::Entity> entity,
+        // effects.trigger(list [, entity [, x, y]]): plays the effect list now, on the entity
+        // (its own "effects" first), at x, y or else where the entity is
+        effects["trigger"] = [&game](const std::string& list, sol::optional<engine::ecs::Entity> entity,
                                      sol::optional<float> x, sol::optional<float> y) {
-            std::optional<sf::Vector2f> position;
-            if (x && y) position = sf::Vector2f(*x, *y);
-            drawing::triggerAction(detail::currentWorld(game), action, entity.value_or(engine::ecs::NullEntity), position);
+            detail::currentWorld(game).raise(ScriptAction{.action = engine::core::Name(list),
+                                                          .entity = entity.value_or(engine::ecs::NullEntity),
+                                                          .position = x && y ? sf::Vector2f(*x, *y) : sf::Vector2f{},
+                                                          .placed = x && y});
         };
 
         // effects.shader(entity, name [, {duration = 0.3, uniforms}])

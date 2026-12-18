@@ -40,7 +40,7 @@ namespace ms::combat {
             if (hitboxesOverlap(ecs.getComponent<engine::physics::Hitbox>(first), ecs.getComponent<engine::ecs::Transform>(first),
                                 ecs.getComponent<engine::physics::Hitbox>(second),
                                 ecs.getComponent<engine::ecs::Transform>(second))) {
-                world.getEventDispatcher().push(combat::HitDetected{.first = first, .second = second});
+                world.raise(combat::HitDetected{.first = first, .second = second});
             }
         }
     }

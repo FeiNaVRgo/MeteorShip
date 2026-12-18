@@ -10,7 +10,7 @@
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
-#include "game/Drawing/Actions.h"
+#include "game/Combat/CombatEvents.h"
 #include "game/Combat/DealDamage.h"
 #include "game/Combat/ProjectileSpawner.h"
 #include "game/Combat/Queries.h"
@@ -80,9 +80,9 @@ namespace ms::combat {
                 .critical = critical,
             };
             if (!dealDamage(world, target, hit)) return;
-            // the sparks where the shot landed are "impact" (and "crit") effects in actions.json
-            drawing::triggerAction(world, "impact", projectileEntity, hit.position,
-                          {.source = responsibleFor(ecs, projectileEntity), .target = target});
+            // the sparks where the shot landed are "impact" effects in actions.json
+            world.raise(ProjectileImpact{.entity = projectileEntity, .source = responsibleFor(ecs, projectileEntity),
+                                         .target = target, .position = hit.position.value_or(sf::Vector2f{})});
         }
 
         // A spell with a radius explodes where it hits: everything with health within the
@@ -108,9 +108,8 @@ namespace ms::combat {
             }
             if (!ecs.isEntityAlive(projectileEntity)) return;
             // its effects (actions.json: sprite, light, sound) go off; the sprites grow with the blast
-            drawing::triggerAction(world, "explode", projectileEntity, *centre,
-                          {.scale = std::max(1.f, radius / 16.f), .source = responsibleFor(ecs, projectileEntity),
-                           .radius = radius});
+            world.raise(ProjectileExploded{.entity = projectileEntity, .source = responsibleFor(ecs, projectileEntity),
+                                           .radius = radius, .scale = std::max(1.f, radius / 16.f), .position = *centre});
         }
 
         // A collision trigger releases its payload when it hits something, and so does a

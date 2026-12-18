@@ -27,8 +27,4 @@ namespace ms::combat {
 
 namespace ms::drawing {
     void playSound(engine::World&, std::string_view, float) { unavailable("drawing::playSound"); }
-
-    void triggerAction(engine::World&, std::string_view, engine::ecs::Entity, std::optional<sf::Vector2f>, const ActionDetails&) {
-        unavailable("drawing::triggerAction");
-    }
 }

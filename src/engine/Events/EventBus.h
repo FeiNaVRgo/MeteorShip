@@ -42,6 +42,9 @@ namespace ms::engine {
         using Signal = boost::signals2::signal<void(const void*)>;
 
         std::vector<std::unique_ptr<Signal>> channels; // by EventType::id; null where nobody listens
+        // listeners to every event, told its type too (null while there are none)
+        using AnySignal = boost::signals2::signal<void(const EventType&, const void*)>;
+        std::unique_ptr<AnySignal> any;
 
         [[nodiscard]] Signal* find(const EventType& type) const {
             return type.id < channels.size() ? channels[type.id].get() : nullptr;
@@ -70,14 +73,24 @@ namespace ms::engine {
             return channel(type).connect(std::move(handler));
         }
 
+        // Calls handler with every event published, whatever its type (a game's effects,
+        // which go by what the EventType says).
+        boost::signals2::connection subscribeAll(std::function<void(const EventType&, const void*)> handler) {
+            if (!any) any = std::make_unique<AnySignal>();
+            return any->connect(std::move(handler));
+        }
+
         template<GameEvent E>
         void publish(const E& event) {
-            if (auto* listeners = find(eventType<E>())) (*listeners)(&event);
+            const auto& type = eventType<E>();
+            if (auto* listeners = find(type)) (*listeners)(&event);
+            if (any) (*any)(type, &event);
         }
 
         // a queued event: published as whatever it holds
         void publish(const Event& event) {
             if (auto* listeners = find(event.type())) (*listeners)(event.data());
+            if (any) (*any)(event.type(), event.data());
         }
 
         // a window event; kinds outside SfmlEventTypes are ignored

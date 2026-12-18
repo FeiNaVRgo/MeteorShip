@@ -54,6 +54,8 @@ namespace ms::engine {
         // empty for one Lua doesn't see
         std::string luaName;
         std::vector<core::FieldInfo> fields;
+        // the mark's .effects: what a game plays when it is raised (World::raise)
+        std::string effects;
     };
 
     class EventRegistry {
@@ -109,6 +111,7 @@ namespace ms::engine {
                     constexpr EventMark mark = eventMarkOf<E>();
                     made.luaName = mark.lua_name.empty() ? core::toSnakeCase(made.name) : std::string(mark.lua_name.view());
                     made.fields = core::describeFields<E>(scripting::LuaFields::SnakeCase);
+                    made.effects = std::string(mark.effects.view());
                 }
 #endif
                 return made;

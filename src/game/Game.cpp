@@ -115,6 +115,8 @@ namespace ms {
         world.getServices().provide(actions);
         world.getServices().provide(controls);
         world.getServices().provide(getSettings()->gameplay);
+        // every event raised in it plays its effect list (actions.json)
+        drawing::playEffectsOnEvents(world);
     }
 
     void Game::windowRecreated() { ui->windowRecreated(); }
@@ -180,7 +182,7 @@ namespace ms {
     void Game::beforeReload() {
         behaviorTrees.forgetTrees();
         // listeners the scripts registered come back when the scripts run again
-        (void)getScripts().state().safe_script("if effects then effects._listeners = {}; effects._frame = {} end");
+        (void)getScripts().state().safe_script("if effects then effects._frame = {} end");
     }
 
     void Game::afterReload() {

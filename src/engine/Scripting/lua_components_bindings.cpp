@@ -22,6 +22,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Core/Log.h"
+#include "engine/Core/Name.h"
 #include "engine/Scripting/LuaComponent.h"
 #include "engine/Scripting/LuaValues.h"
 #include "engine/Scripting/lua_component_refs.h"
@@ -117,6 +118,22 @@ namespace ms::engine::scripting {
                     return true;
                 },
                 .ops = ecs::valueOps<std::string>(),
+            });
+            // an interned word (an event's action, an ability's name), as a string
+            values.add(typeid(core::Name), LuaValue{
+                .name = "name",
+                .push = [](lua_State* L, const void* value) {
+                    const auto text = static_cast<const core::Name*>(value)->view();
+                    lua_pushlstring(L, text.data(), text.size());
+                },
+                .assign = [](lua_State* L, const int index, void* value) {
+                    if (lua_type(L, index) != LUA_TSTRING) return false;
+                    std::size_t length = 0;
+                    const char* text = lua_tolstring(L, index, &length);
+                    *static_cast<core::Name*>(value) = core::Name(std::string_view(text, length));
+                    return true;
+                },
+                .ops = ecs::valueOps<core::Name>(),
             });
             values.add(typeid(sf::Vector2f), sol_lua_value<sf::Vector2f>());
             values.add(typeid(sf::Vector2i), sol_lua_value<sf::Vector2i>());
@@ -461,6 +478,7 @@ namespace ms::engine::scripting {
             lua_State* L = lua.lua_state();
             sol::table fields = lua.create_table();
             for (const auto& field : info.fields) {
+                if (field.hidden) continue;
                 const auto access = lua_field_access(field);
                 if (!access) {
                     log::warn("Lua: {}.{} is left out: Lua has no way to hold a {} (see engine/Scripting/LuaValues.h)",

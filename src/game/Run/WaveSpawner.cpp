@@ -12,7 +12,6 @@
 #include "game/Game.h"
 #include "game/Content/Catalog.h"
 #include "game/Content/EntityFactory.h"
-#include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 
 namespace ms::run {
@@ -70,9 +69,8 @@ namespace ms::run {
         }
         if (director.waveNumber() != announcedWave) {
             announcedWave = director.waveNumber();
-            // its sound and look are in actions.json
-            drawing::triggerAction(world, "wave_start", engine::ecs::NullEntity);
-            world.getEventDispatcher().push(run::WaveStarted{.wave = announcedWave});
+            // its sound and look are "wave_start" effects in actions.json
+            world.raise(run::WaveStarted{.wave = announcedWave});
         }
         spawnRequested(ship);
     }

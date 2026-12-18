@@ -26,16 +26,16 @@ namespace ms::world {
             GravityWell well;
             bool swallows; // it has a Horizon
         };
-        struct Swallowed {
+        struct Meal {
             engine::ecs::Entity entity;
             engine::ecs::Entity hole;
             sf::Vector2f position;
         };
         // scratch, kept between steps
         std::vector<Well> wells;
-        std::vector<Swallowed> swallowed;
+        std::vector<Meal> swallowed;
 
-        void swallow(const Swallowed& meal);
+        void swallow(const Meal& meal);
 
     public:
         void update(float deltaTime) override;

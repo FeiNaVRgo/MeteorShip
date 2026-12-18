@@ -14,6 +14,7 @@
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
+#include "game/Combat/CombatEvents.h"
 #include "game/Drawing/Actions.h"
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
@@ -94,7 +95,7 @@ namespace ms::combat {
         const auto hooks = projectile.modifierHooks; // the hooks may add entities and move the component
         inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onInit, context);
 
-        if (ecs.isEntityAlive(entity)) drawing::triggerAction(world, "launch", entity, origin);
+        if (ecs.isEntityAlive(entity)) world.raise(ProjectileLaunched{.entity = entity, .position = origin});
         return entity;
     }
 
@@ -147,7 +148,7 @@ namespace ms::combat {
         inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onRelease, context);
         const float angleRadians = context.releaseAngle;
         const auto payloadAngles = formation.calculateAngles(payload.size(), angleRadians);
-        if (!payload.empty()) drawing::triggerAction(world, "release", projectileEntity, origin);
+        if (!payload.empty()) world.raise(PayloadReleased{.entity = projectileEntity, .position = origin});
 
         for (std::size_t index = 0; index < payload.size(); ++index) {
             const float payloadAngle = index < payloadAngles.size()

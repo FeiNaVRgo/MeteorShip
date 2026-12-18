@@ -13,7 +13,7 @@
 #include "game/Ship/TurretMountLayout.h"
 #include "engine/ECS/World.h"
 #include "game/Inventory/Inventory.h"
-#include "game/Drawing/Actions.h"
+#include "game/Inventory/InventoryEvents.h"
 #include "game/Combat/Queries.h"
 #include "game/Combat/Targeting.h"
 #include "ui/Console.h"
@@ -138,9 +138,8 @@ namespace ms::ship {
         if (!turret || mountIndex >= turretEntities.size() || !turretEntities[mountIndex]) return std::nullopt;
         if (turret->updateCooldown(elapsedTime * rates.cooldown, elapsedTime * rates.mana)) {
             // on the turret itself, with its own effects first
-            ms::drawing::triggerAction(getWorld(), "recharge", *turretEntities[mountIndex], std::nullopt,
-                                       {.effects = turret->getEffects()});
-            turret = inventory.turretAt(mountIndex); // a Lua listener may have changed things
+            getWorld().raise(inventory::DeckRecharged{.entity = *turretEntities[mountIndex], .effects = turret->getEffects().get()});
+            turret = inventory.turretAt(mountIndex); // a "lua" effect may have changed things
             if (!turret) return std::nullopt;
         }
 

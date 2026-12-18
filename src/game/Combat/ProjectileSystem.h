@@ -7,7 +7,7 @@
 #include "game/Combat/Projectile.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/World.h"
-#include "game/Drawing/Actions.h"
+#include "game/Combat/CombatEvents.h"
 #include "game/Combat/ProjectileSpawner.h"
 
 namespace ms::combat {
@@ -78,7 +78,7 @@ namespace ms::combat {
             for (const auto& [entity, hooks, releasePayload] : expired) {
                 if (!ecs.isEntityAlive(entity)) continue;
                 // its life or timer ran out (a fizzle, a fade)
-                drawing::triggerAction(world, "expire", entity);
+                world.raise(ProjectileExpired{.entity = entity});
                 if (!ecs.isEntityAlive(entity)) continue;
                 if (releasePayload) releaseProjectilePayload(world, entity);
                 inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};

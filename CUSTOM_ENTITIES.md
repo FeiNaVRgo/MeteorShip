@@ -915,15 +915,17 @@ Scripts can listen for what happens in a run with `game.event_handler:on_<event>
 
 | event                   | fields                                  | when                                                   |
 |-------------------------|-----------------------------------------|--------------------------------------------------------|
-| `on_entity_damaged`     | `entity`, `source`, `amount`, `critical` | damage landed (shots, blasts, ramming, `ecs:damage`)   |
-| `on_entity_died`        | `entity`, `killer`                      | anything's health ran out                              |
+| `on_entity_damaged`     | `entity`, `source`, `projectile`, `amount`, `critical`, `damage_type`, `position` | damage landed (shots, blasts, ramming, `ecs:damage`) |
+| `on_entity_died`        | `entity`, `killer`, `position`          | anything's health ran out                              |
 | `on_player_died`        | `entity`                                | the ship was destroyed                                 |
-| `on_enemy_spawned`      | `entity`                                | an enemy was made (a wave or `world:spawn_enemy`)      |
+| `on_enemy_spawned`      | `entity`, `position`                    | an enemy was made (a wave or `world:spawn_enemy`)      |
 | `on_wave_started`       | `wave`                                  | a wave began (the first is 1)                          |
 | `on_hit_detected`       | `first`, `second`                       | two hitboxes overlap, every step they do               |
 | `on_remove_entity`      | `entity`                                | an entity is being removed                             |
 
-`source` and `killer` are nil when nobody is credited. Window input works the same way
+Every action of [SHADERS.md](SHADERS.md) (Actions) is an event too, from `on_critical_hit`
+to `on_shop_opened`; that table names them. `source` and `killer` are nil when nobody is
+credited. Window input works the same way
 (`on_key_pressed`, `on_mouse_button_pressed`... see `scripts/lua/main.lua`).
 `game.event_handler:on(name, fn)` does the same by name (`on("entity_died", fn)`), and the
 `events` table lists every event Lua can listen to with its fields
@@ -936,9 +938,9 @@ An entity field that may be none gets `MS_LUA_MAYBE`, so Lua sees nil for it.
 
 Events are queued during a simulation step and delivered after it, so by then the
 entity may already be gone. For a reaction at the exact moment, with the entity still
-there, use `effects.on(action, fn)` instead (see [SHADERS.md](SHADERS.md)), or the hooks on
-spells and enemies. Handlers a script registers are dropped and registered again when F5
-reruns it.
+there, give its action a `lua` effect (see [SHADERS.md](SHADERS.md), Actions: every action
+is one of these events), or use the hooks on spells and enemies. Handlers a script
+registers are dropped and registered again when F5 reruns it.
 
 ```lua
 -- a running damage counter
@@ -1260,7 +1262,7 @@ steering with none just holds its course); gravity wells themselves aren't pulle
 frozen in a dormant chunk is.
 
 **Swallowing.** Whatever comes closer than a horizon's radius is swallowed: the `swallow` action
-runs on it (with the hole's own `swallow` effects first, and `details.source` the hole), then a
+runs on it (with the hole's own `swallow` effects first; listeners hear `on_swallowed` with `hole`), then a
 ship or an enemy takes `Gravity` damage of more than its health, even right after a hit, and dies as
 usual (score, loot, game over); anything else (a shot, a rock, scrap, an item) is removed. A
 resistance of 0 to `Gravity` makes an enemy safe.
@@ -1272,9 +1274,10 @@ horizon radii. `assets/structures/black_hole.json` puts one in a sector now and 
 circling it. A hole that grows with every meal:
 
 ```lua
-effects.on("swallow", function(entity, x, y, action, details)
+game.event_handler:on_swallowed(function(event)
     local ecs = game.world.ecs
-    local hole = details.source
+    local hole = event.hole
+    if not hole or not ecs:is_entity_alive(hole) then return end
     local kind = bodies.kinds[ecs:get_body(hole).kind]
     if kind and kind.resize then
         kind.resize(ecs, hole, math.min(ecs:get_gravity_well(hole).radius * 1.03, 160))

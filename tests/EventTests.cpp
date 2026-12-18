@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "engine/Scripting/sol_optional_compat.h"
 
@@ -16,6 +18,7 @@
 #include "game/Combat/CombatEvents.h"
 #include "game/Enemies/EnemyEvents.h"
 #include "game/Run/RunEvents.h"
+#include "game/Ship/ShipEvents.h"
 
 using namespace ms;
 
@@ -85,8 +88,11 @@ namespace {
 TEST(marked_events_describe_their_fields_and_unmarked_ones_dont) {
     const auto& ping = engine::eventType<TestPingEvent>();
     CHECK(ping.luaName == "test_ping");
-    CHECK(ping.fields.size() == 2); // the hidden one left out
+    CHECK(ping.fields.size() == 3); // the hidden one too, for C++: Lua leaves it out
     CHECK(ping.fields[0].luaName == "count" && ping.fields[1].luaName == "who" && ping.fields[1].maybe);
+    CHECK(ping.fields[2].name == "secret" && ping.fields[2].hidden);
+    CHECK(ping.effects.empty());
+    CHECK(engine::eventType<combat::EntityDamaged>().effects == "hit");
     CHECK(engine::eventType<TestQuietEvent>().luaName.empty());
     CHECK(engine::eventType<combat::EntityDied>().luaName == "entity_died");
     CHECK(engine::eventType<engine::Event::RemoveEntity>().luaName == "remove_entity");
@@ -126,4 +132,35 @@ TEST(lua_listens_to_marked_and_window_events) {
     )"));
     bus.publish(run::WaveStarted{.wave = 2});
     CHECK(run("assert(count == 0)"));
+}
+
+TEST(a_bus_tells_listeners_to_every_event_with_its_type) {
+    engine::EventBus bus;
+    std::vector<std::string> heard;
+    const auto connection = bus.subscribeAll([&](const engine::EventType& type, const void* data) {
+        heard.push_back(std::string(type.name));
+        if (type.id == engine::eventType<combat::EntityDamaged>().id) {
+            CHECK(static_cast<const combat::EntityDamaged*>(data)->amount == 3.f);
+        }
+    });
+    bus.publish(combat::EntityDamaged{.entity = 1, .amount = 3.f});
+    bus.publish(engine::Event(run::WaveStarted{.wave = 2})); // queued ones too
+    CHECK((heard == std::vector<std::string>{"EntityDamaged", "WaveStarted"}));
+}
+
+TEST(names_are_interned_and_reach_lua_as_strings) {
+    const engine::core::Name dash("dash");
+    CHECK(dash == engine::core::Name("dash") && dash.view() == "dash" && !dash.empty());
+    CHECK(engine::core::Name().empty() && engine::core::Name("").empty());
+    CHECK(!(dash == engine::core::Name("dart")));
+
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+    engine::scripting::lua_sfml_bind(lua);
+    engine::scripting::lua_event_bind(lua);
+    engine::EventBus bus;
+    lua["bus"] = &bus;
+    CHECK(lua.safe_script("bus:on_ability_used(function(e) heard = e end)", sol::script_pass_on_error).valid());
+    bus.publish(ship::AbilityUsed{.entity = 4, .ability = engine::core::Name("dash")});
+    CHECK(lua.safe_script("assert(heard.entity == 4 and heard.ability == 'dash')", sol::script_pass_on_error).valid());
 }

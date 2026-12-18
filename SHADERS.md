@@ -322,67 +322,55 @@ the square.
 
 ## Actions
 
-The game triggers these actions. The subject is the entity the action happens to:
+An action is an effect list played the moment something happens. Each one belongs to an
+event (C++ marks it `MS_EVENT_WITH(.effects = "<action>")`), so Lua hears the same thing as
+`game.event_handler:on_<event>(fn)` after the step, with the event's fields. The subject
+is the entity the action happens to:
 
-| action       | subject / when                                                  |
-|--------------|-----------------------------------------------------------------|
-| `spawn`      | an enemy or the ship was just made (good for a `material`)       |
-| `hit`        | took damage: a shot, ramming, or Lua's `ecs:damage`             |
-| `crit`       | took a critical hit (after `hit`)                               |
-| `impact`     | the projectile that landed                                      |
-| `explode`    | a projectile with a `radius` that went off                      |
-| `death`      | died (still there while its effects run)                        |
-| `fire`       | its turret fired (at the muzzle)                                |
-| `launch`     | a projectile that was just fired (the projectile's `spawn`)     |
-| `pickup`     | the ship picked up a spell                                      |
-| `pickup_scrap` | the ship picked up scrap                                      |
-| `wave_start` | a new wave began (no subject)                                   |
-| `shop_open`  | a cleared wave opened the shop (no subject)                     |
-| `shop_buy`   | something was bought in the shop (no subject)                   |
-| `shop_repair`| the hull was repaired in the shop (the ship)                    |
-| `expire`     | a projectile whose life or trigger timer ran out                |
-| `release`    | a trigger projectile releasing its payload                      |
-| `recharge`   | a turret's deck recharged (the ship's turret, or the enemy)     |
-| `low_health` | a hit took it to 30% of its health or less (once per crossing)  |
-| `invulnerable_end` | it can be hurt again (the ship after its post-hit blink)  |
-| `pickup_expiring` | a pickup with 3 s left (`blink_time`); it blinks by default |
-| `return`     | an enemy left far behind was brought back to the view's edge    |
-| `despawn`    | an enemy with `"when_far": "remove"` is being removed           |
-| `swallow`    | it crossed a black hole's horizon, just before it dies or is removed; the hole's own `swallow` effects come first |
+| action       | event (Lua `on_...`)     | subject / when                                         |
+|--------------|--------------------------|--------------------------------------------------------|
+| `spawn`      | `enemy_spawned`, `player_spawned`, `body_spawned` | it was just made (good for a `material`) |
+| `hit`        | `entity_damaged`         | took damage: a shot, ramming, or Lua's `ecs:damage`    |
+| `crit`       | `critical_hit`           | took a critical hit (after `hit`)                      |
+| `low_health` | `low_health`             | a hit took it to 30% of its health or less (once per crossing) |
+| `death`      | `entity_died`            | died (still there while its effects run)               |
+| `invulnerable_end` | `invulnerability_ended` | it can be hurt again (the ship after its post-hit blink) |
+| `impact`     | `projectile_impact`      | the projectile that landed                             |
+| `explode`    | `projectile_exploded`    | a projectile with a `radius` that went off             |
+| `launch`     | `projectile_launched`    | a projectile that was just fired                       |
+| `expire`     | `projectile_expired`     | a projectile whose life or trigger timer ran out       |
+| `release`    | `payload_released`       | a trigger projectile releasing its payload             |
+| `fire`       | `turret_fired`           | whoever's turret fired (at the muzzle); the turret's own `fire` effects come first |
+| `recharge`   | `deck_recharged`         | a turret's deck recharged (the ship's turret, or the enemy); the turret's own first |
+| `ability`    | `ability_used`           | the ship used a pilot's ability                        |
+| `pickup`     | `item_picked_up`         | the ship picked up a spell or turret                   |
+| `pickup_scrap` | `scrap_picked_up`      | the ship picked up scrap                               |
+| `pickup_expiring` | `pickup_expiring`   | a pickup with 3 s left (`blink_time`); it blinks by default |
+| `throw_item` | `item_thrown`            | the item thrown out of the inventory (just spawned)    |
+| `return`     | `enemy_returned`         | an enemy left far behind was brought back to the view's edge |
+| `despawn`    | `enemy_despawned`        | an enemy with `"when_far": "remove"` is being removed  |
+| `swallow`    | `swallowed`              | it crossed a black hole's horizon, just before it dies or is removed; the hole's own `swallow` effects come first |
+| `wave_start` | `wave_started`           | a new wave began (no subject)                          |
+| `shop_open`  | `shop_opened`            | a cleared wave opened the shop (no subject)            |
+| `shop_buy`   | `item_bought`            | something was bought in the shop (no subject)          |
+| `shop_repair`| `hull_repaired`          | the hull was repaired in the shop (the ship)           |
+| `unlock`     | `unlocked`               | the save file unlocked a pilot, turret or spell (no subject) |
 
 Every sound the game makes, except a turret's `fire_sound`, is a `sound` effect on one of
 these actions in `actions.json`, so a mod can change, add or silence it there.
 
-Lua can trigger any name with `effects.trigger` (so mods can make their own) and listen
-to any with `effects.on`.
+Lua plays any list with `effects.trigger(action, entity, x, y)`, so mods can make their own
+(`dash`, `report_tick`...); listeners hear that as `on_script_action`, with `action`, `entity`
+and `position`. The `events` table lists every event with its fields.
 
 ### Where the effects come from
 
-1. If the subject's definition (enemy, ship or spell JSON) has `"effects"` with that
-   action, its list is used. `[]` means nothing happens for that entity.
-2. Otherwise `assets/effects/actions.json`. For the player's ship, `player_<action>` is
+1. If the event carries a table of its own (a turret's `fire` and `recharge`, a black
+   hole's `swallow`), that list is used first.
+2. Then, if the subject's definition (enemy, ship or spell JSON) has `"effects"` with that
+   action, its list. `[]` means nothing happens for that entity.
+3. Otherwise `assets/effects/actions.json`. For the player's ship, `player_<action>` is
    looked up first (`player_hit`, `player_death`, ...).
-3. Then every Lua listener from `effects.on(action, fn)`.
-
-### Action details
-
-Lua listeners (`effects.on`) and `lua` effects get a fifth argument, `details`: a table of
-what else is known about the action. Only the fields that apply are there:
-
-| field         | actions         | what                                                     |
-|---------------|-----------------|----------------------------------------------------------|
-| `amount`      | `hit`, `crit`   | the damage that landed                                   |
-| `critical`    | `hit`, `crit`   | whether it was a critical hit                            |
-| `damage_type` | `hit`, `crit`   | a `DamageType` (contact damage is `Melee`)      |
-| `source`      | `hit`, `crit`, `impact`, `explode` | who is credited (a shot's shooter)     |
-| `source`      | `death`         | the killer, when known                                   |
-| `source`      | `swallow`       | the black hole                                           |
-| `projectile`  | `hit`, `crit`   | the shot that did it, when a shot did                    |
-| `target`      | `impact`        | what the projectile hit                                  |
-| `radius`      | `explode`       | the blast's reach in px                                  |
-| `scale`       | `explode`       | how much its sprite effects are scaled                   |
-
-Actions with nothing extra (and every `effects.trigger` from Lua) get an empty table.
 
 ### Effect kinds
 
@@ -423,8 +411,9 @@ Each effect is an object with exactly one of these keys:
   opacity and this much of it (0-1). Without a `duration` it blinks for as long as the
   subject can't be hurt, which is how the ship shows its `invulnerability_time` in
   `player_hit`, or for a pickup until it vanishes (`pickup_expiring`).
-- `lua` calls a Lua function `(entity, x, y, action, details)` (see "Action details"
-  below). It is looked up in the effect's
+- `lua` calls a Lua function `(entity, x, y, action, event)` at once, where `event` is the
+  event's fields as a table (what its `on_<event>` listeners get later). It is looked up in
+  the effect's
   `"script"`, else in the `"script"` of the enemy, ship or spell the effects belong to, else
   in the shared globals (where `actions.json` entries without a script look, for example a
   function `main.lua` defines). A named script must define the function, or the file is
@@ -491,18 +480,18 @@ effects.screen("shockwave", { follow = boss, duration = 2 })  -- centred on `bos
 effects.sprite("Explosion", x, y, { scale = 2, glow = 1 })   -- a one-shot animation
 effects.sound("explosion", 0.6)                                -- a sound from assets/sounds
 
--- reacting to actions (runs after the JSON effects)
-local hook = effects.on("death", function(entity, x, y, action)
-    effects.flash(x, y, { color = Color(255, 60, 200), radius = 400, intensity = 3 })
+-- reacting to what happens: listeners run after the step, with the event's fields
+local hook = game.event_handler:on_entity_died(function(event)
+    effects.flash(event.position.x, event.position.y, { color = Color(255, 60, 200), radius = 400, intensity = 3 })
 end)
 
--- details say more about what happened: a bigger flash for a bigger hit
-effects.on("hit", function(entity, x, y, action, details)
-    if details.critical then
-        effects.flash(x, y, { radius = 60 + details.amount * 4, intensity = 2 })
+-- a bigger flash for a bigger hit
+game.event_handler:on_entity_damaged(function(event)
+    if event.critical then
+        effects.flash(event.position.x, event.position.y, { radius = 60 + event.amount * 4, intensity = 2 })
     end
 end)
-effects.off(hook)
+hook:disconnect()
 
 -- driving a shader from game state: a red edge that grows as the ship's hull drops
 local warning = effects.screen("damage_pulse", { duration = 0, uniforms = { strength = 0 } })
@@ -530,7 +519,7 @@ game.render.background_color = Color(10, 0, 20)
 effects.reload()   -- shaders, actions.json and look.json again, without rerunning scripts
 ```
 
-Listeners from `effects.on` and `effects.every_frame` are dropped when F5 reruns the
-scripts, so they don't pile up. A uniform value in Lua can be a number, `{x, y}`,
+Listeners (`game.event_handler:on_...`) and `effects.every_frame` hooks are dropped when F5
+reruns the scripts, so they don't pile up. A uniform value in Lua can be a number, `{x, y}`,
 `{x, y, z}`, `{x, y, z, w}`, a `Vector2f`, a `Color` (sent as 0..1 rgba) or a texture
 name. A `duration = 0` screen effect runs until `effects.stop_screen`.

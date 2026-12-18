@@ -112,7 +112,9 @@ namespace ms::engine::scripting {
         for (const auto& info : ecs::ComponentRegistry::instance().components()) {
             const std::string prefix = "component " + info->luaName + " (" + info->luaType + ")";
             lines.push_back(prefix);
-            for (const auto& field : info->fields) lines.push_back(prefix + " ." + field.luaName);
+            for (const auto& field : info->fields) {
+                if (!field.hidden) lines.push_back(prefix + " ." + field.luaName);
+            }
             for (const auto& method : info->methods) lines.push_back(prefix + " :" + method.luaName);
         }
 

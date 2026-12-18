@@ -11,6 +11,7 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/View.hpp>
 #include "engine/ECS/ECS.h"
+#include "engine/Events/EventBus.h"
 #include "engine/Events/EventDispatcher.h"
 #include "engine/Spatial/ChunkMap.h"
 #include "engine/Spatial/SectorMap.h"
@@ -47,6 +48,8 @@ namespace ms::engine {
         // the structures placed above the chunks (asteroid fields...); same grid
         spatial::SectorMap sectors{spatialIndex.grid(), config.sectorSide, config.structureReach};
         EventDispatcher eventDispatcher;
+        // what reacts the moment an event is raised (raise): a game's effects. Kept by clear().
+        EventBus reactions;
         // what the player sees; the active chunks of the spatial index are the ones around it
         sf::View camera;
         core::DebugStats debugStats;
@@ -72,6 +75,19 @@ namespace ms::engine {
         spatial::SectorMap& getSectors() { return sectors; }
         [[nodiscard]] const spatial::SectorMap& getSectors() const { return sectors; }
         EventDispatcher& getEventDispatcher();
+        // what raise() tells at once; a game subscribes its effects here (subscribeAll)
+        EventBus& getReactions() { return reactions; }
+
+        // Raises an event: what reacts at once (getReactions(): a game's effects) runs now,
+        // while everything the event names is still there, then the event is queued for
+        // the bus, which hands it out after the step (Lua's listeners, the scene). A
+        // reaction may add entities, so raise an event that has effects outside a view.
+        template<GameEvent E>
+        void raise(const E& event) {
+            reactions.publish(event);
+            eventDispatcher.push(Event(event));
+        }
+
         sf::View& getCamera();
         [[nodiscard]] const sf::View& getCamera() const;
         [[nodiscard]] sf::RenderWindow& getMainWindow() const;

@@ -1,5 +1,6 @@
 #include "game/Content/EntityFactory.h"
 #include "game/Enemies/EnemyEvents.h"
+#include "game/Ship/ShipEvents.h"
 
 #include <algorithm>
 #include <cmath>
@@ -103,7 +104,7 @@ namespace ms::content {
             drawable->glow = ship.glow;
             if (ship.color && drawable->sprite) drawable->sprite->sprite.setColor(*ship.color);
         }
-        drawing::triggerAction(*world, "spawn", player, position);
+        world->raise(ship::PlayerSpawned{.entity = player, .position = position});
         return player;
     }
 
@@ -178,10 +179,7 @@ namespace ms::content {
         if (const auto* made = ecs.tryGetComponent<enemies::Enemy>(enemy)) {
             enemies::runEnemyHook(*made, &enemies::EnemyHooks::onSpawn, {.world = *world, .entity = enemy});
         }
-        if (ecs.isEntityAlive(enemy)) {
-            drawing::triggerAction(*world, "spawn", enemy, position);
-            world->getEventDispatcher().push(enemies::EnemySpawned{.entity = enemy});
-        }
+        if (ecs.isEntityAlive(enemy)) world->raise(enemies::EnemySpawned{.entity = enemy, .position = position});
         return enemy;
     }
 

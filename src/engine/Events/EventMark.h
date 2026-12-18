@@ -11,7 +11,10 @@
 //       MS_LUA_MAYBE engine::ecs::Entity killer; // nil in Lua when nobody is credited
 //   };
 //   struct MS_EVENT_WITH(.lua_name = "wave_begun") WaveStarted { int wave; };
+//   struct MS_EVENT_WITH(.effects = "hit") EntityDamaged { ... };   // World::raise plays "hit"
 //
+// `.effects` names what a game plays the moment the event is raised (World::raise; in
+// MeteorShip an effect list of actions.json, game/Drawing/Actions.h).
 // An unmarked event stays C++'s own. Fields follow the field marks of
 // engine/Scripting/LuaMarks.h (MS_LUA_HIDDEN, MS_LUA_NAME, MS_LUA_MAYBE). Like the component
 // marks, these are C++26 annotations that only GCC reads; for clang (clangd) they are empty.
@@ -22,6 +25,7 @@
 namespace ms::engine {
     struct EventMark {
         core::MarkName lua_name{}; // on_<lua_name>; empty: its name in snake_case
+        core::MarkName effects{};  // what the game plays when it is raised; empty: nothing
     };
 }
 

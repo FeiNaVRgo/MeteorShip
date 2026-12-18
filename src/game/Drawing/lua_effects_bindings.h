@@ -2,10 +2,11 @@
 #define METEORSHIP_LUA_EFFECTS_BINDINGS_H
 
 // Lua's `effects` table: shaders on entities and on the screen, flashes of light, and
-// triggering actions (see SHADERS.md). Every call works on the current world and
-// throws when there is none (in the menus).
+// playing effect lists (see SHADERS.md). Every call works on the current world and
+// throws when there is none (in the menus). To hear what happens (a hit, a death, a
+// script's effects.trigger), listen to its event: game.event_handler:on_<name>.
 //
-//   effects.trigger(action, entity_or_nil [, x, y])
+//   effects.trigger(list, entity_or_nil [, x, y])   plays that effect list (a ScriptAction event)
 //   effects.shader(entity, name [, { duration = 0.3, uniforms = { ... } }])  -> bool
 //   effects.material(entity, name [, { uniforms = { ... } }])               -> bool
 //   effects.material_uniform(entity, uniform, value)                        -> bool
@@ -17,8 +18,6 @@
 //   effects.sprite(name, x, y [, { scale = 1, glow = 1 }])  a one-shot animation ("Explosion")
 //   effects.sound(name [, volume])                             a sound from assets/sounds
 //   effects.screen_uniform(id, uniform, value)                              -> bool
-//   effects.on(action, function(entity, x, y, action, details) ... end)    -> id
-//     (details: drawing::ActionDetails as a table, see SHADERS.md)
 //   effects.every_frame(function(dt) ... end)                               -> id
 //   effects.off(id)
 //   effects.reload()   shaders, actions.json and look.json again (like F5, without scripts)

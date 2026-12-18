@@ -12,7 +12,7 @@
 #include "ui/Console.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Controls.h"
-#include "game/Drawing/Actions.h"
+#include "game/Ship/ShipEvents.h"
 #include "game/Combat/Queries.h"
 
 namespace ms::ship {
@@ -77,7 +77,7 @@ namespace ms::ship {
                     used.remaining = std::max(0.f, context.cooldown);
                     used.active = std::max(0.f, context.duration);
                 }
-                drawing::triggerAction(world, "ability", ship);
+                world.raise(AbilityUsed{.entity = ship, .ability = engine::core::Name(context.name)});
             }
         }
 

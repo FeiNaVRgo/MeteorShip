@@ -17,6 +17,7 @@
 #include "engine/Core/Random.h"
 #include "game/Drawing/ActionEffects.h"
 #include "game/Content/ActionTable.h"
+#include "game/World/WorldEvents.h"
 #include "game/Drawing/Actions.h"
 
 namespace ms::world {
@@ -99,7 +100,7 @@ namespace ms::world {
             return engine::ecs::NullEntity;
         }
         if (!ecs.isEntityAlive(entity)) return engine::ecs::NullEntity;
-        drawing::triggerAction(world, "spawn", entity, position);
+        world.raise(BodySpawned{.entity = entity, .position = position});
         return entity;
     }
 

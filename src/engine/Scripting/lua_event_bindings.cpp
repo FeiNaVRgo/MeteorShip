@@ -34,6 +34,7 @@ namespace ms::engine::scripting {
         LuaEvent describe(const EventType& type, std::string luaName, const std::vector<core::FieldInfo>& fields) {
             LuaEvent event{.type = &type, .luaName = std::move(luaName), .fields = {}};
             for (const auto& field : fields) {
+                if (field.hidden) continue;
                 if (const auto access = lua_field_access(field)) {
                     event.fields.emplace_back(field.luaName, *access);
                 } else {
@@ -87,6 +88,17 @@ namespace ms::engine::scripting {
             });
             trackConnection(connection);
             return connection;
+        }
+    }
+
+    void push_event_table(lua_State* L, const EventType& type, const void* data) {
+        lua_createtable(L, 0, static_cast<int>(type.fields.size()));
+        for (const auto& field : type.fields) {
+            if (field.hidden) continue;
+            const auto access = lua_field_access(field);
+            if (!access) continue;
+            push_field(L, *access, data);
+            lua_setfield(L, -2, field.luaName.c_str());
         }
     }
 

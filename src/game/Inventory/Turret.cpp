@@ -8,6 +8,7 @@
 #include <cmath>
 #include <utility>
 
+#include "game/Inventory/InventoryEvents.h"
 #include "game/Drawing/Actions.h"
 #include "game/Drawing/Effects.h"
 #include "game/Combat/ProjectileSpawner.h"
@@ -100,7 +101,7 @@ namespace ms::inventory {
         }
         if (fired && !fireSound.empty()) ms::drawing::playSound(world, fireSound, fireVolume);
         // at the muzzle; the turret's own "fire" effects first (a muzzle flash), then the ship's
-        if (fired) ms::drawing::triggerAction(world, "fire", owner, origin, {.effects = effects});
+        if (fired) world.raise(TurretFired{.entity = owner, .position = origin, .effects = effects.get()});
     }
 
     bool Turret::setSpell(const std::size_t slot, Spell spell) {

@@ -1,6 +1,10 @@
 #include "game/Drawing/Actions.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstring>
+#include <typeinfo>
+#include <unordered_map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +24,9 @@
 #include "game/Drawing/Effects.h"
 #include "game/Combat/Queries.h"
 #include "engine/Core/Log.h"
+#include "engine/Core/Name.h"
+#include "engine/Events/Event.h"
+#include "engine/Scripting/lua_event_bindings.h"
 
 namespace ms::drawing {
     namespace {
@@ -43,19 +50,15 @@ namespace ms::drawing {
             }, uniform.value);
         }
 
-        // the list for `action`: the subject's own table first, then the defaults
-        // ("player_<action>" before "<action>" for the player's ship)
+        // the list `action`: a table the event carries first (a turret's own "effects"),
+        // then the subject's own, then the defaults ("player_<action>" before "<action>"
+        // for the player's ship)
         const std::vector<content::EffectSpec>* findEffects(
             engine::World& world, const std::string_view action, const engine::ecs::Entity subject,
-            const std::shared_ptr<const content::ActionTable>& first,
-            std::shared_ptr<const content::ActionTable>& keepAlive) {
+            const content::ActionTable* first, std::shared_ptr<const content::ActionTable>& keepAlive) {
             auto& ecs = world.getECS();
-            // a table handed in with the action (a turret's own "effects") comes first
             if (first) {
-                if (const auto found = first->find(action); found != first->end()) {
-                    keepAlive = first;
-                    return &found->second;
-                }
+                if (const auto found = first->find(action); found != first->end()) return &found->second;
             }
             if (const auto* own = ecs.tryGetComponent<ActionEffects>(subject); own && own->table) {
                 if (const auto found = own->table->find(action); found != own->table->end()) {
@@ -74,26 +77,9 @@ namespace ms::drawing {
             return found == keepAlive->end() ? nullptr : &found->second;
         }
 
-        // the details as Lua sees them: only the fields that are set
-        sol::table detailsTable(sol::state& lua, const ActionDetails& details) {
-            sol::table table = lua.create_table();
-            if (details.scale != 1.f) table["scale"] = details.scale;
-            if (details.amount) {
-                table["amount"] = *details.amount;
-                table["critical"] = details.critical;
-            }
-            if (details.damageType) table["damage_type"] = *details.damageType;
-            if (details.source != engine::ecs::NullEntity) table["source"] = details.source;
-            if (details.projectile != engine::ecs::NullEntity) table["projectile"] = details.projectile;
-            if (details.target != engine::ecs::NullEntity) table["target"] = details.target;
-            if (details.radius) table["radius"] = *details.radius;
-            return table;
-        }
-
         void runEffect(engine::World& world, const content::EffectSpec& spec, const engine::ecs::Entity subject,
-                       const std::optional<sf::Vector2f> position, const std::string_view action,
-                       const ActionDetails& details, const sol::table& luaDetails) {
-            const float scale = details.scale;
+                       const std::optional<sf::Vector2f> position, const std::string_view action, const float scale,
+                       const sol::table& luaEvent) {
             using Kind = content::EffectSpec::Kind;
             switch (spec.kind) {
                 case Kind::Shader:
@@ -155,40 +141,84 @@ namespace ms::drawing {
                     const sf::Vector2f at = position.value_or(sf::Vector2f{});
                     // a failing function is switched off until F5, like spell hooks
                     (void)function->call("action effect lua '" + spec.name + "'", subject, at.x, at.y,
-                                         std::string(action), luaDetails);
+                                         std::string(action), luaEvent);
                     break;
                 }
             }
         }
     }
 
-    void triggerAction(engine::World& world, const std::string_view action, const engine::ecs::Entity subject,
-                       std::optional<sf::Vector2f> position, const ActionDetails& details) {
-        std::shared_ptr<const content::ActionTable> keepAlive; // the list stays valid while effects run
-        const auto* effects = findEffects(world, action, subject, details.effects, keepAlive);
-        // Lua listeners from effects.on(action, fn), copied first: they may add or remove some
-        std::vector<sol::protected_function> listeners;
-        auto& lua = world.service<engine::scripting::ScriptManager>().state();
-        if (const sol::optional<sol::table> registered = lua["effects"]["_listeners"][std::string(action)]) {
-            for (const auto& entry : *registered) {
-                if (entry.second.get_type() == sol::type::function) listeners.push_back(entry.second.as<sol::protected_function>());
+    namespace {
+        // Where an event type keeps what its effects need, found once per type from its
+        // fields' names (see Actions.h). Offsets into the event's bytes.
+        struct EffectFields {
+            std::optional<std::size_t> subject;  // entity: engine::ecs::Entity
+            std::optional<std::size_t> position; // position: sf::Vector2f
+            std::optional<std::size_t> scale;    // scale: float
+            std::optional<std::size_t> table;    // effects: const content::ActionTable*
+            std::optional<std::size_t> action;   // action: engine::core::Name
+            std::optional<std::size_t> placed;   // placed: bool
+        };
+
+        const EffectFields& effectFieldsOf(const engine::EventType& type) {
+            static std::unordered_map<const engine::EventType*, EffectFields> known;
+            if (const auto found = known.find(&type); found != known.end()) return found->second;
+            EffectFields fields;
+            for (const auto& field : type.fields) {
+                const auto is = [&field](const std::string_view name, const std::type_info& kind) {
+                    return field.name == name && *field.type == kind;
+                };
+                if (is("entity", typeid(engine::ecs::Entity))) fields.subject = field.offset;
+                else if (is("position", typeid(sf::Vector2f))) fields.position = field.offset;
+                else if (is("scale", typeid(float))) fields.scale = field.offset;
+                else if (is("effects", typeid(const content::ActionTable*))) fields.table = field.offset;
+                else if (is("action", typeid(engine::core::Name))) fields.action = field.offset;
+                else if (is("placed", typeid(bool))) fields.placed = field.offset;
             }
+            return known.emplace(&type, fields).first->second;
         }
-        if ((!effects || effects->empty()) && listeners.empty()) return;
-        if (!position) position = combat::positionOf(world.getECS(), subject);
-        // made only when some Lua will see it
-        const bool luaEffects = effects && std::ranges::any_of(*effects, [](const content::EffectSpec& spec) {
-            return spec.kind == content::EffectSpec::Kind::Lua;
-        });
-        const sol::table luaDetails = luaEffects || !listeners.empty() ? detailsTable(lua, details) : sol::table{};
-        if (effects) {
-            for (const auto& spec : *effects) runEffect(world, spec, subject, position, action, details, luaDetails);
+
+        template<typename T>
+        T fieldAt(const void* event, const std::size_t offset) {
+            T value;
+            std::memcpy(&value, static_cast<const unsigned char*>(event) + offset, sizeof(T));
+            return value;
         }
-        const sf::Vector2f at = position.value_or(sf::Vector2f{});
-        for (const auto& listener : listeners) {
-            engine::scripting::callChecked(listener, "effects.on('" + std::string(action) + "')", subject, at.x, at.y,
-                                   std::string(action), luaDetails);
+
+        // plays the event's effect list, if it has one (see Actions.h)
+        void playEffects(engine::World& world, const engine::EventType& type, const void* event) {
+            const auto& fields = effectFieldsOf(type);
+            const std::string_view action = fields.action ? fieldAt<engine::core::Name>(event, *fields.action).view()
+                                                          : std::string_view(type.effects);
+            if (action.empty()) return;
+            const auto subject = fields.subject ? fieldAt<engine::ecs::Entity>(event, *fields.subject) : engine::ecs::NullEntity;
+            std::shared_ptr<const content::ActionTable> keepAlive; // the list stays valid while effects run
+            const auto* first = fields.table ? fieldAt<const content::ActionTable*>(event, *fields.table) : nullptr;
+            const auto* effects = findEffects(world, action, subject, first, keepAlive);
+            if (!effects || effects->empty()) return;
+
+            std::optional<sf::Vector2f> position;
+            if (fields.position && (!fields.placed || fieldAt<bool>(event, *fields.placed))) {
+                position = fieldAt<sf::Vector2f>(event, *fields.position);
+            } else {
+                position = combat::positionOf(world.getECS(), subject);
+            }
+            const float scale = fields.scale ? fieldAt<float>(event, *fields.scale) : 1.f;
+            // the event as a table, made only when a "lua" effect will see it
+            sol::table luaEvent;
+            if (std::ranges::any_of(*effects, [](const content::EffectSpec& spec) { return spec.kind == content::EffectSpec::Kind::Lua; })) {
+                lua_State* L = world.service<engine::scripting::ScriptManager>().state().lua_state();
+                engine::scripting::push_event_table(L, type, event);
+                luaEvent = sol::stack::pop<sol::table>(L);
+            }
+            for (const auto& spec : *effects) runEffect(world, spec, subject, position, action, scale, luaEvent);
         }
+    }
+
+    void playEffectsOnEvents(engine::World& world) {
+        // the connection lasts as long as the world's reactions bus
+        (void)world.getReactions().subscribeAll(
+            [&world](const engine::EventType& type, const void* event) { playEffects(world, type, event); });
     }
 
     void runFrameHooks(Game& game, const float deltaTime) {

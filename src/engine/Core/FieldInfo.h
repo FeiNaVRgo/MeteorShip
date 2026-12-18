@@ -4,8 +4,9 @@
 // A struct's public fields as code without the C++ type can use them: where each one is,
 // what type it has, what Lua calls it. Made by reflection (describeFields<T>), for a
 // marked component (engine/ECS/ComponentInfo.h) and a marked event (engine/Events/Event.h);
-// the field marks (engine/Scripting/LuaMarks.h) say which fields count and how Lua names
-// them.
+// the field marks (engine/Scripting/LuaMarks.h) say how Lua names them. MS_LUA_HIDDEN
+// fields are described too (C++ code reads them: an event's effects table), marked
+// `hidden`; Lua leaves them out.
 
 #if defined(__cpp_impl_reflection)
 #include <meta>
@@ -31,6 +32,7 @@ namespace ms::engine::core {
         std::size_t enumSize = 0;        // an enum: the size of its underlying integer (0: not an enum)
         bool enumSigned = false;
         bool maybe = false;              // MS_LUA_MAYBE: an Entity that is nil in Lua when it is NullEntity
+        bool hidden = false;             // MS_LUA_HIDDEN: Lua doesn't see it
     };
 
 #if defined(__cpp_impl_reflection)
@@ -49,14 +51,19 @@ namespace ms::engine::core {
         else return how == scripting::LuaFields::AsWritten ? std::string(name) : toSnakeCase(name);
     }
 
-    // every visible field of T (no base classes), in declaration order
+    // a public field with a name that isn't a bit field: one describeFields describes
+    consteval bool isDescribedField(const std::meta::info field) {
+        return std::meta::has_identifier(field) && std::meta::is_public(field) && !std::meta::is_bit_field(field);
+    }
+
+    // every public field of T (no base classes), in declaration order, the hidden ones too
     template<typename T>
     std::vector<FieldInfo> describeFields(const scripting::LuaFields how) {
         std::vector<FieldInfo> described;
         static constexpr auto fields = std::define_static_array(
             std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
         template for (constexpr auto field : fields) {
-            if constexpr (isVisibleField(field)) {
+            if constexpr (isDescribedField(field)) {
                 using Field = typename [:std::meta::type_of(field):];
                 FieldInfo info{
                     .name = std::meta::identifier_of(field),
@@ -65,6 +72,7 @@ namespace ms::engine::core {
                     .type = &typeid(Field),
                     .typeName = std::meta::display_string_of(std::meta::type_of(field)),
                     .maybe = scripting::hasMark<scripting::LuaMaybe>(field),
+                    .hidden = scripting::hasMark<scripting::LuaHidden>(field),
                 };
                 if constexpr (std::is_enum_v<Field>) {
                     info.enumSize = sizeof(Field);

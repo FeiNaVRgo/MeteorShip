@@ -13,7 +13,7 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
-#include "game/Drawing/Actions.h"
+#include "game/Inventory/InventoryEvents.h"
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
 
@@ -59,8 +59,7 @@ namespace ms::enemies {
             for (const auto& [entity, turret] : recharged) {
                 const auto* weapons = ecs.tryGetComponent<EnemyWeapons>(entity);
                 if (!weapons || turret >= weapons->turrets.size()) continue;
-                drawing::triggerAction(world, "recharge", entity, std::nullopt,
-                              {.effects = weapons->turrets[turret].getEffects()});
+                world.raise(inventory::DeckRecharged{.entity = entity, .effects = weapons->turrets[turret].getEffects().get()});
             }
             for (const auto entity : shooters) fireRequested(entity);
         }

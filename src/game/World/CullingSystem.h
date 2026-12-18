@@ -12,7 +12,7 @@
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/System.h"
 #include "engine/ECS/World.h"
-#include "game/Drawing/Actions.h"
+#include "game/World/WorldEvents.h"
 #include "engine/Core/Math.h"
 
 namespace ms::world {
@@ -57,8 +57,8 @@ namespace ms::world {
                     returned.push_back(entity);
                 });
             // after the view, because effects add entities; "despawn" runs while it is still there
-            for (const auto entity : returned) drawing::triggerAction(world, "return", entity);
-            for (const auto entity : despawned) drawing::triggerAction(world, "despawn", entity);
+            for (const auto entity : returned) world.raise(EnemyReturned{.entity = entity});
+            for (const auto entity : despawned) world.raise(EnemyDespawned{.entity = entity});
         }
 
         void reset() override {
