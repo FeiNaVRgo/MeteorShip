@@ -10,6 +10,7 @@
 //   struct MS_COMPONENT GravityLens { float radius = 2.f; ... };   // ecs:get_gravity_lens, lens.radius
 //   struct MS_COMPONENT_WITH(.lua_type = "SceneComponent") Scene {};
 //   struct MS_COMPONENT_WITH(.fields = LuaFields::None, .lua = &lua_body_helpers) Body { ... };
+//   struct MS_COMPONENT_WITH(.save = true) Health { ... };        // kept when its entity is saved
 //
 // MS_LUA_HIDDEN keeps one field away from Lua (a std::function, a handle, a list a
 // helper hands out by index), MS_LUA_NAME gives one another Lua name (the field marks are
@@ -22,7 +23,8 @@
 // IDE) they are empty, so a marked header still reads as plain C++ there.
 
 #include "engine/Core/MarkName.h"
-// the field marks (MS_LUA_HIDDEN, MS_LUA_NAME...) components use too
+// the field marks (MS_LUA_HIDDEN, MS_LUA_NAME..., MS_NOT_SAVED) components use too
+#include "engine/Saves/SaveMarks.h"
 #include "engine/Scripting/LuaMarks.h"
 
 namespace ms::engine::scripting {
@@ -45,6 +47,9 @@ namespace ms::engine::ecs {
         LuaFields fields = LuaFields::SnakeCase;
         bool methods = false;                    // its public methods too, in snake_case
         LuaHelper lua = nullptr;                 // adds the rest; see the top of this file
+        // a save keeps it: every public field but MS_NOT_SAVED ones (engine/Saves/SavedFields.h),
+        // written and read for an entity by engine/Saves/SavedEntity.h
+        bool save = false;
     };
 }
 

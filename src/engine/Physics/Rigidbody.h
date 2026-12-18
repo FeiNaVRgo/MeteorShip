@@ -8,7 +8,7 @@
 #include "engine/ECS/ComponentMark.h"
 
 namespace ms::engine::physics {
-    struct MS_COMPONENT_WITH(.fields = LuaFields::AsWritten, .methods = true) Rigidbody {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::AsWritten, .methods = true, .save = true) Rigidbody {
         sf::Vector2f velocity;      // px per second
         sf::Vector2f acceleration;  // px per second squared
         // velocity lost per second: velocity *= exp(-drag * dt). 0 = no drag

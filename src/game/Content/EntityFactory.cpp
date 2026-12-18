@@ -1,6 +1,10 @@
 #include "game/Content/EntityFactory.h"
 #include "game/Enemies/EnemyEvents.h"
 #include "game/Ship/ShipEvents.h"
+#include "engine/ECS/Recipe.h"
+#include "game/Saves/HeldItem.h"
+#include "game/Saves/RunState.h"
+#include "game/World/ChunkContent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -179,7 +183,12 @@ namespace ms::content {
         if (const auto* made = ecs.tryGetComponent<enemies::Enemy>(enemy)) {
             enemies::runEnemyHook(*made, &enemies::EnemyHooks::onSpawn, {.world = *world, .entity = enemy});
         }
-        if (ecs.isEntityAlive(enemy)) world->raise(enemies::EnemySpawned{.entity = enemy, .position = position});
+        if (ecs.isEntityAlive(enemy)) {
+            // made again from its definition (a stored chunk's, a saved run's)
+            ecs.addComponent<engine::ecs::Recipe>(
+                enemy, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Enemy), .id = definition.id});
+            world->raise(enemies::EnemySpawned{.entity = enemy, .position = position});
+        }
         return enemy;
     }
 
@@ -269,7 +278,14 @@ namespace ms::content {
             drawable.vertices = std::move(diamond);
         }
         ecs.addComponent<engine::graphics::Drawable>(entity, std::move(drawable));
+        // made again from what it holds (a saved run's); an unloading chunk keeps it whole
+        saves::ItemSave held;
+        if (pickup.spell) held.spell = saves::saveSpell(*pickup.spell);
+        if (pickup.turret) held.turret = saves::saveTurret(*pickup.turret);
         ecs.addComponent<inventory::Pickup>(entity, std::move(pickup));
+        ecs.addComponent<saves::HeldItem>(entity, saves::HeldItem{.item = std::move(held)});
+        ecs.addComponent<engine::ecs::Recipe>(
+            entity, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Item), .keepWhole = true});
         return entity;
     }
 
@@ -293,6 +309,7 @@ namespace ms::content {
         ecs.addComponent<engine::graphics::Drawable>(entity, std::move(drawable));
         ecs.addComponent<inventory::Pickup>(entity,
                                              inventory::Pickup{.scrap = value, .lifeLeft = life, .magnetic = true});
+        ecs.addComponent<engine::ecs::Recipe>(entity, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Scrap)});
         return entity;
     }
 }

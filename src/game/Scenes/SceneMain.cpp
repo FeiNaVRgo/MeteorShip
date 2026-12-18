@@ -1,6 +1,7 @@
 #include "game/Scenes/SceneMain.h"
 #include "game/Run/RunEvents.h"
 #include "game/Inventory/InventoryEvents.h"
+#include "engine/Saves/SavedEntity.h"
 
 #include <algorithm>
 #include <cctype>
@@ -120,18 +121,13 @@ namespace ms::scenes {
         // first, so the chunks are generated, woken and frozen before anything moves
         world->registerSystem<engine::spatial::ChunkStreamingSystem>(world::chunkHooks(
             *world, game.getScripts(), catalog.getChunkGenerators(), catalog.getStructures(),
-            // a saved run's spells and turrets lying in space
-            [this](const engine::spatial::EntityRecipe& recipe) -> engine::ecs::Entity {
-                const auto item = saves::readItemData(recipe.data);
-                if (!item) return engine::ecs::NullEntity;
-                if (item->spell) {
-                    if (auto spell = saves::loadSpell(catalog, *item->spell)) {
-                        return factory.spawnItem(std::move(*spell), recipe.position, recipe.velocity, recipe.life);
-                    }
-                } else if (item->turret) {
-                    if (auto turret = saves::loadTurret(catalog, *item->turret)) {
-                        return factory.spawnItem(std::move(*turret), recipe.position, recipe.velocity, recipe.life);
-                    }
+            // a saved run's spells and turrets lying in space (their saved Pickup and Transform
+            // are put back on them after)
+            [this](const saves::ItemSave& item, const sf::Vector2f position) -> engine::ecs::Entity {
+                if (item.spell) {
+                    if (auto spell = saves::loadSpell(catalog, *item.spell)) return factory.spawnItem(std::move(*spell), position);
+                } else if (item.turret) {
+                    if (auto turret = saves::loadTurret(catalog, *item.turret)) return factory.spawnItem(std::move(*turret), position);
                 }
                 return engine::ecs::NullEntity;
             }));
@@ -471,24 +467,25 @@ namespace ms::scenes {
         // the world: every chunk filled so far and everything in it, plus what lies in a
         // filled chunk without being a member of it (drops from wave enemies)
         std::size_t skipped = 0;
-        auto records = chunks.exportChunks(ecs, &saves::describeForSave, &skipped);
+        auto records = chunks.exportChunks(ecs, &world::isLeaving, &skipped);
         std::vector<engine::ecs::Entity> loose;
         ecs.view<engine::ecs::Transform>().each([&](const engine::ecs::Entity entity, const engine::ecs::Transform&) {
             if (entity != player && !ecs.hasComponent<engine::spatial::ChunkMember>(entity)) loose.push_back(entity);
         });
         for (const auto entity : loose) {
-            auto recipe = saves::describeForSave(ecs, entity);
-            if (!recipe) continue; // shots, the turrets on the ship, effects
-            const auto coord = chunks.getGrid().coordOf(recipe->position);
+            // shots, the turrets on the ship, effects: nothing to make them again from
+            auto saved = world::isLeaving(ecs, entity) ? std::nullopt : engine::saves::saveEntity(ecs, entity);
+            if (!saved) continue;
+            const auto coord = chunks.getGrid().coordOf(ecs.getComponent<engine::ecs::Transform>(entity).getPosition());
             const auto record = std::ranges::find(records, coord, &engine::spatial::ChunkRecord::coord);
             if (record == records.end()) {
                 ++skipped; // out where no chunk was filled yet: nothing to put it in
                 continue;
             }
-            record->recipes.push_back(std::move(*recipe));
+            record->entities.push_back(std::move(*saved));
         }
         if (skipped > 0) engine::log::info("Saving the run left out {} things it can't keep", skipped);
-        run.chunks = saves::toSave(records);
+        run.chunks = std::move(records);
         return run;
     }
 
@@ -504,7 +501,7 @@ namespace ms::scenes {
     void SceneMain::restoreRun(const saves::RunSave& run) {
         auto& chunks = world->getChunks();
         // every chunk comes back from what was saved of it; the rest is generated as usual
-        chunks.importChunks(run.seed, {run.originX, run.originY}, saves::fromSave(run.chunks));
+        chunks.importChunks(run.seed, {run.originX, run.originY}, run.chunks);
         waves.resume({.waveIndex = static_cast<std::size_t>(run.waveIndex),
                       .loop = run.loop,
                       .wavesStarted = run.wavesStarted,

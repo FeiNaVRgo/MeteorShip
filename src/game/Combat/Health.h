@@ -7,14 +7,14 @@
 #include "engine/ECS/ComponentMark.h"
 
 namespace ms::combat {
-    struct MS_COMPONENT_WITH(.methods = true) Health {
+    struct MS_COMPONENT_WITH(.methods = true, .save = true) Health {
         float current = 100.f;
         float max = 100.f;
         // set by HealthSystem once removal has been requested, so a dead entity
         // is only queued for removal once even across several simulation steps
-        bool dead = false;
+        MS_NOT_SAVED bool dead = false;
         // who dealt the most recent damage (the projectile's owner); NullEntity if unknown
-        engine::ecs::Entity lastAttacker = engine::ecs::NullEntity;
+        MS_NOT_SAVED engine::ecs::Entity lastAttacker = engine::ecs::NullEntity;
 
         // After taking damage the entity ignores further damage for this many
         // seconds (0 = never invulnerable). HealthSystem counts invulnerableFor down.

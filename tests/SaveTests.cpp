@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -233,9 +234,11 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
     run.spells = {saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt};
     run.turrets = {saves::TurretSave{.id = "repeater", .spells = {std::nullopt, saves::SpellSave{.id = "ember_dart"}},
                                                   .manual = true, .mana = 40.f}};
-    run.chunks = {{.x = -2, .y = 3, .generator = "open_space",
-                   .entities = {{.kind = 3, .position = {10.f, -4.f}, .life = 6.f,
-                                 .item = saves::ItemSave{.spell = saves::SpellSave{.id = "keen_edge"}}}}}};
+    // scrap lying forever (JSON has no infinity: "inf"), as an unloading chunk saves it
+    run.chunks = {{.coord = {-2, 3}, .generator = "open_space",
+                   .entities = {{.recipe = {.kind = "scrap", .seed = 0xffff'ffff'ffff'fff0ULL},
+                                 .components = {{"Pickup", boost::json::object{{"scrap", 5},
+                                                                               {"lifeLeft", engine::saves::encode(std::numeric_limits<float>::infinity())}}}}}}}};
     CHECK(profiles.saveRun(0, 2, run));
     CHECK(profiles.at(0)->slots[2] && profiles.at(0)->slots[2]->pilotName == "Vex");
 
@@ -252,10 +255,13 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
         CHECK(back->spells.size() == 2 && back->spells[0] && back->spells[0]->uses == 3 && !back->spells[1]);
         CHECK(back->turrets.size() == 1 && back->turrets[0]->manual && back->turrets[0]->mana == 40.f);
         CHECK(back->turrets[0]->spells.size() == 2 && !back->turrets[0]->spells[0]);
-        CHECK(back->chunks.size() == 1 && back->chunks[0].x == -2 && back->chunks[0].generator == "open_space");
-        const auto& item = back->chunks[0].entities.at(0);
-        CHECK(item.kind == 3 && item.life == 6.f && item.position.y == -4.f);
-        CHECK(item.item && item.item->spell && item.item->spell->id == "keen_edge");
+        CHECK(back->chunks.size() == 1 && back->chunks[0].coord.x == -2 && back->chunks[0].generator == "open_space");
+        const auto& scrap = back->chunks[0].entities.at(0);
+        CHECK(scrap.recipe.kind == "scrap" && scrap.recipe.seed == 0xffff'ffff'ffff'fff0ULL);
+        const auto* pickup = scrap.components.if_contains("Pickup");
+        CHECK(pickup && pickup->as_object().at("scrap").as_int64() == 5);
+        // read back as the float it was
+        CHECK(pickup && engine::saves::decode<float>(pickup->as_object().at("lifeLeft")) == std::numeric_limits<float>::infinity());
     }
 
     again.eraseRun(0, 2);

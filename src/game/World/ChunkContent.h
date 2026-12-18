@@ -15,6 +15,7 @@
 #include "engine/ECS/Entity.h"
 #include "engine/Scripting/LuaMarks.h"
 #include "engine/Spatial/ChunkHooks.h"
+#include "game/Saves/SaveData.h"
 #include "engine/Core/Random.h"
 
 namespace ms::engine {
@@ -24,14 +25,11 @@ namespace ms::engine::scripting {
     class ScriptManager;
 }
 namespace ms::world {
-    // The kinds of thing the game stores as an EntityRecipe and makes again (a recipe's
-    // `kind`, by snake_case name: "enemy", "scrap", "body", "item"), and what each keeps in
-    // its `data`:
-    //   Enemy, Body  the health it had left (null when it has no Health)
-    //   Scrap        what it is worth
-    //   Item         what it holds, as a saves::ItemSave
-    // Structure pieces use Body, Enemy and Scrap the same way. A saved run stores a kind
-    // as its number here, so a new kind only ever goes at the end.
+    // The kinds of thing the game makes again (an ecs::Recipe's `kind`, by snake_case name:
+    // "enemy", "scrap", "body", "item"), from the recipe's id (an enemy definition, a body
+    // kind) and the saved components (where it was; what scrap is worth from its Pickup;
+    // what an item holds from its saves::HeldItem). A structure piece (EntityRecipe) names
+    // Body, Enemy and Scrap the same way, Scrap with what it is worth in its `data`.
     enum class RecipeKind : std::uint8_t { Enemy, Scrap, Body, Item };
 
     [[nodiscard]] std::string recipeKindName(RecipeKind kind);
@@ -79,24 +77,23 @@ namespace ms::world {
     //    start, from its own seed, and runs that generator's Lua function in the chunk's
     //    own random stream. The same run seed therefore makes the same world, whatever
     //    order the player visits it in;
-    //  - describe / make: when a chunk unloads, enemies, bodies (unless their kind says
-    //    keep_whole) and lying scrap are stored as recipes (describeForUnload) and made
-    //    again when it loads; everything else is stored whole.
-    // makeItem makes the pickup an Item recipe (a saved run's) holds, or NullEntity.
+    //  - make: what an unloading chunk saved of an entity (anything with a Recipe that
+    //    doesn't keep it whole: enemies, bodies unless their kind says keep_whole, scrap),
+    //    made again from its recipe where it was, then its saved components put back;
+    //    everything else is stored whole. What a save leaves out (Lua state, a tree
+    //    halfway through, status effects) starts over, as for a new one, and an enemy's
+    //    on_spawn runs again;
+    //  - leaving: what is dead or collected is never made again (isLeaving).
+    // makeItem makes the item a saved run's HeldItem holds at that place, or NullEntity.
     [[nodiscard]] engine::spatial::ChunkHooks chunkHooks(
         engine::World& world, engine::scripting::ScriptManager& scripts,
         const std::vector<content::ChunkGeneratorDefinition>& generators,
         const std::vector<content::StructureDefinition>& structures,
-        std::function<engine::ecs::Entity(const engine::spatial::EntityRecipe&)> makeItem = {});
+        std::function<engine::ecs::Entity(const saves::ItemSave&, sf::Vector2f)> makeItem = {});
 
-    // The recipe an unloading chunk stores an entity as: for an enemy or a body (from its
-    // definition or kind, with where it was, how it moved and the health it had left; a
-    // body also its scale and seed) or for scrap lying until collected; nullopt for
-    // anything else, which is stored whole. What a recipe leaves out (Lua state, a tree
-    // halfway through, status effects) starts over when the enemy is made again, as it
-    // would for a new one, and its on_spawn runs again.
-    [[nodiscard]] std::optional<engine::spatial::EntityRecipe> describeForUnload(engine::ecs::ECS& ecs,
-                                                                                 engine::ecs::Entity entity);
+    // Whether the entity is on its way out, so it isn't saved to be made again: dead, or a
+    // pickup that was collected.
+    [[nodiscard]] bool isLeaving(engine::ecs::ECS& ecs, engine::ecs::Entity entity);
 
     // The generator (or structure) something this far from the start gets, drawn from
     // `random` by weight among those that fit (nullptr when none fits).

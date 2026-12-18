@@ -73,8 +73,9 @@ namespace ms::engine::spatial {
     //  - a *unit* is what loads, wakes, freezes and unloads as one: a single chunk, or a
     //    group of chunks (addGroup: a structure or a body too big for one chunk). A unit
     //    is in a ring as soon as one of its chunks is, so nothing in it is ever half awake.
-    //  - an unloaded chunk's members are *stored* (ChunkStore), each one *whole* or as a
-    //    *recipe*. *Saved* only ever means a saved run on disk (exportChunks).
+    //  - an unloaded chunk's members are *stored* (ChunkStore), each one *whole* or as its
+    //    *recipe* (ecs::Recipe) with its saved components (saves::SavedEntity), which is
+    //    also how a saved run on disk keeps them (exportChunks).
     //
     // ChunkStreamingSystem drives it: every step, update() places the rings around the
     // view, then, with the game's hooks (ChunkHooks):
@@ -130,12 +131,13 @@ namespace ms::engine::spatial {
         [[nodiscard]] const ChunkStore& store() const { return stored; }
 
         // For writing a run to disk: every chunk that was filled, loaded or stored, with
-        // everything in it as a recipe from `describe` (nullopt leaves an entity out and
-        // counts it in `skipped`). Changes nothing.
-        [[nodiscard]] std::vector<ChunkRecord> exportChunks(ecs::ECS& ecs, const DescribeEntity& describe,
+        // everything in it that can be made again (saves::saveEntity: it has a Recipe; one
+        // without, or one `leaving` says is on its way out, is left out and counted in
+        // `skipped`). Changes nothing.
+        [[nodiscard]] std::vector<ChunkRecord> exportChunks(ecs::ECS& ecs, const LeavingEntity& leaving,
                                                             std::size_t* skipped = nullptr);
         // A run read back from disk: reset(seed, origin), then every record becomes a stored
-        // chunk, filled from its recipes (ChunkHooks::make) when it loads instead of
+        // chunk, filled from its saved entities (ChunkHooks::make) when it loads instead of
         // generated. Chunks with no record are generated as usual.
         void importChunks(std::uint64_t seed, ChunkCoord origin, std::vector<ChunkRecord> records);
 

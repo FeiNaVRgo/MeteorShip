@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "engine/Core/FieldInfo.h"
+#include "engine/Saves/SavedFields.h"
 #include "engine/Core/Reflection.h"
 #include "engine/ECS/ComponentMark.h"
 #include "engine/ECS/Entity.h"
@@ -72,6 +73,10 @@ namespace ms::engine::ecs {
         std::vector<ComponentFieldInfo> fields;
         std::vector<ComponentMethodInfo> methods;
         LuaHelper luaHelper = nullptr;
+        // a component its mark keeps in saves (.save): its saved fields as JSON, and back
+        // into one (engine/Saves/SavedFields.h); nullptr for the others
+        boost::json::value (*save)(const void* component) = nullptr;
+        void (*load)(const boost::json::value& saved, void* component) = nullptr;
     };
 
     class ComponentRegistry {
@@ -97,6 +102,14 @@ namespace ms::engine::ecs {
         [[nodiscard]] const ComponentInfo* find(const std::type_info& type) const {
             const auto found = byType.find(type);
             return found == byType.end() ? nullptr : found->second;
+        }
+
+        // the one called `name` as written in C++ ("Health"); nullptr when there is none
+        [[nodiscard]] const ComponentInfo* find(const std::string_view name) const {
+            for (const auto& info : all) {
+                if (info->name == name) return info.get();
+            }
+            return nullptr;
         }
     };
 
@@ -186,6 +199,12 @@ namespace ms::engine::ecs {
             info->luaHelper = mark.lua;
 
             if constexpr (mark.fields != LuaFields::None) info->fields = core::describeFields<T>(mark.fields);
+            if constexpr (mark.save) {
+                info->save = [](const void* component) { return saves::encodeSaved(*static_cast<const T*>(component)); };
+                info->load = [](const boost::json::value& saved, void* component) {
+                    saves::decodeSaved(saved, *static_cast<T*>(component));
+                };
+            }
 
             if constexpr (mark.methods) {
                 static constexpr auto members = std::define_static_array(

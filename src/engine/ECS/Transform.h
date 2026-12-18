@@ -12,7 +12,7 @@
 namespace ms::engine::ecs {
     // what Lua gets beyond its fields (defined with its Lua bindings)
     void lua_transform_helpers(engine::scripting::LuaComponent& type);
-    struct MS_COMPONENT_WITH(.lua = &lua_transform_helpers) Transform : public sf::Transformable {};
+    struct MS_COMPONENT_WITH(.lua = &lua_transform_helpers, .save = true) Transform : public sf::Transformable {};
 }
 
 namespace ms::engine::saves {

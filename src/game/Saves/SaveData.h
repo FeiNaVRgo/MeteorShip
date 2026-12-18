@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "engine/Spatial/ChunkRecord.h"
+
 namespace ms::saves {
     inline constexpr int ProfileCount = 5;
     inline constexpr int SlotCount = 3;
@@ -90,29 +92,6 @@ namespace ms::saves {
         std::optional<TurretSave> turret;
     };
 
-    // an EntityRecipe (engine/Spatial/ChunkStore.h)
-    struct EntitySave {
-        int kind = 0;          // world::RecipeKind (game/World/ChunkContent.h)
-        std::string id;
-        int value = 0;
-        Vec2 position;
-        float rotation = 0.f;
-        Vec2 velocity;
-        float health = 0.f;
-        float spin = 0.f;
-        float scale = 1.f;
-        std::uint64_t seed = 0;
-        std::optional<float> life; // seconds until it vanishes; none: it stays
-        std::optional<ItemSave> item;
-    };
-
-    struct ChunkSaveData {
-        int x = 0;
-        int y = 0;
-        std::string generator;
-        std::vector<EntitySave> entities;
-    };
-
     struct AbilitySave {
         std::string name;
         float remaining = 0.f; // until it can be used again
@@ -170,7 +149,9 @@ namespace ms::saves {
         ShipSave ship;
         std::vector<std::optional<SpellSave>> spells;   // the spell slots
         std::vector<std::optional<TurretSave>> turrets; // the turret mounts
-        std::vector<ChunkSaveData> chunks;              // every chunk filled so far
+        // every chunk filled so far, with everything in it that can be made again
+        // (engine/Saves/SavedEntity.h)
+        std::vector<engine::spatial::ChunkRecord> chunks;
     };
 }
 

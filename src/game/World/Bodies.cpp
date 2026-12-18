@@ -6,6 +6,8 @@
 #include <memory>
 
 #include "engine/ECS/Body.h"
+#include "engine/ECS/Recipe.h"
+#include "game/World/ChunkContent.h"
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
@@ -81,9 +83,13 @@ namespace ms::world {
         transform.setRotation(sf::degrees(placement.rotation));
         ecs.addComponent<engine::physics::Rigidbody>(
             entity, engine::physics::Rigidbody{.velocity = placement.velocity, .spin = placement.spin});
+        const bool keepWhole = kind->get_or("keep_whole", false);
         ecs.addComponent<engine::ecs::Body>(
-            entity, engine::ecs::Body{.kind = kindId, .scale = scale, .seed = placement.seed,
-                                             .keepWhole = kind->get_or("keep_whole", false)});
+            entity, engine::ecs::Body{.kind = kindId, .scale = scale, .seed = placement.seed, .keepWhole = keepWhole});
+        // made again from its kind, seed and scale; its saved components put back where it was
+        ecs.addComponent<engine::ecs::Recipe>(
+            entity, engine::ecs::Recipe{.kind = recipeKindName(RecipeKind::Body), .id = kindId, .seed = placement.seed,
+                                        .scale = scale, .keepWhole = keepWhole});
         if (auto effects = effectsOf(scripts, *kind, kindId)) {
             ecs.addComponent<drawing::ActionEffects>(entity, drawing::ActionEffects{std::move(effects)});
         }

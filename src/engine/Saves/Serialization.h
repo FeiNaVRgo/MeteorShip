@@ -13,6 +13,8 @@
 #define METEORSHIP_SERIALIZATION_H
 
 #include <array>
+#include <cmath>
+#include <limits>
 #include <boost/json.hpp>
 #include <concepts>
 #include <cstddef>
@@ -166,6 +168,15 @@ namespace ms::engine::saves {
 
         template<typename N>
         N read_number(const boost::json::value& jv) {
+            // JSON has no infinity: a non-finite float is written as one of these (to_json)
+            if constexpr (std::floating_point<N>) {
+                if (jv.is_string()) {
+                    const auto& text = jv.get_string();
+                    if (text == "inf") return std::numeric_limits<N>::infinity();
+                    if (text == "-inf") return -std::numeric_limits<N>::infinity();
+                    if (text == "nan") return std::numeric_limits<N>::quiet_NaN();
+                }
+            }
             if (!jv.is_number()) throw JsonError("expected number, got " + kind_name(jv));
             boost::system::error_code ec;
             const N n = jv.to_number<N>(ec);
@@ -327,6 +338,9 @@ namespace ms::engine::saves {
         boost::json::value to_json(const T& val) {
             if constexpr (has_custom_to_json<T>) {
                 return boost::json::value(tag_invoke(to_json_tag{}, val));
+            } else if constexpr (std::same_as<T, boost::json::value> || std::same_as<T, boost::json::object> ||
+                                 std::same_as<T, boost::json::array>) {
+                return boost::json::value(val); // already JSON (a saved entity's components)
             } else if constexpr (std::same_as<T, bool>) {
                 return boost::json::value(val);
             } else if constexpr (std::integral<T>) {
@@ -336,6 +350,9 @@ namespace ms::engine::saves {
                     return boost::json::value(static_cast<std::uint64_t>(val));
                 }
             } else if constexpr (std::floating_point<T>) {
+                // JSON has no infinity (a pickup that lies forever): read back by read_number
+                if (std::isnan(val)) return boost::json::value("nan");
+                if (std::isinf(val)) return boost::json::value(val > 0 ? "inf" : "-inf");
                 return boost::json::value(static_cast<double>(val));
             } else if constexpr (std::is_enum_v<T>) {
                 return to_json(static_cast<std::underlying_type_t<T>>(val));
@@ -380,6 +397,12 @@ namespace ms::engine::saves {
 
             if constexpr (has_custom_from_json<T>) {
                 val = tag_invoke(from_json_tag{}, std::type_identity<T>{}, jv);
+            } else if constexpr (std::same_as<T, boost::json::value>) {
+                val = jv;
+            } else if constexpr (std::same_as<T, boost::json::object>) {
+                val = expect_object(jv);
+            } else if constexpr (std::same_as<T, boost::json::array>) {
+                val = expect_array(jv);
             } else if constexpr (std::same_as<T, bool>) {
                 if (!jv.is_bool()) throw JsonError("expected bool, got " + kind_name(jv));
                 val = jv.get_bool();

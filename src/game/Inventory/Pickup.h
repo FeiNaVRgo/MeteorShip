@@ -9,6 +9,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
+#include "engine/ECS/ComponentMark.h"
 #include "engine/ECS/Entity.h"
 
 namespace ms::engine {
@@ -33,14 +34,16 @@ namespace ms::inventory {
     // Scrap and script pickups are collected by flying over them; magnetic ones also
     // drift towards a ship close by. Items (and script pickups with `interact`) wait for
     // the interact key (E) while the ship is close. Loot and scrap disappear after a while.
-    struct Pickup {
+    // (Saved with its entity, all but the item itself and a script's function: a saved
+    // item keeps its own state in saves::HeldItem.)
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None, .save = true) Pickup {
         // A spell or a turret, kept exactly as it was: a thrown spell keeps its uses
         // left, a thrown turret its spells and mana. Shared, so copies stay cheap.
-        std::shared_ptr<const inventory::Spell> spell;
-        std::shared_ptr<const inventory::Turret> turret;
+        MS_NOT_SAVED std::shared_ptr<const inventory::Spell> spell;
+        MS_NOT_SAVED std::shared_ptr<const inventory::Turret> turret;
         int scrap = 0;          // above 0: scrap worth this much
         float lifeLeft = 15.f;  // seconds; Forever for things that stay (thrown items)
-        bool taken = false;
+        MS_NOT_SAVED bool taken = false;
         bool magnetic = false;  // drifts to a ship within PickupTuning::magnetRadius (scrap does)
         // collected with the interact key (E) while the ship is within
         // PickupTuning::interactRadius, instead of by flying over it; the prompt names `label`
@@ -49,7 +52,7 @@ namespace ms::inventory {
         sf::Vector2f velocity{}; // px/s; a thrown item glides out and slows down
         // A script's pickup: runs when the ship collects it instead of the item / scrap
         // handling; returns whether it was taken (false leaves it lying there).
-        std::function<bool(PickupContext&)> onCollect;
+        MS_NOT_SAVED std::function<bool(PickupContext&)> onCollect;
 
         static constexpr float Forever = std::numeric_limits<float>::infinity();
 

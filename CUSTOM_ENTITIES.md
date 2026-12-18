@@ -633,10 +633,10 @@ the shop is closed. Quitting mid-wave and carrying on later starts from the last
 When the ship is lost the slot is emptied, and the save file keeps the run's records
 (`bestScore`, `bestWave`, `runsLost`, its counters and its line in the run history; see Stats).
 
-**What is saved:** the whole world, as every chunk filled so far and everything in it as a
-recipe (like an unloaded chunk, see Chunks): enemies with the health they had left, bodies
-with their health, scale and seed, scrap and items lying in space (with the time they had
-left), plus the ship (where it was, its hull, its pilot's `pilot_stats` and abilities'
+**What is saved:** the whole world, as every chunk filled so far and everything in it that
+has a recipe, with its saved components (like an unloaded chunk, see Chunks): enemies, bodies,
+and scrap and items lying in space, whether a chunk keeps them whole in memory or not, plus the
+ship (where it was, its hull, its pilot's `pilot_stats` and abilities'
 cooldowns), the inventory (spells with the uses they had left, turrets with their slots,
 aim and mana), the waves, the shop's offers and the run's random stream. Things a recipe
 can't hold start over: a behavior tree halfway through, `ecs:state` tables, what a script
@@ -975,10 +975,11 @@ A chunk that enters the load ring is queued and filled a couple per step, neares
 (the ones already in the active ring at once). The first time, it is generated (see Chunk
 generators). The entities a chunk generates are its *members*. When it is unloaded, its members
 are stored as they were left, and loading the chunk again restores them instead of generating it
-again, so a chunk is generated once per run. Enemies, bodies and scrap lying until collected are
-stored as recipes, a few dozen bytes
-each: an enemy is made again from its definition where it was, moving as it was, with the health
-it had left, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's progress and
+again, so a chunk is generated once per run. Enemies, bodies and scrap are stored as their
+*recipe* (what made them: an enemy definition, a body kind with its seed and scale) and their
+*saved components*, the ones whose C++ mark says `.save` (where it is and how it moves, its
+health, what scrap is worth and how long it lies): an enemy is made again from its definition and
+gets those back exactly, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's progress and
 whatever was done to it since (a script's `set_on_damage`, a slow) start over. A body is made again
 by its kind's `make` from the same seed and scale, so it comes back the same, unless its kind says
 `keep_whole`. Everything else

@@ -60,16 +60,16 @@ namespace ms::engine::spatial {
         groupIndex.clear();
     }
 
-    std::vector<ChunkRecord> ChunkMap::exportChunks(ecs::ECS& ecs, const DescribeEntity& describe, std::size_t* skipped) {
+    std::vector<ChunkRecord> ChunkMap::exportChunks(ecs::ECS& ecs, const LeavingEntity& leaving, std::size_t* skipped) {
         std::vector<ChunkRecord> records;
         std::unordered_map<ChunkCoord, std::size_t, ChunkCoordHash> recordOf;
         for (const auto& [coord, chunk] : chunks) {
             // not filled yet: it is generated (or filled from the store) as usual
             if (chunk.state == ChunkState::Queued) continue;
             recordOf.emplace(coord, records.size());
-            records.push_back({.coord = coord, .generator = chunk.generator, .recipes = {}});
+            records.push_back({.coord = coord, .generator = chunk.generator, .entities = {}});
         }
-        // the members first, then the game describes them: describe() may do anything
+        // the members first, then they are saved
         std::vector<std::pair<ecs::Entity, std::size_t>> members;
         ecs.view<ChunkMember>().each([&](const ecs::Entity entity, const ChunkMember& member) {
             if (const auto found = recordOf.find(member.home); found != recordOf.end()) {
@@ -78,13 +78,14 @@ namespace ms::engine::spatial {
         });
         std::size_t left = 0;
         for (const auto& [entity, record] : members) {
-            if (auto recipe = describe ? describe(ecs, entity) : std::nullopt) {
-                records[record].recipes.push_back(std::move(*recipe));
+            auto saved = leaving && leaving(ecs, entity) ? std::nullopt : saves::saveEntity(ecs, entity);
+            if (saved) {
+                records[record].entities.push_back(std::move(*saved));
             } else {
                 ++left;
             }
         }
-        stored.exportTo(ecs, describe, records, left);
+        stored.exportTo(ecs, leaving, records, left);
         if (skipped) *skipped = left;
         return records;
     }
@@ -146,7 +147,7 @@ namespace ms::engine::spatial {
         });
         // after the view: storing takes the members' components
         for (auto& [coord, chunk] : leaving) {
-            stored.put(ecs, coord, std::move(chunk.generator), chunk.members, hooks.describe);
+            stored.put(ecs, coord, std::move(chunk.generator), chunk.members, hooks.leaving);
         }
     }
 

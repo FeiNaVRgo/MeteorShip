@@ -19,9 +19,10 @@ namespace ms::engine::spatial {
         // Fills a chunk the first time it loads, and sets chunk.generator. Whatever it
         // makes joins the chunk through ChunkMap::addMember(ecs, entity, coord).
         std::function<void(ChunkCoord, Chunk&)> generate;
-        // The recipe an unloading chunk stores an entity as; nullopt stores it whole.
-        DescribeEntity describe;
-        // Makes an entity again from its recipe when its chunk loads.
+        // Whether an entity is on its way out (dead, collected), so a chunk doesn't save it to
+        // be made again; empty: none is. (What is saved is up to the entity: its Recipe.)
+        LeavingEntity leaving;
+        // Makes an entity again from what was saved of it when its chunk loads.
         MakeEntity make;
     };
 }
