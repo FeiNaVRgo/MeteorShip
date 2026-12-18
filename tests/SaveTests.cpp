@@ -15,8 +15,15 @@
 #include <boost/json.hpp>
 
 #include "engine/Files/FileIO.h"
+#include "engine/ECS/ECS.h"
 #include "engine/Saves/Archive.h"
+#include "engine/Saves/Parts.h"
 #include "engine/Saves/SaveFile.h"
+#include "engine/Saves/SavedEntity.h"
+#include "game/Pilots/PilotStats.h"
+#include "game/Run/RunStats.h"
+#include "game/Saves/RunState.h"
+#include "game/Ship/Abilities.h"
 #include "game/Saves/Migrations.h"
 #include "game/Saves/Profiles.h"
 #include "game/Saves/SettingsData.h"
@@ -221,19 +228,25 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
     profiles.create(0);
     CHECK(!profiles.loadRun(0, 2)); // nothing there yet
 
+    // the run's parts as a scene lists them: live values, and state behind functions
+    run::RunStats stats{.score = 900, .kills = 12, .timeSurvived = 321.5f};
+    saves::InventorySave inventory{
+        .spells = {saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt},
+        .turrets = {saves::TurretSave{.id = "repeater", .spells = {std::nullopt, saves::SpellSave{.id = "ember_dart"}},
+                                      .manual = true, .mana = 40.f}}};
+    run::Shop::State shop{.offers = {{.item = {.kind = run::ShopItemKind::Turret, .id = "repeater"}, .sold = true}}, .rerolls = 2};
+    engine::saves::Parts parts;
+    parts.add("stats", stats)
+        .add("inventory", inventory)
+        .add("shop", [&] { return shop; }, [&](const run::Shop::State& saved) { shop = saved; });
+
     saves::RunSave run;
     run.summary = {.pilot = "vex", .pilotName = "Vex", .wave = 4, .score = 900, .time = 321.5f, .savedAt = "now"};
     run.pilot = "vex";
     run.seed = 0xfedc'ba98'7654'3210ULL; // past what a signed number holds
-    run.random = "1 2 3";
-    run.wavesStarted = 4;
-    run.pauseLeft = 2.5f;
-    run.shopOpen = true;
-    run.shopOffers = {{.turret = true, .id = "repeater", .sold = true}};
-    run.ship.abilities = {{.name = "Blink", .remaining = 1.25f, .active = 0.f}};
-    run.spells = {saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt};
-    run.turrets = {saves::TurretSave{.id = "repeater", .spells = {std::nullopt, saves::SpellSave{.id = "ember_dart"}},
-                                                  .manual = true, .mana = 40.f}};
+    run.origin = {7, -1};
+    run.ship = {{"Health", boost::json::object{{"current", 42.5}}}};
+    run.parts = parts.save();
     // scrap lying forever (JSON has no infinity: "inf"), as an unloading chunk saves it
     run.chunks = {{.coord = {-2, 3}, .generator = "open_space",
                    .entities = {{.recipe = {.kind = "scrap", .seed = 0xffff'ffff'ffff'fff0ULL},
@@ -248,13 +261,20 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
     const auto back = again.loadRun(0, 2);
     CHECK(back.has_value());
     if (back) {
-        CHECK(back->seed == run.seed);
-        CHECK(back->random == "1 2 3" && back->pauseLeft == 2.5f && back->shopOpen);
-        CHECK(back->shopOffers.size() == 1 && back->shopOffers[0].turret && back->shopOffers[0].sold);
-        CHECK(back->ship.abilities.size() == 1 && back->ship.abilities[0].remaining == 1.25f);
-        CHECK(back->spells.size() == 2 && back->spells[0] && back->spells[0]->uses == 3 && !back->spells[1]);
-        CHECK(back->turrets.size() == 1 && back->turrets[0]->manual && back->turrets[0]->mana == 40.f);
-        CHECK(back->turrets[0]->spells.size() == 2 && !back->turrets[0]->spells[0]);
+        CHECK(back->seed == run.seed && back->origin == run.origin);
+        CHECK(back->ship.at("Health").as_object().at("current").as_double() == 42.5);
+
+        // the parts, back into the values they came from
+        stats = {};
+        inventory = {};
+        shop = {};
+        parts.load(back->parts);
+        CHECK(stats.score == 900 && stats.kills == 12 && stats.timeSurvived == 321.5f);
+        CHECK(shop.rerolls == 2 && shop.offers.size() == 1 && shop.offers[0].sold);
+        CHECK(shop.offers[0].item.kind == run::ShopItemKind::Turret && shop.offers[0].item.id == "repeater");
+        CHECK(inventory.spells.size() == 2 && inventory.spells[0] && inventory.spells[0]->uses == 3 && !inventory.spells[1]);
+        CHECK(inventory.turrets.size() == 1 && inventory.turrets[0]->manual && inventory.turrets[0]->mana == 40.f);
+        CHECK(inventory.turrets[0]->spells.size() == 2 && !inventory.turrets[0]->spells[0]);
         CHECK(back->chunks.size() == 1 && back->chunks[0].coord.x == -2 && back->chunks[0].generator == "open_space");
         const auto& scrap = back->chunks[0].entities.at(0);
         CHECK(scrap.recipe.kind == "scrap" && scrap.recipe.seed == 0xffff'ffff'ffff'fff0ULL);
@@ -267,6 +287,57 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
     again.eraseRun(0, 2);
     CHECK(!again.at(0)->slots[2]);
     CHECK(!again.loadRun(0, 2));
+}
+
+TEST(run_parts_load_in_order_and_keep_what_doesnt_fit) {
+    run::RunStats stats{.score = 3};
+    int scrap = 1;
+    std::string random = "x";
+    std::vector<std::string> order;
+    engine::saves::Parts parts;
+    parts.add("stats", stats)
+        .add("scrap", scrap)
+        .add("random", [&] { return random; }, [&](const std::string& saved) {
+            order.push_back("random");
+            random = saved;
+        });
+    CHECK(parts.size() == 3);
+
+    // a part that doesn't fit is left as it was, all of it; the others still load
+    parts.load(boost::json::object{{"stats", boost::json::object{{"score", 10}, {"kills", "many"}}},
+                                   {"scrap", 7},
+                                   {"random", "y"}});
+    CHECK(stats.score == 3); // not 10: all of it or nothing
+    CHECK(scrap == 7 && random == "y" && order.size() == 1);
+
+    // one the file leaves out keeps what it has, and its setter isn't called
+    parts.load(boost::json::object{{"scrap", 9}});
+    CHECK(scrap == 9 && random == "y" && order.size() == 1);
+}
+
+TEST(the_ship_keeps_its_saved_components_and_its_abilities_their_functions) {
+    engine::ecs::ECS ecs;
+    const auto ship = ecs.createEntity();
+    ecs.addComponent<pilots::PilotStats>(ship, pilots::PilotStats{.damage = 1.5f});
+    ecs.addComponent<ship::Abilities>(ship).list.push_back(
+        {.name = "Blink", .cooldown = 4.f, .remaining = 1.25f, .active = 0.5f});
+    const auto saved = engine::saves::saveComponents(ecs, ship);
+    CHECK(saved.contains("PilotStats") && saved.contains("Abilities"));
+
+    // a new ship, made from the pilot again: its abilities have their functions
+    const auto made = ecs.createEntity();
+    int used = 0;
+    auto& fresh = ecs.addComponent<ship::Abilities>(made);
+    fresh.list.push_back({.name = "Blink", .cooldown = 4.f, .use = [&used](ship::AbilityContext&) { return ++used > 0; }});
+    fresh.list.push_back({.name = "Dash", .cooldown = 2.f});
+    engine::saves::loadComponents(ecs, made, saved);
+    const auto& back = ecs.getComponent<ship::Abilities>(made);
+    CHECK(back.list.size() == 2);
+    CHECK(back.find("Blink")->remaining == 1.25f && back.find("Blink")->active == 0.5f);
+    CHECK(back.find("Blink")->use && back.find("Blink")->cooldown == 4.f);
+    CHECK(back.find("Dash")->remaining == 0.f);
+    // one it had none of: made from its default, then the saved fields
+    CHECK(ecs.hasComponent<pilots::PilotStats>(made) && ecs.getComponent<pilots::PilotStats>(made).damage == 1.5f);
 }
 
 TEST(waves_pick_up_between_two_waves) {
@@ -298,10 +369,10 @@ TEST(the_shop_gets_its_saved_offers_back) {
     using run::ShopItemKind;
     run::Shop shop;
     shop.setCatalog({{ShopItemKind::Spell, "mend", "Mend", 50}, {ShopItemKind::Turret, "repeater", "Repeater", 70}});
-    shop.restore({{.item = {.kind = ShopItemKind::Turret, .id = "repeater"}, .sold = true},
-                  {.item = {.kind = ShopItemKind::Spell, .id = "gone"}, .sold = false},
-                  {.item = {.kind = ShopItemKind::Spell, .id = "mend"}, .sold = false}},
-                 2);
+    shop.restore({.offers = {{.item = {.kind = ShopItemKind::Turret, .id = "repeater"}, .sold = true},
+                             {.item = {.kind = ShopItemKind::Spell, .id = "gone"}, .sold = false},
+                             {.item = {.kind = ShopItemKind::Spell, .id = "mend"}, .sold = false}},
+                  .rerolls = 2});
     const auto& offers = shop.getOffers();
     CHECK(offers.size() == 2); // the one the catalog lost is left out
     CHECK(offers[0].item.name == "Repeater" && offers[0].item.price == 70 && offers[0].sold);

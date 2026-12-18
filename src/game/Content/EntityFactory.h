@@ -65,6 +65,8 @@ namespace ms::content {
         std::vector<engine::ecs::Entity> spawnDrops(const std::vector<run::LootDrop>& drops, sf::Vector2f position, float life);
         // A spell or turret lying in space, as it is (uses left, a turret's spells), picked
         // up with E. velocity: thrown items glide out; life: seconds until it vanishes.
+        // It and scrap are members of the chunk under them (when that one is filled), so
+        // they are frozen, stored and saved with it.
         engine::ecs::Entity spawnItem(inventory::Spell spell, sf::Vector2f position, sf::Vector2f velocity = {},
                               float life = inventory::Pickup::Forever);
         engine::ecs::Entity spawnItem(inventory::Turret turret, sf::Vector2f position, sf::Vector2f velocity = {},

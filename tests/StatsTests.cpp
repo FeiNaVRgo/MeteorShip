@@ -14,6 +14,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Platform/Steam.h"
+#include "engine/Saves/Parts.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Assets/AssetManager.h"
 #include "engine/Files/DataPath.h"
@@ -121,9 +122,14 @@ TEST(counters_and_history_are_saved_with_the_save_file_and_the_run) {
         addCounter(profile.counters, "kills.scout", 12);
         recordRunLost(profile, {.pilot = "rook", .pilotName = "Rook", .wave = 4, .lostTo = "black_hole"});
         CHECK(profiles.save(1));
+        // the run's counters are one of its parts (SceneMain::listRunParts)
+        Counters counters;
+        addCounter(counters, "scrap_collected", 33);
+        engine::saves::Parts parts;
+        parts.add("counters", counters);
         RunSave run;
         run.pilot = "rook";
-        addCounter(run.counters, "scrap_collected", 33);
+        run.parts = parts.save();
         CHECK(profiles.saveRun(1, 0, run));
     }
     Profiles again(folder.path / "saves", folder.path / "backups");
@@ -134,7 +140,11 @@ TEST(counters_and_history_are_saved_with_the_save_file_and_the_run) {
     CHECK(counterValue(profile->counters, "kills.scout") == 12);
     CHECK(profile->history.size() == 1 && profile->history[0].lostTo == "black_hole" && profile->history[0].pilotName == "Rook");
     const auto run = again.loadRun(1, 0);
-    CHECK(run && counterValue(run->counters, "scrap_collected") == 33);
+    Counters counters;
+    engine::saves::Parts parts;
+    parts.add("counters", counters);
+    if (run) parts.load(run->parts);
+    CHECK(run && counterValue(counters, "scrap_collected") == 33);
 }
 
 TEST(achievement_rules_say_what_a_save_file_has_earned) {

@@ -7,6 +7,13 @@
 // definition gives it again anyway). A component with JSON of its own (a tag_invoke,
 // Serialization.h: Transform) is kept whole that way. Fields go by their C++ names.
 //
+// A component that keeps only some of what it holds, in its own way (abilities: the
+// time left on each, by name, while the Lua functions come from the pilot again), gives
+// itself both of these, and a load leaves the rest of it as it is:
+//
+//   [[nodiscard]] boost::json::value saveState() const;
+//   void loadState(const boost::json::value& json); // throws JsonError when it doesn't fit
+//
 //   struct MS_COMPONENT_WITH(.save = true) Health {
 //       float current = 100.f;
 //       float max = 100.f;
@@ -19,6 +26,8 @@
 #if defined(__cpp_impl_reflection)
 #include <meta>
 #endif
+
+#include <concepts>
 
 #include <boost/json.hpp>
 
@@ -40,10 +49,19 @@ namespace ms::engine::saves {
         }
     }
 
+    // a component that saves its state in its own way (see above)
+    template<typename T>
+    concept HasSavedState = requires(const T& value, T& target, const boost::json::value& json) {
+        { value.saveState() } -> std::convertible_to<boost::json::value>;
+        target.loadState(json);
+    };
+
     // the saved fields of `value` as a JSON object (or its own JSON)
     template<typename T>
     boost::json::value encodeSaved(const T& value) {
-        if constexpr (detail::has_custom_to_json<T>) {
+        if constexpr (HasSavedState<T>) {
+            return value.saveState();
+        } else if constexpr (detail::has_custom_to_json<T>) {
             return encode(value);
         } else {
             boost::json::object object;
@@ -61,7 +79,9 @@ namespace ms::engine::saves {
     // ones a save leaves out are never touched. Throws JsonError naming what doesn't fit.
     template<typename T>
     void decodeSaved(const boost::json::value& json, T& value) {
-        if constexpr (detail::has_custom_from_json<T>) {
+        if constexpr (HasSavedState<T>) {
+            value.loadState(json);
+        } else if constexpr (detail::has_custom_from_json<T>) {
             value = decode<T>(json);
         } else {
             const auto& object = detail::expect_object(json);

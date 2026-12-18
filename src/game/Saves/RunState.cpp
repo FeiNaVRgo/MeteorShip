@@ -59,23 +59,23 @@ namespace ms::saves {
         return turret;
     }
 
-    void saveInventory(const inventory::Inventory& inventory, RunSave& run) {
+    InventorySave saveInventory(const inventory::Inventory& inventory) {
         const auto loadout = inventory.saveLoadout();
-        run.spells.clear();
-        run.turrets.clear();
-        for (const auto& slot : loadout.spells) run.spells.push_back(slot ? std::optional(saveSpell(*slot)) : std::nullopt);
+        InventorySave saved;
+        for (const auto& slot : loadout.spells) saved.spells.push_back(slot ? std::optional(saveSpell(*slot)) : std::nullopt);
         for (const auto& mount : loadout.turrets) {
-            run.turrets.push_back(mount ? std::optional(saveTurret(*mount)) : std::nullopt);
+            saved.turrets.push_back(mount ? std::optional(saveTurret(*mount)) : std::nullopt);
         }
+        return saved;
     }
 
-    void loadInventory(const content::Catalog& catalog, const RunSave& run, inventory::Inventory& inventory) {
+    void loadInventory(const content::Catalog& catalog, const InventorySave& saved, inventory::Inventory& inventory) {
         auto loadout = inventory.saveLoadout();
-        for (std::size_t slot = 0; slot < loadout.spells.size() && slot < run.spells.size(); ++slot) {
-            if (run.spells[slot]) loadout.spells[slot] = loadSpell(catalog, *run.spells[slot]);
+        for (std::size_t slot = 0; slot < loadout.spells.size() && slot < saved.spells.size(); ++slot) {
+            if (saved.spells[slot]) loadout.spells[slot] = loadSpell(catalog, *saved.spells[slot]);
         }
-        for (std::size_t mount = 0; mount < loadout.turrets.size() && mount < run.turrets.size(); ++mount) {
-            if (run.turrets[mount]) loadout.turrets[mount] = loadTurret(catalog, *run.turrets[mount]);
+        for (std::size_t mount = 0; mount < loadout.turrets.size() && mount < saved.turrets.size(); ++mount) {
+            if (saved.turrets[mount]) loadout.turrets[mount] = loadTurret(catalog, *saved.turrets[mount]);
         }
         inventory.restoreLoadout(loadout);
     }

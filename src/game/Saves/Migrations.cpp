@@ -27,8 +27,9 @@ namespace ms::saves {
     }
 
     const engine::saves::Format& runFormat() {
-        // version 1 files (the run's fields at the top) are set aside: none migrates
-        static const engine::saves::Format format{.what = "run", .version = 2, .migrations = {}};
+        // Set aside, since none migrates: version 1 files (the run's fields at the top) and
+        // version 2 (the ship, the shop and the rest as fields of their own)
+        static const engine::saves::Format format{.what = "run", .version = 3, .migrations = {}};
         return format;
     }
 }

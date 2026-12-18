@@ -650,6 +650,39 @@ TEST(what_is_on_its_way_out_is_kept_whole_and_never_saved) {
     CHECK(made == 1);
 }
 
+TEST(a_saved_run_keeps_what_lies_in_a_chunk_without_being_a_member) {
+    engine::ecs::ECS ecs;
+    engine::spatial::ChunkMap chunks{engine::spatial::ChunkGrid(Size)};
+    chunks.reset(5, {0, 0});
+    Filler filler{ecs, chunks};
+    filler.keptWhole = true;
+    chunks.update(ecs, viewAt(0, 0), filler.hooks(), 100);
+    // made by a script, say: a Recipe, but no chunk's member
+    const auto loose = ecs.createEntity();
+    ecs.addComponent<engine::ecs::Transform>(loose).setPosition({1.25f * Size, 0.5f * Size});
+    giveRecipe(ecs, loose, 5);
+    // out where no chunk was filled: nothing to put it in
+    const auto far = ecs.createEntity();
+    ecs.addComponent<engine::ecs::Transform>(far).setPosition({500.f * Size, 0.f});
+    giveRecipe(ecs, far, 6);
+    // without a Recipe and loose (a shot): not the chunks' at all
+    ecs.addComponent<engine::ecs::Transform>(ecs.createEntity()).setPosition({1.5f * Size, 0.5f * Size});
+
+    std::size_t skipped = 0;
+    const auto records = chunks.exportChunks(ecs, {}, &skipped);
+    CHECK(skipped == 1);
+    const auto record = std::ranges::find(records, ChunkCoord{1, 0}, &engine::spatial::ChunkRecord::coord);
+    CHECK(record != records.end() && record->entities.size() == 2);
+    if (record != records.end()) {
+        const auto five = std::ranges::count_if(record->entities, [](const engine::saves::SavedEntity& saved) {
+            const auto kind = engine::saves::savedComponent<Kind>(saved);
+            return kind && kind->value == 5;
+        });
+        CHECK(five == 1);
+    }
+    CHECK(!ecs.hasComponent<engine::spatial::ChunkMember>(loose)); // changes nothing
+}
+
 TEST(a_saved_entity_keeps_its_saved_components_and_nothing_else) {
     engine::ecs::ECS ecs;
     const auto entity = ecs.createEntity();

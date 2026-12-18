@@ -9,6 +9,7 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/Spatial/ChunkMember.h"
+#include "engine/ECS/Recipe.h"
 #include "engine/ECS/Transform.h"
 
 namespace ms::engine::spatial {
@@ -69,7 +70,7 @@ namespace ms::engine::spatial {
             recordOf.emplace(coord, records.size());
             records.push_back({.coord = coord, .generator = chunk.generator, .entities = {}});
         }
-        // the members first, then they are saved
+        // the members and the loose ones first (by the chunk they lie in), then they are saved
         std::vector<std::pair<ecs::Entity, std::size_t>> members;
         ecs.view<ChunkMember>().each([&](const ecs::Entity entity, const ChunkMember& member) {
             if (const auto found = recordOf.find(member.home); found != recordOf.end()) {
@@ -77,6 +78,14 @@ namespace ms::engine::spatial {
             }
         });
         std::size_t left = 0;
+        ecs.view<ecs::Recipe, ecs::Transform>(ecs::exclude<ChunkMember>).each(
+            [&](const ecs::Entity entity, const ecs::Recipe&, const ecs::Transform& transform) {
+                if (const auto found = recordOf.find(grid.coordOf(transform.getPosition())); found != recordOf.end()) {
+                    members.emplace_back(entity, found->second);
+                } else {
+                    ++left;
+                }
+            });
         for (const auto& [entity, record] : members) {
             auto saved = leaving && leaving(ecs, entity) ? std::nullopt : saves::saveEntity(ecs, entity);
             if (saved) {

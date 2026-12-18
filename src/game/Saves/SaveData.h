@@ -16,16 +16,13 @@
 #include <string>
 #include <vector>
 
+#include <boost/json.hpp>
+
 #include "engine/Spatial/ChunkRecord.h"
 
 namespace ms::saves {
     inline constexpr int ProfileCount = 5;
     inline constexpr int SlotCount = 3;
-
-    struct Vec2 {
-        float x = 0.f;
-        float y = 0.f;
-    };
 
     // A run slot as its card shows it, kept in the profile so the card needs no run file.
     struct SlotSummary {
@@ -92,63 +89,26 @@ namespace ms::saves {
         std::optional<TurretSave> turret;
     };
 
-    struct AbilitySave {
-        std::string name;
-        float remaining = 0.f; // until it can be used again
-        float active = 0.f;    // until its on_end
+    // the ship's spell slots and turret mounts, in order
+    struct InventorySave {
+        std::vector<std::optional<SpellSave>> spells;
+        std::vector<std::optional<TurretSave>> turrets;
     };
 
-    struct ShipSave {
-        Vec2 position;
-        float rotation = 0.f;
-        Vec2 velocity;
-        float health = 0.f;
-        float invulnerable = 0.f;
-        // pilots::PilotStats as they were (an ability running may have changed them;
-        // its on_end runs when `active` runs out again)
-        float damage = 1.f;
-        float fireRate = 1.f;
-        float manaRecharge = 1.f;
-        float scrapGain = 1.f;
-        std::vector<AbilitySave> abilities;
-    };
-
-    struct ShopOfferSave {
-        bool turret = false;
-        std::string id;
-        bool sold = false;
-    };
-
+    // A run in progress. What it is made from comes first, read before the rest: who
+    // flies, the seed and the chunk it started in. The ship and the world go on top of
+    // what those make, and the rest of the run's state is its parts.
     struct RunSave {
         SlotSummary summary;
         std::string pilot;
         std::uint64_t seed = 0;
-        std::string random; // the run's random stream, as std::mt19937_64 writes it
-        int originX = 0;    // the chunk the run started in
-        int originY = 0;
-
-        int score = 0;
-        int kills = 0;
-        float time = 0.f;
-        int scrap = 0;
-        float scrapFraction = 0.f;
-        // this run's counters, by the save file's names (Stats.h): its report at the end
-        std::map<std::string, int> counters;
-
-        // the wave director between waves (WaveDirector::Progress)
-        std::uint64_t waveIndex = 0;
-        int loop = 0;
-        int wavesStarted = 0;
-        float pauseLeft = 0.f;
-
-        bool shopOpen = false;
-        int shopWave = 0;
-        int shopRerolls = 0;
-        std::vector<ShopOfferSave> shopOffers;
-
-        ShipSave ship;
-        std::vector<std::optional<SpellSave>> spells;   // the spell slots
-        std::vector<std::optional<TurretSave>> turrets; // the turret mounts
+        engine::spatial::ChunkCoord origin; // the chunk the run started in
+        // the ship's saved components (engine/Saves/SavedEntity.h, saveComponents):
+        // where it is, its hull, its pilot's stats and its abilities' time left
+        boost::json::object ship;
+        // everything else, by name (SceneMain::listRunParts): stats, scrap, waves, the
+        // shop, the inventory, the random stream (engine/Saves/Parts.h)
+        boost::json::object parts;
         // every chunk filled so far, with everything in it that can be made again
         // (engine/Saves/SavedEntity.h)
         std::vector<engine::spatial::ChunkRecord> chunks;

@@ -73,9 +73,16 @@ namespace ms::run {
 
         [[nodiscard]] int rerollPrice() const { return FirstRerollPrice + rerolls * RerollPriceStep; }
         [[nodiscard]] int getRerolls() const { return rerolls; }
-        // A saved run's visit: these offers, by kind and id, and that many rerolls so far.
-        // Offers whose item the catalog no longer has are left out.
-        void restore(const std::vector<ShopOffer>& saved, int rerollCount);
+
+        // what a saved run keeps of the visit
+        struct State {
+            std::vector<ShopOffer> offers;
+            int rerolls = 0; // so far
+        };
+        [[nodiscard]] State state() const { return {.offers = offers, .rerolls = rerolls}; }
+        // A saved run's visit: its offers, by kind and id (with today's name and price),
+        // and its rerolls. Offers whose item the catalog no longer has are left out.
+        void restore(const State& saved);
         // new offers in the same visit; false (nothing changes) if the scrap isn't enough
         bool reroll(int& scrap, engine::core::Random::Engine& random);
     };

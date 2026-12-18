@@ -1,9 +1,10 @@
 #ifndef METEORSHIP_RUNSTATE_H
 #define METEORSHIP_RUNSTATE_H
 
-// Turning what a run has into save data and back (SaveData.h): spells and turrets by
-// their definition id (with the uses, slots and mana that change during a run). The world's
-// entities are saved as chunk records (engine/Spatial/ChunkMap.h, exportChunks).
+// Turning spells and turrets into save data and back (SaveData.h): by their definition
+// id, with the uses, slots and mana that change during a run. The rest of a run is saved
+// as it is (SceneMain::listRunParts), and its entities as chunk records
+// (engine/Spatial/ChunkMap.h, exportChunks).
 
 #include <optional>
 #include <string>
@@ -25,9 +26,10 @@ namespace ms::saves {
     [[nodiscard]] std::optional<inventory::Turret> loadTurret(const content::Catalog& catalog, const TurretSave& saved);
 
     // every spell slot and turret mount
-    void saveInventory(const inventory::Inventory& inventory, RunSave& run);
-    // Fills an empty inventory from the run's slots; what the catalog can't make is left out.
-    void loadInventory(const content::Catalog& catalog, const RunSave& run, inventory::Inventory& inventory);
+    [[nodiscard]] InventorySave saveInventory(const inventory::Inventory& inventory);
+    // Fills the inventory's slots from the saved ones (an empty saved slot leaves it as
+    // it is); what the catalog can't make is left out.
+    void loadInventory(const content::Catalog& catalog, const InventorySave& saved, inventory::Inventory& inventory);
 }
 
 #endif //METEORSHIP_RUNSTATE_H

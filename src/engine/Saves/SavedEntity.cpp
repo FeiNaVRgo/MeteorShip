@@ -9,14 +9,19 @@ namespace ms::engine::saves {
     std::optional<SavedEntity> saveEntity(ecs::ECS& ecs, const ecs::Entity entity) {
         const auto* recipe = ecs.tryGetComponent<ecs::Recipe>(entity);
         if (!recipe) return std::nullopt;
-        SavedEntity saved{.recipe = *recipe, .components = {}};
+        return SavedEntity{.recipe = *recipe, .components = saveComponents(ecs, entity)};
+    }
+
+    boost::json::object saveComponents(ecs::ECS& ecs, const ecs::Entity entity) {
+        boost::json::object components;
+        if (!ecs.isEntityAlive(entity)) return components;
         for (const auto& info : ecs::ComponentRegistry::instance().components()) {
             if (!info->save) continue;
             if (const void* component = ecs.tryGetComponent(*info, entity)) {
-                saved.components[boost::json::string_view(info->name.data(), info->name.size())] = info->save(component);
+                components[boost::json::string_view(info->name.data(), info->name.size())] = info->save(component);
             }
         }
-        return saved;
+        return components;
     }
 
     void loadComponents(ecs::ECS& ecs, const ecs::Entity entity, const boost::json::object& components) {

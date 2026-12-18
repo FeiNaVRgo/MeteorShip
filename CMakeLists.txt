@@ -194,6 +194,8 @@ if(METEORSHIP_BUILD_TESTS)
             # component's helper is linked wherever the component is: ComponentMark.h)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Combat/lua_combat_component_bindings.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/lua_abilities_bindings.cpp"
+            # and the saved form of those that keep their state in their own way
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Abilities.cpp"
             # the UI editor's view documents and attribute list (tests/UiEditorTests.cpp)
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/ViewDocument.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/tools/ui_editor/Attributes.cpp"

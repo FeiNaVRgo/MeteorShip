@@ -10,7 +10,9 @@
 // are stats too, but they are applied to the ship once, when it is made.
 
 namespace ms::pilots {
-    struct MS_COMPONENT PilotStats {
+    // A saved run keeps them as they were (an ability running may have changed them; its
+    // end call still comes, since the abilities' time left is kept too).
+    struct MS_COMPONENT_WITH(.save = true) PilotStats {
         float damage = 1.f;       // what the ship's shots, blasts and ramming deal
         float fireRate = 1.f;     // how fast its turrets' cast delay and recharge run out
         float manaRecharge = 1.f; // how fast its turrets' mana fills up

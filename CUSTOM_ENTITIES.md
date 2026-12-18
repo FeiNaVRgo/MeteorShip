@@ -635,19 +635,50 @@ When the ship is lost the slot is emptied, and the save file keeps the run's rec
 
 **What is saved:** the whole world, as every chunk filled so far and everything in it that
 has a recipe, with its saved components (like an unloaded chunk, see Chunks): enemies, bodies,
-and scrap and items lying in space, whether a chunk keeps them whole in memory or not, plus the
-ship (where it was, its hull, its pilot's `pilot_stats` and abilities'
-cooldowns), the inventory (spells with the uses they had left, turrets with their slots,
-aim and mana), the waves, the shop's offers and the run's random stream. Things a recipe
-can't hold start over: a behavior tree halfway through, `ecs:state` tables, what a script
-changed on a body after `make` (a body kind with `keep_whole` is made again from its kind
-and seed), shots in flight, and pickups a script made with its own `on_collect`.
+and scrap and items lying in space, whether a chunk keeps them whole in memory or not. An enemy
+or body a script made with `world:` and never made a member is saved too, with the chunk it lies
+in (and is that chunk's member once the run is carried on). Then the ship (where it was, its
+hull, its pilot's `pilot_stats` and abilities' cooldowns), the inventory (spells with the uses
+they had left, turrets with their slots, aim and mana), the score, scrap and counters, the waves,
+the shop's offers and the run's random stream. Things a recipe can't hold start over: a
+behavior tree halfway through, `ecs:state` tables, what a script changed on a body after `make`
+(a body kind with `keep_whole` is made again from its kind and seed), shots in flight, and
+pickups a script made with its own `on_collect`.
 
 A spell, turret or enemy whose definition is gone when a run is carried on is left out
 (logged). What the save file has unlocked and found is kept in `profile.json` too (see Unlocks).
 From Lua, `game.run_setup` says what the next run is (`pilot`, `profile` and
 `slot`, numbered from 1 like the files, 0 for a run that isn't saved, and `resume`); set it
 and change to the `"main"` scene to start or carry on a run.
+
+### Making something savable (C++)
+
+What you add decides where its saved data lives; each case is one step:
+
+| What you are adding | What you do | Where it ends up |
+|---|---|---|
+| a kind of thing in the world (an enemy, a body, a pickup) | whatever makes it gives it an `ecs::Recipe` (its kind, id, seed and scale), and the components that change during play say `.save = true` in their mark | its chunk: in memory while the chunk is unloaded, then the run file |
+| run state that isn't an entity | keep it in a plain struct (or a number, a map) and add a line to `SceneMain::listRunParts` | the run file's `parts` |
+| a file of its own (like settings, a profile) | `engine::saves::File<T>` over a plain struct, with a `Format` in `Migrations.cpp` | that file |
+
+```cpp
+// a component: every public field is saved but the ones marked MS_NOT_SAVED
+struct MS_COMPONENT_WITH(.save = true) Health {
+    float current = 100.f;
+    MS_NOT_SAVED bool dead = false; // a callback, a pointer, a cached value
+};
+
+// a run part: saved as it is, or through a getter and a setter
+runParts.add("stats", stats)
+    .add("shop", [this] { return shop.state(); }, [this](const run::Shop::State& saved) { shop.restore(saved); });
+```
+
+A recipe kind is made again by `ChunkContent.cpp`'s `make`: by kind, it calls the spawner that
+made the thing, then the saved components go on top (`saves::loadComponents`). A new kind gets a
+line there. A component that keeps only part of itself in its own way (abilities keep their time
+left by name; their Lua functions come from the pilot again) gives itself `saveState()` and
+`loadState(json)` (`engine/Saves/SavedFields.h`). Fields are saved by their C++ names, so renaming
+one leaves older files without it (it gets its default) unless a migration renames it too.
 
 ## Unlocks
 
@@ -983,8 +1014,9 @@ gets those back exactly, and its `on_spawn` runs again; its `ecs:state`, its beh
 whatever was done to it since (a script's `set_on_damage`, a slow) start over. A body is made again
 by its kind's `make` from the same seed and scale, so it comes back the same, unless its kind says
 `keep_whole`. Everything else
-(dropped items, script pickups, anything else a generator made a member) is stored whole and comes back exactly as it
-was, the same entity with every component. The ring between "load" and "unload" keeps a chunk from
+(items, script pickups, anything else a generator made a member) is stored whole and comes back exactly as it
+was, the same entity with every component. Scrap and items that drop into space (loot, a thrown
+item) become members of the chunk they land in, so they are frozen and stored with it too. The ring between "load" and "unload" keeps a chunk from
 being stored and restored every time the ship crosses its edge.
 
 A member of an active chunk that moves into another loaded chunk becomes a member of that

@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+#include <boost/json/fwd.hpp>
+
 #include "engine/ECS/Entity.h"
 #include "engine/Input/Bindings.h"
 #include "engine/ECS/ComponentMark.h"
@@ -59,8 +61,13 @@ namespace ms::ship {
 
     // what Lua gets beyond its fields (defined with its Lua bindings)
     void lua_abilities_helpers(engine::scripting::LuaComponent& type);
-    struct MS_COMPONENT_WITH(.fields = LuaFields::None, .lua = &lua_abilities_helpers) Abilities {
+    struct MS_COMPONENT_WITH(.fields = LuaFields::None, .lua = &lua_abilities_helpers, .save = true) Abilities {
         std::vector<Ability> list;
+
+        // A saved run keeps each ability's time left (remaining, active) by name; the rest
+        // comes from the pilot again. A saved one the pilot no longer has is left out.
+        [[nodiscard]] boost::json::value saveState() const;
+        void loadState(const boost::json::value& json);
 
         [[nodiscard]] Ability* find(const std::string_view name) {
             const auto found = std::ranges::find(list, name, &Ability::name);

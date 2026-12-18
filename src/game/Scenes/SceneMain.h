@@ -16,6 +16,7 @@
 #include <SFML/Window/Event.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/Saves/Parts.h"
 #include "game/Combat/CombatEvents.h"
 #include "engine/Events/Event.h"
 #include "engine/Graphics/AnimatedSprite.h"
@@ -116,6 +117,8 @@ namespace ms::scenes {
         int shopWave = 0;        // the wave whose shop was last opened
         std::string shopMessage; // the last thing the shop said ("Bought ...")
 
+        engine::saves::Parts runParts; // listRunParts
+
         // what the views asked for through Lua's `run` (installRunApi), carried out at the
         // start of the next update, so the scene is never torn down while a view's Lua runs
         enum class MenuAction { None, Resume, Restart, MainMenu };
@@ -187,15 +190,17 @@ namespace ms::scenes {
         // ---- saving (saves::Profiles) ----
         // the save file this run is kept in; nullptr for a run that isn't saved
         [[nodiscard]] saves::ProfileData* profile() const;
+        // The run's state that isn't an entity, saved under these names as it is
+        // (RunSave::parts). Listed once, by the constructor: to save something new about
+        // the run, keep it in a plain struct (or number, map...) and add a line there.
+        void listRunParts();
         // everything about the run, the whole world included, as a run file holds it
         [[nodiscard]] saves::RunSave captureRun();
         // writes the run into its slot (with the play time so far); nothing for a run that isn't saved
         void saveRun();
         // carries on with a saved run in the freshly cleared world: what init() hasn't
-        // already set up from it (the ship, the chunks, the waves, the shop, the counters)
+        // already set up from it (the chunks, the ship's saved components, the parts)
         void restoreRun(const saves::RunSave& run);
-        // the ship as it was saved: where it was, its hull, its pilot's stats and abilities
-        void restoreShip(const saves::ShipSave& saved);
         // adds the play time since the last call to the save file (not written yet)
         void countPlayTime();
         // the ship was lost: the save file's records, and the slot's run is gone

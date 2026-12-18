@@ -31,6 +31,10 @@ namespace ms::engine::saves {
     // The entity's recipe and saved components; nullopt when it has no Recipe.
     [[nodiscard]] std::optional<SavedEntity> saveEntity(ecs::ECS& ecs, ecs::Entity entity);
 
+    // Only its saved components, for an entity that is made again another way (the
+    // player's ship, made from the run's pilot): loadComponents puts them back.
+    [[nodiscard]] boost::json::object saveComponents(ecs::ECS& ecs, ecs::Entity entity);
+
     // Puts saved components on the entity: over the ones it has (only their saved fields),
     // and as new ones (from their default) where it has none. A component this build
     // doesn't know, or that doesn't fit, is left out (logged once).

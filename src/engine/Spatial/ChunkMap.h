@@ -131,9 +131,12 @@ namespace ms::engine::spatial {
         [[nodiscard]] const ChunkStore& store() const { return stored; }
 
         // For writing a run to disk: every chunk that was filled, loaded or stored, with
-        // everything in it that can be made again (saves::saveEntity: it has a Recipe; one
-        // without, or one `leaving` says is on its way out, is left out and counted in
-        // `skipped`). Changes nothing.
+        // everything in it that can be made again (saves::saveEntity: it has a Recipe).
+        // That is its members, and also what has a Recipe without being anyone's member
+        // (an enemy a script made), in the filled chunk it lies in; it is a member of that
+        // chunk once the run is carried on. A member without a Recipe, one `leaving` says is
+        // on its way out, and a loose one outside every filled chunk are left out and
+        // counted in `skipped`. Changes nothing.
         [[nodiscard]] std::vector<ChunkRecord> exportChunks(ecs::ECS& ecs, const LeavingEntity& leaving,
                                                             std::size_t* skipped = nullptr);
         // A run read back from disk: reset(seed, origin), then every record becomes a stored

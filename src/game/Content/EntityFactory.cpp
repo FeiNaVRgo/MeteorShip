@@ -286,6 +286,7 @@ namespace ms::content {
         ecs.addComponent<saves::HeldItem>(entity, saves::HeldItem{.item = std::move(held)});
         ecs.addComponent<engine::ecs::Recipe>(
             entity, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Item), .keepWhole = true});
+        (void)world->getChunks().addMember(ecs, entity); // stored and saved with the chunk under it
         return entity;
     }
 
@@ -310,6 +311,7 @@ namespace ms::content {
         ecs.addComponent<inventory::Pickup>(entity,
                                              inventory::Pickup{.scrap = value, .lifeLeft = life, .magnetic = true});
         ecs.addComponent<engine::ecs::Recipe>(entity, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Scrap)});
+        (void)world->getChunks().addMember(ecs, entity); // stored and saved with the chunk under it
         return entity;
     }
 }
