@@ -14,7 +14,7 @@
 #include "engine/Events/EventDispatcher.h"
 #include "engine/Core/Log.h"
 #include "game/Lua/GameEvents.h"
-#include "engine/Scripting/lua_reflection.h"
+#include "engine/Scripting/LuaBind.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/LuaScripts.h"
 #include "engine/Core/Reflection.h"
@@ -90,8 +90,8 @@ namespace ms::lua {
             "connected", &boost::signals2::connection::connected,
             "disconnect", &boost::signals2::connection::disconnect);
 
-        // the Lua name stays EventHandling (game.event_handler) so existing scripts keep working
-        auto eventBus = lua.new_usertype<engine::EventBus>("EventHandling", sol::no_constructor);
+        // game.event_handler
+        auto eventBus = lua.new_usertype<engine::EventBus>("EventBus", sol::no_constructor);
         bind_event_subscribers(eventBus, LuaEventTypes{});
         warnAboutUnboundEvents();
     }

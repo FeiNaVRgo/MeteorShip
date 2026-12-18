@@ -11,30 +11,26 @@
 #include "engine/ECS/World.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
-#include "engine/Scripting/lua_reflection.h"
+#include "engine/Scripting/LuaBind.h"
 #include "game/Lua/HookAnswer.h"
 #include "engine/Scripting/LuaCall.h"
 #include "engine/Scripting/LuaValues.h"
 
 namespace ms::inventory {
     void lua_inventory_bind(sol::state& lua) {
-        engine::scripting::bind_reflected_enum<combat::DamageType>(lua, "ComponentDamageType");
-        engine::scripting::bind_reflected_enum<inventory::TriggerType>(lua, "ProjectileTriggerType");
-        engine::scripting::bind_reflected_enum<inventory::FormationType>(lua, "SpellFormationType");
+        using namespace engine::scripting;
+        bind_reflected_enum<combat::DamageType>(lua, "DamageType");
+        bind_reflected_enum<inventory::TriggerType>(lua, "TriggerType");
+        bind_reflected_enum<inventory::FormationType>(lua, "FormationType");
 
-        auto projectileStats = engine::scripting::new_reflected_usertype_snake_case<inventory::ProjectileStats>(
-            lua, "ProjectileStats", sol::constructors<sol::types<>>());
-        lua["ProjectileStats"]["TriggerType"] = lua.get<sol::object>("ProjectileTriggerType");
-
-        auto spellFormation = engine::scripting::new_reflected_usertype_snake_case<inventory::SpellFormation>(
-            lua, "SpellFormation",
-            sol::constructors<sol::types<>, sol::types<inventory::FormationType>,
-                              sol::types<inventory::FormationType, float>>());
-        engine::scripting::lua_value_type<inventory::SpellFormation>(); // Projectile.payload_formation
-        spellFormation["calculate_angles"] = [](const inventory::SpellFormation& formation, std::size_t count, float baseAngle) {
+        bind_struct<inventory::ProjectileStats>(lua, "ProjectileStats", {}, sol::constructors<sol::types<>>());
+        bind_struct<inventory::SpellFormation>(lua, "SpellFormation", {},
+                                               sol::constructors<sol::types<>, sol::types<inventory::FormationType>,
+                                                                 sol::types<inventory::FormationType, float>>())
+            .method("calculate_angles", [](const inventory::SpellFormation& formation, std::size_t count, float baseAngle) {
                 return sol::as_table(formation.calculateAngles(count, baseAngle));
-            };
-        lua["SpellFormation"]["FormationType"] = lua.get<sol::object>("SpellFormationType");
+            });
+        lua_value_type<inventory::SpellFormation>(); // Projectile.payload_formation
 
         auto hookType = lua.new_usertype<inventory::ProjectileModifierHook>("ProjectileModifierHook",
                                                                             sol::constructors<sol::types<>>());
@@ -51,7 +47,7 @@ namespace ms::inventory {
                     };
                 };
         }
-        engine::scripting::bind_reflected_methods(hookType);
+        bind_reflected_methods(hookType);
 
         lua.new_usertype<inventory::Spell>("Spell",
             sol::constructors<sol::types<>>(),
@@ -79,60 +75,14 @@ namespace ms::inventory {
                 value.payload.push_back(payload);
             });
 
-        lua.new_usertype<inventory::ModifierContext>("ModifierContext", sol::no_constructor,
-            "world", sol::property([](inventory::ModifierContext& context) -> engine::World& { return context.world; }),
-            "projectile_entity", &inventory::ModifierContext::projectileEntity,
-            // nil when there is no target (spawn, update, expiry)
-            "target_entity", sol::readonly_property([](const inventory::ModifierContext& context) {
-                return context.targetEntity;
-            }),
-            "hit_normal", &inventory::ModifierContext::hitNormal,
-            "delta_time", &inventory::ModifierContext::deltaTime,
-            // on collision: whether the projectile survives so far (return "keep" / "destroy" to change it)
-            "survives", sol::readonly_property([](const inventory::ModifierContext& context) {
-                return context.survives;
-            }),
-            // can_hit: what the team rules say (return true / false to change it)
-            "allowed", sol::readonly_property([](const inventory::ModifierContext& context) {
-                return context.allowed;
-            }),
-            // on_damage: the damage about to land (return a number to change it), its type, a crit?
-            "amount", sol::readonly_property([](const inventory::ModifierContext& context) { return context.amount; }),
-            "damage_type", sol::readonly_property([](const inventory::ModifierContext& context) {
-                return context.damageType;
-            }),
-            "critical", sol::readonly_property([](const inventory::ModifierContext& context) {
-                return context.critical;
-            }),
-            // on_explode: the blast's reach in px (return false to deal its damage yourself)
-            "radius", sol::readonly_property([](const inventory::ModifierContext& context) { return context.radius; }),
-            // on_release: the heading its payload would leave around (return an angle to change it)
-            "release_angle", sol::readonly_property([](const inventory::ModifierContext& context) {
-                return context.releaseAngle;
-            }));
+        // what a spell's hooks get (on_init, on_update, on_collision, can_hit, on_damage...);
+        // target_entity is nil when there is no target (spawn, update, expiry)
+        bind_view<inventory::ModifierContext>(lua, "ModifierContext");
         // what a utility spell's function receives when the spell is cast
-        lua.new_usertype<inventory::CastContext>("CastContext", sol::no_constructor,
-            "world", sol::property([](inventory::CastContext& context) -> engine::World& { return context.world; }),
-            "owner", sol::readonly_property([](const inventory::CastContext& context) { return context.owner; }),
-            "origin", sol::readonly_property([](const inventory::CastContext& context) { return context.origin; }),
-            "aim_angle", sol::readonly_property([](const inventory::CastContext& context) { return context.aimAngle; }));
+        bind_view<inventory::CastContext>(lua, "CastContext");
         // what a turret's "spread_function" gets for each shot
-        lua.new_usertype<inventory::SpreadContext>("SpreadContext", sol::no_constructor,
-            "world", sol::property([](inventory::SpreadContext& context) -> engine::World& { return context.world; }),
-            "owner", sol::readonly_property([](const inventory::SpreadContext& context) { return context.owner; }),
-            "aim_angle", sol::readonly_property([](const inventory::SpreadContext& context) { return context.aimAngle; }),
-            "spread", sol::readonly_property([](const inventory::SpreadContext& context) {
-                return context.spreadDegrees;
-            }),
-            "index", sol::readonly_property([](const inventory::SpreadContext& context) { return context.index; }),
-            "count", sol::readonly_property([](const inventory::SpreadContext& context) { return context.count; }),
-            "shot_number", sol::readonly_property([](const inventory::SpreadContext& context) {
-                return context.shotNumber;
-            }));
+        bind_view<inventory::SpreadContext>(lua, "SpreadContext");
         // what a turret's "target" function gets
-        lua.new_usertype<inventory::TargetContext>("TargetContext", sol::no_constructor,
-            "world", sol::property([](inventory::TargetContext& context) -> engine::World& { return context.world; }),
-            "owner", sol::readonly_property([](const inventory::TargetContext& context) { return context.owner; }),
-            "origin", sol::readonly_property([](const inventory::TargetContext& context) { return context.origin; }));
+        bind_view<inventory::TargetContext>(lua, "TargetContext");
     }
 }

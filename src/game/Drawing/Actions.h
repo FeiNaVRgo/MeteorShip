@@ -64,7 +64,7 @@ namespace ms::drawing {
         float scale = 1.f;                      // "scale": sprite effects' size (explode: grows with the blast)
         std::optional<float> amount;            // "amount": hit, crit: the damage that landed
         bool critical = false;                  // "critical": hit, crit (given with amount)
-        std::optional<combat::DamageType> damageType; // "damage_type": hit, crit (ComponentDamageType)
+        std::optional<combat::DamageType> damageType; // "damage_type": hit, crit (DamageType)
         engine::ecs::Entity source = engine::ecs::NullEntity;   // "source": hit, crit, impact: who is credited; death: the killer
         engine::ecs::Entity projectile = engine::ecs::NullEntity; // "projectile": hit, crit: the shot that did it
         engine::ecs::Entity target = engine::ecs::NullEntity;   // "target": impact: what the projectile hit

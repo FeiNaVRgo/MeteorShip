@@ -8,10 +8,8 @@ namespace ms {
 }
 
 namespace ms::lua {
-    // Lua's game API. lua_game_bind runs the parts below in this order, then binds the
-    // scenes, assets, render settings and Game, and fills the `components` and `log`
-    // tables. The order matters where a part reads a global an earlier one set (the
-    // `components` table picks up the usertypes, DamageAmount picks up its enum).
+    // The Game object and what hangs off it: scenes, assets, render settings, the run
+    // setup, the `log` table. lua_bind (lua_bindings.cpp) runs it with every other binder.
     void lua_game_bind(sol::state& lua, Game& game);
 
     // Each part has a .cpp of its own: sol2 usertypes are heavy to compile, and in one

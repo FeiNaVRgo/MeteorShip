@@ -27,8 +27,8 @@ namespace ms::ship {
         engine::World& world;
         engine::ecs::Entity entity{}; // the ship
         std::string name;             // the ability's
-        float cooldown = 0.f;         // use: what it waits after this use; the function may change it
-        float duration = 0.f;         // use: how long until its end call; the function may change it
+        MS_LUA_WRITABLE float cooldown = 0.f; // use: what it waits after this use; the function may change it
+        MS_LUA_WRITABLE float duration = 0.f; // use: how long until its end call; the function may change it
     };
 
     // Uses the ability; false when it wasn't used after all (nothing to use it on), so it
@@ -76,7 +76,7 @@ namespace ms::ship {
     struct PilotContext {
         engine::World& world;
         engine::ecs::Entity ship{};
-        engine::ecs::Entity victim = engine::ecs::NullEntity; // on_kill: what was killed
+        MS_LUA_MAYBE engine::ecs::Entity victim = engine::ecs::NullEntity; // on_kill: what was killed
         int wave = 0;                                         // on_wave_started: the wave
     };
 

@@ -1,11 +1,14 @@
 #include "game/Game.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 
 #include "ui/Console.h"
 #include "engine/Files/DataPath.h"
+#include "engine/Files/FileIO.h"
+#include "engine/Scripting/LuaApiDump.h"
 #include "engine/Core/Log.h"
 #include "game/Lua/lua_bindings.h"
 #include "game/Scenes/SceneMain.h"
@@ -65,6 +68,12 @@ namespace ms {
         auto& assets = getAssetManager();
         enemies::behavior::registerNodes(behaviorTrees, *this);
         lua::lua_bind(scripts.state(), *this);
+        // what the bindings give Lua, to diff when they change (engine/Scripting/LuaApiDump.h)
+        if (const char* dump = std::getenv("METEORSHIP_LUA_API_DUMP")) {
+            if (const auto error = engine::files::writeTextFileAtomic(dump, engine::scripting::describeLuaApi(scripts.state()))) {
+                engine::log::warn("Lua API dump: {}", *error);
+            }
+        }
         // the views' controllers run in the same state, and find sprites by name in the assets
         ui->showFps(settings->display.show_fps);
         ui->setLua(scripts.state());

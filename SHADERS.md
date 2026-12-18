@@ -373,7 +373,7 @@ what else is known about the action. Only the fields that apply are there:
 |---------------|-----------------|----------------------------------------------------------|
 | `amount`      | `hit`, `crit`   | the damage that landed                                   |
 | `critical`    | `hit`, `crit`   | whether it was a critical hit                            |
-| `damage_type` | `hit`, `crit`   | a `ComponentDamageType` (contact damage is `Melee`)      |
+| `damage_type` | `hit`, `crit`   | a `DamageType` (contact damage is `Melee`)      |
 | `source`      | `hit`, `crit`, `impact`, `explode` | who is credited (a shot's shooter)     |
 | `source`      | `death`         | the killer, when known                                   |
 | `source`      | `swallow`       | the black hole                                           |

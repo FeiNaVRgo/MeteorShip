@@ -13,6 +13,8 @@
 
 #include <SFML/Graphics/Sprite.hpp>
 
+#include "engine/Scripting/LuaMarks.h"
+
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Spell.h"
 
@@ -56,7 +58,7 @@ namespace ms::inventory {
         engine::World& world;
         engine::ecs::Entity owner{};
         float aimAngle = 0.f;      // radians: where this shot is aimed (its formation slot)
-        float spreadDegrees = 0.f; // the turret's spread plus the spell's spread_modification
+        MS_LUA_NAME("spread") float spreadDegrees = 0.f; // the turret's spread plus the spell's spread_modification
         std::size_t index = 0;     // this shot's place in the cast, from 1
         std::size_t count = 0;     // how many shots the cast has
         std::uint64_t shotNumber = 0; // how many shots this turret has fired before, for patterns

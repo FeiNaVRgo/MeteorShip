@@ -133,7 +133,7 @@ namespace ms::engine::ecs {
 
         consteval bool usableField(const std::meta::info field) {
             return std::meta::has_identifier(field) && std::meta::is_public(field) && !std::meta::is_bit_field(field) &&
-                   std::meta::annotations_of_with_type(field, ^^LuaHidden).empty();
+                   !scripting::hasMark<scripting::LuaHidden>(field);
         }
 
         // a type a method can take or give back through ComponentMethodInfo: made
@@ -203,9 +203,12 @@ namespace ms::engine::ecs {
                     if constexpr (usableField(field)) {
                         using Field = typename [:std::meta::type_of(field):];
                         constexpr std::string_view name = std::meta::identifier_of(field);
+                        constexpr std::string_view marked = scripting::markedLuaName(field);
                         ComponentFieldInfo described{
                             .name = name,
-                            .luaName = mark.fields == LuaFields::SnakeCase ? core::toSnakeCase(name) : std::string(name),
+                            .luaName = !marked.empty()                       ? std::string(marked)
+                                       : mark.fields == LuaFields::SnakeCase ? core::toSnakeCase(name)
+                                                                             : std::string(name),
                             .offset = std::meta::offset_of(field).bytes,
                             .type = &typeid(Field),
                             .typeName = std::meta::display_string_of(std::meta::type_of(field)),

@@ -11,7 +11,7 @@ namespace ms::engine {
     class World;
 }
 namespace ms::combat {
-    // The one damage type list (Lua: ComponentDamageType; JSON: "fire", "frost"...).
+    // The one damage type list (Lua: DamageType; JSON: "fire", "frost"...).
     // A spell's "damage_type" says what its shots deal (default projectile); contact
     // damage is melee. Resistances scale damage by type.
     enum class DamageType {
@@ -51,7 +51,7 @@ namespace ms::combat {
         float amount = 0.f;                   // after resistances; the hook may change it
         DamageType damageType = DamageType::Projectile;
         bool critical = false;
-        engine::ecs::Entity source = engine::ecs::NullEntity; // who is credited (a shot's shooter)
+        MS_LUA_MAYBE engine::ecs::Entity source = engine::ecs::NullEntity; // who is credited (a shot's shooter)
         float health = 0.f;                   // its health before this hit
     };
 

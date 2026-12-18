@@ -13,7 +13,7 @@
 #include "engine/Core/Log.h"
 #include "engine/Graphics/GpuChoice.h"
 #include "engine/Input/Bindings.h"
-#include "engine/Scripting/lua_reflection.h"
+#include "engine/Scripting/LuaBind.h"
 #include "game/Game.h"
 #include "game/Saves/SettingsData.h"
 #include "ui/Draw.h"
@@ -64,11 +64,12 @@ namespace ms::screens {
 
     void lua_settings_bind(sol::state& lua, Game& game) {
         // each part's fields by their names in settings.json
-        engine::scripting::new_reflected_view<Data::Graphics>(lua, "GraphicsSettings");
-        engine::scripting::new_reflected_view<engine::app::WindowSettings>(lua, "WindowSettings");
-        engine::scripting::new_reflected_view<Data::Audio>(lua, "AudioSettings");
-        engine::scripting::new_reflected_view<Data::Gameplay>(lua, "GameplaySettings");
-        engine::scripting::new_reflected_view<Data::Display>(lua, "DisplaySettings");
+        using engine::scripting::bind_struct;
+        bind_struct<Data::Graphics>(lua, "GraphicsSettings", {}, sol::no_constructor);
+        bind_struct<engine::app::WindowSettings>(lua, "WindowSettings", {}, sol::no_constructor);
+        bind_struct<Data::Audio>(lua, "AudioSettings", {}, sol::no_constructor);
+        bind_struct<Data::Gameplay>(lua, "GameplaySettings", {}, sol::no_constructor);
+        bind_struct<Data::Display>(lua, "DisplaySettings", {}, sol::no_constructor);
 
         lua.new_usertype<SettingsAccess>("Settings", sol::no_constructor,
             "volume", sol::property(

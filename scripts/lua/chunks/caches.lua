@@ -1,7 +1,7 @@
 -- Chunk generators (assets/chunks/*.json): scrap left lying in space, some of it guarded.
 -- See CUSTOM_ENTITIES.md, Chunk generators. A generator runs once per chunk, in the
 -- chunk's own random stream, so math.random makes the same chunk for the same run seed.
--- Make things with chunk:spawn_* (or chunk:adopt) so they are the chunk's members: they
+-- Make things with chunk:spawn_* (or chunk:add_member) so they are the chunk's members: they
 -- stay frozen while the chunk is only loaded, and are stored with it as they were left.
 
 -- `pieces` pieces of scrap worth about `total` between them, around `center`

@@ -30,7 +30,7 @@ function warden_shield(context)
     local ecs = context.world.ecs
     local state = ecs:state(context.entity)
     local shield = state.shield or 0
-    if shield <= 0 or context.damage_type == ComponentDamageType.Electric then return end
+    if shield <= 0 or context.damage_type == DamageType.Electric then return end
     local soaked = math.min(shield, context.amount)
     state.shield = shield - soaked
     if state.shield <= 0 then

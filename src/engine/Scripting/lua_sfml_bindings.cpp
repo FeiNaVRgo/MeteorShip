@@ -8,15 +8,15 @@
 #include <vector>
 #include <SFML/Graphics.hpp>
 #include <SFML/Window.hpp>
-#include "engine/Scripting/lua_reflection.h"
+#include "engine/Scripting/LuaBind.h"
 #include "engine/Files/DataPath.h"
 
 namespace ms::engine::scripting {
     namespace {
         template<typename Vector, typename Scalar>
         void bind_vector2(sol::state& lua, const char* name) {
-            auto vectorType = new_reflected_usertype<Vector>(lua, name,
-                sol::constructors<sol::types<>, sol::types<Scalar, Scalar>>());
+            auto vectorType = bind_struct<Vector>(lua, name, {.fields = LuaFields::AsWritten},
+                sol::constructors<sol::types<>, sol::types<Scalar, Scalar>>()).usertype();
             // lets scripts write sf.Vector2f(x, y) as well as sf.Vector2f.new(x, y)
             vectorType[sol::call_constructor] = sol::constructors<sol::types<>, sol::types<Scalar, Scalar>>();
             vectorType["__add"] = [](const Vector& lhs, const Vector& rhs) { return lhs + rhs; };
@@ -35,17 +35,17 @@ namespace ms::engine::scripting {
         lua["Vector2f"]["normalized"] = [](const Vector2f& value) { return value.normalized(); };
         bind_vector2<Vector2i, int>(lua, "Vector2i");
         bind_vector2<Vector2u, unsigned int>(lua, "Vector2u");
-        new_reflected_usertype<Vector3f>(lua, "Vector3f",
+        bind_struct<Vector3f>(lua, "Vector3f", {.fields = LuaFields::AsWritten},
             sol::constructors<sol::types<>, sol::types<float, float, float>>());
 
-        auto floatRect = new_reflected_usertype<FloatRect>(lua, "FloatRect",
-            sol::constructors<sol::types<>, sol::types<Vector2f, Vector2f>>());
+        auto floatRect = bind_struct<FloatRect>(lua, "FloatRect", {.fields = LuaFields::AsWritten},
+            sol::constructors<sol::types<>, sol::types<Vector2f, Vector2f>>()).usertype();
         floatRect[sol::call_constructor] = sol::constructors<sol::types<>, sol::types<Vector2f, Vector2f>>();
         floatRect["find_intersection"] = [](const FloatRect& lhs, const FloatRect& rhs) {
             return lhs.findIntersection(rhs);
         };
-        auto intRect = new_reflected_usertype<IntRect>(lua, "IntRect",
-            sol::constructors<sol::types<>, sol::types<Vector2i, Vector2i>>());
+        auto intRect = bind_struct<IntRect>(lua, "IntRect", {.fields = LuaFields::AsWritten},
+            sol::constructors<sol::types<>, sol::types<Vector2i, Vector2i>>()).usertype();
         intRect["find_intersection"] = [](const IntRect& lhs, const IntRect& rhs) {
             return lhs.findIntersection(rhs);
         };
@@ -66,9 +66,9 @@ namespace ms::engine::scripting {
             "elapsed_time", &Clock::getElapsedTime,
             "restart", &Clock::restart);
 
-        auto colorType = new_reflected_usertype<Color>(lua, "Color",
+        auto colorType = bind_struct<Color>(lua, "Color", {.fields = LuaFields::AsWritten},
             sol::constructors<sol::types<>, sol::types<std::uint8_t, std::uint8_t, std::uint8_t>,
-                              sol::types<std::uint8_t, std::uint8_t, std::uint8_t, std::uint8_t>>());
+                              sol::types<std::uint8_t, std::uint8_t, std::uint8_t, std::uint8_t>>()).usertype();
         // sf.Color(r, g, b [, a]) as well as sf.Color.new(r, g, b [, a])
         colorType[sol::call_constructor] =
             sol::constructors<sol::types<>, sol::types<std::uint8_t, std::uint8_t, std::uint8_t>,
@@ -136,7 +136,7 @@ namespace ms::engine::scripting {
             "texture_rect", sol::property(&Sprite::getTextureRect, &Sprite::setTextureRect));
 
         bind_reflected_enum<PrimitiveType>(lua, "PrimitiveType");
-        new_reflected_usertype_snake_case<Vertex>(lua, "Vertex",
+        bind_struct<Vertex>(lua, "Vertex", {},
             sol::constructors<sol::types<>, sol::types<Vector2f>, sol::types<Vector2f, Color>>());
         lua.new_usertype<VertexArray>("VertexArray",
             sol::constructors<sol::types<>, sol::types<PrimitiveType>,

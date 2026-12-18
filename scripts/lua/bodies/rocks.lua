@@ -104,7 +104,7 @@ local function rock(settings)
                 spin = (math.random() - 0.5) * 120,
             })
             -- a member of the chunk it is in, like the rock was, so it is stored with it
-            if made then world.chunks:keep(made) end
+            if made then world.chunks:add_member(made) end
         end
     end
 

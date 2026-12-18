@@ -186,7 +186,7 @@ function pinpoint_on_death(context)
     for _, entity in ipairs(world.spatial:query_radius(radius, centre)) do
         if entity ~= shot and ecs:is_entity_alive(entity) and ecs:has_health(entity)
             and may_hit(ecs, shot, entity) then
-            ecs:damage(entity, BLAST_DAMAGE, shot, ComponentDamageType.Explosion)
+            ecs:damage(entity, BLAST_DAMAGE, shot, DamageType.Explosion)
         end
     end
     if ecs:is_entity_alive(shot) then effects.trigger("explode", shot, centre.x, centre.y) end

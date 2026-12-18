@@ -23,8 +23,8 @@ namespace ms::enemies {
     struct EnemyContext {
         engine::World& world;
         engine::ecs::Entity entity{};                 // the enemy
-        engine::ecs::Entity killer = engine::ecs::NullEntity; // on_death: who killed it, when known
-        engine::ecs::Entity ship = engine::ecs::NullEntity;   // on_contact: the ship it touched
+        MS_LUA_MAYBE engine::ecs::Entity killer = engine::ecs::NullEntity; // on_death: who killed it, when known
+        MS_LUA_MAYBE engine::ecs::Entity ship = engine::ecs::NullEntity;   // on_contact: the ship it touched
     };
 
     using EnemyHook = std::function<void(EnemyContext&)>;

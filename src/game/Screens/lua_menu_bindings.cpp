@@ -24,6 +24,7 @@
 #include "game/Screens/Ui.h"
 #include "game/Screens/ItemLook.h"
 #include "ui/Draw.h"
+#include "engine/Scripting/LuaBind.h"
 
 namespace ms::screens {
     namespace {
@@ -45,12 +46,8 @@ namespace ms::screens {
             if (!card.ship.empty()) table["ship"] = card.ship;
             table["ship_tint"] = hex(card.shipTint);
             table["ship_name"] = card.shipName;
-            auto numbers = lua.create_table();
-            for (const auto& number : card.shipNumbers) numbers.add(lua.create_table_with("name", number.name, "value", number.value));
-            table["ship_numbers"] = numbers;
-            auto stats = lua.create_table();
-            for (const auto& stat : card.stats) stats.add(lua.create_table_with("name", stat.name, "percent", stat.percent));
-            table["stats"] = stats;
+            table["ship_numbers"] = engine::scripting::to_table(lua, card.shipNumbers); // {name, value}
+            table["stats"] = engine::scripting::to_table(lua, card.stats);              // {name, percent}
             auto abilities = lua.create_table();
             for (const auto& ability : card.abilities) {
                 auto entry = lua.create_table_with("name", ability.name, "detail", ability.detail);
@@ -71,15 +68,15 @@ namespace ms::screens {
         saveFiles["count"] = saves::ProfileCount;
         saveFiles["slots"] = saves::SlotCount;
         saveFiles.set_function("reload", [&game] { game.getProfiles().load(); });
+        // saves.file(n) -> the save file as its ProfileData has it (name, created,
+        // best_score, best_wave, runs_started, runs_lost, play_time, counters...), plus
+        // `runs`: how many slots hold a run; nil for an empty place
         saveFiles.set_function("file", [&game](const int number, sol::this_state state) -> sol::object {
             const auto* profile = game.getProfiles().get(place(number));
             if (!profile) return sol::make_object(state, sol::lua_nil);
-            int runs = 0;
-            for (const auto& slot : profile->slots) runs += slot ? 1 : 0;
-            sol::state_view view(state);
-            return view.create_table_with("name", profile->name, "created", profile->created, "best_score", profile->bestScore,
-                                          "best_wave", profile->bestWave, "runs_started", profile->runsStarted, "runs_lost",
-                                          profile->runsLost, "play_time", profile->playTime, "runs", runs);
+            auto table = engine::scripting::to_table(sol::state_view(state), *profile);
+            table["runs"] = std::ranges::count_if(profile->slots, [](const auto& slot) { return slot.has_value(); });
+            return table;
         });
         saveFiles.set_function("create", [&game](const int number) {
             if (place(number) >= 0) (void)game.getProfiles().create(place(number));
@@ -102,11 +99,8 @@ namespace ms::screens {
         saveFiles.set_function("run", [&game](const int number, const int slot, sol::this_state state) -> sol::object {
             const auto* profile = game.getProfiles().get(place(number));
             if (!profile || slotOf(slot) < 0) return sol::make_object(state, sol::lua_nil);
-            const auto& summary = profile->slots[static_cast<std::size_t>(slotOf(slot))];
-            if (!summary) return sol::make_object(state, sol::lua_nil);
-            sol::state_view view(state);
-            return view.create_table_with("pilot", summary->pilot, "pilot_name", summary->pilotName, "saved_at", summary->savedAt,
-                                          "wave", summary->wave, "score", summary->score, "time", summary->time);
+            // its SlotSummary: pilot, pilot_name, wave, score, time, saved_at; nil for an empty slot
+            return engine::scripting::to_lua(sol::state_view(state), profile->slots[static_cast<std::size_t>(slotOf(slot))]);
         });
         saveFiles.set_function("abandon", [&game](const int number, const int slot) {
             auto& profiles = game.getProfiles();

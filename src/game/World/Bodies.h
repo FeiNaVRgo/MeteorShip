@@ -15,6 +15,7 @@
 
 #include "engine/ECS/Placement.h"
 #include "engine/ECS/Entity.h"
+#include "engine/Scripting/LuaMarks.h"
 
 namespace ms::engine {
     class World;
@@ -34,7 +35,7 @@ namespace ms::world {
         std::string kind;
         float scale = 1.f;
         std::uint64_t seed = 0;
-        engine::ecs::Entity killer = engine::ecs::NullEntity; // on_death: who killed it, when known
+        MS_LUA_MAYBE engine::ecs::Entity killer = engine::ecs::NullEntity; // on_death: who killed it, when known
     };
 
     // The kind bodies.define registered under that id, if any.

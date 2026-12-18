@@ -11,28 +11,16 @@
 #include "game/Game.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Graphics/RenderPipeline.h"
-#include "game/Drawing/lua_effects_bindings.h"
-#include "game/Inventory/lua_inventory_bindings.h"
-#include "game/Pilots/lua_pilot_bindings.h"
-#include "game/Saves/lua_save_bindings.h"
 #include "game/Saves/UnlockRules.h"
 #include "engine/Scenes/SceneManager.h"
 #include "game/Scenes/SceneBase.h"
-#include "game/World/lua_world_bindings.h"
 #include "engine/Assets/AssetManager.h"
 #include "engine/Core/Log.h"
+#include "engine/Scripting/LuaBind.h"
 
 namespace ms::lua {
     void lua_game_bind(sol::state& lua, Game& game) {
-        drawing::lua_effects_bind(lua, game); // the Light usertype and the effects table
-        inventory::lua_inventory_bind(lua);
-        lua_component_bind(lua);
-        lua_ecs_bind(lua, game);
-        lua_event_bind(lua);
-        world::lua_world_bind(lua, game);
-        pilots::lua_pilot_bind(lua);   // pilots.define and what a pilot's functions get
-        saves::lua_save_bind(lua);    // unlocks.rule and SaveFile
-
+        using engine::scripting::bind_struct;
         lua.new_usertype<engine::scenes::Scene>("Scene", sol::no_constructor,
             "name", sol::property(&engine::scenes::Scene::getName),
             "world", sol::property(&engine::scenes::Scene::getWorld));
@@ -60,41 +48,15 @@ namespace ms::lua {
             });
 
         // live post-processing knobs, e.g. game.render.bloom_intensity = 1.5 in the console
-        lua.new_usertype<engine::graphics::RenderPipeline::Settings>("RenderSettings", sol::no_constructor,
-            "bloom", &engine::graphics::RenderPipeline::Settings::bloom,
-            "bloom_intensity", &engine::graphics::RenderPipeline::Settings::bloomIntensity,
-            "emissive_strength", &engine::graphics::RenderPipeline::Settings::emissiveStrength,
-            "vignette", &engine::graphics::RenderPipeline::Settings::vignette,
-            "lighting", &engine::graphics::RenderPipeline::Settings::lighting,
-            "ambient", &engine::graphics::RenderPipeline::Settings::ambient,
-            "ambient_color", &engine::graphics::RenderPipeline::Settings::ambientColor,
-            "scatter", &engine::graphics::RenderPipeline::Settings::scatter,
-            "background_light", &engine::graphics::RenderPipeline::Settings::backgroundLight,
-            "background_color", &engine::graphics::RenderPipeline::Settings::backgroundColor,
-            "glow_strength", &engine::graphics::RenderPipeline::Settings::emissiveStrength,
-            "normal_maps", &engine::graphics::RenderPipeline::Settings::normalMaps,
-            "normal_strength", &engine::graphics::RenderPipeline::Settings::normalStrength,
-            "light_height", &engine::graphics::RenderPipeline::Settings::lightHeight,
-            "sun_color", &engine::graphics::RenderPipeline::Settings::sunColor,
-            "sun_intensity", &engine::graphics::RenderPipeline::Settings::sunIntensity,
-            "sun_angle", &engine::graphics::RenderPipeline::Settings::sunAngle,
-            "sun_height", &engine::graphics::RenderPipeline::Settings::sunHeight,
-            "screen_effects", &engine::graphics::RenderPipeline::Settings::screenEffects,
-            "contrast", &engine::graphics::RenderPipeline::Settings::contrast,
-            "saturation", &engine::graphics::RenderPipeline::Settings::saturation,
-            "brightness", &engine::graphics::RenderPipeline::Settings::brightness,
-            "tint", &engine::graphics::RenderPipeline::Settings::tint,
-            "pixel_size", &engine::graphics::RenderPipeline::Settings::pixelSize);
+        bind_struct<engine::graphics::RenderPipeline::Settings>(lua, "RenderSettings", {}, sol::no_constructor);
 
         // what the next run is (the menus set it; a script can too, then change to "main"):
         // save file and slot numbered from 1 like their files, 0 for a run that isn't saved
-        lua.new_usertype<run::RunSetup>("RunSetup", sol::no_constructor,
-            "pilot", &run::RunSetup::pilot,
-            "profile", sol::property([](const run::RunSetup& setup) { return setup.profile + 1; },
-                                     [](run::RunSetup& setup, const int number) { setup.profile = number - 1; }),
-            "slot", sol::property([](const run::RunSetup& setup) { return setup.slot + 1; },
-                                  [](run::RunSetup& setup, const int number) { setup.slot = number - 1; }),
-            "resume", &run::RunSetup::resume);
+        bind_struct<run::RunSetup>(lua, "RunSetup", {}, sol::no_constructor)
+            .property("profile", [](const run::RunSetup& setup) { return setup.profile + 1; },
+                      [](run::RunSetup& setup, const int number) { setup.profile = number - 1; })
+            .property("slot", [](const run::RunSetup& setup) { return setup.slot + 1; },
+                      [](run::RunSetup& setup, const int number) { setup.slot = number - 1; });
 
         lua.new_usertype<Game>("Game", sol::no_constructor,
             "run_setup", sol::property([](Game& game) { return &game.getRunSetup(); }),

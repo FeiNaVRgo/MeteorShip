@@ -39,8 +39,8 @@ namespace ms::combat {
         type.method("clear_damaged_entities", [](Projectile& value) { value.damagedEntities.clear(); });
     }
 
-    // DamageAmount.DamageType: the ComponentDamageType enum (made by lua_inventory_bind)
+    // DamageAmount.DamageType: the DamageType enum (made by lua_inventory_bind)
     void lua_damage_amount_helpers(engine::scripting::LuaComponent& type) {
-        type.type()["DamageType"] = type.lua().get<sol::object>("ComponentDamageType");
+        type.type()["DamageType"] = type.lua().get<sol::object>("DamageType");
     }
 }

@@ -150,7 +150,7 @@ function falloff_on_explode(context)
         if ecs:has_enemy(e) and ecs:has_transform(e) then
             local distance = (ecs:get_transform(e).position - centre):length()
             local share = math.max(0, 1 - distance / context.radius)
-            ecs:damage(e, 20 * share, context.projectile_entity, ComponentDamageType.Explosion)
+            ecs:damage(e, 20 * share, context.projectile_entity, DamageType.Explosion)
         end
     end
     return false -- the built-in blast deals nothing; its effects still play
@@ -312,7 +312,7 @@ works exactly like a projectile hit: the target flashes, plays its hit sound and
 `EntityDied` event). A projectile as the source counts as whoever fired it, so a spell hook
 can pass `context.projectile_entity`. It returns `true` when the damage landed and `false`
 when the target has no health, is already dead or invulnerable, or `amount` isn't above 0.
-`damage_type` is a `ComponentDamageType` (reserved, see below).
+`damage_type` is a `DamageType` (reserved, see below).
 
 ```lua
 -- in a spell's on_collision: 5 extra damage, credited to the shooter
@@ -968,7 +968,7 @@ it had left, and its `on_spawn` runs again; its `ecs:state`, its behavior tree's
 whatever was done to it since (a script's `set_on_damage`, a slow) start over. A body is made again
 by its kind's `make` from the same seed and scale, so it comes back the same, unless its kind says
 `keep_whole`. Everything else
-(dropped items, script pickups, anything else a generator adopted) is stored whole and comes back exactly as it
+(dropped items, script pickups, anything else a generator made a member) is stored whole and comes back exactly as it
 was, the same entity with every component. The ring between "load" and "unload" keeps a chunk from
 being stored and restored every time the ship crosses its edge.
 
@@ -994,7 +994,7 @@ active chunk, and projectiles that leave the active chunks are removed. Each act
 has its own quadtree; an entity that crosses a chunk border is in several of them, but every
 query returns it once. F1 draws the chunks (see Debugging).
 
-`world.spatial` (also reachable under its old name `world.quadtree`):
+`world.spatial`:
 
 | Call | Returns |
 |---|---|
@@ -1004,7 +1004,7 @@ query returns it once. F1 draws the chunks (see Debugging).
 | `chunk_of(position)` | the chunk's `x, y` |
 | `chunk_bounds(x, y)` | the chunk's `sf.FloatRect` |
 | `is_active(position)` | whether that point is in an indexed chunk (the active ring, and the awake groups' rectangle) |
-| `active_bounds` | the `sf.FloatRect` the active chunks cover (`world_bounds` is the old name) |
+| `active_bounds` | the `sf.FloatRect` the active chunks cover |
 | `chunk_size`, `active_chunk_count` | numbers |
 
 `insert(entity, rect)`, `update(entity, rect)` and `remove(entity)` change the index by hand,
@@ -1016,16 +1016,16 @@ but only until the next step rebuilds it.
 |---|---|
 | `state_at(position)` | `"active"`, `"loaded"`, `"queued"`, or nil when that chunk is unloaded |
 | `generator_at(position)` | the id of the generator that filled that chunk, or nil |
-| `owner_of(entity)` | the `x, y` of the chunk it is a member of, or nil |
+| `home_of(entity)` | the `x, y` of the chunk it is a member of, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
-| `keep(entity)` | makes something made at any time a member of the chunk it is in, to be stored with it; false when that chunk isn't loaded or it is a member already |
+| `add_member(entity)` | makes something made at any time a member of the chunk it is in, to be stored with it; false when that chunk isn't loaded or it is a member already |
 | `structure_at(position)` | the id of the structure covering that chunk, or nil |
 | `sector_count`, `structure_count` | sectors planned so far, and the structures in them |
 | `add_group(x, y, width, height)` | makes those chunks a group; false when it is bigger than 6 by 6 or overlaps another group |
 | `group_at(position)` | `x, y, width, height` of the group that chunk is in, or nil |
 | `group_count` | how many groups there are |
-| `saved_count`, `stored_count`, `recipe_count` | unloaded chunks stored as they were left, the entities stored whole in them, and the enemies and scrap stored as recipes |
+| `stored_chunk_count`, `stored_whole_count`, `stored_recipe_count` | unloaded chunks kept in the store, the entities stored whole in them, and the enemies, scrap and bodies stored as recipes |
 
 `ecs:for_each_<component>` also visits dormant entities. A script that does something to every
 enemy, say, should skip `world.chunks:is_dormant(e)` ones, which are out of sight and frozen.
@@ -1077,7 +1077,7 @@ The `chunk` it gets:
 | `spawn_enemy(id, position)` | an enemy that is a member of the chunk, or nil for an unknown id |
 | `spawn_scrap(value, position)` | scrap that is a member of the chunk, lying there until collected |
 | `spawn_body(kind, position [, options])` | a body that is a member of the chunk, or nil for an unknown kind (options as for `world:spawn_body`) |
-| `adopt(entity)` | makes something made another way (`world:spawn_pickup`...) a member of the chunk; returns it |
+| `add_member(entity)` | makes something made another way (`world:spawn_pickup`...) a member of the chunk; returns it |
 
 The chunk's members are frozen while the chunk is only loaded, so a picket waits by its cache
 until the ship comes near, and they are stored with the chunk when it unloads (see Chunks and spatial
@@ -1088,7 +1088,7 @@ removed for being far away (`when_far`); the chunks look after them.
 A generator runs once per chunk, in the chunk's own random stream: `math.random`,
 `chunk:random_point` and whatever the spawned things roll are seeded from the run seed and the
 chunk. So the same run seed makes the same chunks, whatever order the ship visits them in, and
-generating doesn't change the run's other rolls. Spawn through `chunk:` (or adopt what you
+generating doesn't change the run's other rolls. Spawn through `chunk:` (or `add_member` what you
 made); a plain `world:spawn_enemy` here makes an ordinary enemy that the chunk knows nothing
 about. Generated enemies run their `on_spawn` and
 fire `on_enemy_spawned` like any other. The chunk is only usable during the call. New
@@ -1222,7 +1222,7 @@ body isn't made.
 kind, or when `make` failed). The options are all optional: `scale` (default 1), `rotation`
 (degrees), `velocity` (an `sf.Vector2f`, px/s), `spin` (degrees per second) and `seed` (0, the
 default, picks one; `body.seed` gives the same body again). It isn't a member of any chunk unless
-a chunk makes it or `world.chunks:keep(entity)` makes it one.
+a chunk makes it or `world.chunks:add_member(entity)` makes it one.
 
 ### Body parts
 

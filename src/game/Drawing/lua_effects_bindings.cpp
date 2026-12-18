@@ -16,7 +16,7 @@
 #include "game/Drawing/Actions.h"
 #include "game/Drawing/Effects.h"
 #include "engine/Core/Reflection.h"
-#include "engine/Scripting/lua_reflection.h"
+#include "engine/Scripting/LuaBind.h"
 
 namespace ms::drawing {
     namespace detail {
@@ -60,13 +60,42 @@ namespace ms::drawing {
             return std::nullopt;
         }
 
-        // the named shader with options.duration and options.uniforms
+        // effects.shader's and effects.material's options
+        struct ShaderOptions {
+            std::optional<float> duration;    // seconds; each call has its own default
+            std::optional<sol::table> uniforms; // name -> number, {x, y[, z[, w]]}, texture name, sf.Color
+        };
+
+        // effects.screen's options
+        struct ScreenOptions {
+            std::optional<float> duration;
+            std::optional<sol::table> uniforms;
+            std::optional<float> x, y;               // its centre in the world
+            std::optional<engine::ecs::Entity> follow; // an entity its centre follows
+            bool stack = false;                      // alongside a running copy instead of restarting it
+        };
+
+        // effects.flash's options
+        struct FlashOptions {
+            sf::Color color = engine::graphics::Light{}.color;
+            float radius = 150.f;
+            float intensity = 2.f;
+            float flicker = engine::graphics::Light{}.flicker;
+            float duration = 0.3f;
+            engine::graphics::LightFade fade = engine::graphics::Light{}.fade;
+        };
+
+        // effects.sprite's options
+        struct SpriteOptions {
+            float scale = 1.f;
+            float glow = 1.f;
+        };
+
+        // the named shader running for `duration` seconds with these uniforms
         inline engine::graphics::ShaderEffect luaEffect(Game& game, engine::World& world, const std::string& name,
-                                                const float defaultDuration, const sol::optional<sol::table>& options) {
-            const float duration = options ? options->get_or("duration", defaultDuration) : defaultDuration;
+                                                const float duration, const std::optional<sol::table>& uniforms) {
             auto effect = drawing::makeShaderEffect(world, name, std::max(duration, 0.f));
-            if (!options) return effect;
-            if (const sol::optional<sol::table> uniforms = (*options)["uniforms"]) {
+            if (uniforms) {
                 for (const auto& [key, value] : *uniforms) {
                     const auto uniformName = key.as<std::string>();
                     const auto converted = luaUniform(game, value);
@@ -77,17 +106,6 @@ namespace ms::drawing {
             return effect;
         }
 
-        inline sf::Color luaColor(const sol::object& value, const sf::Color fallback) {
-            if (value.is<sf::Color>()) return value.as<sf::Color>();
-            if (value.get_type() == sol::type::table) {
-                const sol::table table = value.as<sol::table>();
-                const auto channel = [&table](const int index, const int otherwise) {
-                    return static_cast<std::uint8_t>(std::clamp(table.get_or(index, otherwise), 0, 255));
-                };
-                return {channel(1, 255), channel(2, 255), channel(3, 255), channel(4, 255)};
-            }
-            return fallback;
-        }
     }
 
     void lua_effects_bind(sol::state& lua, Game& game) {
@@ -139,16 +157,20 @@ namespace ms::drawing {
             drawing::triggerAction(detail::currentWorld(game), action, entity.value_or(engine::ecs::NullEntity), position);
         };
 
+        // effects.shader(entity, name [, {duration = 0.3, uniforms}])
         effects["shader"] = [&game](const engine::ecs::Entity entity, const std::string& name,
-                                    sol::optional<sol::table> options) {
+                                    const sol::optional<sol::table> options) {
             auto& world = detail::currentWorld(game);
-            return drawing::addEntityShader(world, entity, detail::luaEffect(game, world, name, 0.3f, options));
+            const auto chosen = engine::scripting::read_options<ShaderOptions>(options, "effects.shader");
+            return drawing::addEntityShader(world, entity, luaEffect(game, world, name, chosen.duration.value_or(0.3f), chosen.uniforms));
         };
 
+        // effects.material(entity, name [, {uniforms}]): a shader the entity keeps
         effects["material"] = [&game](const engine::ecs::Entity entity, const std::string& name,
-                                      sol::optional<sol::table> options) {
+                                      const sol::optional<sol::table> options) {
             auto& world = detail::currentWorld(game);
-            return drawing::setEntityMaterial(world, entity, detail::luaEffect(game, world, name, 0.f, options));
+            const auto chosen = engine::scripting::read_options<ShaderOptions>(options, "effects.material");
+            return drawing::setEntityMaterial(world, entity, luaEffect(game, world, name, chosen.duration.value_or(0.f), chosen.uniforms));
         };
 
         effects["material_uniform"] = [&game](const engine::ecs::Entity entity, const std::string& uniform,
@@ -166,47 +188,32 @@ namespace ms::drawing {
             drawing::clearEntityShaders(detail::currentWorld(game), entity);
         };
 
-        effects["screen"] = [&game](const std::string& name, sol::optional<sol::table> options) {
+        // effects.screen(name [, {duration = 0.5, uniforms, x, y, follow, stack}])
+        effects["screen"] = [&game](const std::string& name, const sol::optional<sol::table> options) {
             auto& world = detail::currentWorld(game);
-            auto effect = detail::luaEffect(game, world, name, 0.5f, options);
-            bool stack = false;
-            if (options) {
-                const sol::optional<float> x = (*options)["x"];
-                const sol::optional<float> y = (*options)["y"];
-                if (x && y) effect.worldCenter = sf::Vector2f(*x, *y);
-                if (const sol::optional<engine::ecs::Entity> follow = (*options)["follow"]) effect.follow = *follow;
-                stack = options->get_or("stack", false);
-            }
-            return drawing::addScreenShader(world, std::move(effect), stack);
+            const auto chosen = engine::scripting::read_options<ScreenOptions>(options, "effects.screen");
+            auto effect = luaEffect(game, world, name, chosen.duration.value_or(0.5f), chosen.uniforms);
+            if (chosen.x && chosen.y) effect.worldCenter = sf::Vector2f(*chosen.x, *chosen.y);
+            if (chosen.follow) effect.follow = *chosen.follow;
+            return drawing::addScreenShader(world, std::move(effect), chosen.stack);
         };
 
         effects["stop_screen"] = [&game](const int id) {
             return game.getRenderPipeline().removeScreenEffect(id);
         };
 
-        effects["flash"] = [&game](const float x, const float y, sol::optional<sol::table> options) {
-            engine::graphics::Light light{.intensity = 2.f, .radius = 150.f};
-            float duration = 0.3f;
-            if (options) {
-                light.color = detail::luaColor((*options)["color"].get<sol::object>(), light.color);
-                light.radius = options->get_or("radius", light.radius);
-                light.intensity = options->get_or("intensity", light.intensity);
-                light.flicker = options->get_or("flicker", light.flicker);
-                duration = options->get_or("duration", duration);
-                if (const sol::optional<std::string> fade = (*options)["fade"]) {
-                    const auto parsed = engine::core::enumFromName<engine::graphics::LightFade>(*fade);
-                    if (!parsed) throw std::runtime_error("effects.flash: fade must be quadratic, linear or none");
-                    light.fade = *parsed;
-                }
-            }
-            return drawing::flashLight(detail::currentWorld(game), {x, y}, light, duration);
+        // effects.flash(x, y [, {color, radius, intensity, flicker, duration, fade}])
+        effects["flash"] = [&game](const float x, const float y, const sol::optional<sol::table> options) {
+            const auto chosen = engine::scripting::read_options<FlashOptions>(options, "effects.flash");
+            const engine::graphics::Light light{.color = chosen.color, .intensity = chosen.intensity, .radius = chosen.radius,
+                                                .flicker = chosen.flicker, .fade = chosen.fade};
+            return drawing::flashLight(detail::currentWorld(game), {x, y}, light, chosen.duration);
         };
 
-        effects["sprite"] = [&game](const std::string& name, const float x, const float y,
-                                    sol::optional<sol::table> options) {
-            const float scale = options ? options->get_or("scale", 1.f) : 1.f;
-            const float glow = options ? options->get_or("glow", 1.f) : 1.f;
-            drawing::spawnEffect(detail::currentWorld(game), name, {x, y}, scale, glow);
+        // effects.sprite(name, x, y [, {scale, glow}])
+        effects["sprite"] = [&game](const std::string& name, const float x, const float y, const sol::optional<sol::table> options) {
+            const auto chosen = engine::scripting::read_options<SpriteOptions>(options, "effects.sprite");
+            drawing::spawnEffect(detail::currentWorld(game), name, {x, y}, chosen.scale, chosen.glow);
         };
 
         effects["sound"] = [&game](const std::string& name, sol::optional<float> volume) {

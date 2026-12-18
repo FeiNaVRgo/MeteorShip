@@ -13,6 +13,7 @@
 
 #include "game/Content/Definitions.h"
 #include "engine/ECS/Entity.h"
+#include "engine/Scripting/LuaMarks.h"
 #include "engine/Spatial/ChunkHooks.h"
 #include "engine/Core/Random.h"
 
@@ -39,17 +40,17 @@ namespace ms::world {
 
     // What a chunk generator's Lua function gets (Lua: ChunkContext, see
     // CUSTOM_ENTITIES.md). It only works during that call: spawning or adding members
-    // through it later (Lua: chunk:adopt) raises a Lua error.
+    // through it later (Lua: chunk:add_member) raises a Lua error.
     struct ChunkContext {
         engine::World* world = nullptr;
-        engine::spatial::ChunkCoord coord;
+        MS_LUA_HIDDEN engine::spatial::ChunkCoord coord; // Lua: chunk.x, chunk.y
         sf::FloatRect bounds;
         std::string generator;
         int distance = 0; // chunks from where the run started
-        bool open = true;
+        MS_LUA_HIDDEN bool open = true;
 
         // makes the entity a member of the chunk (ChunkMap::addMember) and returns it
-        // (Lua: chunk:adopt). Throws once the call is over.
+        // (Lua: chunk:add_member). Throws once the call is over.
         engine::ecs::Entity addMember(engine::ecs::Entity entity) const;
         // throws std::runtime_error when the generation call is over
         void checkOpen(const char* what) const;
@@ -58,9 +59,9 @@ namespace ms::world {
     // What a structure's plan function gets (Lua: StructurePlan, see CUSTOM_ENTITIES.md):
     // the structure being laid out, to add pieces to. Like ChunkContext, only during the call.
     struct StructurePlan {
-        engine::spatial::Structure* structure = nullptr;
+        MS_LUA_HIDDEN engine::spatial::Structure* structure = nullptr; // Lua: plan.id, center, distance, piece_count
         float reach = 0.f; // px around the centre that pieces surely fit in
-        bool open = true;
+        MS_LUA_HIDDEN bool open = true;
 
         // throws std::runtime_error when the plan call is over
         void checkOpen(const char* what) const;
