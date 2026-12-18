@@ -28,7 +28,6 @@ namespace ms::engine::scripting {
 
     void lua_sfml_bind(sol::state& lua) {
         using namespace sf;
-        using Event = sf::Event;
 
         bind_vector2<Vector2f, float>(lua, "Vector2f");
         lua["Vector2f"]["length"] = [](const Vector2f& value) { return value.length(); };
@@ -210,20 +209,6 @@ namespace ms::engine::scripting {
         sensor["get_value"] = [](Sensor::Type type) { return Sensor::getValue(type); };
         sensor["set_enabled"] = [](Sensor::Type type, bool enabled) { Sensor::setEnabled(type, enabled); };
 
-        auto events = lua.create_named_table("sf_events");
-        bind_reflected_events<
-            Event::Closed, Event::FocusLost, Event::FocusGained, Event::MouseEntered, Event::MouseLeft,
-            Event::Resized, Event::TextEntered, Event::KeyPressed, Event::KeyReleased,
-            Event::MouseWheelScrolled, Event::MouseButtonPressed, Event::MouseButtonReleased,
-            Event::MouseMoved, Event::MouseMovedRaw, Event::JoystickButtonPressed,
-            Event::JoystickButtonReleased, Event::JoystickMoved, Event::JoystickConnected,
-            Event::JoystickDisconnected, Event::TouchBegan, Event::TouchMoved, Event::TouchEnded,
-            Event::SensorChanged>(lua, events);
-        lua["KeyPressedEvent"]["scancode"] =
-            [](const Event::KeyPressed& event) { return static_cast<int>(event.scancode); };
-        lua["KeyReleasedEvent"]["scancode"] =
-            [](const Event::KeyReleased& event) { return static_cast<int>(event.scancode); };
-
         auto sf = lua.create_named_table("sf");
         for (const char* name : {"Vector2f", "Vector2i", "Vector2u", "Vector3f", "FloatRect", "IntRect",
                                  "Angle", "Time", "Clock", "Color", "Texture", "Sprite", "Vertex", "VertexArray",
@@ -235,7 +220,6 @@ namespace ms::engine::scripting {
         sf["Mouse"] = lua.get<sol::object>("Mouse");
         sf["Joystick"] = lua.get<sol::object>("Joystick");
         sf["Sensor"] = lua.get<sol::object>("Sensor");
-        sf["events"] = lua.get<sol::object>("sf_events");
         sf["degrees"] = lua.get<sol::object>("degrees");
         sf["radians"] = lua.get<sol::object>("radians");
         sf["seconds"] = lua.get<sol::object>("seconds");

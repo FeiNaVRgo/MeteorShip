@@ -273,7 +273,6 @@ namespace ms::world {
             "ecs", sol::property(&engine::World::getECS),
             "spatial", sol::property(sol::resolve<SpatialIndex&()>(&engine::World::getSpatialIndex)),
             "chunks", sol::readonly_property([](engine::World& world) { return ChunksView{&world}; }),
-            "event_dispatcher", sol::property(&engine::World::getEventDispatcher),
             "main_window", sol::property(&engine::World::getMainWindow),
             "collision_detector", sol::readonly_property([&game](engine::World&) -> engine::physics::OpenCLCollisionDetector& {
                 return game.getCollisionDetector();

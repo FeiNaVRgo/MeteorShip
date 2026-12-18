@@ -10,6 +10,7 @@
 #include "game/Screens/lua_menu_bindings.h"
 #include "game/Screens/lua_settings_bindings.h"
 #include "game/World/lua_world_bindings.h"
+#include "engine/Scripting/lua_event_bindings.h"
 #include "engine/Scripting/lua_image_bindings.h"
 #include "engine/Scripting/lua_sfml_bindings.h"
 #include "ui/Lua/lua_ui_bindings.h"
@@ -20,11 +21,11 @@ namespace ms::lua {
     void lua_bind(sol::state& lua, Game& game) {
         engine::scripting::lua_sfml_bind(lua);       // sf.* value types, keys and mouse, the window
         engine::scripting::lua_image_bind(lua);      // sf.Image, for sprites drawn by scripts
+        engine::scripting::lua_event_bind(lua);      // the event bus: on_<event>(fn) for every marked event
         drawing::lua_effects_bind(lua, game);        // Light, LightFade and the effects table
         inventory::lua_inventory_bind(lua);          // spells, turrets, their enums and hook contexts
         lua_component_bind(lua);                     // enemy, pickup, damage and ship hook contexts; BT handles
         lua_ecs_bind(lua, game);                     // the ECS and every marked component
-        lua_event_bind(lua);                         // events and the event bus
         world::lua_world_bind(lua, game);            // the World, chunks, spatial index, body kinds
         pilots::lua_pilot_bind(lua);                 // pilots.define and what a pilot's functions get
         saves::lua_save_bind(lua);                   // unlocks.rule and SaveFile

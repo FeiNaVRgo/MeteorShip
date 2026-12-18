@@ -10,12 +10,14 @@
 //
 // Every event type gets an EventType the first time C++ names it (eventType<E>()), and
 // that happens before main runs, so EventRegistry lists every event the program can raise
-// or listen to (the game's Lua bindings check that they cover all of them).
+// or listen to. An event marked MS_EVENT (engine/Events/EventMark.h) is described with its
+// fields, and Lua can listen to it (engine/Scripting/lua_event_bindings.h).
 
 #include <cstddef>
 #include <cstring>
 #include <memory>
 #include <new>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <typeinfo>
@@ -29,8 +31,10 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/ECS/Entity.h"
+#include "engine/Core/FieldInfo.h"
 #include "engine/Core/Reflection.h"
 #include "engine/Core/TypeList.h"
+#include "engine/Events/EventMark.h"
 
 namespace ms::engine {
     // how big an event may be; it travels by value through the world's queue
@@ -46,6 +50,10 @@ namespace ms::engine {
         std::size_t id = 0;         // small, dense: an index for the bus's listeners
         std::string_view name;      // as written: "WaveStarted"
         std::string_view fullName;  // "ms::run::WaveStarted"
+        // a marked event (MS_EVENT): on_<luaName> in Lua ("wave_started"), and its fields;
+        // empty for one Lua doesn't see
+        std::string luaName;
+        std::vector<core::FieldInfo> fields;
     };
 
     class EventRegistry {
@@ -72,17 +80,39 @@ namespace ms::engine {
             return next++;
         }
 
+#if defined(__cpp_impl_reflection)
+        template<typename E>
+        consteval bool isMarkedEvent() {
+            return !std::meta::annotations_of_with_type(^^E, ^^EventMark).empty();
+        }
+
+        template<typename E>
+        consteval EventMark eventMarkOf() {
+            return std::meta::extract<EventMark>(std::meta::annotations_of_with_type(^^E, ^^EventMark)[0]);
+        }
+#endif
+
         template<typename E>
         const EventType& describeEvent() {
-            static const EventType type{
-                .id = nextEventId(),
-                .name = core::typeIdentifier<E>(),
+            static const EventType type = [] {
+                EventType made{
+                    .id = nextEventId(),
+                    .name = core::typeIdentifier<E>(),
 #if defined(__cpp_impl_reflection)
-                .fullName = std::meta::display_string_of(^^E),
+                    .fullName = std::meta::display_string_of(^^E),
 #else
-                .fullName = typeid(E).name(),
+                    .fullName = typeid(E).name(),
 #endif
-            };
+                };
+#if defined(__cpp_impl_reflection)
+                if constexpr (isMarkedEvent<E>()) {
+                    constexpr EventMark mark = eventMarkOf<E>();
+                    made.luaName = mark.lua_name.empty() ? core::toSnakeCase(made.name) : std::string(mark.lua_name.view());
+                    made.fields = core::describeFields<E>(scripting::LuaFields::SnakeCase);
+                }
+#endif
+                return made;
+            }();
             return type;
         }
 
@@ -104,11 +134,12 @@ namespace ms::engine {
         // ---- the engine's own events ----
 
         // the world removes the entity when its queued events are handed out (World::queueRemoval)
-        struct RemoveEntity {
+        struct MS_EVENT RemoveEntity {
             ecs::Entity entity;
         };
 
-        // two collision shapes overlap; what to do about it is the game's (CollisionSystem's resolver)
+        // two collision shapes overlap; what to do about it is the game's. Not queued:
+        // CollisionSystem hands it straight to its resolver, so nothing listens for it
         struct CollisionDetected {
             ecs::Entity first;
             ecs::Entity second;
@@ -141,9 +172,6 @@ namespace ms::engine {
         const EventType* kind;
         alignas(std::max_align_t) std::byte storage[MaxEventSize]{};
     };
-
-    // the engine's own event types (window events: SfmlEventTypes in EventBus.h)
-    using EngineEventTypes = core::TypeList<Event::RemoveEntity, Event::CollisionDetected>;
 }
 
 #endif //METEORSHIP_EVENT_H

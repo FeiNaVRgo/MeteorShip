@@ -58,7 +58,7 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/Core/Reflection.h"
-#include "engine/ECS/ComponentMark.h" // LuaFields
+#include "engine/Core/FieldInfo.h"
 #include "engine/ECS/Entity.h"
 #include "engine/Scripting/LuaMarks.h"
 #include "engine/Scripting/lua_finalizers.h"
@@ -155,10 +155,7 @@ namespace ms::engine::scripting {
         struct IsStringMap<std::unordered_map<std::string, V, H, E, A>> : std::true_type {};
 
         // a public field with a name that no MS_LUA_HIDDEN keeps away
-        consteval bool luaVisible(const std::meta::info field) {
-            return std::meta::has_identifier(field) && std::meta::is_public(field) && !std::meta::is_bit_field(field) &&
-                   !hasMark<LuaHidden>(field);
-        }
+        consteval bool luaVisible(const std::meta::info field) { return core::isVisibleField(field); }
 
         template<typename T>
         consteval auto luaFields() {
@@ -168,10 +165,7 @@ namespace ms::engine::scripting {
         // the field's Lua name: its MS_LUA_NAME, else its C++ name as `how` says
         template<std::meta::info Field>
         std::string luaFieldName(const LuaFields how) {
-            constexpr std::string_view marked = markedLuaName(Field);
-            constexpr std::string_view name = std::meta::identifier_of(Field);
-            if constexpr (!marked.empty()) return std::string(marked);
-            else return how == LuaFields::AsWritten ? std::string(name) : core::toSnakeCase(name);
+            return core::fieldLuaName<Field>(how);
         }
 
         template<typename T, std::meta::info Field>
@@ -444,21 +438,6 @@ namespace ms::engine::scripting {
     template<typename T>
     LuaType<T> bind_view(sol::state& lua, const std::string_view name) {
         return bind_struct<T>(lua, name, {.readOnly = true}, sol::no_constructor);
-    }
-
-    // an event type as <Name>Event, its fields in snake_case, also found as events.<Name>
-    template<typename T>
-    LuaType<T> bind_reflected_event(sol::state& lua, sol::table& events) {
-        const std::string eventName(core::typeIdentifier<T>());
-        const std::string typeName = eventName + "Event";
-        auto type = bind_struct<T>(lua, typeName, {}, sol::no_constructor);
-        events[eventName] = lua.get<sol::object>(typeName);
-        return type;
-    }
-
-    template<typename... Events>
-    void bind_reflected_events(sol::state& lua, sol::table& events) {
-        (bind_reflected_event<Events>(lua, events), ...);
     }
 }
 

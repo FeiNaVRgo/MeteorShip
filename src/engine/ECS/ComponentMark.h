@@ -32,12 +32,8 @@ namespace ms::engine::scripting {
 namespace ms::engine::ecs {
     using core::MarkName; // engine/Core/MarkName.h
 
-    // how a component's public fields show in Lua
-    enum class LuaFields {
-        SnakeCase, // lowColor as low_color (the usual Lua spelling)
-        AsWritten, // maxAcceleration as maxAcceleration (kept for older scripts)
-        None,      // none: its helper binds what Lua sees
-    };
+    // how a component's public fields show in Lua (engine/Scripting/LuaMarks.h)
+    using scripting::LuaFields;
 
     // adds to a component's Lua type; see engine/Scripting/LuaComponent.h
     using LuaHelper = void (*)(scripting::LuaComponent& type);
@@ -54,7 +50,7 @@ namespace ms::engine::ecs {
 
 namespace ms {
     // so a mark anywhere in ms can say .fields = LuaFields::None
-    using engine::ecs::LuaFields;
+    using engine::scripting::LuaFields;
 }
 
 #if defined(__cpp_impl_reflection)

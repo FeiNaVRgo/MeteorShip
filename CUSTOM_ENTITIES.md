@@ -921,12 +921,18 @@ Scripts can listen for what happens in a run with `game.event_handler:on_<event>
 | `on_enemy_spawned`      | `entity`                                | an enemy was made (a wave or `world:spawn_enemy`)      |
 | `on_wave_started`       | `wave`                                  | a wave began (the first is 1)                          |
 | `on_hit_detected`       | `first`, `second`                       | two hitboxes overlap, every step they do               |
-| `on_collision_detected` | `first`, `second`, `normal`, `penetration` | two outlines push apart, every step they do         |
 | `on_remove_entity`      | `entity`                                | an entity is being removed                             |
 
-`source` and `killer` are a number that is no entity (4294967295) when nobody is
-credited; check with `ecs:is_entity_alive`. Window input works the same way
-(`on_key_pressed`, see `scripts/lua/main.lua`).
+`source` and `killer` are nil when nobody is credited. Window input works the same way
+(`on_key_pressed`, `on_mouse_button_pressed`... see `scripts/lua/main.lua`).
+`game.event_handler:on(name, fn)` does the same by name (`on("entity_died", fn)`), and the
+`events` table lists every event Lua can listen to with its fields
+(`events.entity_damaged` is `{"entity", "source", "amount", "critical"}`). Each call returns a
+connection; `connection:disconnect()` stops it.
+
+A new event in C++ is a small struct marked `MS_EVENT` next to the code that raises it
+(`engine/Events/EventMark.h`); Lua hears it as `on_<name in snake_case>` with no other step.
+An entity field that may be none gets `MS_LUA_MAYBE`, so Lua sees nil for it.
 
 Events are queued during a simulation step and delivered after it, so by then the
 entity may already be gone. For a reaction at the exact moment, with the entity still

@@ -20,6 +20,7 @@
 #include <string_view>
 #include <typeindex>
 #include <typeinfo>
+#include <optional>
 #include <unordered_map>
 
 #include <sol/sol.hpp>
@@ -70,6 +71,23 @@ namespace ms::engine::scripting {
     void lua_value_type() {
         LuaValues::instance().add(typeid(T), sol_lua_value<T>());
     }
+
+    // A described field (engine/Core/FieldInfo.h), ready to read into Lua and write back
+    // from it: a component's field, an event's.
+    struct LuaFieldAccess {
+        std::size_t offset = 0;
+        const LuaValue* value = nullptr; // nullptr: an enum, read as an integer
+        std::size_t enumSize = 0;
+        bool enumSigned = false;
+        bool maybe = false;              // an Entity that is nil in Lua when it is NullEntity
+    };
+
+    // nullopt when Lua has no way to hold the field's type (no LuaValue for it)
+    [[nodiscard]] std::optional<LuaFieldAccess> lua_field_access(const core::FieldInfo& field);
+    // pushes the field of `object`
+    void push_field(lua_State* L, const LuaFieldAccess& field, const void* object);
+    // writes the Lua value at `index` into the field of `object`; false when it is the wrong kind
+    [[nodiscard]] bool assign_field(lua_State* L, const LuaFieldAccess& field, void* object, int index);
 }
 
 #endif // METEORSHIP_LUAVALUES_H

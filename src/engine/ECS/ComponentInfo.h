@@ -31,21 +31,15 @@
 #include <utility>
 #include <vector>
 
+#include "engine/Core/FieldInfo.h"
 #include "engine/Core/Reflection.h"
 #include "engine/ECS/ComponentMark.h"
 #include "engine/ECS/Entity.h"
 #include "engine/ECS/SparseSet.h"
 
 namespace ms::engine::ecs {
-    struct ComponentFieldInfo {
-        std::string_view name;           // as written in C++
-        std::string luaName;             // as the mark says (snake_case or as written)
-        std::size_t offset = 0;
-        const std::type_info* type = nullptr;
-        std::string_view typeName;       // for messages: "sf::Vector2<float>"
-        std::size_t enumSize = 0;        // an enum: the size of its underlying integer (0: not an enum)
-        bool enumSigned = false;
-    };
+    // a component's field: engine/Core/FieldInfo.h, as events describe theirs
+    using ComponentFieldInfo = core::FieldInfo;
 
     struct ComponentMethodInfo {
         std::string luaName;                          // snake_case
@@ -131,11 +125,6 @@ namespace ms::engine::ecs {
             return std::meta::extract<Component>(std::meta::annotations_of_with_type(^^T, ^^Component)[0]);
         }
 
-        consteval bool usableField(const std::meta::info field) {
-            return std::meta::has_identifier(field) && std::meta::is_public(field) && !std::meta::is_bit_field(field) &&
-                   !scripting::hasMark<scripting::LuaHidden>(field);
-        }
-
         // a type a method can take or give back through ComponentMethodInfo: made
         // with no arguments, then assigned
         consteval bool storable(const std::meta::info type) {
@@ -196,31 +185,7 @@ namespace ms::engine::ecs {
             info->makePool = []() -> std::unique_ptr<IComponentPool> { return std::make_unique<SparseSet<T>>(); };
             info->luaHelper = mark.lua;
 
-            if constexpr (mark.fields != LuaFields::None) {
-                static constexpr auto fields = std::define_static_array(
-                    std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
-                template for (constexpr auto field : fields) {
-                    if constexpr (usableField(field)) {
-                        using Field = typename [:std::meta::type_of(field):];
-                        constexpr std::string_view name = std::meta::identifier_of(field);
-                        constexpr std::string_view marked = scripting::markedLuaName(field);
-                        ComponentFieldInfo described{
-                            .name = name,
-                            .luaName = !marked.empty()                       ? std::string(marked)
-                                       : mark.fields == LuaFields::SnakeCase ? core::toSnakeCase(name)
-                                                                             : std::string(name),
-                            .offset = std::meta::offset_of(field).bytes,
-                            .type = &typeid(Field),
-                            .typeName = std::meta::display_string_of(std::meta::type_of(field)),
-                        };
-                        if constexpr (std::is_enum_v<Field>) {
-                            described.enumSize = sizeof(Field);
-                            described.enumSigned = std::is_signed_v<std::underlying_type_t<Field>>;
-                        }
-                        info->fields.push_back(std::move(described));
-                    }
-                }
-            }
+            if constexpr (mark.fields != LuaFields::None) info->fields = core::describeFields<T>(mark.fields);
 
             if constexpr (mark.methods) {
                 static constexpr auto members = std::define_static_array(

@@ -27,6 +27,13 @@
 #include "engine/Core/MarkName.h"
 
 namespace ms::engine::scripting {
+    // how a struct's public fields are named in Lua (a component's mark, bind_struct...)
+    enum class LuaFields {
+        SnakeCase, // lowColor as low_color (the usual Lua spelling)
+        AsWritten, // maxAcceleration as maxAcceleration (kept for older scripts)
+        None,      // none: a helper binds what Lua sees
+    };
+
     // a field Lua doesn't see
     struct LuaHidden {};
 

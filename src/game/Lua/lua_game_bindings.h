@@ -18,7 +18,6 @@ namespace ms::lua {
     // lua_inventory_bind, lua_world_bind, lua_pilot_bind, lua_save_bind).
     void lua_component_bind(sol::state& lua);        // the hook contexts and the types components hand out (the components themselves are marked, see engine/ECS/ComponentMark.h)
     void lua_ecs_bind(sol::state& lua, Game& game);  // ECS: entities, ecs:get_/add_<component>, damage
-    void lua_event_bind(sol::state& lua);            // events, the dispatcher, bus:on_<event>
 }
 
 #endif // METEORSHIP_LUA_GAME_BINDINGS_H

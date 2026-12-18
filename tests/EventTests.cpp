@@ -4,8 +4,14 @@
 #include <algorithm>
 #include <optional>
 
+#include "engine/Scripting/sol_optional_compat.h"
+
+#include <sol/sol.hpp>
+
 #include "TestFramework.h"
 #include "engine/Events/EventBus.h"
+#include "engine/Scripting/lua_event_bindings.h"
+#include "engine/Scripting/lua_sfml_bindings.h"
 #include "engine/Events/EventDispatcher.h"
 #include "game/Combat/CombatEvents.h"
 #include "game/Enemies/EnemyEvents.h"
@@ -60,4 +66,64 @@ TEST(publishing_an_event_nobody_listens_to_does_nothing) {
     bus.publish(engine::Event(combat::PlayerDied{.entity = 2}));
     bus.publish(run::WaveStarted{.wave = 1});
     CHECK(heard == 2);
+}
+
+namespace {
+    // an event only this test raises: marked, so Lua sees it with its fields
+    struct MS_EVENT_WITH(.lua_name = "test_ping") TestPingEvent {
+        int count = 0;
+        MS_LUA_MAYBE engine::ecs::Entity who = engine::ecs::NullEntity;
+        MS_LUA_HIDDEN float secret = 0.f;
+    };
+
+    // and one that isn't: C++'s own
+    struct TestQuietEvent {
+        int count = 0;
+    };
+}
+
+TEST(marked_events_describe_their_fields_and_unmarked_ones_dont) {
+    const auto& ping = engine::eventType<TestPingEvent>();
+    CHECK(ping.luaName == "test_ping");
+    CHECK(ping.fields.size() == 2); // the hidden one left out
+    CHECK(ping.fields[0].luaName == "count" && ping.fields[1].luaName == "who" && ping.fields[1].maybe);
+    CHECK(engine::eventType<TestQuietEvent>().luaName.empty());
+    CHECK(engine::eventType<combat::EntityDied>().luaName == "entity_died");
+    CHECK(engine::eventType<engine::Event::RemoveEntity>().luaName == "remove_entity");
+}
+
+TEST(lua_listens_to_marked_and_window_events) {
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+    engine::scripting::lua_sfml_bind(lua);
+    engine::scripting::lua_event_bind(lua);
+    engine::EventBus bus;
+    lua["bus"] = &bus;
+    const auto run = [&](const char* code) { return lua.safe_script(code, sol::script_pass_on_error).valid(); };
+
+    CHECK(run(R"(
+        heard = {}
+        bus:on_test_ping(function(event) heard.ping = event end)
+        bus:on("entity_died", function(event) heard.died = event end)
+        bus:on_key_pressed(function(event) heard.key = event end)
+    )"));
+    bus.publish(TestPingEvent{.count = 3, .who = 7, .secret = 1.f});
+    bus.publish(combat::EntityDied{.entity = 5, .killer = engine::ecs::NullEntity});
+    bus.publish(sf::Event::KeyPressed{.code = sf::Keyboard::Key::Escape});
+    bus.publish(TestQuietEvent{.count = 1}); // nobody in Lua can listen
+    CHECK(run("assert(heard.ping.count == 3 and heard.ping.who == 7 and heard.ping.secret == nil)"));
+    CHECK(run("assert(heard.died.entity == 5 and heard.died.killer == nil)")); // MS_LUA_MAYBE: nobody credited
+    CHECK(run("assert(heard.key.code == sf.Keyboard.Key.Escape and heard.key.shift == false)"));
+    // the events table lists what each event carries
+    CHECK(run("assert(events.test_ping[1] == 'count' and events.test_ping[2] == 'who' and #events.test_ping == 2)"));
+    CHECK(run("assert(events.wave_started[1] == 'wave' and events.test_quiet_event == nil)"));
+    CHECK(!run("bus:on('no_such_event', function() end)"));
+    // a dropped connection hears nothing more
+    CHECK(run(R"(
+        count = 0
+        local connection = bus:on_wave_started(function() count = count + 1 end)
+        connection:disconnect()
+    )"));
+    bus.publish(run::WaveStarted{.wave = 2});
+    CHECK(run("assert(count == 0)"));
 }

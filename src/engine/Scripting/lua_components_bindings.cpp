@@ -37,10 +37,7 @@ namespace ms::engine::scripting {
 
         // what a field table holds for each field (as Lua-owned userdata)
         struct FieldBinding {
-            std::size_t offset = 0;
-            const LuaValue* value = nullptr; // nullptr: an enum, read as an integer
-            std::size_t enumSize = 0;
-            bool enumSigned = false;
+            LuaFieldAccess access;
             const char* name = nullptr;      // the field's Lua name (kept alive by its info)
             const char* typeName = nullptr;  // for errors (kept alive by its info)
             std::size_t typeNameLength = 0;
@@ -96,6 +93,7 @@ namespace ms::engine::scripting {
             values.add(typeid(std::uint8_t), numberValue<std::uint8_t>());
             values.add(typeid(std::int16_t), numberValue<std::int16_t>());
             values.add(typeid(std::uint16_t), numberValue<std::uint16_t>());
+            values.add(typeid(char32_t), numberValue<char32_t>()); // a typed character (sf::Event::TextEntered)
             values.add(typeid(bool), LuaValue{
                 .name = "bool",
                 .push = [](lua_State* L, const void* value) { lua_pushboolean(L, *static_cast<const bool*>(value)); },
@@ -132,40 +130,12 @@ namespace ms::engine::scripting {
 
         // ---- reading and writing a field ----
 
-        void pushField(lua_State* L, const FieldBinding& field, const void* object) {
-            const auto* at = static_cast<const unsigned char*>(object) + field.offset;
-            if (field.value) {
-                field.value->push(L, at);
-                return;
-            }
-            std::int64_t number = 0;
-            switch (field.enumSize) {
-                case 1: number = field.enumSigned ? *reinterpret_cast<const std::int8_t*>(at) : *at; break;
-                case 2: number = field.enumSigned ? *reinterpret_cast<const std::int16_t*>(at) : *reinterpret_cast<const std::uint16_t*>(at); break;
-                case 4: number = field.enumSigned ? *reinterpret_cast<const std::int32_t*>(at) : *reinterpret_cast<const std::uint32_t*>(at); break;
-                default: number = *reinterpret_cast<const std::int64_t*>(at); break;
-            }
-            lua_pushinteger(L, static_cast<lua_Integer>(number));
-        }
+        void pushField(lua_State* L, const FieldBinding& field, const void* object) { push_field(L, field.access, object); }
 
         void assignField(lua_State* L, const FieldBinding& field, void* object, const int index) {
-            auto* at = static_cast<unsigned char*>(object) + field.offset;
-            const auto wrongType = [&] {
-                return std::runtime_error(std::string("field '") + field.name + "' takes a " +
-                                          std::string(field.typeName, field.typeNameLength) + ", not a " +
-                                          luaL_typename(L, index));
-            };
-            if (field.value) {
-                if (!field.value->assign(L, index, at)) throw wrongType();
-                return;
-            }
-            if (!lua_isnumber(L, index)) throw wrongType();
-            const auto number = static_cast<std::int64_t>(lua_tointeger(L, index));
-            switch (field.enumSize) {
-                case 1: { const auto v = static_cast<std::int8_t>(number); std::memcpy(at, &v, 1); break; }
-                case 2: { const auto v = static_cast<std::int16_t>(number); std::memcpy(at, &v, 2); break; }
-                case 4: { const auto v = static_cast<std::int32_t>(number); std::memcpy(at, &v, 4); break; }
-                default: std::memcpy(at, &number, 8); break;
+            if (!assign_field(L, field.access, object, index)) {
+                throw std::runtime_error(std::string("field '") + field.name + "' takes a " +
+                                         std::string(field.typeName, field.typeNameLength) + ", not a " + luaL_typename(L, index));
             }
         }
 
@@ -491,16 +461,14 @@ namespace ms::engine::scripting {
             lua_State* L = lua.lua_state();
             sol::table fields = lua.create_table();
             for (const auto& field : info.fields) {
-                FieldBinding binding{.offset = field.offset, .name = field.luaName.c_str(),
-                                     .typeName = field.typeName.data(), .typeNameLength = field.typeName.size()};
-                if (field.enumSize > 0) {
-                    binding.enumSize = field.enumSize;
-                    binding.enumSigned = field.enumSigned;
-                } else if (!(binding.value = LuaValues::instance().find(*field.type))) {
+                const auto access = lua_field_access(field);
+                if (!access) {
                     log::warn("Lua: {}.{} is left out: Lua has no way to hold a {} (see engine/Scripting/LuaValues.h)",
                               info.luaType, field.luaName, field.typeName);
                     continue;
                 }
+                const FieldBinding binding{.access = *access, .name = field.luaName.c_str(),
+                                           .typeName = field.typeName.data(), .typeNameLength = field.typeName.size()};
                 auto* stored = static_cast<FieldBinding*>(lua_newuserdatauv(L, sizeof(FieldBinding), 0));
                 *stored = binding;
                 fields[field.luaName] = sol::stack::pop<sol::object>(L);
@@ -622,6 +590,56 @@ namespace ms::engine::scripting {
             return made;
         }();
         return values;
+    }
+
+    std::optional<LuaFieldAccess> lua_field_access(const core::FieldInfo& field) {
+        LuaFieldAccess access{.offset = field.offset, .maybe = field.maybe};
+        if (field.enumSize > 0) {
+            access.enumSize = field.enumSize;
+            access.enumSigned = field.enumSigned;
+        } else if (!(access.value = LuaValues::instance().find(*field.type))) {
+            return std::nullopt;
+        }
+        return access;
+    }
+
+    void push_field(lua_State* L, const LuaFieldAccess& field, const void* object) {
+        const auto* at = static_cast<const unsigned char*>(object) + field.offset;
+        if (field.maybe && *reinterpret_cast<const ecs::Entity*>(at) == ecs::NullEntity) {
+            lua_pushnil(L);
+            return;
+        }
+        if (field.value) {
+            field.value->push(L, at);
+            return;
+        }
+        std::int64_t number = 0;
+        switch (field.enumSize) {
+            case 1: number = field.enumSigned ? *reinterpret_cast<const std::int8_t*>(at) : *at; break;
+            case 2: number = field.enumSigned ? *reinterpret_cast<const std::int16_t*>(at) : *reinterpret_cast<const std::uint16_t*>(at); break;
+            case 4: number = field.enumSigned ? *reinterpret_cast<const std::int32_t*>(at) : *reinterpret_cast<const std::uint32_t*>(at); break;
+            default: number = *reinterpret_cast<const std::int64_t*>(at); break;
+        }
+        lua_pushinteger(L, static_cast<lua_Integer>(number));
+    }
+
+    bool assign_field(lua_State* L, const LuaFieldAccess& field, void* object, const int index) {
+        auto* at = static_cast<unsigned char*>(object) + field.offset;
+        if (field.maybe && lua_isnil(L, index)) {
+            constexpr ecs::Entity none = ecs::NullEntity;
+            std::memcpy(at, &none, sizeof(none));
+            return true;
+        }
+        if (field.value) return field.value->assign(L, index, at);
+        if (!lua_isnumber(L, index)) return false;
+        const auto number = static_cast<std::int64_t>(lua_tointeger(L, index));
+        switch (field.enumSize) {
+            case 1: { const auto v = static_cast<std::int8_t>(number); std::memcpy(at, &v, 1); break; }
+            case 2: { const auto v = static_cast<std::int16_t>(number); std::memcpy(at, &v, 2); break; }
+            case 4: { const auto v = static_cast<std::int32_t>(number); std::memcpy(at, &v, 4); break; }
+            default: std::memcpy(at, &number, 8); break;
+        }
+        return true;
     }
 
     void* ComponentHandle::find() const {

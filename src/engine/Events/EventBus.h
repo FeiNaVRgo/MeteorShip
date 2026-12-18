@@ -2,15 +2,17 @@
 #define METEORSHIP_EVENTBUS_H
 
 // Subscribe to an event type, publish events of it. Any event type (engine/Events/Event.h:
-// the engine's, the game's, SFML's window events) gets its own typed signal the first time
-// it is subscribed to, kept by its EventType's id, so nothing is cast through void* by
-// the caller and the bus needs no list of the types it carries.
+// the engine's, the game's, SFML's window events) gets its own signal the first time it is
+// subscribed to, kept by its EventType's id, so the bus needs no list of the types it
+// carries. C++ subscribes by type and gets the event as itself; code that only has the
+// EventType (Lua's on_<name>) subscribes with it and gets the event's bytes.
 //
 //   auto connection = bus.subscribe<sf::Event::KeyPressed>([](const sf::Event::KeyPressed& key) { ... });
 //   bus.publish(run::WaveStarted{3});
 
 #include <concepts>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <type_traits>
@@ -36,31 +38,20 @@ namespace ms::engine {
         sf::Event::TouchMoved, sf::Event::TouchEnded, sf::Event::SensorChanged>;
 
     class EventBus {
-        // one event type's listeners
-        struct Channel {
-            virtual ~Channel() = default;
-            virtual void emit(const void* event) = 0;
-        };
+        // one event type's listeners, each handed the event's bytes
+        using Signal = boost::signals2::signal<void(const void*)>;
 
-        template<typename E>
-        struct TypedChannel final : Channel {
-            boost::signals2::signal<void(const E&)> signal;
-            void emit(const void* event) override { signal(*static_cast<const E*>(event)); }
-        };
+        std::vector<std::unique_ptr<Signal>> channels; // by EventType::id; null where nobody listens
 
-        std::vector<std::unique_ptr<Channel>> channels; // by EventType::id; null where nobody listens
-
-        [[nodiscard]] Channel* find(const EventType& type) const {
+        [[nodiscard]] Signal* find(const EventType& type) const {
             return type.id < channels.size() ? channels[type.id].get() : nullptr;
         }
 
-        template<typename E>
-        TypedChannel<E>& channel() {
-            const auto& type = eventType<E>();
+        Signal& channel(const EventType& type) {
             if (channels.size() <= type.id) channels.resize(type.id + 1);
             auto& slot = channels[type.id];
-            if (!slot) slot = std::make_unique<TypedChannel<E>>();
-            return static_cast<TypedChannel<E>&>(*slot);
+            if (!slot) slot = std::make_unique<Signal>();
+            return *slot;
         }
 
     public:
@@ -68,17 +59,25 @@ namespace ms::engine {
         template<GameEvent E, typename Handler>
             requires std::invocable<Handler&, const E&>
         boost::signals2::connection subscribe(Handler&& handler) {
-            return channel<E>().signal.connect(std::forward<Handler>(handler));
+            return channel(eventType<E>()).connect([handler = std::forward<Handler>(handler)](const void* event) mutable {
+                handler(*static_cast<const E*>(event));
+            });
+        }
+
+        // Calls handler with the bytes of every event of that type (it knows the type
+        // from the EventType: its fields, engine/Core/FieldInfo.h).
+        boost::signals2::connection subscribe(const EventType& type, std::function<void(const void*)> handler) {
+            return channel(type).connect(std::move(handler));
         }
 
         template<GameEvent E>
         void publish(const E& event) {
-            if (auto* listeners = find(eventType<E>())) listeners->emit(&event);
+            if (auto* listeners = find(eventType<E>())) (*listeners)(&event);
         }
 
         // a queued event: published as whatever it holds
         void publish(const Event& event) {
-            if (auto* listeners = find(event.type())) listeners->emit(event.data());
+            if (auto* listeners = find(event.type())) (*listeners)(event.data());
         }
 
         // a window event; kinds outside SfmlEventTypes are ignored
