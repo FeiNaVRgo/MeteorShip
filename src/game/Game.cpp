@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 
 #include "ui/Console.h"
 #include "engine/Files/DataPath.h"
@@ -42,6 +43,11 @@ namespace ms {
             .clearColor = sf::Color::Black,
             .window = [](saves::SettingsData& settings) -> engine::app::WindowSettings& { return settings.window; },
             .gpu = [](const saves::SettingsData& settings) { return settings.graphics.gpu; },
+#ifdef METEORSHIP_DATA_DIR
+            // a development build reads the engine's shaders and kernel from the source folder
+            // too, like the game's data, so F5 picks up edits to them
+            .engineSource = std::filesystem::path(METEORSHIP_DATA_DIR) / "src" / "engine",
+#endif
         };
     }
 

@@ -81,16 +81,17 @@ namespace ms::engine::graphics {
             sf::Shader* shader = assets.findShader(name);
             return Program{shader, assets.uniformsOf(shader)};
         };
-        bloomDown = find("bloom_down");
-        bloomUp = find("bloom_up");
-        composite = find("composite");
-        lightShader = find("light");
-        normalShader = find("normal_encode");
+        // the engine's own (engine/Assets/EngineFiles.h), unless the game replaced one
+        bloomDown = find("engine/bloom_down");
+        bloomUp = find("engine/bloom_up");
+        composite = find("engine/composite");
+        lightShader = find("engine/light");
+        normalShader = find("engine/normal_encode");
         if (!bloomDown.shader || !bloomUp.shader || !composite.shader || !lightShader.shader) {
             bloomDown = bloomUp = composite = lightShader = Program{};
             log::warn("the render pipeline's shaders failed to load (the engine's, or a game file replacing one); bloom and lighting are off");
         }
-        if (!normalShader.shader) log::warn("no normal_encode shader; normal maps are off");
+        if (!normalShader.shader) log::warn("no engine/normal_encode shader; normal maps are off");
     }
 
     bool RenderPipeline::resize(const sf::Vector2u newSize, const sf::Vector2u newGridSize) {

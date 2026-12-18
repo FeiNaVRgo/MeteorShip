@@ -41,6 +41,7 @@
 
 #include "engine/App/WindowSettings.h"
 #include "engine/Assets/AssetManager.h"
+#include "engine/Assets/EngineFiles.h"
 #include "engine/Audio/AudioManager.h"
 #include "engine/Core/Log.h"
 #include "engine/Core/Math.h"
@@ -76,6 +77,10 @@ namespace ms::engine::app {
         // fastest GPU
         std::function<WindowSettings&(Settings&)> window;
         std::function<std::string(const Settings&)> gpu;
+        // the engine's source folder (src/engine), read before the engine's built-in
+        // shaders and kernel so F5 picks up edits to them; empty in a build you hand out
+        // (engine/Assets/EngineFiles.h)
+        std::filesystem::path engineSource;
     };
 
     template<typename Settings>
@@ -261,6 +266,9 @@ namespace ms::engine::app {
               openGl(graphics::loadOpenGl(mainWindow)),
               assetManager(info.assetFolders),
               sceneManager(worldBox.getWorlds()) {
+            // before anything loads the engine's shaders or its kernel (the game's constructor)
+            assets::setEngineSourceFolder(info.engineSource);
+            if (!info.engineSource.empty()) log::info("Engine shaders and kernel read from {}", info.engineSource.string());
             log::info("GPU: {}", gpuSetup.summary);
             log::info("OpenGL draws on {} ({}, OpenGL {})", openGl.renderer, openGl.vendor, openGl.version);
             madeAs = {windowSettings().fullscreen, windowSettings().borderless};

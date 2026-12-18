@@ -115,27 +115,6 @@ target_compile_options(MeteorShipEngine PUBLIC -freflection)
 meteorship_check_includes(check_engine_includes src/engine "game,ui")
 add_dependencies(MeteorShipEngine check_engine_includes)
 
-# The engine's own files (engine/Assets/EngineFiles.h): the render pipeline's shaders and the
-# OpenCL collision kernel, built into the library so a game needs no copies of them.
-set(ENGINE_EMBEDDED_FILES
-        Graphics/shaders/bloom_down.frag
-        Graphics/shaders/bloom_up.frag
-        Graphics/shaders/composite.frag
-        Graphics/shaders/light.frag
-        Graphics/shaders/normal_encode.frag
-        Physics/detect_collision.cl
-)
-set(ENGINE_EMBEDDED_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/engine/EngineFilesBuiltIn.cpp")
-list(TRANSFORM ENGINE_EMBEDDED_FILES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/" OUTPUT_VARIABLE ENGINE_EMBEDDED_PATHS)
-list(JOIN ENGINE_EMBEDDED_FILES "|" ENGINE_EMBEDDED_LIST)
-add_custom_command(OUTPUT "${ENGINE_EMBEDDED_SOURCE}"
-        COMMAND ${CMAKE_COMMAND} "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}/src/engine" "-DOUTPUT=${ENGINE_EMBEDDED_SOURCE}"
-                "-DFILES=${ENGINE_EMBEDDED_LIST}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedEngineFiles.cmake"
-        DEPENDS ${ENGINE_EMBEDDED_PATHS} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedEngineFiles.cmake"
-        COMMENT "Building the engine's shaders and kernel into it"
-        VERBATIM)
-target_sources(MeteorShipEngine PRIVATE "${ENGINE_EMBEDDED_SOURCE}")
-
 target_compile_definitions(MeteorShipEngine PUBLIC
         # Match BehaviorTree.CPP's expected-lite ABI when its headers are used with C++26.
         nsel_CONFIG_SELECT_EXPECTED=1
@@ -309,11 +288,9 @@ endif()
 # reads the copies made next to the exe below.
 option(METEORSHIP_DATA_FROM_SOURCE "Read game data from the source folder (for development)" ON)
 if(METEORSHIP_DATA_FROM_SOURCE)
+    # (the game also hands the engine <this folder>/src/engine as AppInfo::engineSource, so
+    # F5 picks up edits to the engine's own shaders and kernel: engine/Assets/EngineFiles.h)
     target_compile_definitions(${PROJECT_NAME} PRIVATE METEORSHIP_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-    # the engine's own shaders and kernel too, read from src/engine instead of the copies
-    # built in, so F5 picks up an edit to them (engine/Assets/EngineFiles.h)
-    set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/engine/Assets/EngineFiles.cpp" APPEND PROPERTY
-            COMPILE_DEFINITIONS "METEORSHIP_ENGINE_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/src/engine\"")
 endif()
 
 # Copies next to the exe, so the build folder runs on its own. Only changed files are copied.

@@ -6,8 +6,10 @@
 // to it that names its animations (name, width, height, number_of_sprites, and optionally
 // texture, order_of_sprites, frame_duration, loop). Every .png in the UI folder is loaded
 // as a texture by its file name. In the shader folder name.frag (and optionally name.vert /
-// name.geom) become one program "name". The engine's own shaders (the render pipeline's,
-// engine/Assets/EngineFiles.h) are loaded first; a game file of the same name replaces one.
+// name.geom) become one program "name", in whatever subfolder. The engine's own shaders
+// (the render pipeline's, engine/Assets/EngineFiles.h) are loaded first, as programs
+// "engine/<name>"; a game replaces one with a file of that name in the shader folder's
+// engine/ subfolder (assets/shaders/engine/composite.frag replaces "engine/composite").
 // Each sprite sheet gets a normal map for lighting: <sheet>_n.png next to it, the file a
 // sprite's "normal_map" names, or else one made from the sprite's shape ("normal_map":
 // false turns it off). Each sprite texture and normal map also gets a RotSprite copy,
@@ -64,7 +66,7 @@ namespace ms::engine::assets {
         bool loadShader(const std::string& name, const ShaderSources& sources, bool replace);
         void loadUiTextures(const std::filesystem::path& folder);
         bool reloadingShaders = false;
-        // the programs that came from the engine, which a game file may replace
+        // the engine's programs ("engine/composite"...), which a game file may replace
         std::unordered_set<std::string, core::StringHash, std::equal_to<>> engineShaders;
         // each loaded shader's uniforms (see Graphics/ShaderUniforms.h), kept at the same
         // address (refreshed in place) across reloads
@@ -87,6 +89,10 @@ namespace ms::engine::assets {
         explicit AssetManager(Folders folders) : folders(std::move(folders)) {}
 
         [[nodiscard]] const Folders& getFolders() const { return folders; }
+
+        // the engine's programs are named "<EngineShaders>/<name>" ("engine/composite"), and
+        // the shader folder's subfolder of that name replaces them
+        static constexpr std::string_view EngineShaders = "engine";
 
         core::StringMap<sf::Shader> shaderMap;
         core::StringMap<sf::Texture> textureMap; // sprite sheets and UI images

@@ -42,11 +42,14 @@ What you can change, and where:
    then the look's permanent ones (`post`). The last one draws straight onto the screen.
 5. The UI is drawn last, untouched.
 
-The passes' own shaders (`bloom_down`, `bloom_up`, `composite`, `light`, `normal_encode`)
-belong to the engine: they live in `src/engine/Graphics/shaders` and are built into it, so
-a game doesn't need copies. A file of the same name in `assets/shaders` replaces the
-engine's (logged at start). In a development build (`METEORSHIP_DATA_FROM_SOURCE`, the
-default) the engine reads them from the source folder, so F5 picks up edits there too.
+The passes' own shaders belong to the engine: they live in `src/engine/Graphics/shaders`
+and are built into it (`#embed`, `src/engine/Assets/EngineFiles.cpp`), so a game doesn't
+need copies. They are loaded as `engine/bloom_down`, `engine/bloom_up`, `engine/composite`,
+`engine/light` and `engine/normal_encode`, so a game shader can't clash with them by name.
+To replace one on purpose, put a file of that name in `assets/shaders/engine/`
+(`assets/shaders/engine/composite.frag` replaces `engine/composite`; logged at start). In
+a development build (`METEORSHIP_DATA_FROM_SOURCE`, the default) the engine reads them from
+the source folder, so F5 picks up edits there too.
 
 Every pass over the whole screen costs. On an integrated GPU (an Intel UHD 630 at
 1920x1008) one that reads a buffer drawn earlier in the frame took 2-5 ms, against well

@@ -231,14 +231,16 @@ namespace ms::engine::assets {
             const std::filesystem::path path(file.name);
             if (!isShaderStage(path)) continue;
             auto text = engineFile(file.name).value_or(std::string{});
-            auto& stages = programs[path.stem().string()];
+            auto& stages = programs[std::string(EngineShaders) + "/" + path.stem().string()];
             const auto extension = path.extension();
             if (extension == ".vert") stages.vertex = std::move(text);
             else if (extension == ".geom") stages.geometry = std::move(text);
             else stages.fragment = std::move(text);
         }
         for (const auto& [name, sources] : programs) {
-            if (loadShader(name, sources, true)) engineShaders.insert(name);
+            // the engine has it even when it fails to compile, so a game file may still replace it
+            engineShaders.insert(name);
+            (void)loadShader(name, sources, true);
         }
     }
 
@@ -265,7 +267,15 @@ namespace ms::engine::assets {
             return file.empty() ? std::string{} : files::readTextFile(file, "shader");
         };
         for (const auto& [key, stages] : programs) {
-            const auto name = key.filename().string();
+            // its file name without the extension, wherever it is under the folder; one in
+            // the folder's engine/ subfolder is "engine/<name>" and replaces the engine's
+            const bool forEngine = key.lexically_relative(folder).parent_path() == EngineShaders;
+            const auto name = forEngine ? std::string(EngineShaders) + "/" + key.filename().string() : key.filename().string();
+            if (forEngine && !engineShaders.contains(name)) {
+                ++failedFiles;
+                log::error("shader '{}' in {}: the engine has no program of that name to replace", name, folder.string());
+                continue;
+            }
             ShaderSources sources;
             try {
                 sources = {text(stages.vertex), text(stages.geometry), text(stages.fragment)};
@@ -274,9 +284,7 @@ namespace ms::engine::assets {
                 log::error("shader '{}': {}", name, error.what());
                 continue;
             }
-            // a game file replaces the engine's program of that name
-            const bool overridesEngine = engineShaders.contains(name);
-            if (loadShader(name, sources, reloadingShaders || overridesEngine) && overridesEngine && !reloadingShaders) {
+            if (loadShader(name, sources, reloadingShaders || forEngine) && forEngine && !reloadingShaders) {
                 log::info("shader '{}' from {} replaces the engine's", name, folder.string());
             }
         }
