@@ -46,8 +46,8 @@ namespace ms::world {
                 [&](const engine::ecs::Entity entity, const enemies::Enemy& enemy, engine::ecs::Transform& transform) {
                     if (ecs.hasComponent<engine::spatial::ChunkMember>(entity)) return;
                     const auto offset = transform.getPosition() - camera.getCenter();
-                    const auto far = camera.getSize() * enemy.farDistance;
-                    if (std::abs(offset.x) <= far.x && std::abs(offset.y) <= far.y) return;
+                    const auto far_camera = camera.getSize() * enemy.farDistance;
+                    if (std::abs(offset.x) <= far_camera.x && std::abs(offset.y) <= far_camera.y) return;
                     if (enemy.removeWhenFar) {
                         world.queueRemoval(entity);
                         despawned.push_back(entity);
