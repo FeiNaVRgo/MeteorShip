@@ -22,12 +22,11 @@
 namespace ms::pilots {
     namespace {
         // the items' names, as the catalog has them
-        std::string list(const content::Catalog& catalog, const std::vector<std::string>& ids, const bool turrets) {
+        std::string list(const content::Catalog& catalog, const inventory::ItemKind kind, const std::vector<std::string>& ids) {
             std::string text;
             for (const auto& id : ids) {
-                const auto* turret = turrets ? catalog.findTurret(id) : nullptr;
-                const auto* spell = turrets ? nullptr : catalog.findSpell(id);
-                text += (text.empty() ? "" : ", ") + (turret ? turret->getName() : spell ? spell->getName() : id);
+                const auto* item = catalog.find(kind, id);
+                text += (text.empty() ? "" : ", ") + (item ? item->getName() : id);
             }
             return text;
         }
@@ -129,8 +128,9 @@ namespace ms::pilots {
             card.kit = "Standard kit";
         } else {
             const auto& catalog = game.getCatalog();
-            const auto turrets = list(catalog, pilot.turrets.value_or(std::vector<std::string>{}), true);
-            const auto spells = list(catalog, pilot.spells.value_or(std::vector<std::string>{}), false);
+            using inventory::ItemKind;
+            const auto turrets = list(catalog, ItemKind::Turret, pilot.turrets.value_or(std::vector<std::string>{}));
+            const auto spells = list(catalog, ItemKind::Spell, pilot.spells.value_or(std::vector<std::string>{}));
             card.kit = turrets.empty() && spells.empty() ? "Nothing"
                      : spells.empty()                    ? turrets
                      : turrets.empty()                   ? spells

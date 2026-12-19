@@ -16,8 +16,7 @@ namespace ms::engine {
     class World;
 }
 namespace ms::inventory {
-    class Spell;
-    class Turret;
+    class Item;
 }
 
 namespace ms::inventory {
@@ -39,8 +38,8 @@ namespace ms::inventory {
     struct MS_COMPONENT_WITH(.fields = LuaFields::None, .save = true) Pickup {
         // A spell or a turret, kept exactly as it was: a thrown spell keeps its uses
         // left, a thrown turret its spells and mana. Shared, so copies stay cheap.
-        MS_NOT_SAVED std::shared_ptr<const inventory::Spell> spell;
-        MS_NOT_SAVED std::shared_ptr<const inventory::Turret> turret;
+        // nullptr for scrap and a script's pickup.
+        MS_NOT_SAVED std::shared_ptr<const inventory::Item> item;
         int scrap = 0;          // above 0: scrap worth this much
         float lifeLeft = 15.f;  // seconds; Forever for things that stay (thrown items)
         MS_NOT_SAVED bool taken = false;
@@ -55,8 +54,6 @@ namespace ms::inventory {
         MS_NOT_SAVED std::function<bool(PickupContext&)> onCollect;
 
         static constexpr float Forever = std::numeric_limits<float>::infinity();
-
-        [[nodiscard]] bool holdsItem() const { return spell || turret; }
     };
 
     // How the ship collects things ("pickups" in player_ship.json).

@@ -7,14 +7,14 @@
 
 using ms::run::Shop;
 using ms::run::ShopItem;
-using ms::run::ShopItemKind;
+using ms::inventory::ItemKind;
 
 namespace {
     Shop shopWith(const int itemCount) {
         Shop shop;
         std::vector<ShopItem> items;
         for (int i = 0; i < itemCount; ++i) {
-            items.push_back({ShopItemKind::Spell, "item" + std::to_string(i), "Item", 10 + i});
+            items.push_back({ItemKind::Spell, "item" + std::to_string(i), "Item", 10 + i});
         }
         shop.setCatalog(std::move(items));
         return shop;
@@ -87,8 +87,8 @@ TEST(shop_reroll_gets_dearer_within_a_visit) {
 
 TEST(shop_leaves_out_negative_prices) {
     Shop shop;
-    shop.setCatalog({{ShopItemKind::Spell, "free", "Free", 0},
-                     {ShopItemKind::Turret, "hidden", "Hidden", -1}});
+    shop.setCatalog({{ItemKind::Spell, "free", "Free", 0},
+                     {ItemKind::Turret, "hidden", "Hidden", -1}});
     std::mt19937_64 random(1);
     shop.open(random);
     CHECK(shop.getOffers().size() == 1);

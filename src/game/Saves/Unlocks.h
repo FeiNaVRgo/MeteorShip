@@ -2,8 +2,9 @@
 #define METEORSHIP_UNLOCKS_H
 
 // What a save file has unlocked and found (ProfileData::unlocked / discovered), by kind:
-// "pilot", "turret" or "spell". Something whose definition has no "locked" hint is open
-// from the start and needs no unlocking. A run without a save file has everything.
+// "pilot", or an item's ("turret", "spell": inventory::nameOf). Something whose definition
+// has no "locked" hint is open from the start and needs no unlocking. A run without a save
+// file has everything.
 
 #include <string_view>
 
@@ -11,9 +12,8 @@
 
 namespace ms::saves {
     inline constexpr std::string_view PilotKind = "pilot";
-    inline constexpr std::string_view TurretKind = "turret";
-    inline constexpr std::string_view SpellKind = "spell";
 
+    // a pilot or a kind of item
     [[nodiscard]] bool isKnownKind(std::string_view kind);
 
     // whether the save file has unlocked it (open-from-the-start things aren't listed)

@@ -9,19 +9,20 @@
 #include <functional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "engine/Core/Random.h"
+#include "game/Inventory/ItemKind.h"
 
 namespace ms::run {
-    enum class ShopItemKind { Spell, Turret };
-
+    // (A saved run holds its offers as these, by their fields' names and the kind's number.)
     struct ShopItem {
-        ShopItemKind kind = ShopItemKind::Spell;
-        std::string id;      // spell or turret definition id
+        inventory::ItemKind kind = inventory::ItemKind::Spell;
+        std::string id;      // its definition's
         std::string name;    // shown in the panel
-        int price = 0;       // JSON "price" in the spell or turret file
+        int price = 0;       // JSON "price" in its file
     };
 
     struct ShopOffer {
@@ -31,20 +32,20 @@ namespace ms::run {
 
     class Shop {
     public:
-        // Picks up to `count` different items to offer, by kind and id (a loot table, see
-        // SceneMain). The shop offers those it sells; when it sells none of them, it picks
-        // evenly from its catalog instead.
-        using Picker = std::function<std::vector<std::pair<ShopItemKind, std::string>>(std::size_t count)>;
-        // whether an item may be offered (not locked in the save file)
-        using Available = std::function<bool(ShopItemKind kind, const std::string& id)>;
+        // Picks up to `count` different items to offer (a loot table, see SceneMain). The shop
+        // offers those it sells; when it sells none of them, it picks evenly from its catalog
+        // instead.
+        using Picker = std::function<std::vector<inventory::ItemRef>(std::size_t count)>;
 
     private:
         std::vector<ShopItem> catalog;
         std::vector<ShopOffer> offers;
         int rerolls = 0;
         Picker picker;
-        Available available;
+        inventory::ItemFilter available;
         [[nodiscard]] bool offerable(const ShopItem& item) const { return !available || available(item.kind, item.id); }
+        // what the catalog has of it, or nullptr when the shop doesn't sell it
+        [[nodiscard]] const ShopItem* find(inventory::ItemKind kind, std::string_view id) const;
 
         void rollOffers(engine::core::Random::Engine& random);
 
@@ -59,8 +60,8 @@ namespace ms::run {
         void setCatalog(std::vector<ShopItem> items);
         // how offers are picked; without one, evenly from the whole catalog
         void setPicker(Picker offerPicker) { picker = std::move(offerPicker); }
-        // what may be offered; without it, everything in the catalog
-        void setAvailable(Available offerable) { available = std::move(offerable); }
+        // what may be offered (not locked in the save file); without it, everything in the catalog
+        void setAvailable(inventory::ItemFilter offerable) { available = std::move(offerable); }
         [[nodiscard]] bool empty() const { return catalog.empty(); }
 
         // a new visit: fresh offers, and the reroll price starts over

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <string>
 
+#include "game/Inventory/ItemKind.h"
+
 namespace ms::saves {
     namespace {
         bool listed(const std::map<std::string, std::vector<std::string>>& lists, const std::string_view kind,
@@ -18,7 +20,9 @@ namespace ms::saves {
         }
     }
 
-    bool isKnownKind(const std::string_view kind) { return kind == PilotKind || kind == TurretKind || kind == SpellKind; }
+    bool isKnownKind(const std::string_view kind) {
+        return kind == PilotKind || inventory::itemKindNamed(kind).has_value();
+    }
 
     bool hasUnlocked(const ProfileData& profile, const std::string_view kind, const std::string_view id) {
         return listed(profile.unlocked, kind, id);

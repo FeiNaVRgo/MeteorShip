@@ -12,20 +12,21 @@ namespace ms::run {
         rerolls = 0;
     }
 
+    const ShopItem* Shop::find(const inventory::ItemKind kind, const std::string_view id) const {
+        const auto found = std::ranges::find_if(catalog, [&](const ShopItem& item) { return item.kind == kind && item.id == id; });
+        return found == catalog.end() ? nullptr : &*found;
+    }
+
     void Shop::rollOffers(engine::core::Random::Engine& random) {
         offers.clear();
         if (picker) {
             // what the picker chose that the shop sells, each once
             for (const auto& [kind, id] : picker(OfferCount)) {
-                const auto item = std::ranges::find_if(catalog, [&](const ShopItem& known) {
-                    return known.kind == kind && known.id == id;
-                });
+                const auto* item = find(kind, id);
                 const bool offered = std::ranges::any_of(offers, [&](const ShopOffer& offer) {
                     return offer.item.kind == kind && offer.item.id == id;
                 });
-                if (item != catalog.end() && !offered && offerable(*item) && offers.size() < OfferCount) {
-                    offers.push_back({*item, false});
-                }
+                if (item && !offered && offerable(*item) && offers.size() < OfferCount) offers.push_back({*item, false});
             }
             if (!offers.empty()) return;
         }
@@ -48,11 +49,8 @@ namespace ms::run {
     void Shop::restore(const State& saved) {
         offers.clear();
         for (const auto& [item, sold] : saved.offers) {
-            const auto found = std::ranges::find_if(catalog, [&](const ShopItem& known) {
-                return known.kind == item.kind && known.id == item.id;
-            });
             // today's name and price, in case the file changed since
-            if (found != catalog.end()) offers.push_back({*found, sold});
+            if (const auto* known = find(item.kind, item.id)) offers.push_back({*known, sold});
         }
         rerolls = std::max(0, saved.rerolls);
     }

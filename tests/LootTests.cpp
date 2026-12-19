@@ -22,21 +22,22 @@ using namespace ms;
 using content::LootEntry;
 using content::LootTableDefinition;
 using content::SpawnTiers;
+using inventory::ItemKind;
 using run::LootContext;
 using run::LootDrop;
 using run::LootTables;
 
 namespace {
     LootEntry anySpell(const float weight = 1.f, std::string type = {}) {
-        return {.kind = LootEntry::Kind::AnySpell, .id = std::move(type), .weight = weight};
+        return {.kind = LootEntry::Kind::Any, .item = ItemKind::Spell, .type = std::move(type), .weight = weight};
     }
 
     // three spells: "low" at tier 0, "high" (a projectile) and "charm" (a modifier) at tier 3
     LootTables spellTables() {
         LootTables loot;
-        loot.addSpell("low", "projectile", {.tiers = {0}});
-        loot.addSpell("high", "projectile", {.tiers = {3}});
-        loot.addSpell("charm", "modifier", {.tiers = {3}, .weights = {2.f}});
+        loot.addItem({ItemKind::Spell, "low"}, {.tiers = {0}}, "projectile");
+        loot.addItem({ItemKind::Spell, "high"}, {.tiers = {3}}, "projectile");
+        loot.addItem({ItemKind::Spell, "charm"}, {.tiers = {3}, .weights = {2.f}}, "modifier");
         loot.addTable({.id = "any", .entries = {anySpell()}});
         loot.addTable({.id = "charms", .entries = {anySpell(1.f, "modifier")}});
         return loot;
@@ -48,7 +49,7 @@ namespace {
         engine::core::Random random(42);
         std::multiset<std::string> seen;
         for (int i = 0; i < count; ++i) {
-            for (const auto& drop : loot.roll(table, context, random)) seen.insert(drop.id.empty() ? "scrap" : drop.id);
+            for (const auto& drop : loot.roll(table, context, random)) seen.insert(drop.item ? drop.item->id : "scrap");
         }
         return seen;
     }
@@ -100,12 +101,12 @@ TEST(any_spell_picks_what_turns_up_at_the_tier) {
 
 TEST(what_isnt_available_never_drops) {
     auto loot = spellTables();
-    loot.addTurret("cannon", {});
+    loot.addItem({ItemKind::Turret, "cannon"}, {});
     loot.addTable({.id = "mixed",
-                   .entries = {{.kind = LootEntry::Kind::Turret, .id = "cannon", .weight = 100.f},
+                   .entries = {{.kind = LootEntry::Kind::Item, .item = ItemKind::Turret, .id = "cannon", .weight = 100.f},
                                {.kind = LootEntry::Kind::Scrap, .scrapLeast = 5, .scrapMost = 5}}});
-    const run::LootAvailability noHigh = [](const LootDrop::Kind kind, const std::string_view id) {
-        return kind == LootDrop::Kind::Spell ? id != "high" : false; // no turrets at all, and no "high"
+    const inventory::ItemFilter noHigh = [](const ItemKind kind, const std::string_view id) {
+        return kind == ItemKind::Spell ? id != "high" : false; // no turrets at all, and no "high"
     };
     const LootContext context{.wave = waveAtTier(3), .available = &noHigh};
     const auto picked = rollMany(loot, "any", context);
@@ -129,7 +130,7 @@ TEST(chance_rolls_scrap_and_nested_tables) {
     CHECK(loot.roll("three", {}, random).size() == 3);
     for (int i = 0; i < 50; ++i) {
         const auto drops = loot.roll("outer", {}, random);
-        CHECK(drops.size() == 1 && drops[0].kind == LootDrop::Kind::Scrap && drops[0].amount >= 4 && drops[0].amount <= 6);
+        CHECK(drops.size() == 1 && !drops[0].item && drops[0].scrap >= 4 && drops[0].scrap <= 6);
     }
     CHECK(loot.roll("loop_a", {}, random).empty()); // cut off, not stuck
     CHECK(loot.roll("missing", {}, random).empty());
@@ -137,21 +138,20 @@ TEST(chance_rolls_scrap_and_nested_tables) {
 
 TEST(an_old_loot_list_drops_spells_and_turrets_by_id) {
     auto loot = spellTables();
-    loot.addTurret("cannon", {.never = true}); // never picked by "any", but named here
+    loot.addItem({ItemKind::Turret, "cannon"}, {.never = true}); // never picked by "any", but named here
     loot.addTable({.id = "enemy:x",
-                   .entries = {{.kind = LootEntry::Kind::Item, .id = "cannon"}, {.kind = LootEntry::Kind::Item, .id = "low"}}});
+                   .entries = {{.kind = LootEntry::Kind::ItemId, .id = "cannon"}, {.kind = LootEntry::Kind::ItemId, .id = "low"}}});
     const auto seen = rollMany(loot, "enemy:x", {.wave = waveAtTier(6)});
     CHECK(seen.count("cannon") > 100 && seen.count("low") > 100); // fixed ids ignore the tier
 }
 
 TEST(the_shop_offers_what_its_picker_chooses) {
-    using run::ShopItemKind;
     run::Shop shop;
-    shop.setCatalog({{ShopItemKind::Spell, "a", "A", 10}, {ShopItemKind::Spell, "b", "B", 10},
-                     {ShopItemKind::Turret, "t", "T", 50}, {ShopItemKind::Spell, "c", "C", 10}});
+    shop.setCatalog({{ItemKind::Spell, "a", "A", 10}, {ItemKind::Spell, "b", "B", 10},
+                     {ItemKind::Turret, "t", "T", 50}, {ItemKind::Spell, "c", "C", 10}});
     shop.setPicker([](std::size_t) {
-        return std::vector<std::pair<ShopItemKind, std::string>>{
-            {ShopItemKind::Turret, "t"}, {ShopItemKind::Spell, "unknown"}, {ShopItemKind::Turret, "t"}, {ShopItemKind::Spell, "b"}};
+        return std::vector<inventory::ItemRef>{
+            {ItemKind::Turret, "t"}, {ItemKind::Spell, "unknown"}, {ItemKind::Turret, "t"}, {ItemKind::Spell, "b"}};
     });
     engine::core::Random random(3);
     shop.open(random.engine());
@@ -160,7 +160,7 @@ TEST(the_shop_offers_what_its_picker_chooses) {
     CHECK(offers[0].item.id == "t" && offers[1].item.id == "b");
 
     // a picker that finds nothing: picked evenly instead
-    shop.setPicker([](std::size_t) { return std::vector<std::pair<ShopItemKind, std::string>>{}; });
+    shop.setPicker([](std::size_t) { return std::vector<inventory::ItemRef>{}; });
     shop.open(random.engine());
     CHECK(shop.getOffers().size() == run::Shop::OfferCount);
 }
@@ -190,8 +190,7 @@ TEST(shipped_loot_tables_name_what_exists) {
     for (const auto& table : loaded) {
         for (const auto& entry : table.entries) {
             switch (entry.kind) {
-                case LootEntry::Kind::Spell: CHECK(spells.contains(entry.id)); break;
-                case LootEntry::Kind::Turret: CHECK(turrets.contains(entry.id)); break;
+                case LootEntry::Kind::Item: CHECK((entry.item == ItemKind::Spell ? spells : turrets).contains(entry.id)); break;
                 case LootEntry::Kind::Table: CHECK(tables.contains(entry.id)); break;
                 default: break;
             }

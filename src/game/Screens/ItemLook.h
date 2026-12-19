@@ -11,16 +11,17 @@
 #include "ui/Nuklear/nuklear_config.h"
 
 namespace ms::screens {
-    // what a spell is, by its card's kind ("Projectile", "Modifier"...)
-    enum class ItemKind { Projectile, Modifier, Multicast, Trigger, Utility, Turret };
+    // what an item's card calls it (ItemInfo::kind: "Projectile", "Modifier"...), by the
+    // colours it is shown in; whether it is a spell or a turret is inventory::ItemKind
+    enum class CardKind { Projectile, Modifier, Multicast, Trigger, Utility, Turret };
     struct KindColors {
         nk_color line;
         nk_color fill;
     };
-    [[nodiscard]] ItemKind kindOf(std::string_view cardKind);
-    [[nodiscard]] const char* nameOf(ItemKind kind); // "PROJECTILE"
+    [[nodiscard]] CardKind kindOf(std::string_view cardKind);
+    [[nodiscard]] const char* nameOf(CardKind kind); // "PROJECTILE"
     // the look's colours for its slot: "projectile" and "projectile-fill"
-    [[nodiscard]] KindColors colorsOf(ItemKind kind);
+    [[nodiscard]] KindColors colorsOf(CardKind kind);
 
     // a file number from 1000 to 9999, the same every time for the same id (pilots, save files)
     [[nodiscard]] std::uint32_t fileNumber(std::string_view id);

@@ -15,6 +15,7 @@
 
 #include <SFML/Graphics/Sprite.hpp>
 
+#include "game/Inventory/Item.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 
@@ -83,17 +84,6 @@ namespace ms::inventory {
                 : nullptr;
         }
 
-        // calls f with the spell or the turret in the slot (or returns fallback when empty)
-        template<typename F, typename R>
-        R withItem(const SlotAddress& address, F&& f, R fallback) const {
-            if (address.holdsSpell()) {
-                const auto* slot = spellSlot(address);
-                return slot && *slot ? f(**slot) : fallback;
-            }
-            const auto* slot = turretSlot(address);
-            return slot && *slot ? f(**slot) : fallback;
-        }
-
         // where a spell dropped on `destination` goes: the slot itself, or for a turret
         // mount, that turret's first free spell slot; nullopt when it can't go there
         [[nodiscard]] std::optional<SlotAddress> spellDestination(const SlotAddress& destination) const;
@@ -132,6 +122,24 @@ namespace ms::inventory {
         std::optional<Turret> takeTurret(std::size_t turretIndex);
         bool clear(const SlotAddress& address);
 
+        // ---- either kind ----
+        // Puts it into the first free slot for its kind; nullopt, changing nothing, when there
+        // is none (hasRoomFor).
+        std::optional<SlotAddress> store(Item item);
+        // the item out of the slot, leaving it empty; nullopt when it was
+        std::optional<Item> take(const SlotAddress& address);
+        [[nodiscard]] bool hasRoomFor(ItemKind kind) const;
+        // calls f with the spell or the turret in the slot (or returns fallback when empty)
+        template<typename F, typename R>
+        R withItem(const SlotAddress& address, F&& f, R fallback) const {
+            if (address.holdsSpell()) {
+                const auto* slot = spellSlot(address);
+                return slot && *slot ? f(**slot) : fallback;
+            }
+            const auto* slot = turretSlot(address);
+            return slot && *slot ? f(**slot) : fallback;
+        }
+
         [[nodiscard]] bool hasItem(const SlotAddress& address) const;
         // false for turret spell slots past the turret's slot count (or on an empty mount)
         [[nodiscard]] bool slotExists(const SlotAddress& address) const;
@@ -155,8 +163,6 @@ namespace ms::inventory {
 
         [[nodiscard]] Loadout saveLoadout() const { return {spells, turrets}; }
         void restoreLoadout(const Loadout& loadout);
-        [[nodiscard]] bool hasFreeSpellSlot() const;
-        [[nodiscard]] bool hasFreeTurretMount() const;
     };
 }
 

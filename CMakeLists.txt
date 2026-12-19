@@ -172,6 +172,7 @@ if(METEORSHIP_BUILD_TESTS)
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/ActionTable.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Catalog.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/DefinitionLoader.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Look.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Inventory.cpp"
@@ -185,6 +186,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Migrations.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/RunState.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Loot.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Unlocks.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/UnlockRules.cpp"

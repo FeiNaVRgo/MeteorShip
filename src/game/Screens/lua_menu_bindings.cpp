@@ -10,9 +10,7 @@
 #include <sol/sol.hpp>
 
 #include "game/Game.h"
-#include "game/Inventory/ItemInfo.h"
-#include "game/Inventory/Spell.h"
-#include "game/Inventory/Turret.h"
+#include "game/Inventory/Item.h"
 #include "game/Content/Catalog.h"
 #include "game/Pilots/PilotCards.h"
 #include "game/Saves/Profiles.h"
@@ -158,30 +156,21 @@ namespace ms::screens {
             }
             result["pilots"] = pilots;
 
+            // the items, a list for each kind: "turrets", "spells"
             const auto& catalog = game.getCatalog();
-            auto turrets = view.create_table();
-            for (const auto& id : catalog.getPlayerTurrets()) {
-                const auto* turret = catalog.findTurret(id);
-                if (!turret) continue;
-                const auto hint = catalog.lockedHint(run::LootDrop::Kind::Turret, id);
-                auto entry = view.create_table_with("name", turret->getName(), "state", stateOf(saves::TurretKind, id, hint), "detail",
-                                                    std::string(hint));
-                entry["item"] = ui.itemCardModel(view, inventory::describe(*turret), turret->getIcon(), turret);
-                turrets.add(entry);
+            for (const auto kind : inventory::AllItemKinds) {
+                auto items = view.create_table();
+                for (const auto& id : catalog.getPlayerItems(kind)) {
+                    const auto* item = catalog.find(kind, id);
+                    if (!item) continue;
+                    const auto hint = catalog.lockedHint(kind, id);
+                    auto entry = view.create_table_with("name", item->getName(), "state", stateOf(inventory::nameOf(kind), id, hint),
+                                                        "detail", std::string(hint));
+                    entry["item"] = ui.itemCardModel(view, *item);
+                    items.add(entry);
+                }
+                result[std::string(inventory::nameOf(kind)) + "s"] = items;
             }
-            result["turrets"] = turrets;
-
-            auto spells = view.create_table();
-            for (const auto& id : catalog.getPlayerSpells()) {
-                const auto* spell = catalog.findSpell(id);
-                if (!spell) continue;
-                const auto hint = catalog.lockedHint(run::LootDrop::Kind::Spell, id);
-                auto entry = view.create_table_with("name", spell->getName(), "state", stateOf(saves::SpellKind, id, hint), "detail",
-                                                    std::string(hint));
-                entry["item"] = ui.itemCardModel(view, inventory::describe(*spell), spell->getIcon(), nullptr);
-                spells.add(entry);
-            }
-            result["spells"] = spells;
             return result;
         });
     }

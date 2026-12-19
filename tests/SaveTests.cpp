@@ -234,7 +234,7 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
         .spells = {saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt},
         .turrets = {saves::TurretSave{.id = "repeater", .spells = {std::nullopt, saves::SpellSave{.id = "ember_dart"}},
                                       .manual = true, .mana = 40.f}}};
-    run::Shop::State shop{.offers = {{.item = {.kind = run::ShopItemKind::Turret, .id = "repeater"}, .sold = true}}, .rerolls = 2};
+    run::Shop::State shop{.offers = {{.item = {.kind = inventory::ItemKind::Turret, .id = "repeater"}, .sold = true}}, .rerolls = 2};
     engine::saves::Parts parts;
     parts.add("stats", stats)
         .add("inventory", inventory)
@@ -271,7 +271,7 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
         parts.load(back->parts);
         CHECK(stats.score == 900 && stats.kills == 12 && stats.timeSurvived == 321.5f);
         CHECK(shop.rerolls == 2 && shop.offers.size() == 1 && shop.offers[0].sold);
-        CHECK(shop.offers[0].item.kind == run::ShopItemKind::Turret && shop.offers[0].item.id == "repeater");
+        CHECK(shop.offers[0].item.kind == inventory::ItemKind::Turret && shop.offers[0].item.id == "repeater");
         CHECK(inventory.spells.size() == 2 && inventory.spells[0] && inventory.spells[0]->uses == 3 && !inventory.spells[1]);
         CHECK(inventory.turrets.size() == 1 && inventory.turrets[0]->manual && inventory.turrets[0]->mana == 40.f);
         CHECK(inventory.turrets[0]->spells.size() == 2 && !inventory.turrets[0]->spells[0]);
@@ -366,12 +366,12 @@ TEST(waves_pick_up_between_two_waves) {
 }
 
 TEST(the_shop_gets_its_saved_offers_back) {
-    using run::ShopItemKind;
+    using inventory::ItemKind;
     run::Shop shop;
-    shop.setCatalog({{ShopItemKind::Spell, "mend", "Mend", 50}, {ShopItemKind::Turret, "repeater", "Repeater", 70}});
-    shop.restore({.offers = {{.item = {.kind = ShopItemKind::Turret, .id = "repeater"}, .sold = true},
-                             {.item = {.kind = ShopItemKind::Spell, .id = "gone"}, .sold = false},
-                             {.item = {.kind = ShopItemKind::Spell, .id = "mend"}, .sold = false}},
+    shop.setCatalog({{ItemKind::Spell, "mend", "Mend", 50}, {ItemKind::Turret, "repeater", "Repeater", 70}});
+    shop.restore({.offers = {{.item = {.kind = ItemKind::Turret, .id = "repeater"}, .sold = true},
+                             {.item = {.kind = ItemKind::Spell, .id = "gone"}, .sold = false},
+                             {.item = {.kind = ItemKind::Spell, .id = "mend"}, .sold = false}},
                   .rerolls = 2});
     const auto& offers = shop.getOffers();
     CHECK(offers.size() == 2); // the one the catalog lost is left out

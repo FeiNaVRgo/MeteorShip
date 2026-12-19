@@ -5,28 +5,28 @@
 #include "ui/Graph/Theme.h"
 
 namespace ms::screens {
-    ItemKind kindOf(const std::string_view cardKind) {
-        if (cardKind == "Modifier") return ItemKind::Modifier;
-        if (cardKind == "Multicast") return ItemKind::Multicast;
-        if (cardKind == "Trigger") return ItemKind::Trigger;
-        if (cardKind == "Utility") return ItemKind::Utility;
-        if (cardKind == "Turret") return ItemKind::Turret;
-        return ItemKind::Projectile; // projectiles, static ones, material and the rest all fire something
+    CardKind kindOf(const std::string_view cardKind) {
+        if (cardKind == "Modifier") return CardKind::Modifier;
+        if (cardKind == "Multicast") return CardKind::Multicast;
+        if (cardKind == "Trigger") return CardKind::Trigger;
+        if (cardKind == "Utility") return CardKind::Utility;
+        if (cardKind == "Turret") return CardKind::Turret;
+        return CardKind::Projectile; // projectiles, static ones, material and the rest all fire something
     }
 
-    const char* nameOf(const ItemKind kind) {
+    const char* nameOf(const CardKind kind) {
         switch (kind) {
-            case ItemKind::Projectile: return "PROJECTILE";
-            case ItemKind::Modifier: return "MODIFIER";
-            case ItemKind::Multicast: return "MULTICAST";
-            case ItemKind::Trigger: return "TRIGGER";
-            case ItemKind::Utility: return "UTILITY";
-            case ItemKind::Turret: break;
+            case CardKind::Projectile: return "PROJECTILE";
+            case CardKind::Modifier: return "MODIFIER";
+            case CardKind::Multicast: return "MULTICAST";
+            case CardKind::Trigger: return "TRIGGER";
+            case CardKind::Utility: return "UTILITY";
+            case CardKind::Turret: break;
         }
         return "TURRET";
     }
 
-    KindColors colorsOf(const ItemKind kind) {
+    KindColors colorsOf(const CardKind kind) {
         // the look file's names for each kind's colours
         constexpr std::pair<std::string_view, std::string_view> Names[] = {
             {"projectile", "projectile-fill"}, {"modifier", "modifier-fill"}, {"multicast", "multicast-fill"},

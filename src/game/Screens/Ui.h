@@ -48,6 +48,8 @@ namespace sf {
 
 namespace ms::inventory {
     struct ItemInfo;
+    class Item;
+    class Spell;
     class Turret;
 }
 
@@ -117,8 +119,9 @@ namespace ms::screens {
         [[nodiscard]] std::optional<sf::FloatRect> nodeBounds(ui::graph::Stage::ViewId view, std::string_view id) const;
         // an item's card for a view's model (item_card.xml, UI_SCREENS.md): its name, kind and
         // the kind's colours, what it does, its numbers, its picture's number, and a turret's spells
-        [[nodiscard]] sol::table itemCardModel(sol::state_view lua, const inventory::ItemInfo& info, const sf::Sprite* icon,
-                                               const inventory::Turret* turret);
+        [[nodiscard]] sol::table itemCardModel(sol::state_view lua, const inventory::Item& item);
+        [[nodiscard]] sol::table itemCardModel(sol::state_view lua, const inventory::Spell& spell);
+        [[nodiscard]] sol::table itemCardModel(sol::state_view lua, const inventory::Turret& turret);
 
         // ---- a run ----
 
@@ -151,6 +154,8 @@ namespace ms::screens {
         bool luaSet = false;
 
         [[nodiscard]] sf::Vector2f windowSize() const;
+        // what every item's card has
+        [[nodiscard]] sol::table cardModel(sol::state_view lua, const inventory::ItemInfo& info, const sf::Sprite* icon);
 
         // the see-through full-screen window the views are drawn in
         bool beginLayer(const char* name);

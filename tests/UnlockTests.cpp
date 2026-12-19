@@ -32,6 +32,10 @@ using saves::Profiles;
 using saves::ProfileData;
 
 namespace {
+    // the items' kinds, as save files write them
+    constexpr auto SpellKind = inventory::nameOf(inventory::ItemKind::Spell);
+    constexpr auto TurretKind = inventory::nameOf(inventory::ItemKind::Turret);
+
     struct TempFolder {
         std::filesystem::path path;
         TempFolder() {
@@ -120,11 +124,11 @@ TEST(unlock_rules_unlock_what_is_earned) {
 }
 
 TEST(the_shop_leaves_out_what_isnt_available) {
-    using run::ShopItemKind;
+    using inventory::ItemKind;
     run::Shop shop;
-    shop.setCatalog({{ShopItemKind::Spell, "a", "A", 10}, {ShopItemKind::Spell, "locked", "L", 10},
-                     {ShopItemKind::Turret, "t", "T", 50}});
-    shop.setAvailable([](ShopItemKind, const std::string& id) { return id != "locked"; });
+    shop.setCatalog({{ItemKind::Spell, "a", "A", 10}, {ItemKind::Spell, "locked", "L", 10},
+                     {ItemKind::Turret, "t", "T", 50}});
+    shop.setAvailable([](ItemKind, const std::string_view id) { return id != "locked"; });
     engine::core::Random random(9);
     for (int visit = 0; visit < 20; ++visit) {
         shop.open(random.engine());
@@ -133,7 +137,7 @@ TEST(the_shop_leaves_out_what_isnt_available) {
     }
     // the picker's choices too
     shop.setPicker([](std::size_t) {
-        return std::vector<std::pair<ShopItemKind, std::string>>{{ShopItemKind::Spell, "locked"}, {ShopItemKind::Spell, "a"}};
+        return std::vector<inventory::ItemRef>{{ItemKind::Spell, "locked"}, {ItemKind::Spell, "a"}};
     });
     shop.open(random.engine());
     CHECK(shop.getOffers().size() == 1 && shop.getOffers()[0].item.id == "a");

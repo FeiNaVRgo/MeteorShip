@@ -6,6 +6,7 @@
 #include <utility>
 #include <variant>
 
+#include "game/Inventory/Item.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 #include "engine/Core/Reflection.h"
@@ -175,5 +176,9 @@ namespace ms::inventory {
         add("Mana", std::format("{:.0f} / {:.0f}", std::floor(turret.getMana()), stats.manaMax));
         if (turret.getRechargeRemaining() > 0.f) add("Recharging", formatNumber(turret.getRechargeRemaining()) + " s");
         return info;
+    }
+
+    ItemInfo describe(const Item& item) {
+        return item.visit([](const auto& held) { return describe(held); });
     }
 }

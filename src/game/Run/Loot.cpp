@@ -10,13 +10,13 @@ namespace ms::run {
         // nested tables deeper than this are a loop (a names b names a)
         constexpr int MaxDepth = 8;
 
-        bool allowed(const LootContext& context, const LootDrop::Kind kind, const std::string_view id) {
+        bool allowed(const LootContext& context, const inventory::ItemKind kind, const std::string_view id) {
             return !context.available || !*context.available || (*context.available)(kind, id);
         }
 
         template<typename Candidates, typename Fits>
-        std::optional<std::string> pick(const Candidates& candidates, const int tier, const Fits& fits,
-                                        engine::core::Random& random) {
+        std::optional<std::string> pickAtTier(const Candidates& candidates, const int tier, const Fits& fits,
+                                              engine::core::Random& random) {
             // the tier asked for; failing that the nearest below, then the nearest above
             std::vector<int> order;
             for (int t = std::clamp(tier, 0, content::MaxLootTier); t >= 0; --t) order.push_back(t);
@@ -56,12 +56,8 @@ namespace ms::run {
         tables.insert_or_assign(std::move(id), std::move(table));
     }
 
-    void LootTables::addSpell(std::string id, std::string type, content::SpawnTiers spawn) {
-        spells.push_back({std::move(id), std::move(type), std::move(spawn)});
-    }
-
-    void LootTables::addTurret(std::string id, content::SpawnTiers spawn) {
-        turrets.push_back({std::move(id), {}, std::move(spawn)});
+    void LootTables::addItem(inventory::ItemRef item, content::SpawnTiers spawn, std::string type) {
+        items[item.kind].push_back({std::move(item.id), std::move(type), std::move(spawn)});
     }
 
     const content::LootTableDefinition* LootTables::findTable(const std::string_view id) const {
@@ -69,12 +65,12 @@ namespace ms::run {
         return found == tables.end() ? nullptr : &found->second;
     }
 
-    bool LootTables::hasSpell(const std::string_view id) const {
-        return std::ranges::contains(spells, id, &Candidate::id);
+    bool LootTables::hasItem(const inventory::ItemKind kind, const std::string_view id) const {
+        return std::ranges::contains(items[kind], id, &Candidate::id);
     }
 
-    bool LootTables::hasTurret(const std::string_view id) const {
-        return std::ranges::contains(turrets, id, &Candidate::id);
+    bool LootTables::canGet(const inventory::ItemKind kind, const std::string_view id, const LootContext& context) const {
+        return hasItem(kind, id) && allowed(context, kind, id);
     }
 
     int LootTables::tierOf(const content::LootTableDefinition& table, const LootContext& context) const {
@@ -92,37 +88,29 @@ namespace ms::run {
         return std::clamp(tier + table.tierOffset, 0, content::MaxLootTier);
     }
 
-    std::optional<std::string> LootTables::pickSpell(const int tier, const std::string_view type, const LootContext& context,
-                                                     engine::core::Random& random) const {
-        return pick(spells, tier, [&](const Candidate& spell) {
-            return (type.empty() || spell.type == type) && allowed(context, LootDrop::Kind::Spell, spell.id);
+    std::optional<inventory::ItemRef> LootTables::pick(const inventory::ItemKind kind, const std::string_view type,
+                                                       const int tier, const LootContext& context,
+                                                       engine::core::Random& random) const {
+        auto id = pickAtTier(items[kind], tier, [&](const Candidate& item) {
+            return (type.empty() || item.type == type) && allowed(context, kind, item.id);
         }, random);
-    }
-
-    std::optional<std::string> LootTables::pickTurret(const int tier, const LootContext& context,
-                                                      engine::core::Random& random) const {
-        return pick(turrets, tier, [&](const Candidate& turret) {
-            return allowed(context, LootDrop::Kind::Turret, turret.id);
-        }, random);
+        if (!id) return std::nullopt;
+        return inventory::ItemRef{.kind = kind, .id = std::move(*id)};
     }
 
     bool LootTables::canGive(const content::LootEntry& entry, const int tier, const LootContext& context,
                              const int depth) const {
         using Kind = content::LootEntry::Kind;
         switch (entry.kind) {
-            case Kind::Spell: return hasSpell(entry.id) && allowed(context, LootDrop::Kind::Spell, entry.id);
-            case Kind::Turret: return hasTurret(entry.id) && allowed(context, LootDrop::Kind::Turret, entry.id);
-            case Kind::Item:
-                return (hasSpell(entry.id) && allowed(context, LootDrop::Kind::Spell, entry.id)) ||
-                       (hasTurret(entry.id) && allowed(context, LootDrop::Kind::Turret, entry.id));
-            case Kind::AnySpell:
-                return std::ranges::any_of(spells, [&](const Candidate& spell) {
-                    return !spell.spawn.never && (entry.id.empty() || spell.type == entry.id) &&
-                           allowed(context, LootDrop::Kind::Spell, spell.id);
+            case Kind::Item: return canGet(entry.item, entry.id, context);
+            case Kind::ItemId:
+                return std::ranges::any_of(inventory::AllItemKinds, [&](const inventory::ItemKind kind) {
+                    return canGet(kind, entry.id, context);
                 });
-            case Kind::AnyTurret:
-                return std::ranges::any_of(turrets, [&](const Candidate& turret) {
-                    return !turret.spawn.never && allowed(context, LootDrop::Kind::Turret, turret.id);
+            case Kind::Any:
+                return std::ranges::any_of(items[entry.item], [&](const Candidate& item) {
+                    return !item.spawn.never && (entry.type.empty() || item.type == entry.type) &&
+                           allowed(context, entry.item, item.id);
                 });
             case Kind::Scrap:
             case Kind::Nothing: return true;
@@ -141,24 +129,19 @@ namespace ms::run {
                           engine::core::Random& random, std::vector<LootDrop>& drops, const int depth) const {
         using Kind = content::LootEntry::Kind;
         switch (entry.kind) {
-            case Kind::Spell: drops.push_back({LootDrop::Kind::Spell, entry.id}); return;
-            case Kind::Turret: drops.push_back({LootDrop::Kind::Turret, entry.id}); return;
-            case Kind::Item:
-                if (hasSpell(entry.id) && allowed(context, LootDrop::Kind::Spell, entry.id)) {
-                    drops.push_back({LootDrop::Kind::Spell, entry.id});
-                } else {
-                    drops.push_back({LootDrop::Kind::Turret, entry.id});
+            case Kind::Item: drops.push_back({.item = inventory::ItemRef{entry.item, entry.id}}); return;
+            case Kind::ItemId:
+                // the first kind that has it (a spell before a turret)
+                for (const auto kind : inventory::AllItemKinds) {
+                    if (!canGet(kind, entry.id, context)) continue;
+                    drops.push_back({.item = inventory::ItemRef{kind, entry.id}});
+                    return;
                 }
                 return;
-            case Kind::AnySpell:
-                if (auto id = pickSpell(tier, entry.id, context, random)) drops.push_back({LootDrop::Kind::Spell, std::move(*id)});
+            case Kind::Any:
+                if (auto item = pick(entry.item, entry.type, tier, context, random)) drops.push_back({.item = std::move(item)});
                 return;
-            case Kind::AnyTurret:
-                if (auto id = pickTurret(tier, context, random)) drops.push_back({LootDrop::Kind::Turret, std::move(*id)});
-                return;
-            case Kind::Scrap:
-                drops.push_back({LootDrop::Kind::Scrap, {}, random.integer(entry.scrapLeast, entry.scrapMost)});
-                return;
+            case Kind::Scrap: drops.push_back({.scrap = random.integer(entry.scrapLeast, entry.scrapMost)}); return;
             case Kind::Nothing: return;
             case Kind::Table:
                 // the nested table rolls at its own tier, in the same context

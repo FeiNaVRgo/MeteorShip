@@ -22,6 +22,7 @@
 #include "game/Inventory/Pickup.h"
 #include "game/Ship/Player.h"
 #include "game/Content/ActionTable.h"
+#include "game/Inventory/ItemKind.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 
@@ -49,47 +50,45 @@ namespace ms::content {
         }
     };
 
-    struct SpellDefinition {
+    // What the file of any item says about getting it, whatever kind it is.
+    struct ItemDefinition {
         std::string id;
-        std::string type = "projectile"; // "type": projectile, modifier, multicast...; loot tables can ask for one
-        inventory::Spell spell;
-        bool enemyOnly = false;        // "enemy_only": kept out of the player's inventory
-        bool starting = false;         // "starting": in the inventory when a run starts
-        static constexpr int DefaultPrice = 25;
-        int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
+        bool enemyOnly = false;        // "enemy_only": the player never has it
+        bool starting = false;         // "starting": carried or mounted when a run starts
+        int price = 0;                 // "price": scrap in the shop; -1 keeps it out of the shop
         SpawnTiers spawn;              // "spawn"
         // "locked": how a save file unlocks it (shown in the collection); empty: open from
         // the start. Until unlocked it never drops and isn't sold.
         std::string locked;
     };
 
-    struct TurretDefinition {
-        std::string id;
+    struct SpellDefinition : ItemDefinition {
+        static constexpr int DefaultPrice = 25; // without a "price"
+        std::string type = "projectile"; // "type": projectile, modifier, multicast...; loot tables can ask for one
+        inventory::Spell spell;
+    };
+
+    struct TurretDefinition : ItemDefinition {
+        static constexpr int DefaultPrice = 80;
         inventory::Turret turret;
         std::vector<std::string> spells; // "spells": spell ids, one per slot
-        bool enemyOnly = false;        // "enemy_only": never mounted on the player
-        bool starting = false;         // "starting": mounted when a run starts
-        static constexpr int DefaultPrice = 80;
-        int price = DefaultPrice;      // "price": scrap in the shop; -1 keeps it out of the shop
-        SpawnTiers spawn;              // "spawn"
-        std::string locked;            // "locked", as for spells
     };
 
     // One line of a loot table: what it gives when it is picked, and how often against the
     // table's other lines ("weight").
     struct LootEntry {
         enum class Kind {
-            Spell,     // "spell": that spell
-            Turret,    // "turret": that turret
-            Item,      // a spell or a turret by id (an enemy's old "loot" list)
-            AnySpell,  // "any": "spell", optionally of one "type": by the spells' spawn tiers
-            AnyTurret, // "any": "turret": by the turrets' spawn tiers
-            Scrap,     // "scrap": [least, most] (or one number)
-            Nothing,   // "nothing": true
-            Table,     // "table": what another table gives
+            Item,    // "spell" or "turret": that one (`item` and `id`)
+            ItemId,  // an item by its id alone, whichever kind has it (an enemy's old "loot" list)
+            Any,     // "any": "spell" (optionally of one "type") or "turret": by their spawn tiers
+            Scrap,   // "scrap": [least, most] (or one number)
+            Nothing, // "nothing": true
+            Table,   // "table": what another table gives
         };
         Kind kind = Kind::Nothing;
-        std::string id;        // Spell, Turret, Item, Table; AnySpell: the spell "type" ("" for any)
+        inventory::ItemKind item = inventory::ItemKind::Spell; // Item, Any
+        std::string id;        // Item, ItemId, Table
+        std::string type;      // Any: the spells' "type"; empty for any
         int scrapLeast = 0;
         int scrapMost = 0;
         float weight = 1.f;

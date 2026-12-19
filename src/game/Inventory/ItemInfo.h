@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace ms::inventory {
+    class Item;
     class Spell;
     class Turret;
 
@@ -33,6 +34,7 @@ namespace ms::inventory {
     [[nodiscard]] ItemInfo describe(const Spell& spell);
     // its stats, and how it is doing now: mana, and the recharge when it is recharging
     [[nodiscard]] ItemInfo describe(const Turret& turret);
+    [[nodiscard]] ItemInfo describe(const Item& item); // as the one it is
 
     // 12 -> "12", 0.05 -> "0.05", 2.50 -> "2.5"
     [[nodiscard]] std::string formatNumber(float value);

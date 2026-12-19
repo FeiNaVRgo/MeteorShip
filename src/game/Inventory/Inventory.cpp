@@ -51,6 +51,31 @@ namespace ms::inventory {
             *free = std::move(item);
             return static_cast<std::size_t>(free - slots.begin());
         }
+
+        // which store a kind of item goes to
+        struct Storing {
+            Inventory& inventory;
+            std::optional<SlotAddress> operator()(Spell&& spell) const { return inventory.storeSpell(std::move(spell)); }
+            std::optional<SlotAddress> operator()(Turret&& turret) const { return inventory.storeTurret(std::move(turret)); }
+        };
+    }
+
+    std::optional<SlotAddress> Inventory::store(Item item) { return std::move(item).visit(Storing{*this}); }
+
+    std::optional<Item> Inventory::take(const SlotAddress& address) {
+        const auto asItem = [](auto taken) { return taken ? std::optional<Item>(std::move(*taken)) : std::nullopt; };
+        return address.holdsSpell() ? asItem(takeSpell(address)) : asItem(takeTurret(address.index));
+    }
+
+    bool Inventory::hasRoomFor(const ItemKind kind) const {
+        const auto anyFree = [](const auto& slots) {
+            return std::ranges::any_of(slots, [](const auto& slot) { return !slot.has_value(); });
+        };
+        switch (kind) {
+            case ItemKind::Spell: return anyFree(spells);
+            case ItemKind::Turret: return anyFree(turrets);
+        }
+        return false;
     }
 
     std::optional<SlotAddress> Inventory::storeSpell(Spell spell) {
@@ -197,13 +222,5 @@ namespace ms::inventory {
         spells = loadout.spells;
         turrets = loadout.turrets;
         changed();
-    }
-
-    bool Inventory::hasFreeSpellSlot() const {
-        return std::ranges::any_of(spells, [](const auto& slot) { return !slot.has_value(); });
-    }
-
-    bool Inventory::hasFreeTurretMount() const {
-        return std::ranges::any_of(turrets, [](const auto& slot) { return !slot.has_value(); });
     }
 }

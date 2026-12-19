@@ -81,7 +81,7 @@ namespace ms::scenes {
         run::WaveSpawner waves;
         int scrap = 0; // dropped by enemies, spent in the shop
         // what loot may drop and the shop may offer: what the save file has unlocked
-        run::LootAvailability lootAvailable;
+        inventory::ItemFilter itemAvailable;
         // "Unlocked: ..." news on screen, newest last
         struct Toast {
             std::string text;
@@ -171,7 +171,7 @@ namespace ms::scenes {
         // inventory version
         std::uint64_t kindsVersion = ~std::uint64_t{0};
         std::unordered_map<const inventory::Spell*, std::string> spellKinds;
-        const void* promptItem = nullptr; // the item whose card the prompt's model has
+        const inventory::Item* promptItem = nullptr; // the item whose card the prompt's model has
         // F3: save the next frame's render buffers as PNGs
         bool captureRequested = false;
         // reused every frame by drawEnemyIndicators and drawUI
@@ -236,7 +236,7 @@ namespace ms::scenes {
 
         // ---- unlocks (saves/Unlocks.h, unlocks.rule) ----
         // whether loot and the shop may give it: open from the start, or unlocked
-        [[nodiscard]] bool isAvailable(run::LootDrop::Kind kind, std::string_view id) const;
+        [[nodiscard]] bool isAvailable(inventory::ItemKind kind, std::string_view id) const;
         // runs the unlock rules for this run's save file; what they unlock is announced
         void checkUnlocks();
         // the save file's news as toasts, with the "unlock" action
@@ -245,11 +245,12 @@ namespace ms::scenes {
         void markFound(std::string_view kind, std::string_view id);
         void markFound(const inventory::Spell& spell);
         void markFound(const inventory::Turret& turret);
+        void markFound(const inventory::Item& item);
         // where a roll of loot happens: the wave, how far out `position` is, and whether it
         // was dropped by something in space (a chunk's) rather than by a wave
         [[nodiscard]] run::LootContext lootContext(sf::Vector2f position, bool inSpace) const;
         // the shop's offers: the "shop" loot table at the wave's tier, different items
-        [[nodiscard]] std::vector<std::pair<run::ShopItemKind, std::string>> pickShopOffers(std::size_t count) const;
+        [[nodiscard]] std::vector<inventory::ItemRef> pickShopOffers(std::size_t count) const;
         // the pilot's on_kill / on_wave_started (ship::PilotHooks), if it has one
         void runPilotHook(engine::ecs::Entity victim, int wave, bool kill);
         // moves the world camera towards the ship; snap jumps straight there

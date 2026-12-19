@@ -24,6 +24,9 @@ namespace ms::saves {
     // logged once, for an id the catalog doesn't have (a definition that was removed).
     [[nodiscard]] std::optional<inventory::Spell> loadSpell(const content::Catalog& catalog, const SpellSave& saved);
     [[nodiscard]] std::optional<inventory::Turret> loadTurret(const content::Catalog& catalog, const TurretSave& saved);
+    // the same for either (nullopt for one that holds nothing, too)
+    [[nodiscard]] ItemSave saveItem(const inventory::Item& item);
+    [[nodiscard]] std::optional<inventory::Item> loadItem(const content::Catalog& catalog, const ItemSave& saved);
 
     // every spell slot and turret mount
     [[nodiscard]] InventorySave saveInventory(const inventory::Inventory& inventory);

@@ -106,10 +106,8 @@ namespace ms::scenes {
         installMakers();
         shop.setCatalog(catalog.getShopItems());
         // locked things (in this run's save file) never drop and aren't sold
-        lootAvailable = [this](const run::LootDrop::Kind kind, const std::string_view id) { return isAvailable(kind, id); };
-        shop.setAvailable([this](const run::ShopItemKind kind, const std::string& id) {
-            return isAvailable(kind == run::ShopItemKind::Turret ? run::LootDrop::Kind::Turret : run::LootDrop::Kind::Spell, id);
-        });
+        itemAvailable = [this](const inventory::ItemKind kind, const std::string_view id) { return isAvailable(kind, id); };
+        shop.setAvailable(itemAvailable);
         // what the shop offers comes from the "shop" loot table, when there is one
         if (catalog.getLoot().hasTable("shop")) {
             shop.setPicker([this](const std::size_t count) { return pickShopOffers(count); });
@@ -313,9 +311,8 @@ namespace ms::scenes {
         checkUnlocks();
     }
 
-    bool SceneMain::isAvailable(const run::LootDrop::Kind kind, const std::string_view id) const {
-        return saves::isAvailable(profile(), kind == run::LootDrop::Kind::Turret ? saves::TurretKind : saves::SpellKind, id,
-                                  catalog.lockedHint(kind, id));
+    bool SceneMain::isAvailable(const inventory::ItemKind kind, const std::string_view id) const {
+        return saves::isAvailable(profile(), inventory::nameOf(kind), id, catalog.lockedHint(kind, id));
     }
 
     void SceneMain::checkUnlocks() {
@@ -329,10 +326,8 @@ namespace ms::scenes {
         for (const auto& [index, kind, id] : game.getProfiles().takeNews()) {
             if (index != runProfile) continue;
             std::string name = id;
-            if (kind == saves::SpellKind) {
-                if (const auto* spell = catalog.findSpell(id)) name = spell->getName();
-            } else if (kind == saves::TurretKind) {
-                if (const auto* turret = catalog.findTurret(id)) name = turret->getName();
+            if (const auto itemKind = inventory::itemKindNamed(kind)) {
+                if (const auto* item = catalog.find(*itemKind, id)) name = item->getName();
             } else if (const auto pilot = pilots::readPilot(game.getScripts().state(), id)) {
                 name = pilot->name;
             }
@@ -346,14 +341,20 @@ namespace ms::scenes {
         if (auto* saveFile = profile(); saveFile && !id.empty()) (void)saves::markFound(*saveFile, kind, id);
     }
 
-    void SceneMain::markFound(const inventory::Spell& spell) { markFound(saves::SpellKind, spell.getId()); }
+    void SceneMain::markFound(const inventory::Spell& spell) {
+        markFound(inventory::nameOf(inventory::ItemKind::Spell), spell.getId());
+    }
 
     void SceneMain::markFound(const inventory::Turret& turret) {
-        markFound(saves::TurretKind, turret.getId());
+        markFound(inventory::nameOf(inventory::ItemKind::Turret), turret.getId());
         // its spells came with it
         for (const auto& spell : turret.getSpells()) {
             if (spell) markFound(*spell);
         }
+    }
+
+    void SceneMain::markFound(const inventory::Item& item) {
+        item.visit([this](const auto& held) { markFound(held); });
     }
 
     saves::ProfileData* SceneMain::profile() const {
@@ -565,8 +566,9 @@ namespace ms::scenes {
     void SceneMain::equipPilot() {
         inventory.restoreLoadout(emptyLoadout);
         const auto pilot = pilots::readPilot(game.getScripts().state(), pilotId);
-        catalog.equip(inventory, pilot && pilot->turrets ? *pilot->turrets : catalog.getStartingTurrets(),
-                      pilot && pilot->spells ? *pilot->spells : catalog.getStartingSpells());
+        using inventory::ItemKind;
+        catalog.equip(inventory, pilot && pilot->turrets ? *pilot->turrets : catalog.getStartingItems(ItemKind::Turret),
+                      pilot && pilot->spells ? *pilot->spells : catalog.getStartingItems(ItemKind::Spell));
     }
 
     void SceneMain::createPlayer(const bool runStarts) {
@@ -597,19 +599,18 @@ namespace ms::scenes {
                 .distance = chunks.distanceFromOrigin(chunks.getGrid().coordOf(position)),
                 .inSpace = inSpace,
                 .tier = std::nullopt,
-                .available = &lootAvailable};
+                .available = &itemAvailable};
     }
 
-    std::vector<std::pair<run::ShopItemKind, std::string>> SceneMain::pickShopOffers(const std::size_t count) const {
-        std::vector<std::pair<run::ShopItemKind, std::string>> picked;
+    std::vector<inventory::ItemRef> SceneMain::pickShopOffers(const std::size_t count) const {
+        std::vector<inventory::ItemRef> picked;
         const auto context = lootContext(playerPosition().value_or(sf::Vector2f{}), false);
         auto& random = engine::core::random();
         // a few tries for every offer, since the table can give the same item twice
         for (std::size_t attempt = 0; attempt < count * 8 && picked.size() < count; ++attempt) {
             for (const auto& drop : catalog.getLoot().roll("shop", context, random)) {
-                if (drop.kind == run::LootDrop::Kind::Scrap) continue;
-                const std::pair item{drop.kind == run::LootDrop::Kind::Turret ? run::ShopItemKind::Turret : run::ShopItemKind::Spell, drop.id};
-                if (picked.size() < count && !std::ranges::contains(picked, item)) picked.push_back(item);
+                if (!drop.item) continue; // scrap
+                if (picked.size() < count && !std::ranges::contains(picked, *drop.item)) picked.push_back(*drop.item);
             }
         }
         return picked;
@@ -798,6 +799,28 @@ namespace ms::scenes {
         world::bodyDied(*world, game.getScripts(), event.entity, event.killer);
     }
 
+    namespace {
+        // what the player reads when there is no slot for an item they want to pick up
+        std::string noRoomFor(const inventory::Item& item) {
+            switch (item.kind()) {
+                case inventory::ItemKind::Spell:
+                    return "No free spell slot for " + item.getName() + ". Throw something out to make room.";
+                case inventory::ItemKind::Turret:
+                    return "No free turret mount for " + item.getName() + ". Throw one out to make room.";
+            }
+            return {};
+        }
+
+        // the same on the shop's button
+        std::string_view noRoomButton(const inventory::ItemKind kind) {
+            switch (kind) {
+                case inventory::ItemKind::Spell: return "NO SLOT";
+                case inventory::ItemKind::Turret: return "NO MOUNT";
+            }
+            return {};
+        }
+    }
+
     bool SceneMain::collectPickup(const inventory::Pickup& pickup) {
         if (pickup.scrap > 0) {
             // the pilot's scrap_gain; what it adds beyond whole pieces is kept for the next one
@@ -811,28 +834,17 @@ namespace ms::scenes {
             return true;
         }
         // an item: it goes back into the inventory just as it was thrown out
-        std::string name;
-        if (pickup.spell) {
-            name = pickup.spell->getName();
-            if (!inventory.storeSpell(*pickup.spell)) {
-                game.getUi().showMessage("No free spell slot for " + name + ". Throw something out to make room.");
-                return false;
-            }
-        } else if (pickup.turret) {
-            name = pickup.turret->getName();
-            if (!inventory.storeTurret(*pickup.turret)) {
-                game.getUi().showMessage("No free turret mount for " + name + ". Throw one out to make room.");
-                return false;
-            }
-        } else {
+        if (!pickup.item) return false;
+        const auto& item = *pickup.item;
+        if (!inventory.store(item)) {
+            game.getUi().showMessage(noRoomFor(item));
             return false;
         }
-        if (pickup.spell) markFound(*pickup.spell);
-        if (pickup.turret) markFound(*pickup.turret);
+        markFound(item);
         count(saves::counter::ItemsPickedUp);
-        game.getUi().showMessage("Picked up " + name + ".");
+        game.getUi().showMessage("Picked up " + item.getName() + ".");
         world->raise(inventory::ItemPickedUp{.entity = player});
-        engine::log::info("Picked up {}", name);
+        engine::log::info("Picked up {}", item.getName());
         return true;
     }
 
@@ -849,17 +861,10 @@ namespace ms::scenes {
         const auto* reach = playerReach();
         const auto velocity = direction * (reach ? reach->tuning : inventory::PickupTuning{}).throwSpeed;
 
-        // item: the spell or turret taken out of the inventory, if there was one
-        const auto toss = [&](auto item) {
-            if (!item) return;
-            game.getUi().showMessage("Threw out " + item->getName() + ". Fly close and press E to pick it up again.");
-            world->raise(inventory::ItemThrown{.entity = factory.spawnItem(std::move(*item), start, velocity)});
-        };
-        if (source.holdsSpell()) {
-            toss(inventory.takeSpell(source));
-        } else {
-            toss(inventory.takeTurret(source.index));
-        }
+        auto item = inventory.take(source);
+        if (!item) return;
+        game.getUi().showMessage("Threw out " + item->getName() + ". Fly close and press E to pick it up again.");
+        world->raise(inventory::ItemThrown{.entity = factory.spawnItem(std::move(*item), start, velocity)});
     }
 
     void SceneMain::enterGameOver() {
@@ -895,16 +900,10 @@ namespace ms::scenes {
     }
 
     bool SceneMain::deliver(const run::ShopItem& item) {
-        if (item.kind == run::ShopItemKind::Spell) {
-            const auto* spell = catalog.findSpell(item.id);
-            if (!spell || !inventory.storeSpell(*spell)) return false;
-            markFound(*spell);
-            return true;
-        }
         // a turret comes with its usual spells loaded
-        const auto* turret = catalog.findTurret(item.id);
-        if (!turret || !inventory.storeTurret(*turret)) return false;
-        markFound(*turret);
+        const auto* bought = catalog.find(item.kind, item.id);
+        if (!bought || !inventory.store(*bought)) return false;
+        markFound(*bought);
         return true;
     }
 
@@ -1056,14 +1055,14 @@ namespace ms::scenes {
             return std::nullopt;
         }
 
-        std::string_view kindName(const screens::ItemKind kind) {
+        std::string_view kindName(const screens::CardKind kind) {
             switch (kind) {
-                case screens::ItemKind::Projectile: return "projectile";
-                case screens::ItemKind::Modifier: return "modifier";
-                case screens::ItemKind::Multicast: return "multicast";
-                case screens::ItemKind::Trigger: return "trigger";
-                case screens::ItemKind::Utility: return "utility";
-                case screens::ItemKind::Turret: break;
+                case screens::CardKind::Projectile: return "projectile";
+                case screens::CardKind::Modifier: return "modifier";
+                case screens::CardKind::Multicast: return "multicast";
+                case screens::CardKind::Trigger: return "trigger";
+                case screens::CardKind::Utility: return "utility";
+                case screens::CardKind::Turret: break;
             }
             return "turret";
         }
@@ -1090,16 +1089,10 @@ namespace ms::scenes {
         });
         run.set_function("card", [this](const sol::object& slot, sol::this_state lua) -> sol::object {
             const auto address = slotOf(slot);
-            if (!address) return sol::make_object(lua, sol::lua_nil);
-            auto& ui = game.getUi();
-            if (address->holdsSpell()) {
-                if (const auto* spell = inventory.spellAt(*address)) {
-                    return ui.itemCardModel(lua, inventory::describe(*spell), spell->getIcon(), nullptr);
-                }
-            } else if (const auto* turret = inventory.turretAt(address->index)) {
-                return ui.itemCardModel(lua, inventory::describe(*turret), turret->getIcon(), turret);
-            }
-            return sol::make_object(lua, sol::lua_nil);
+            const sol::object nothing = sol::make_object(lua, sol::lua_nil);
+            if (!address) return nothing;
+            const auto card = [&](const auto& item) -> sol::object { return game.getUi().itemCardModel(lua, item); };
+            return inventory.withItem(*address, card, nothing);
         });
         run.set_function("throw", [this](const sol::object& slot, const float x, const float y) {
             if (const auto address = slotOf(slot); address && inventory.hasItem(*address)) pendingThrows.push_back({*address, {x, y}});
@@ -1144,22 +1137,14 @@ namespace ms::scenes {
         }
         auto model = ui.model(promptView);
         // its card, made again only when it is another item
-        const void* item = pickup->spell ? static_cast<const void*>(pickup->spell.get()) : static_cast<const void*>(pickup->turret.get());
+        const auto* item = pickup->item.get();
         if (item != promptItem) {
             promptItem = item;
-            const sol::state_view lua(model.lua_state());
-            if (pickup->spell) {
-                model["card"] = ui.itemCardModel(lua, inventory::describe(*pickup->spell), pickup->spell->getIcon(), nullptr);
-            } else if (pickup->turret) {
-                model["card"] = ui.itemCardModel(lua, inventory::describe(*pickup->turret), pickup->turret->getIcon(), pickup->turret.get());
-            } else {
-                model["card"] = sol::lua_nil;
-            }
+            if (item) model["card"] = ui.itemCardModel(sol::state_view(model.lua_state()), *item);
+            else model["card"] = sol::lua_nil;
         }
         const auto center = sf::Vector2f(game.getMainWindow().mapCoordsToPixel(transform->getPosition(), world->getCamera()));
-        const bool room = pickup->spell    ? inventory.hasFreeSpellSlot()
-                        : pickup->turret   ? inventory.hasFreeTurretMount()
-                                           : true;
+        const bool room = !item || inventory.hasRoomFor(item->kind());
         const auto shop = shopView != 0 ? ui.nodeBounds(shopView, "panel") : std::nullopt;
         writeModel(model, [&](const ui::graph::TableWriter& out) {
             out.number("x", center.x);
@@ -1182,20 +1167,12 @@ namespace ms::scenes {
             const auto list = out.table("offers");
             for (std::size_t i = 0; i < offers.size(); ++i) {
                 const auto& [item, sold] = offers[i];
-                const bool spell = item.kind == run::ShopItemKind::Spell;
-                std::string kind = "Turret";
-                const sf::Sprite* icon = nullptr;
-                if (spell) {
-                    if (const auto* found = catalog.findSpell(item.id)) {
-                        kind = inventory::describe(*found).kind;
-                        icon = found->getIcon();
-                    }
-                } else if (const auto* found = catalog.findTurret(item.id)) {
-                    icon = found->getIcon();
-                }
+                const auto* stocked = catalog.find(item.kind, item.id);
+                const std::string kind = stocked ? inventory::describe(*stocked).kind : std::string(inventory::nameOf(item.kind));
+                const sf::Sprite* icon = stocked ? stocked->getIcon() : nullptr;
                 std::string blocked;
                 if (sold) blocked = "SOLD";
-                else if (!(spell ? inventory.hasFreeSpellSlot() : inventory.hasFreeTurretMount())) blocked = spell ? "NO SLOT" : "NO MOUNT";
+                else if (!inventory.hasRoomFor(item.kind)) blocked = noRoomButton(item.kind);
                 else if (scrap < item.price) blocked = std::format("NEED {}", item.price);
                 const auto colors = screens::colorsOf(screens::kindOf(kind));
                 const auto row = list.item(static_cast<int>(i) + 1);

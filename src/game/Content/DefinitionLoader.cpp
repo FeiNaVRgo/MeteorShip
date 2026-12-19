@@ -156,6 +156,18 @@ namespace ms::content {
             return spawn;
         }
 
+        // what every item's file says, whatever kind it is
+        ItemDefinition itemDefinition(const Reader& definition, const int defaultPrice) {
+            return {
+                .id = definition.required<std::string>("id"),
+                .enemyOnly = definition.get("enemy_only", false),
+                .starting = definition.get("starting", false),
+                .price = shopPrice(definition, defaultPrice),
+                .spawn = spawnTiers(definition),
+                .locked = definition.get<std::string>("locked", {}),
+            };
+        }
+
         const engine::graphics::AnimatedSprite& spriteAsset(const engine::assets::AssetManager& assets, const Reader& definition,
                                                    const std::string_view key) {
             const auto name = definition.required<std::string>(key);
@@ -461,16 +473,8 @@ namespace ms::content {
             }
             if (makesProjectile) spell.setProjectileLight(projectileLight(definition, spell));
             spell.setEffects(optionalEffects(scripts, definition));
-            return SpellDefinition{
-                .id = definition.required<std::string>("id"),
-                .type = engine::core::enumName(kind),
-                .spell = std::move(spell),
-                .enemyOnly = definition.get("enemy_only", false),
-                .starting = definition.get("starting", false),
-                .price = shopPrice(definition, SpellDefinition::DefaultPrice),
-                .spawn = spawnTiers(definition),
-                .locked = definition.get<std::string>("locked", {}),
-            };
+            return SpellDefinition{itemDefinition(definition, SpellDefinition::DefaultPrice), engine::core::enumName(kind),
+                                   std::move(spell)};
         });
     }
 
@@ -532,16 +536,8 @@ namespace ms::content {
                     return turretTargetAnswer(*result, what);
                 });
             }
-            return TurretDefinition{
-                .id = id,
-                .turret = std::move(turret),
-                .spells = definition.get<std::vector<std::string>>("spells", {}),
-                .enemyOnly = definition.get("enemy_only", false),
-                .starting = definition.get("starting", false),
-                .price = shopPrice(definition, TurretDefinition::DefaultPrice),
-                .spawn = spawnTiers(definition),
-                .locked = definition.get<std::string>("locked", {}),
-            };
+            return TurretDefinition{itemDefinition(definition, TurretDefinition::DefaultPrice), std::move(turret),
+                                    definition.get<std::vector<std::string>>("spells", {})};
         });
     }
 
@@ -713,29 +709,22 @@ namespace ms::content {
                 const Reader line(object, definition.where());
                 LootEntry entry{.weight = line.nonNegative("weight", 1.f)};
                 int kinds = 0;
-                if (line.has("spell")) {
+                for (const auto item : inventory::AllItemKinds) {
+                    if (!line.has(inventory::nameOf(item))) continue;
                     ++kinds;
-                    entry.kind = LootEntry::Kind::Spell;
-                    entry.id = line.required<std::string>("spell");
-                }
-                if (line.has("turret")) {
-                    ++kinds;
-                    entry.kind = LootEntry::Kind::Turret;
-                    entry.id = line.required<std::string>("turret");
+                    entry.kind = LootEntry::Kind::Item;
+                    entry.item = item;
+                    entry.id = line.required<std::string>(inventory::nameOf(item));
                 }
                 if (line.has("any")) {
                     ++kinds;
-                    const auto what = line.required<std::string>("any");
-                    if (what == "spell") {
-                        entry.kind = LootEntry::Kind::AnySpell;
-                        entry.id = line.get<std::string>("type", {});
-                        if (!entry.id.empty() && !engine::core::enumFromName<SpellKind>(entry.id)) {
-                            line.fail("unknown spell type '" + entry.id + "' (" + engine::core::enumNameList<SpellKind>() + ")");
-                        }
-                    } else if (what == "turret") {
-                        entry.kind = LootEntry::Kind::AnyTurret;
-                    } else {
-                        line.fail("'any' must be \"spell\" or \"turret\"");
+                    const auto item = inventory::itemKindNamed(line.required<std::string>("any"));
+                    if (!item) line.fail("'any' must be \"spell\" or \"turret\"");
+                    entry.kind = LootEntry::Kind::Any;
+                    entry.item = *item;
+                    if (*item == inventory::ItemKind::Spell) entry.type = line.get<std::string>("type", {});
+                    if (!entry.type.empty() && !engine::core::enumFromName<SpellKind>(entry.type)) {
+                        line.fail("unknown spell type '" + entry.type + "' (" + engine::core::enumNameList<SpellKind>() + ")");
                     }
                 }
                 if (line.has("scrap")) {

@@ -88,6 +88,15 @@ namespace ms::content {
             drawable.sprite = sprite.createInstance();
             return drawable;
         }
+
+        // what an item without an icon is drawn in
+        sf::Color diamondColor(const inventory::ItemKind kind) {
+            switch (kind) {
+                case inventory::ItemKind::Spell: return {140, 190, 255};
+                case inventory::ItemKind::Turret: return {255, 160, 90};
+            }
+            return sf::Color::White;
+        }
     }
 
     engine::ecs::Entity EntityFactory::createPlayer(const content::ShipDefinition& ship, const sf::Vector2f position) {
@@ -233,13 +242,8 @@ namespace ms::content {
         makers.add(std::string(world::recipe_kind::Item), {
             .make = [this](const EntityRecipe& recipe) {
                 if (!recipe.data.is_object()) return engine::ecs::NullEntity;
-                const auto item = engine::saves::decode<saves::ItemSave>(recipe.data);
-                if (item.spell) {
-                    if (auto spell = saves::loadSpell(catalog, *item.spell)) return spawnItem(std::move(*spell), recipe.position);
-                } else if (item.turret) {
-                    if (auto turret = saves::loadTurret(catalog, *item.turret)) return spawnItem(std::move(*turret), recipe.position);
-                }
-                return engine::ecs::NullEntity;
+                auto item = saves::loadItem(catalog, engine::saves::decode<saves::ItemSave>(recipe.data));
+                return item ? spawnItem(std::move(*item), recipe.position) : engine::ecs::NullEntity;
             },
             .dataOf = [](const engine::saves::SavedEntity& saved) {
                 const auto held = engine::saves::savedComponent<saves::HeldItem>(saved);
@@ -279,66 +283,42 @@ namespace ms::content {
             const sf::Vector2f spot = drops.size() == 1 ? position
                                     : position + sf::Vector2f(random.uniform(-28.f, 28.f), random.uniform(-28.f, 28.f));
             engine::ecs::Entity entity = engine::ecs::NullEntity;
-            switch (drop.kind) {
-                case run::LootDrop::Kind::Spell:
-                    if (const auto* spell = catalog.findSpell(drop.id)) entity = spawnItem(*spell, spot, {}, life);
-                    break;
-                case run::LootDrop::Kind::Turret:
-                    if (const auto* turret = catalog.findTurret(drop.id)) entity = spawnItem(*turret, spot, {}, life);
-                    break;
-                case run::LootDrop::Kind::Scrap:
-                    if (drop.amount > 0) entity = spawnScrap(drop.amount, spot, life);
-                    break;
+            if (drop.item) {
+                if (const auto* item = catalog.find(*drop.item)) entity = spawnItem(*item, spot, {}, life);
+            } else if (drop.scrap > 0) {
+                entity = spawnScrap(drop.scrap, spot, life);
             }
             if (entity != engine::ecs::NullEntity) made.push_back(entity);
         }
         return made;
     }
 
-    engine::ecs::Entity EntityFactory::spawnItem(inventory::Spell spell, const sf::Vector2f position,
-                                         const sf::Vector2f velocity, const float life) {
-        inventory::Pickup pickup{.lifeLeft = life, .interact = true, .label = spell.getName(), .velocity = velocity};
-        const auto* icon = spell.getIcon();
-        const std::optional<sf::Sprite> look = icon ? std::optional(*icon) : std::nullopt;
-        pickup.spell = std::make_shared<const inventory::Spell>(std::move(spell));
-        return spawnItemPickup(std::move(pickup), position, look, sf::Color(140, 190, 255));
-    }
-
-    engine::ecs::Entity EntityFactory::spawnItem(inventory::Turret turret, const sf::Vector2f position,
-                                         const sf::Vector2f velocity, const float life) {
-        inventory::Pickup pickup{.lifeLeft = life, .interact = true, .label = turret.getName(), .velocity = velocity};
-        const auto* icon = turret.getIcon();
-        const std::optional<sf::Sprite> look = icon ? std::optional(*icon) : std::nullopt;
-        pickup.turret = std::make_shared<const inventory::Turret>(std::move(turret));
-        return spawnItemPickup(std::move(pickup), position, look, sf::Color(255, 160, 90));
-    }
-
-    engine::ecs::Entity EntityFactory::spawnItemPickup(inventory::Pickup pickup, const sf::Vector2f position,
-                                               const std::optional<sf::Sprite>& icon, const sf::Color fallback) {
+    engine::ecs::Entity EntityFactory::spawnItem(inventory::Item item, const sf::Vector2f position,
+                                                 const sf::Vector2f velocity, const float life) {
         auto& ecs = world->getECS();
         const auto entity = ecs.createEntity();
         auto& transform = ecs.addComponent<engine::ecs::Transform>(entity);
         transform.setPosition(position);
         engine::graphics::Drawable drawable;
         drawable.glow = game.getLook().pickups.lootGlow; // loot stands out against the dark
-        if (icon) {
+        if (const auto* icon = item.getIcon()) {
             transform.setScale({2.f, 2.f});
             drawable.sprite = engine::graphics::AnimatedSprite::fromSprite(*icon);
         } else {
             // no icon: a small coloured diamond, so it can still be found
             constexpr float radius = 8.f;
+            const auto color = diamondColor(item.kind());
             sf::VertexArray diamond(sf::PrimitiveType::TriangleFan, 4);
             const sf::Vector2f corners[] = {{0.f, -radius}, {radius, 0.f}, {0.f, radius}, {-radius, 0.f}};
-            for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], fallback};
+            for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], color};
             drawable.vertices = std::move(diamond);
         }
         ecs.addComponent<engine::graphics::Drawable>(entity, std::move(drawable));
         // made again from what it holds (a saved run's); an unloading chunk keeps it whole
-        saves::ItemSave held;
-        if (pickup.spell) held.spell = saves::saveSpell(*pickup.spell);
-        if (pickup.turret) held.turret = saves::saveTurret(*pickup.turret);
+        ecs.addComponent<saves::HeldItem>(entity, saves::HeldItem{.item = saves::saveItem(item)});
+        inventory::Pickup pickup{.lifeLeft = life, .interact = true, .label = item.getName(), .velocity = velocity};
+        pickup.item = std::make_shared<const inventory::Item>(std::move(item));
         ecs.addComponent<inventory::Pickup>(entity, std::move(pickup));
-        ecs.addComponent<saves::HeldItem>(entity, saves::HeldItem{.item = std::move(held)});
         ecs.addComponent<engine::ecs::Recipe>(
             entity, engine::ecs::Recipe{.kind = std::string(world::recipe_kind::Item), .keepWhole = true});
         (void)world->getChunks().addMember(ecs, entity); // stored and saved with the chunk under it

@@ -21,6 +21,7 @@
 #include "engine/Core/Random.h"
 #include "engine/Core/StringMap.h"
 #include "game/Content/Definitions.h"
+#include "game/Inventory/ItemKind.h"
 
 namespace ms::run {
     // how many waves (from the first) and chunks (from the start) take loot up a tier
@@ -32,15 +33,11 @@ namespace ms::run {
     // the tier of the loot this many chunks from the start
     [[nodiscard]] int lootTierOfDistance(int distance);
 
+    // an item, or else scrap
     struct LootDrop {
-        enum class Kind { Spell, Turret, Scrap };
-        Kind kind = Kind::Scrap;
-        std::string id; // Spell, Turret
-        int amount = 0; // Scrap
+        std::optional<inventory::ItemRef> item;
+        int scrap = 0; // what it is worth, without an item
     };
-
-    // what is allowed to drop; nullptr / empty: everything
-    using LootAvailability = std::function<bool(LootDrop::Kind kind, std::string_view id)>;
 
     // where a roll happens
     struct LootContext {
@@ -48,7 +45,7 @@ namespace ms::run {
         int distance = 0;  // chunks from the start
         bool inSpace = false; // dropped by something lying in space (a chunk's), not by a wave
         std::optional<int> tier; // this tier, whatever the table's "tier" says (a script's choice)
-        const LootAvailability* available = nullptr;
+        const inventory::ItemFilter* available = nullptr; // what may drop; nullptr: everything
     };
 
     class LootTables {
@@ -59,9 +56,11 @@ namespace ms::run {
         };
 
         engine::core::StringMap<content::LootTableDefinition> tables;
-        std::vector<Candidate> spells;  // what the player can get: no enemy_only ones
-        std::vector<Candidate> turrets;
+        // what the player can get, by kind: no enemy_only ones
+        inventory::PerItemKind<std::vector<Candidate>> items;
 
+        // whether it is one of those, and available
+        [[nodiscard]] bool canGet(inventory::ItemKind kind, std::string_view id, const LootContext& context) const;
         void rollInto(const content::LootTableDefinition& table, const LootContext& context,
                       engine::core::Random& random, std::vector<LootDrop>& drops, int depth,
                       std::optional<float> chance = std::nullopt) const;
@@ -73,8 +72,8 @@ namespace ms::run {
 
     public:
         void addTable(content::LootTableDefinition table);
-        void addSpell(std::string id, std::string type, content::SpawnTiers spawn);
-        void addTurret(std::string id, content::SpawnTiers spawn);
+        // type: a spell's ("projectile"...), for lines that ask for one
+        void addItem(inventory::ItemRef item, content::SpawnTiers spawn, std::string type = {});
 
         [[nodiscard]] bool hasTable(std::string_view id) const { return tables.contains(id); }
         // f(const LootTableDefinition&) for every table, in no particular order
@@ -83,8 +82,7 @@ namespace ms::run {
             for (const auto& [id, table] : tables) f(table);
         }
         [[nodiscard]] const content::LootTableDefinition* findTable(std::string_view id) const;
-        [[nodiscard]] bool hasSpell(std::string_view id) const;
-        [[nodiscard]] bool hasTurret(std::string_view id) const;
+        [[nodiscard]] bool hasItem(inventory::ItemKind kind, std::string_view id) const;
 
         // the tier the table rolls at in this context (its "tier" and "tier_offset")
         [[nodiscard]] int tierOf(const content::LootTableDefinition& table, const LootContext& context) const;
@@ -95,13 +93,12 @@ namespace ms::run {
                                                  engine::core::Random& random,
                                                  std::optional<float> chance = std::nullopt) const;
 
-        // One spell (optionally of a type) or turret that turns up at the tier, picked by its
-        // weight there, among the available ones. With none at that tier, the nearest tier
-        // below that has one, then above. Nullopt when nothing at all is available.
-        [[nodiscard]] std::optional<std::string> pickSpell(int tier, std::string_view type, const LootContext& context,
-                                                           engine::core::Random& random) const;
-        [[nodiscard]] std::optional<std::string> pickTurret(int tier, const LootContext& context,
-                                                            engine::core::Random& random) const;
+        // One item of that kind (spells: of that type, unless it is empty) that turns up at the
+        // tier, picked by its weight there, among the available ones. With none at that tier,
+        // the nearest tier below that has one, then above. Nullopt when nothing at all is
+        // available.
+        [[nodiscard]] std::optional<inventory::ItemRef> pick(inventory::ItemKind kind, std::string_view type, int tier,
+                                                             const LootContext& context, engine::core::Random& random) const;
     };
 }
 

@@ -59,6 +59,22 @@ namespace ms::saves {
         return turret;
     }
 
+    namespace {
+        // which of an ItemSave's fields a kind of item goes in
+        struct Saving {
+            ItemSave operator()(const inventory::Spell& spell) const { return {.spell = saveSpell(spell), .turret = {}}; }
+            ItemSave operator()(const inventory::Turret& turret) const { return {.spell = {}, .turret = saveTurret(turret)}; }
+        };
+    }
+
+    ItemSave saveItem(const inventory::Item& item) { return item.visit(Saving{}); }
+
+    std::optional<inventory::Item> loadItem(const content::Catalog& catalog, const ItemSave& saved) {
+        if (saved.spell) return loadSpell(catalog, *saved.spell);
+        if (saved.turret) return loadTurret(catalog, *saved.turret);
+        return std::nullopt;
+    }
+
     InventorySave saveInventory(const inventory::Inventory& inventory) {
         const auto loadout = inventory.saveLoadout();
         InventorySave saved;

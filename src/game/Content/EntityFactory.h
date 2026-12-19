@@ -9,15 +9,12 @@
 #include <string>
 #include <vector>
 
-#include <SFML/Graphics/Color.hpp>
-#include <SFML/Graphics/Sprite.hpp>
 #include <SFML/System/Vector2.hpp>
 
 #include "game/Inventory/Pickup.h"
 #include "game/Content/Definitions.h"
 #include "engine/ECS/Entity.h"
-#include "game/Inventory/Spell.h"
-#include "game/Inventory/Turret.h"
+#include "game/Inventory/Item.h"
 #include "game/Run/Loot.h"
 
 namespace ms::engine {
@@ -39,9 +36,6 @@ namespace ms::content {
         std::shared_ptr<engine::World> world;
         const Catalog& catalog;
 
-        // an item pickup drawn as its icon, or as a diamond in `fallback` without one
-        engine::ecs::Entity spawnItemPickup(inventory::Pickup pickup, sf::Vector2f position,
-                                    const std::optional<sf::Sprite>& icon, sf::Color fallback);
         // the definition's light and own action effects, when it has them
         void attachLook(engine::ecs::Entity entity, const std::optional<engine::graphics::Light>& light,
                         const std::shared_ptr<const content::ActionTable>& effects);
@@ -72,12 +66,11 @@ namespace ms::content {
         std::vector<engine::ecs::Entity> spawnDrops(const std::vector<run::LootDrop>& drops, sf::Vector2f position, float life);
         // A spell or turret lying in space, as it is (uses left, a turret's spells), picked
         // up with E. velocity: thrown items glide out; life: seconds until it vanishes.
+        // It is drawn as its icon, or as a diamond in its kind's colour without one.
         // It and scrap are members of the chunk under them (when that one is filled), so
         // they are frozen, stored and saved with it.
-        engine::ecs::Entity spawnItem(inventory::Spell spell, sf::Vector2f position, sf::Vector2f velocity = {},
-                              float life = inventory::Pickup::Forever);
-        engine::ecs::Entity spawnItem(inventory::Turret turret, sf::Vector2f position, sf::Vector2f velocity = {},
-                              float life = inventory::Pickup::Forever);
+        engine::ecs::Entity spawnItem(inventory::Item item, sf::Vector2f position, sf::Vector2f velocity = {},
+                                      float life = inventory::Pickup::Forever);
         // a gold diamond worth `value` scrap, a bit off `position`; life: seconds until it vanishes
         engine::ecs::Entity spawnScrap(int value, sf::Vector2f position, float life = inventory::Pickup{}.lifeLeft);
     };
