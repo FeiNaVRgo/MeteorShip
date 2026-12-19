@@ -7,7 +7,7 @@
 
 #include "engine/ECS/Body.h"
 #include "engine/ECS/Recipe.h"
-#include "game/World/ChunkContent.h"
+#include "game/World/Spawners.h"
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
@@ -88,7 +88,7 @@ namespace ms::world {
             entity, engine::ecs::Body{.kind = kindId, .scale = scale, .seed = placement.seed, .keepWhole = keepWhole});
         // made again from its kind, seed and scale; its saved components put back where it was
         ecs.addComponent<engine::ecs::Recipe>(
-            entity, engine::ecs::Recipe{.kind = recipeKindName(RecipeKind::Body), .id = kindId, .seed = placement.seed,
+            entity, engine::ecs::Recipe{.kind = std::string(recipe_kind::Body), .id = kindId, .seed = placement.seed,
                                         .scale = scale, .keepWhole = keepWhole});
         if (auto effects = effectsOf(scripts, *kind, kindId)) {
             ecs.addComponent<drawing::ActionEffects>(entity, drawing::ActionEffects{std::move(effects)});
@@ -108,6 +108,14 @@ namespace ms::world {
         if (!ecs.isEntityAlive(entity)) return engine::ecs::NullEntity;
         world.raise(BodySpawned{.entity = entity, .position = position});
         return entity;
+    }
+
+    engine::spatial::EntityMaker bodyMaker(engine::World& world, engine::scripting::ScriptManager& scripts) {
+        return {.make = [&world, &scripts](const engine::spatial::EntityRecipe& recipe) {
+            return makeBody(world, scripts, recipe.id, recipe.position,
+                            {.scale = recipe.scale, .rotation = recipe.rotation, .velocity = recipe.velocity,
+                             .spin = recipe.spin, .seed = recipe.seed});
+        }};
     }
 
     void bodyDied(engine::World& world, engine::scripting::ScriptManager& scripts, const engine::ecs::Entity entity,

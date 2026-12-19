@@ -55,9 +55,10 @@ namespace ms::scenes {
         inventory::Inventory inventory;
         const content::Catalog& catalog; // the game's
         content::EntityFactory factory;
-        // how the world makes enemies, scrap, bodies and loot asked for by name; provided to
-        // the world (installSpawners), which only the scene's systems and scripts step
-        world::Spawners spawners;
+        // how the world makes enemies, scrap, bodies and items, by recipe, and rolls loot;
+        // provided to the world (installMakers), which only the scene's systems and scripts step
+        engine::spatial::EntityMakers makers;
+        world::LootSpawner lootSpawner;
         // the inventory with nothing in it, put back at the start of every run before the
         // pilot's kit goes in, so purchases and pickups don't carry over into the next one
         inventory::Inventory::Loadout emptyLoadout;
@@ -179,9 +180,10 @@ namespace ms::scenes {
 
         // the world's systems, in the order they run; the world keeps them
         void registerSystems();
-        // fills `spawners` and provides them to the world: Lua's world:spawn_enemy,
-        // spawn_body, spawn_scrap and spawn_loot, chunk generators and structures
-        void installSpawners();
+        // registers how each kind of thing is made and provides it to the world: Lua's
+        // world:spawn_enemy, spawn_body, spawn_scrap and spawn_loot, chunk generators,
+        // structures, and what a chunk or a saved run makes again
+        void installMakers();
         void subscribe();
         // calls handler for every event of type E until destroy()
         template<typename E, typename Handler>

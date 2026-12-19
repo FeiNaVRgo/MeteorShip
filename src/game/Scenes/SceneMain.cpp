@@ -103,7 +103,7 @@ namespace ms::scenes {
           waves(game, *world, catalog, factory),
           icons(game) {
         registerSystems();
-        installSpawners();
+        installMakers();
         shop.setCatalog(catalog.getShopItems());
         // locked things (in this run's save file) never drop and aren't sold
         lootAvailable = [this](const run::LootDrop::Kind kind, const std::string_view id) { return isAvailable(kind, id); };
@@ -121,17 +121,7 @@ namespace ms::scenes {
     void SceneMain::registerSystems() {
         // first, so the chunks are generated, woken and frozen before anything moves
         world->registerSystem<engine::spatial::ChunkStreamingSystem>(world::chunkHooks(
-            *world, game.getScripts(), catalog.getChunkGenerators(), catalog.getStructures(),
-            // a saved run's spells and turrets lying in space (their saved Pickup and Transform
-            // are put back on them after)
-            [this](const saves::ItemSave& item, const sf::Vector2f position) -> engine::ecs::Entity {
-                if (item.spell) {
-                    if (auto spell = saves::loadSpell(catalog, *item.spell)) return factory.spawnItem(std::move(*spell), position);
-                } else if (item.turret) {
-                    if (auto turret = saves::loadTurret(catalog, *item.turret)) return factory.spawnItem(std::move(*turret), position);
-                }
-                return engine::ecs::NullEntity;
-            }));
+            *world, game.getScripts(), makers, catalog.getChunkGenerators(), catalog.getStructures()));
         world->registerSystem<ship::PlayerSystem>();
         // the pilot's abilities, right after its flying (a dash adds to this step's speed)
         world->registerSystem<ship::AbilitySystem>();
@@ -160,40 +150,18 @@ namespace ms::scenes {
         world->registerSystem<drawing::DrawingSystem>();
     }
 
-    void SceneMain::installSpawners() {
-        // summoners, enemies that split on death...: full health, facing the ship.
-        // Logged, and NullEntity, when there are no enemies at all or it fails.
-        spawners.enemy = [this](const std::string& id, const sf::Vector2f position) -> engine::ecs::Entity {
-            const auto* definition = catalog.findEnemy(id);
-            if (!definition) {
-                engine::log::writeOnce<engine::log::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
-                return engine::ecs::NullEntity;
-            }
-            try {
-                return factory.createEnemy(*definition, position, 1.f, playerPosition());
-            } catch (const std::exception& error) {
-                engine::log::writeOnce<engine::log::Level::Error>(
-                    "spawn_enemy failed " + id, "spawn_enemy '{}' failed: {}", id, error.what());
-                return engine::ecs::NullEntity;
-            }
-        };
-        // body kinds defined in Lua: chunk generators, structures, world:spawn_body
-        spawners.body = [this](const std::string& kind, const sf::Vector2f position,
-                               const engine::ecs::Placement& placement) -> engine::ecs::Entity {
-            return world::makeBody(*world, game.getScripts(), kind, position, placement);
-        };
-        // chunk generators' caches, scripted rewards
-        spawners.scrap = [this](const int value, const sf::Vector2f position, const float life) {
-            return factory.spawnScrap(value, position, life);
-        };
+    void SceneMain::installMakers() {
+        factory.registerMakers(makers);
+        makers.add(std::string(world::recipe_kind::Body), world::bodyMaker(*world, game.getScripts()));
+        world->getServices().provide(makers);
         // a loot table rolled from Lua (rocks, caches): what lies in space rolls by distance
-        spawners.loot = [this](const std::string& table, const sf::Vector2f position, const std::optional<int> tier,
-                               const float life) {
+        lootSpawner.roll = [this](const std::string& table, const sf::Vector2f position, const std::optional<int> tier,
+                                  const float life) {
             auto context = lootContext(position, true);
             context.tier = tier;
             return factory.spawnLoot(table, position, context, life);
         };
-        world->getServices().provide(spawners);
+        world->getServices().provide(lootSpawner);
     }
 
     void SceneMain::subscribe() {

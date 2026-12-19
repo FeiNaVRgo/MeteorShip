@@ -1,12 +1,8 @@
 #ifndef METEORSHIP_CHUNKCONTENT_H
 #define METEORSHIP_CHUNKCONTENT_H
 
-#include <cstdint>
-#include <functional>
-#include <optional>
 #include <ranges>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include <SFML/Graphics/Rect.hpp>
@@ -15,7 +11,7 @@
 #include "engine/ECS/Entity.h"
 #include "engine/Scripting/LuaMarks.h"
 #include "engine/Spatial/ChunkHooks.h"
-#include "game/Saves/SaveData.h"
+#include "engine/Spatial/EntityMakers.h"
 #include "engine/Core/Random.h"
 
 namespace ms::engine {
@@ -25,17 +21,6 @@ namespace ms::engine::scripting {
     class ScriptManager;
 }
 namespace ms::world {
-    // The kinds of thing the game makes again (an ecs::Recipe's `kind`, by snake_case name:
-    // "enemy", "scrap", "body", "item"), from the recipe's id (an enemy definition, a body
-    // kind) and the saved components (where it was; what scrap is worth from its Pickup;
-    // what an item holds from its saves::HeldItem). A structure piece (EntityRecipe) names
-    // Body, Enemy and Scrap the same way, Scrap with what it is worth in its `data`.
-    enum class RecipeKind : std::uint8_t { Enemy, Scrap, Body, Item };
-
-    [[nodiscard]] std::string recipeKindName(RecipeKind kind);
-    // the kind a recipe names; nullopt for one this build doesn't know
-    [[nodiscard]] std::optional<RecipeKind> recipeKindOf(std::string_view name);
-
     // What a chunk generator's Lua function gets (Lua: ChunkContext, see
     // CUSTOM_ENTITIES.md). It only works during that call: spawning or adding members
     // through it later (Lua: chunk:add_member) raises a Lua error.
@@ -84,12 +69,12 @@ namespace ms::world {
     //    halfway through, status effects) starts over, as for a new one, and an enemy's
     //    on_spawn runs again;
     //  - leaving: what is dead or collected is never made again (isLeaving).
-    // makeItem makes the item a saved run's HeldItem holds at that place, or NullEntity.
+    // `makers` makes both the pieces and what was saved. Like the rest of what is passed in,
+    // it must outlive the hooks; it may still be empty when they are made.
     [[nodiscard]] engine::spatial::ChunkHooks chunkHooks(
-        engine::World& world, engine::scripting::ScriptManager& scripts,
+        engine::World& world, engine::scripting::ScriptManager& scripts, const engine::spatial::EntityMakers& makers,
         const std::vector<content::ChunkGeneratorDefinition>& generators,
-        const std::vector<content::StructureDefinition>& structures,
-        std::function<engine::ecs::Entity(const saves::ItemSave&, sf::Vector2f)> makeItem = {});
+        const std::vector<content::StructureDefinition>& structures);
 
     // Whether the entity is on its way out, so it isn't saved to be made again: dead, or a
     // pickup that was collected.

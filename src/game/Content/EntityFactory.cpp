@@ -4,12 +4,17 @@
 #include "engine/ECS/Recipe.h"
 #include "game/Saves/HeldItem.h"
 #include "game/Saves/RunState.h"
-#include "game/World/ChunkContent.h"
+#include "game/World/Spawners.h"
+#include "engine/Saves/SavedEntity.h"
+#include "engine/Saves/Serialization.h"
+#include "engine/Spatial/EntityMakers.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -25,6 +30,7 @@
 #include "game/Enemies/Enemy.h"
 #include "game/Enemies/EnemyWeapons.h"
 #include "game/Combat/Health.h"
+#include "game/Combat/Queries.h"
 #include "engine/Physics/Hitbox.h"
 #include "engine/Graphics/Light.h"
 #include "game/Inventory/Pickup.h"
@@ -186,10 +192,59 @@ namespace ms::content {
         if (ecs.isEntityAlive(enemy)) {
             // made again from its definition (a stored chunk's, a saved run's)
             ecs.addComponent<engine::ecs::Recipe>(
-                enemy, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Enemy), .id = definition.id});
+                enemy, engine::ecs::Recipe{.kind = std::string(world::recipe_kind::Enemy), .id = definition.id});
             world->raise(enemies::EnemySpawned{.entity = enemy, .position = position});
         }
         return enemy;
+    }
+
+    void EntityFactory::registerMakers(engine::spatial::EntityMakers& makers) {
+        using engine::spatial::EntityRecipe;
+        // summoners, enemies that split on death, a chunk's...: full health, facing the ship.
+        // Logged, and NullEntity, when there are no enemies at all or it fails.
+        makers.add(std::string(world::recipe_kind::Enemy), {.make = [this](const EntityRecipe& recipe) {
+            const auto& id = recipe.id;
+            const auto* definition = catalog.findEnemy(id);
+            if (!definition) {
+                engine::log::writeOnce<engine::log::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
+                return engine::ecs::NullEntity;
+            }
+            try {
+                auto& ecs = world->getECS();
+                return createEnemy(*definition, recipe.position, 1.f, combat::positionOf(ecs, ecs.first<ship::Player>()));
+            } catch (const std::exception& error) {
+                engine::log::writeOnce<engine::log::Level::Error>(
+                    "spawn_enemy failed " + id, "spawn_enemy '{}' failed: {}", id, error.what());
+                return engine::ecs::NullEntity;
+            }
+        }});
+        makers.add(std::string(world::recipe_kind::Scrap), {
+            .make = [this](const EntityRecipe& recipe) {
+                const auto scrap = world::scrapOf(recipe.data);
+                return spawnScrap(scrap.value, recipe.position, scrap.life);
+            },
+            .dataOf = [](const engine::saves::SavedEntity& saved) {
+                const auto pickup = engine::saves::savedComponent<inventory::Pickup>(saved);
+                return world::scrapData({.value = pickup ? pickup->scrap : 0,
+                                         .life = pickup ? pickup->lifeLeft : inventory::Pickup::Forever});
+            }});
+        // a spell or turret with the uses, slots and mana it had; its saved Pickup and
+        // Transform are put back on it after
+        makers.add(std::string(world::recipe_kind::Item), {
+            .make = [this](const EntityRecipe& recipe) {
+                if (!recipe.data.is_object()) return engine::ecs::NullEntity;
+                const auto item = engine::saves::decode<saves::ItemSave>(recipe.data);
+                if (item.spell) {
+                    if (auto spell = saves::loadSpell(catalog, *item.spell)) return spawnItem(std::move(*spell), recipe.position);
+                } else if (item.turret) {
+                    if (auto turret = saves::loadTurret(catalog, *item.turret)) return spawnItem(std::move(*turret), recipe.position);
+                }
+                return engine::ecs::NullEntity;
+            },
+            .dataOf = [](const engine::saves::SavedEntity& saved) {
+                const auto held = engine::saves::savedComponent<saves::HeldItem>(saved);
+                return held ? engine::saves::encode(held->item) : boost::json::value();
+            }});
     }
 
     void EntityFactory::attachLook(const engine::ecs::Entity entity, const std::optional<engine::graphics::Light>& light,
@@ -285,7 +340,7 @@ namespace ms::content {
         ecs.addComponent<inventory::Pickup>(entity, std::move(pickup));
         ecs.addComponent<saves::HeldItem>(entity, saves::HeldItem{.item = std::move(held)});
         ecs.addComponent<engine::ecs::Recipe>(
-            entity, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Item), .keepWhole = true});
+            entity, engine::ecs::Recipe{.kind = std::string(world::recipe_kind::Item), .keepWhole = true});
         (void)world->getChunks().addMember(ecs, entity); // stored and saved with the chunk under it
         return entity;
     }
@@ -310,7 +365,7 @@ namespace ms::content {
         ecs.addComponent<engine::graphics::Drawable>(entity, std::move(drawable));
         ecs.addComponent<inventory::Pickup>(entity,
                                              inventory::Pickup{.scrap = value, .lifeLeft = life, .magnetic = true});
-        ecs.addComponent<engine::ecs::Recipe>(entity, engine::ecs::Recipe{.kind = world::recipeKindName(world::RecipeKind::Scrap)});
+        ecs.addComponent<engine::ecs::Recipe>(entity, engine::ecs::Recipe{.kind = std::string(world::recipe_kind::Scrap)});
         (void)world->getChunks().addMember(ecs, entity); // stored and saved with the chunk under it
         return entity;
     }

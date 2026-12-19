@@ -674,9 +674,25 @@ runParts.add("stats", stats)
     .add("shop", [this] { return shop.state(); }, [this](const run::Shop::State& saved) { shop.restore(saved); });
 ```
 
-A recipe kind is made again by `ChunkContent.cpp`'s `make`: by kind, it calls the spawner that
-made the thing, then the saved components go on top (`saves::loadComponents`). A new kind gets a
-line there. A component that keeps only part of itself in its own way (abilities keep their time
+Every kind of thing is made in one place, whoever asks for it (a script's `spawn_*`, a structure's
+piece, a chunk loaded again, a saved run): the world's `EntityMakers`
+(`engine/Spatial/EntityMakers.h`). A new kind is a name in `world::recipe_kind`
+(`game/World/Spawners.h`) and one `add`, in `EntityFactory::registerMakers` or next to the code
+that makes it, as `world::bodyMaker` is:
+
+```cpp
+makers.add("mine", {
+    // from a script, a structure or a save: the recipe says which one, where and how
+    .make = [this](const EntityRecipe& recipe) { return layMine(recipe.id, recipe.position); },
+    // only for a kind that needs more than its id, place, seed and size to be made again
+    .dataOf = [](const SavedEntity& saved) { return boost::json::value(fuseOf(saved)); },
+});
+```
+
+When it is made again, its saved components go on top (`saves::loadComponents`). The kind's name
+is in the save files, so renaming one needs a migration.
+
+A component that keeps only part of itself in its own way (abilities keep their time
 left by name; their Lua functions come from the pilot again) gives itself `saveState()` and
 `loadState(json)` (`engine/Saves/SavedFields.h`). Fields are saved by their C++ names, so renaming
 one leaves older files without it (it gets its default) unless a migration renames it too.

@@ -1,6 +1,5 @@
 #include "game/World/ChunkContent.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -10,30 +9,18 @@
 #include <utility>
 #include <vector>
 
-#include "game/Enemies/Enemy.h"
 #include "game/Combat/Health.h"
-#include "engine/ECS/Body.h"
 #include "game/Inventory/Pickup.h"
-#include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
-#include "game/World/Spawners.h"
 #include "engine/Scripting/LuaScripts.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Spatial/ChunkMap.h"
 #include "engine/Spatial/SectorMap.h"
 #include "engine/Core/Log.h"
-#include "engine/Core/Reflection.h"
 #include "engine/Saves/SavedEntity.h"
-#include "game/Saves/HeldItem.h"
 
 namespace ms::world {
-    std::string recipeKindName(const RecipeKind kind) { return engine::core::enumName(kind); }
-
-    std::optional<RecipeKind> recipeKindOf(const std::string_view name) {
-        return engine::core::enumFromName<RecipeKind>(name);
-    }
-
     void ChunkContext::checkOpen(const char* what) const {
         if (!open) {
             throw std::runtime_error(std::string("chunk:") + what +
@@ -76,27 +63,26 @@ namespace ms::world {
         class ChunkContent {
             engine::World& world;
             engine::scripting::ScriptManager& scripts;
+            const engine::spatial::EntityMakers& makers;
             const std::vector<content::ChunkGeneratorDefinition>& generators;
             const std::vector<content::StructureDefinition>& structures;
-            std::function<engine::ecs::Entity(const saves::ItemSave&, sf::Vector2f)> makeItem;
             std::unordered_map<std::string, engine::scripting::LuaFunctionRef> functions; // by generator id
             std::unordered_map<std::string, engine::scripting::LuaFunctionRef> plans;     // by structure id
 
-            // A new entity of the recipe's kind, exactly where the recipe puts it (a body also
-            // turned, moving and sized as it says); NullEntity when nothing makes that kind or
-            // its spawner can't (an enemy definition that is gone). Both a structure's pieces
-            // and the recipes of stored chunks come from here.
-            engine::ecs::Entity spawn(const engine::spatial::EntityRecipe& recipe);
+            // A new entity made from the recipe, exactly where it says (its maker may scatter
+            // things a little, as scrap's does); NullEntity when nothing makes that kind or its
+            // maker can't (an enemy definition that is gone). Both a structure's pieces and
+            // what stored chunks saved come from here.
+            engine::ecs::Entity place(const engine::spatial::EntityRecipe& recipe);
             engine::scripting::LuaFunctionRef* functionOf(const content::ChunkGeneratorDefinition& generator);
             engine::scripting::LuaFunctionRef* planOf(const content::StructureDefinition& structure);
 
         public:
             ChunkContent(engine::World& world, engine::scripting::ScriptManager& scripts,
+                         const engine::spatial::EntityMakers& makers,
                          const std::vector<content::ChunkGeneratorDefinition>& generators,
-                         const std::vector<content::StructureDefinition>& structures,
-                         std::function<engine::ecs::Entity(const saves::ItemSave&, sf::Vector2f)> makeItem)
-                : world(world), scripts(scripts), generators(generators), structures(structures),
-                  makeItem(std::move(makeItem)) {}
+                         const std::vector<content::StructureDefinition>& structures)
+                : world(world), scripts(scripts), makers(makers), generators(generators), structures(structures) {}
 
             // ChunkHooks::planSector, generate and make (see chunkHooks)
             void planSector(engine::spatial::SectorCoord coord, engine::spatial::Sector& sector);
@@ -131,32 +117,10 @@ namespace ms::world {
             if (!structure.pieces.empty()) sector.structures.push_back(std::move(structure));
         }
 
-        engine::ecs::Entity ChunkContent::spawn(const engine::spatial::EntityRecipe& recipe) {
-            const auto kind = recipeKindOf(recipe.kind);
-            if (!kind) {
-                engine::log::writeOnce<engine::log::Level::Warn>(
-                    "recipe kind " + recipe.kind, "Nothing makes things of kind '{}' (a structure piece or a saved run's); "
-                    "they are left out", recipe.kind);
-                return engine::ecs::NullEntity;
-            }
-            engine::ecs::Entity entity = engine::ecs::NullEntity;
-            switch (*kind) {
-                case RecipeKind::Enemy: entity = spawnEnemy(world, recipe.id, recipe.position); break;
-                case RecipeKind::Scrap:
-                    // lying until collected
-                    entity = spawnScrap(world, recipe.data.is_number() ? recipe.data.to_number<int>() : 0, recipe.position,
-                                        inventory::Pickup::Forever);
-                    break;
-                case RecipeKind::Body:
-                    entity = spawnBody(world, recipe.id, recipe.position,
-                                       {.scale = recipe.scale, .rotation = recipe.rotation,
-                                        .velocity = recipe.velocity, .spin = recipe.spin, .seed = recipe.seed});
-                    break;
-                case RecipeKind::Item: break; // a structure lays out no items
-            }
+        engine::ecs::Entity ChunkContent::place(const engine::spatial::EntityRecipe& recipe) {
+            const auto entity = makers.make(recipe);
             auto& ecs = world.getECS();
             if (!ecs.isEntityAlive(entity)) return engine::ecs::NullEntity;
-            // exactly there (scrap would land a little scattered)
             if (auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity)) {
                 transform->setPosition(recipe.position);
             }
@@ -165,47 +129,13 @@ namespace ms::world {
 
         engine::ecs::Entity ChunkContent::make(const engine::saves::SavedEntity& saved, const engine::spatial::ChunkCoord coord,
                                                const std::size_t index) {
-            const auto& recipe = saved.recipe;
-            const auto kind = recipeKindOf(recipe.kind);
-            if (!kind) {
-                engine::log::writeOnce<engine::log::Level::Warn>(
-                    "saved kind " + recipe.kind, "Nothing makes things of kind '{}' (a saved run's); they are left out", recipe.kind);
-                return engine::ecs::NullEntity;
-            }
             // whatever making it rolls (and its on_spawn) draws from a stream of its own, so
             // loading a chunk doesn't change the run's other rolls
             const engine::core::ScopedRandomStream stream(engine::core::random(),
                                                           world.getChunks().seedOf(coord) + 0x9e3779b97f4a7c15ULL * (index + 1));
             // made where it was; the saved components then put back exactly how it was
-            const auto transform = engine::saves::savedComponent<engine::ecs::Transform>(saved);
-            const sf::Vector2f position = transform ? transform->getPosition() : sf::Vector2f{};
-            engine::ecs::Entity entity = engine::ecs::NullEntity;
-            switch (*kind) {
-                case RecipeKind::Enemy: entity = spawnEnemy(world, recipe.id, position); break;
-                case RecipeKind::Scrap: {
-                    const auto pickup = engine::saves::savedComponent<inventory::Pickup>(saved);
-                    entity = spawnScrap(world, pickup ? pickup->scrap : 0, position,
-                                        pickup ? pickup->lifeLeft : inventory::Pickup::Forever);
-                    break;
-                }
-                case RecipeKind::Body: {
-                    const auto body = engine::saves::savedComponent<engine::physics::Rigidbody>(saved);
-                    entity = spawnBody(world, recipe.id, position,
-                                       {.scale = recipe.scale,
-                                        .rotation = transform ? transform->getRotation().asDegrees() : 0.f,
-                                        .velocity = body ? body->velocity : sf::Vector2f{},
-                                        .spin = body ? body->spin : 0.f,
-                                        .seed = recipe.seed});
-                    break;
-                }
-                case RecipeKind::Item:
-                    if (const auto held = engine::saves::savedComponent<saves::HeldItem>(saved); held && makeItem) {
-                        entity = makeItem(held->item, position);
-                    }
-                    break;
-            }
-            if (entity == engine::ecs::NullEntity || !world.getECS().isEntityAlive(entity)) return engine::ecs::NullEntity;
-            engine::saves::loadComponents(world.getECS(), entity, saved.components);
+            const auto entity = place(makers.recipeOf(saved));
+            if (entity != engine::ecs::NullEntity) engine::saves::loadComponents(world.getECS(), entity, saved.components);
             return entity;
         }
 
@@ -247,7 +177,7 @@ namespace ms::world {
                 const auto& grid = chunks.getGrid();
                 for (const auto& piece : structure->pieces) {
                     if (grid.coordOf(piece.recipe.position) != coord) continue;
-                    if (const auto entity = spawn(piece.recipe); entity != engine::ecs::NullEntity) {
+                    if (const auto entity = place(piece.recipe); entity != engine::ecs::NullEntity) {
                         (void)chunks.addMember(world.getECS(), entity, coord);
                     }
                 }
@@ -277,10 +207,10 @@ namespace ms::world {
     }
 
     engine::spatial::ChunkHooks chunkHooks(engine::World& world, engine::scripting::ScriptManager& scripts,
+                                           const engine::spatial::EntityMakers& makers,
                                            const std::vector<content::ChunkGeneratorDefinition>& generators,
-                                           const std::vector<content::StructureDefinition>& structures,
-                                           std::function<engine::ecs::Entity(const saves::ItemSave&, sf::Vector2f)> makeItem) {
-        auto content = std::make_shared<ChunkContent>(world, scripts, generators, structures, std::move(makeItem));
+                                           const std::vector<content::StructureDefinition>& structures) {
+        auto content = std::make_shared<ChunkContent>(world, scripts, makers, generators, structures);
         return {
             .planSector = [content](const engine::spatial::SectorCoord coord, engine::spatial::Sector& sector) {
                 content->planSector(coord, sector);

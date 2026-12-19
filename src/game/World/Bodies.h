@@ -16,6 +16,7 @@
 #include "engine/ECS/Placement.h"
 #include "engine/ECS/Entity.h"
 #include "engine/Scripting/LuaMarks.h"
+#include "engine/Spatial/EntityMakers.h"
 
 namespace ms::engine {
     class World;
@@ -46,9 +47,12 @@ namespace ms::world {
     // with the random stream seeded from placement.seed (0 picks one), so the same seed
     // makes the same body. Its kind's effects become its own (ActionEffects), and "spawn"
     // runs on it. NullEntity, logged once, when the kind is unknown or make fails.
-    // (What the main scene's Spawners::body runs; others make bodies through world::spawnBody.)
+    // (What bodyMaker runs; others make bodies through world::spawnBody.)
     engine::ecs::Entity makeBody(engine::World& world, engine::scripting::ScriptManager& scripts, const std::string& kind,
                                  sf::Vector2f position, engine::ecs::Placement placement);
+
+    // Makes bodies from recipes (recipe_kind::Body, World/Spawners.h), for the world's makers.
+    [[nodiscard]] engine::spatial::EntityMaker bodyMaker(engine::World& world, engine::scripting::ScriptManager& scripts);
 
     // Runs the kind's on_death for a body whose health ran out (nothing for anything else).
     void bodyDied(engine::World& world, engine::scripting::ScriptManager& scripts, engine::ecs::Entity entity,

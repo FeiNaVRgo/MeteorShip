@@ -7,7 +7,7 @@
 //
 //   world.getServices().provide(assets);               // an AssetManager the game owns
 //   auto& assets = world.service<assets::AssetManager>(); // throws when none was provided
-//   if (auto* spawners = world.getServices().find<Spawners>()) ...
+//   if (auto* makers = world.getServices().find<spatial::EntityMakers>()) ...
 //
 // A service is kept by its address and never owned: it must outlive whatever looks it up.
 // Systems still don't go into it: they are reached only through the ECS (ecs::System).

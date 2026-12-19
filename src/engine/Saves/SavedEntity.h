@@ -4,12 +4,12 @@
 // An entity as a save keeps it: its Recipe (engine/ECS/Recipe.h) and every component on
 // it its mark keeps (.save = true, engine/ECS/ComponentMark.h), as JSON by component name.
 // An unloading chunk stores one this way (Spatial/ChunkStore.h), and a saved run on disk
-// holds them. Loading is the game's: make the entity from its recipe, then
-// loadComponents to put the rest back.
+// holds them. Loading is the game's: make the entity from its recipe
+// (Spatial/EntityMakers.h), then loadComponents to put the rest back.
 //
 //   if (auto saved = saves::saveEntity(ecs, rock)) out["rock"] << *saved;
 //   ...
-//   const auto made = makeFromRecipe(saved.recipe, ...);  // the game's own
+//   const auto made = makers.make(makers.recipeOf(saved));
 //   saves::loadComponents(ecs, made, saved.components);
 //   const auto where = saves::savedComponent<ecs::Transform>(saved); // one, without an entity
 

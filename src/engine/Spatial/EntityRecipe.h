@@ -8,11 +8,13 @@
 #include <SFML/System/Vector2.hpp>
 
 namespace ms::engine::spatial {
-    // Where a structure's plan puts one of its pieces (StructurePiece, SectorMap.h): what
-    // to make, and where and how, before there is any entity. Which kinds there are, and
-    // what each keeps in `data`, is the game's (MeteorShip: world::RecipeKind,
-    // game/World/ChunkContent.h). An entity that exists carries its own ecs::Recipe instead,
-    // which is how chunks and saved runs make it again (engine/Saves/SavedEntity.h).
+    // What to make, and where and how, before there is any entity: what the game's
+    // EntityMakers (EntityMakers.h) make things from. A structure's plan lays its pieces out
+    // as these (StructurePiece, SectorMap.h). Which kinds there are, and what each keeps in
+    // `data`, is the game's (MeteorShip: world::recipe_kind, game/World/Spawners.h). An entity
+    // that exists carries its own ecs::Recipe instead; with its saved components
+    // (engine/Saves/SavedEntity.h), EntityMakers::recipeOf turns that into one of these, which
+    // is how chunks and saved runs make it again.
     struct EntityRecipe {
         std::string kind;        // which of the game's ways to make it ("enemy", "body"...)
         std::string id;          // which one of its kind: a definition, a body kind...

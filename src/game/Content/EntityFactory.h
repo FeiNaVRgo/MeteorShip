@@ -23,6 +23,9 @@
 namespace ms::engine {
     class World;
 }
+namespace ms::engine::spatial {
+    class EntityMakers;
+}
 
 namespace ms {
     class Game;
@@ -46,6 +49,10 @@ namespace ms::content {
     public:
         EntityFactory(Game& game, std::shared_ptr<engine::World> world, const Catalog& catalog)
             : game(game), world(std::move(world)), catalog(catalog) {}
+
+        // Registers how it makes enemies, scrap and items (world::recipe_kind), for everything
+        // that asks for them by recipe. The makers use this factory, so it must outlive them.
+        void registerMakers(engine::spatial::EntityMakers& makers);
 
         engine::ecs::Entity createPlayer(const content::ShipDefinition& ship, sf::Vector2f position);
 
