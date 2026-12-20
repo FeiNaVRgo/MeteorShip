@@ -50,17 +50,12 @@ namespace ms::enemies::behavior {
 
         // Converts a Lua action's return value. Anything other than one of the three
         // status strings is reported and treated as FAILURE.
-        BT::NodeStatus luaStatus(const sol::protected_function_result& result,
-                                 const std::string& functionName) {
-            if (!engine::scripting::checkLuaResult(result, "behavior function '" + functionName + "'")) {
-                return BT::NodeStatus::FAILURE;
-            }
-            if (result.get_type() == sol::type::string) {
-                const std::string status = result.get<std::string>();
-                if (status == "SUCCESS") return BT::NodeStatus::SUCCESS;
-                if (status == "FAILURE") return BT::NodeStatus::FAILURE;
-                if (status == "RUNNING") return BT::NodeStatus::RUNNING;
-            }
+        BT::NodeStatus luaStatus(const engine::scripting::LuaAnswer& answer, const std::string& functionName) {
+            if (!answer.ran()) return BT::NodeStatus::FAILURE;
+            const auto status = answer.as<std::string>();
+            if (status == "SUCCESS") return BT::NodeStatus::SUCCESS;
+            if (status == "FAILURE") return BT::NodeStatus::FAILURE;
+            if (status == "RUNNING") return BT::NodeStatus::RUNNING;
             engine::log::writeOnce<engine::log::Level::Error>("status:" + functionName,
                                                       "Lua behavior function '{}' must return \"SUCCESS\", \"FAILURE\" or \"RUNNING\"",
                                                       functionName);
@@ -92,10 +87,12 @@ namespace ms::enemies::behavior {
 
         class LuaNodeState {
             Game& game;
-            const char* kind;
+            const char* kind;       // the node's: "LuaAction", "LuaCondition"
+            const char* calledAs;   // what its function is called in the log: "behavior function"
             bool portsRead = false;
             std::string scriptPath;
             std::string functionName = "<no function>";
+            std::string what;       // that and the function's name
             engine::scripting::LuaFunctionRef function;
             std::string parametersFrom; // the bt_parameters text the table was built from
             std::string portParameters;
@@ -107,7 +104,7 @@ namespace ms::enemies::behavior {
             bool playerWritten = false;
 
         public:
-            LuaNodeState(Game& game, const char* kind) : game(game), kind(kind) {}
+            LuaNodeState(Game& game, const char* kind, const char* calledAs) : game(game), kind(kind), calledAs(calledAs) {}
 
             [[nodiscard]] const std::string& name() const { return functionName; }
 
@@ -115,9 +112,9 @@ namespace ms::enemies::behavior {
                 return reportNodeFailure(kind, functionName, message);
             }
 
-            // Calls the function with (context, parameters). Returns nullopt after
-            // reporting a failure.
-            std::optional<sol::protected_function_result> call(const BT::TreeNode& node) {
+            // Calls the function with (context, parameters). Whatever kept it from running is
+            // already logged.
+            engine::scripting::LuaAnswer call(const BT::TreeNode& node) {
                 if (!portsRead) {
                     // script, function and parameters are fixed in the XML
                     const auto script = node.getInput<std::string>("script");
@@ -125,10 +122,11 @@ namespace ms::enemies::behavior {
                     const auto ports = node.getInput<std::string>("parameters");
                     if (!script || !name || !ports) {
                         fail("missing a required input port");
-                        return std::nullopt;
+                        return {};
                     }
                     scriptPath = script.value();
                     functionName = name.value();
+                    what = std::string(calledAs) + " '" + functionName + "'";
                     portParameters = ports.value();
                     portsRead = true;
                 }
@@ -136,7 +134,7 @@ namespace ms::enemies::behavior {
                 const auto btParameters = node.getInput<std::string>("bt_parameters");
                 if (!btContext || !btParameters) {
                     fail("missing a required input port");
-                    return std::nullopt;
+                    return {};
                 }
 
                 // a script that failed to load is not read again until F5
@@ -144,7 +142,7 @@ namespace ms::enemies::behavior {
                 auto* luaFunction = function.get();
                 if (!luaFunction) {
                     fail("is not defined in " + scriptPath);
-                    return std::nullopt;
+                    return {};
                 }
 
                 auto& lua = game.getScripts().state();
@@ -156,7 +154,7 @@ namespace ms::enemies::behavior {
                 const auto world = btContext->world.lock();
                 if (!world) {
                     fail("has no live world");
-                    return std::nullopt;
+                    return {};
                 }
                 if (!context) context = lua.create_table();
                 auto& table = *context;
@@ -176,7 +174,9 @@ namespace ms::enemies::behavior {
                     playerWritten = true;
                 }
                 table["delta_time"] = btContext->deltaTime;
-                return (*luaFunction)(table, *parameters);
+                // (not through the LuaFunctionRef, which would switch it off after an error: the
+                // node fails, and is tried again on a later tick)
+                return engine::scripting::callLua(*luaFunction, what, table, *parameters);
             }
         };
 
@@ -185,15 +185,13 @@ namespace ms::enemies::behavior {
 
         public:
             LuaAction(const std::string& name, const BT::NodeConfig& config, Game& game)
-                : BT::StatefulActionNode(name, config), state(game, "LuaAction") {}
+                : BT::StatefulActionNode(name, config), state(game, "LuaAction", "behavior function") {}
 
             static BT::PortsList providedPorts() { return luaNodePorts(); }
 
             BT::NodeStatus run() {
                 try {
-                    const auto result = state.call(*this);
-                    if (!result) return BT::NodeStatus::FAILURE;
-                    return luaStatus(*result, state.name());
+                    return luaStatus(state.call(*this), state.name());
                 } catch (const std::exception& error) {
                     return state.fail(error.what());
                 }
@@ -209,21 +207,16 @@ namespace ms::enemies::behavior {
 
         public:
             LuaCondition(const std::string& name, const BT::NodeConfig& config, Game& game)
-                : BT::ConditionNode(name, config), state(game, "LuaCondition") {}
+                : BT::ConditionNode(name, config), state(game, "LuaCondition", "condition") {}
 
             static BT::PortsList providedPorts() { return luaNodePorts(); }
 
             BT::NodeStatus tick() override {
                 try {
-                    const auto result = state.call(*this);
-                    if (!result) return BT::NodeStatus::FAILURE;
-                    if (!engine::scripting::checkLuaResult(*result, "condition '" + state.name() + "'")) {
-                        return BT::NodeStatus::FAILURE;
-                    }
-                    if (result->get_type() != sol::type::boolean) {
-                        return state.fail("must return true or false");
-                    }
-                    return result->get<bool>() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+                    const auto answer = state.call(*this);
+                    if (!answer.ran()) return BT::NodeStatus::FAILURE;
+                    if (answer.type() != sol::type::boolean) return state.fail("must return true or false");
+                    return answer.isTrue() ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
                 } catch (const std::exception& error) {
                     return state.fail(error.what());
                 }

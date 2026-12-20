@@ -28,12 +28,7 @@ namespace ms::saves {
         }
         const SaveFileRef save{.profiles = &profiles, .index = index};
         for (const auto& [name, check] : pending) {
-            const auto result = check(save);
-            if (!engine::scripting::checkLuaResult(result, "achievement rule '" + name + "'")) continue;
-            const sol::object answer = result;
-            const bool met = answer.valid() && answer.get_type() != sol::type::lua_nil &&
-                             !(answer.get_type() == sol::type::boolean && !answer.as<bool>());
-            if (met) earned.push_back(name);
+            if (engine::scripting::callLua(check, "achievement rule '" + name + "'", save).isTruthy()) earned.push_back(name);
         }
         return earned;
     }

@@ -84,7 +84,7 @@ namespace ms::engine::scripting {
                 lua_State* L = callback.lua_state();
                 pushEvent(L, *event, data);
                 const sol::table table = sol::stack::pop<sol::table>(L);
-                (void)checkLuaResult(callback(table), "on_" + event->luaName);
+                (void)callLua(callback, "on_" + event->luaName, table);
             });
             trackConnection(connection);
             return connection;

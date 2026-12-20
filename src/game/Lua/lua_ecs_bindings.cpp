@@ -2,7 +2,6 @@
 #include "game/Lua/lua_game_bindings.h"
 #include "engine/Scripting/LuaComponents.h"
 
-#include <algorithm>
 #include <optional>
 #include <stdexcept>
 
@@ -13,8 +12,7 @@
 #include "engine/ECS/World.h"
 #include "engine/Events/Event.h"
 #include "game/Game.h"
-#include "game/Lua/HookAnswer.h"
-#include "engine/Scripting/LuaCall.h"
+#include "game/Lua/Hooks.h"
 #include "game/Combat/DealDamage.h"
 
 namespace ms::lua {
@@ -51,13 +49,7 @@ namespace ms::lua {
                     ecs.removeComponent<combat::OnDamage>(entity);
                     return;
                 }
-                auto hook = [callback = *callback](combat::DamageContext& context) {
-                    const auto result = callback(context);
-                    if (!engine::scripting::checkLuaResult(result, "on_damage (set_on_damage)")) return;
-                    if (const auto amount = numberAnswer(result, "on_damage (set_on_damage)")) {
-                        context.amount = std::max(0.f, *amount);
-                    }
-                };
+                auto hook = damageHook(*callback, "on_damage (set_on_damage)");
                 if (auto* existing = ecs.tryGetComponent<combat::OnDamage>(entity)) existing->hook = std::move(hook);
                 else ecs.addComponent<combat::OnDamage>(entity, combat::OnDamage{std::move(hook)});
             },

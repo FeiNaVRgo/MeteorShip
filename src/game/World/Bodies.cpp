@@ -99,7 +99,7 @@ namespace ms::world {
         {
             // math.random in make draws from the body's own stream: same seed, same body
             const engine::core::ScopedRandomStream stream(random, placement.seed);
-            made = engine::scripting::callChecked(make.as<sol::protected_function>(), "body '" + kindId + "' make", context);
+            made = engine::scripting::callLua(make.as<sol::protected_function>(), "body '" + kindId + "' make", context).ran();
         }
         if (!made) {
             if (ecs.isEntityAlive(entity)) ecs.destroyEntity(entity);
@@ -128,7 +128,6 @@ namespace ms::world {
         if (!kind) return;
         const sol::object onDeath = (*kind)["on_death"];
         if (onDeath.get_type() != sol::type::function) return;
-        (void)engine::scripting::callChecked(onDeath.as<sol::protected_function>(),
-                                             "body '" + context.kind + "' on_death", context);
+        (void)engine::scripting::callLua(onDeath.as<sol::protected_function>(), "body '" + context.kind + "' on_death", context);
     }
 }

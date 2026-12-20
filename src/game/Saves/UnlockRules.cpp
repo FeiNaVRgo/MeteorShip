@@ -40,11 +40,7 @@ namespace ms::saves {
         int unlocked = 0;
         const SaveFileRef save{.profiles = &profiles, .index = index};
         for (const auto& [kind, id, check] : pending) {
-            const auto result = check(save);
-            if (!engine::scripting::checkLuaResult(result, "unlock rule " + kind + " '" + id + "'")) continue;
-            const sol::object answer = result;
-            const bool earned = answer.valid() && answer.get_type() != sol::type::lua_nil &&
-                                !(answer.get_type() == sol::type::boolean && !answer.as<bool>());
+            const bool earned = engine::scripting::callLua(check, "unlock rule " + kind + " '" + id + "'", save).isTruthy();
             if (earned && profiles.unlock(index, kind, id)) ++unlocked;
         }
         return unlocked;

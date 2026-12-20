@@ -6,14 +6,14 @@
 #include <utility>
 
 #include "engine/ECS/World.h"
-#include "engine/Scripting/LuaCall.h"
+#include "engine/Scripting/LuaHook.h"
 #include "engine/Core/Log.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Controls.h"
 #include "game/Combat/Damage.h"
 #include "game/Ship/Player.h"
 #include "game/Content/Definitions.h"
-#include "game/Lua/HookAnswer.h"
+#include "game/Lua/Hooks.h"
 
 namespace ms::pilots {
     namespace {
@@ -93,12 +93,6 @@ namespace ms::pilots {
             if (value.get_type() != sol::type::function) return sol::nullopt;
             return value.as<sol::protected_function>();
         }
-
-        // calls a pilot's Lua function with its context, which Lua gets by reference
-        template<typename Context>
-        sol::protected_function_result call(const sol::protected_function& function, Context& context) {
-            return function(&context);
-        }
     }
 
     sol::optional<sol::table> pilotTable(sol::state_view lua, const std::string_view id) {
@@ -169,6 +163,8 @@ namespace ms::pilots {
 
     void attachPilot(engine::World& world, sol::state_view lua, const engine::ecs::Entity ship, const std::string_view id,
                      const bool runStarts) {
+        using engine::scripting::LuaAnswer;
+        using engine::scripting::luaHook;
         const auto table = pilotTable(lua, id);
         const auto info = readPilot(lua, id);
         if (!table || !info) return;
@@ -186,16 +182,8 @@ namespace ms::pilots {
             ship::Ability part{.name = ability.name, .key = ability.key, .action = ability.action,
                                .cooldown = ability.cooldown, .duration = ability.duration};
             // false, and only false, says it wasn't used after all
-            part.use = [function = *use, what](ship::AbilityContext& context) {
-                const auto result = call(function, context);
-                if (!engine::scripting::checkLuaResult(result, what)) return false;
-                return lua::booleanAnswer(result, what).value_or(true);
-            };
-            if (const auto end = hook(abilityTable, "on_end")) {
-                part.end = [function = *end, what = what + " on_end"](ship::AbilityContext& context) {
-                    (void)engine::scripting::checkLuaResult(call(function, context), what);
-                };
-            }
+            part.use = luaHook(*use, what, &LuaAnswer::accepted);
+            if (const auto end = hook(abilityTable, "on_end")) part.end = luaHook(*end, what + " on_end");
             abilities.list.push_back(std::move(part));
         }
         if (!abilities.list.empty()) ecs.addComponent<ship::Abilities>(ship, std::move(abilities));
@@ -203,9 +191,7 @@ namespace ms::pilots {
         const auto pilotHook = [&](const char* key) -> std::function<void(ship::PilotContext&)> {
             const auto function = hook(*table, key);
             if (!function) return {};
-            return [function = *function, what = where + " " + key](ship::PilotContext& context) {
-                (void)engine::scripting::checkLuaResult(call(function, context), what);
-            };
+            return luaHook(*function, where + " " + key);
         };
         ship::PilotHooks hooks{.onKill = pilotHook("on_kill"), .onWaveStarted = pilotHook("on_wave_started")};
         if (hooks.onKill || hooks.onWaveStarted) ecs.addComponent<ship::PilotHooks>(ship, std::move(hooks));
@@ -216,27 +202,22 @@ namespace ms::pilots {
             const auto* existing = ecs.tryGetComponent<combat::OnDamage>(ship);
             auto shipHook = existing ? existing->hook : std::function<void(combat::DamageContext&)>{};
             ecs.addComponent<combat::OnDamage>(
-                ship, combat::OnDamage{[shipHook = std::move(shipHook), function = *onDamage,
-                                            what = where + " on_damage"](combat::DamageContext& context) {
+                ship, combat::OnDamage{[shipHook = std::move(shipHook),
+                                        ownHook = lua::damageHook(*onDamage, where + " on_damage")](combat::DamageContext& context) {
                     if (shipHook) shipHook(context);
-                    if (!(context.amount > 0.f)) return;
-                    const auto result = call(function, context);
-                    if (!engine::scripting::checkLuaResult(result, what)) return;
-                    if (const auto amount = lua::numberAnswer(result, what)) context.amount = std::max(0.f, *amount);
+                    if (context.amount > 0.f) ownHook(context);
                 }});
         }
 
         if (const auto controller = hook(*table, "controller")) {
             if (auto* player = ecs.tryGetComponent<ship::Player>(ship)) {
-                player->controller = [function = *controller, what = where + " controller"](ship::ShipContext& context) {
-                    return engine::scripting::checkLuaResult(call(function, context), what);
-                };
+                player->controller = luaHook(*controller, where + " controller", &LuaAnswer::ran);
             }
         }
 
-        if (const auto onStart = hook(*table, "on_start"); onStart && runStarts) {
+        if (const auto onStart = pilotHook("on_start"); onStart && runStarts) {
             ship::PilotContext context{.world = world, .ship = ship};
-            (void)engine::scripting::checkLuaResult(call(*onStart, context), where + " on_start");
+            onStart(context);
         }
     }
 }

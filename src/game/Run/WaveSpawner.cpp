@@ -124,13 +124,9 @@ namespace ms::run {
         context["center"] = camera.getCenter();
         context["view_size"] = camera.getSize();
         if (const auto position = combat::positionOf(world.getECS(), ship)) context["ship"] = *position;
-        const auto result = function.call(what, context);
-        if (!result) return std::nullopt;
-        if (result->get_type() == sol::type::userdata && result->get<sol::object>().is<sf::Vector2f>()) {
-            return result->get<sf::Vector2f>();
-        }
-        engine::log::writeOnce<engine::log::Level::Warn>(
-            what + " answer", "{} must return an sf.Vector2f; using ring spawns", what);
-        return std::nullopt;
+        const auto answer = function.call(what, context);
+        const auto position = answer.as<sf::Vector2f>();
+        if (answer.ran() && !position) answer.mustReturn("an sf.Vector2f; using ring spawns");
+        return position;
     }
 }

@@ -21,8 +21,8 @@
 #include "engine/ECS/World.h"
 #include "game/Saves/AchievementRegistry.h"
 #include "ui/Lua/UiRegistry.h"
-#include "game/Lua/HookAnswer.h"
-#include "engine/Scripting/LuaCall.h"
+#include "game/Lua/Hooks.h"
+#include "engine/Scripting/LuaHook.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Assets/AssetManager.h"
 #include "engine/Files/DataPath.h"
@@ -32,6 +32,8 @@
 namespace ms::content {
     namespace {
         using engine::files::json::Reader;
+        using engine::scripting::LuaAnswer;
+        using engine::scripting::luaHook;
 
         // The colour of a sprite's bright pixels at full brightness, for a projectile's
         // automatic light (so a blue bolt lights things blue).
@@ -219,14 +221,14 @@ namespace ms::content {
                     "capacity", stats.capacity,
                     "spread", asWritten(stats.spread),
                     "speed_multiplier", asWritten(stats.speedMultiplier));
-                const sol::protected_function_result result = (*function)(id, table);
-                if (!engine::scripting::checkLuaResult(result, what)) return std::nullopt;
-                const auto answer = result.get<sol::object>();
-                if (!answer.is<sf::Image>()) {
+                const auto answer = engine::scripting::callLua(*function, what, id, table);
+                if (!answer.ran()) return std::nullopt;
+                const auto image = answer.as<sf::Image>();
+                if (!image) {
                     engine::log::error("Lua {} must return an sf.Image", what);
                     return std::nullopt;
                 }
-                return assets.addSprite("Turret-" + id, answer.as<sf::Image&>()).sprite;
+                return assets.addSprite("Turret-" + id, *image).sprite;
             } catch (const std::exception& error) {
                 engine::log::writeOnce<engine::log::Level::Error>(
                     "turret look " + id, "Lua {} failed: {}", what, error.what());
@@ -259,17 +261,9 @@ namespace ms::content {
             for (const auto& [key, slot] : inventory::ProjectileModifierHook::slots) {
                 const auto name = behavior.optional<std::string>(key);
                 if (!name) continue;
-                auto function = scriptFunction(scripts, definition, *name, "spell behavior");
-                // a hook that fails is switched off until F5; the ref's cache is shared, so
-                // every projectile copied from this spell sees that
-                hooks.*slot = [function = std::move(function), slotName = key,
-                               what = "spell hook " + std::string(key) + " (" + definition.where() + ")"](
-                                  inventory::ModifierContext& context) {
-                    // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
-                    if (const auto result = function.call(what, context)) {
-                        lua::applyHookAnswer(slotName, *result, context, what);
-                    }
-                };
+                // a hook that fails is switched off until F5, for every projectile of this spell
+                hooks.*slot = lua::spellHook(slot, scriptFunction(scripts, definition, *name, "spell behavior"),
+                                             "spell hook " + std::string(key) + " (" + definition.where() + ")");
             }
             return hooks;
         }
@@ -284,9 +278,8 @@ namespace ms::content {
                 const auto name = behavior.optional<std::string>(key);
                 if (!name) continue;
                 // a hook that fails is switched off until F5, for every enemy of this kind
-                (*hooks).*slot = [function = scriptFunction(scripts, definition, *name, "enemy behavior"),
-                                  what = "enemy hook " + std::string(key) + " (" + definition.where() + ")"](
-                                     enemies::EnemyContext& context) { (void)function.call(what, context); };
+                (*hooks).*slot = luaHook(scriptFunction(scripts, definition, *name, "enemy behavior"),
+                                         "enemy hook " + std::string(key) + " (" + definition.where() + ")");
             }
             return hooks;
         }
@@ -298,30 +291,19 @@ namespace ms::content {
             if (!definition.has("behavior")) return {};
             const auto name = definition.child("behavior").optional<std::string>("on_damage");
             if (!name) return {};
-            return [function = scriptFunction(scripts, definition, *name, "on_damage"),
-                    what = "on_damage '" + *name + "' (" + definition.where() + ")"](
-                       combat::DamageContext& context) {
-                if (const auto result = function.call(what, context)) {
-                    if (const auto amount = lua::numberAnswer(*result, what)) {
-                        context.amount = std::max(0.f, *amount);
-                    }
-                }
-            };
+            return lua::damageHook(scriptFunction(scripts, definition, *name, "on_damage"),
+                                   "on_damage '" + *name + "' (" + definition.where() + ")");
         }
 
         // What a turret's "target" function returned: an entity (aim at it), an
         // sf.Vector2f (aim there) or nil (no target: hold fire). Anything else is logged
-        // once and counts as no answer, so the nearest enemy is used.
-        std::optional<inventory::TurretTarget> turretTargetAnswer(const sol::protected_function_result& result,
-                                                                  const std::string& what) {
-            const auto type = result.return_count() == 0 ? sol::type::lua_nil : result.get_type();
-            if (type == sol::type::lua_nil || type == sol::type::none) return inventory::TurretTarget{};
-            if (type == sol::type::number) return inventory::TurretTarget{.entity = result.get<engine::ecs::Entity>()};
-            if (type == sol::type::userdata && result.get<sol::object>().is<sf::Vector2f>()) {
-                return inventory::TurretTarget{.point = result.get<sf::Vector2f>()};
-            }
-            engine::log::writeOnce<engine::log::Level::Warn>(what + " answer",
-                                                     "{} must return an entity, an sf.Vector2f or nil", what);
+        // once and counts as no answer, as a failed call does: the nearest enemy is used.
+        std::optional<inventory::TurretTarget> turretTargetAnswer(const LuaAnswer& answer) {
+            if (!answer.ran()) return std::nullopt;
+            if (answer.nothing()) return inventory::TurretTarget{};
+            if (const auto entity = answer.as<engine::ecs::Entity>()) return inventory::TurretTarget{.entity = *entity};
+            if (const auto point = answer.as<sf::Vector2f>()) return inventory::TurretTarget{.point = *point};
+            answer.mustReturn("an entity, an sf.Vector2f or nil");
             return std::nullopt;
         }
 
@@ -342,32 +324,31 @@ namespace ms::content {
             return resistances;
         }
 
-        // A multicast's "formation" naming a Lua function: (count, base_angle) -> a list of
-        // `count` angles in radians. A wrong answer is logged once and the shots go
-        // straight; an error switches it off until F5.
+        // What a "formation" function returned: a list of `count` angles in radians. Anything
+        // else is logged once and counts as no answer, as a failed call does.
+        std::optional<std::vector<float>> formationAnswer(const LuaAnswer& answer, const std::size_t count) {
+            if (!answer.ran()) return std::nullopt;
+            if (answer.type() == sol::type::table) {
+                std::vector<float> angles;
+                const auto list = answer.as<sol::table>().value();
+                for (std::size_t index = 1; index <= list.size(); ++index) {
+                    const sol::optional<double> angle = list[index];
+                    if (!angle || !std::isfinite(*angle)) break;
+                    angles.push_back(static_cast<float>(*angle));
+                }
+                if (angles.size() == count) return angles;
+            }
+            answer.mustReturn("a list of " + std::to_string(count) + " angles (radians)");
+            return std::nullopt;
+        }
+
+        // A multicast's "formation" naming a Lua function: (count, base_angle) -> the angles.
+        // Without a usable answer the shots go straight; an error switches it off until F5.
         inventory::SpellFormation luaFormation(engine::scripting::ScriptManager& scripts, const Reader& definition,
                                                const std::string& name) {
-            return inventory::SpellFormation{
-                [function = scriptFunction(scripts, definition, name, "formation"),
-                 what = "formation '" + name + "' (" + definition.where() + ")"](
-                    const std::size_t count, const float baseAngle) -> std::optional<std::vector<float>> {
-                    const auto result = function.call(what, count, baseAngle);
-                    if (!result) return std::nullopt;
-                    if (result->get_type() == sol::type::table) {
-                        std::vector<float> angles;
-                        const sol::table list = *result;
-                        for (std::size_t index = 1; index <= list.size(); ++index) {
-                            const sol::optional<double> angle = list[index];
-                            if (!angle || !std::isfinite(*angle)) break;
-                            angles.push_back(static_cast<float>(*angle));
-                        }
-                        if (angles.size() == count) return angles;
-                    }
-                    engine::log::writeOnce<engine::log::Level::Warn>(what + " answer",
-                                                             "{} must return a list of {} angles (radians)", what,
-                                                             count);
-                    return std::nullopt;
-                }};
+            return inventory::SpellFormation{luaHook(
+                scriptFunction(scripts, definition, name, "formation"), "formation '" + name + "' (" + definition.where() + ")",
+                [](const LuaAnswer& answer, const std::size_t count, float) { return formationAnswer(answer, count); })};
         }
 
         inventory::ProjectileStats spellStats(const Reader& stats, const bool makesProjectile) {
@@ -438,11 +419,9 @@ namespace ms::content {
                     // runs on every cast with a CastContext (world, owner, origin, aim_angle);
                     // switched off after its first error until F5, like spell hooks
                     const auto name = definition.required<std::string>("function");
-                    return inventory::Utility{
-                        [function = scriptFunction(scripts, definition, name, "utility spell"),
-                         what = "utility spell '" + name + "' (" + definition.where() + ")"](
-                            inventory::CastContext& context) { (void)function.call(what, context); },
-                        std::move(stats)};
+                    return inventory::Utility{luaHook(scriptFunction(scripts, definition, name, "utility spell"),
+                                                      "utility spell '" + name + "' (" + definition.where() + ")"),
+                                              std::move(stats)};
                 }
             }
             definition.fail("unknown spell kind");
@@ -507,34 +486,21 @@ namespace ms::content {
 
             if (const auto name = definition.optional<std::string>("on_fire")) {
                 // the turret fires only when the function returns true; on error it doesn't
-                turret.setOnFireHook([function = scriptFunction(scripts, definition, *name, "turret on_fire"),
-                                      what = "turret on_fire '" + *name + "'"](
-                                         engine::World& world, const engine::ecs::Entity owner, const sf::Vector2f origin,
-                                         const float aimAngle) {
-                    const auto result = function.call(what, &world, owner, origin, aimAngle);
-                    return result && result->get_type() == sol::type::boolean && result->get<bool>();
-                });
+                turret.setOnFireHook(luaHook(scriptFunction(scripts, definition, *name, "turret on_fire"),
+                                             "turret on_fire '" + *name + "'", &LuaAnswer::isTrue));
             }
             if (const auto name = definition.optional<std::string>("spread_function")) {
                 // where each shot goes (radians) instead of a random angle within the spread
-                turret.setSpreadFunction([function = scriptFunction(scripts, definition, *name, "turret spread"),
-                                          what = "turret spread_function '" + *name + "' (" + definition.where() + ")"](
-                                             inventory::SpreadContext& context) -> std::optional<float> {
-                    const auto result = function.call(what, context);
-                    if (!result) return std::nullopt;
-                    return lua::numberAnswer(*result, what);
-                });
+                turret.setSpreadFunction(luaHook(scriptFunction(scripts, definition, *name, "turret spread"),
+                                                 "turret spread_function '" + *name + "' (" + definition.where() + ")",
+                                                 &LuaAnswer::number));
             }
             if (const auto name = definition.optional<std::string>("target")) {
                 // what it aims at in automatic mode; on error the nearest enemy, and the
                 // function is switched off until F5
-                turret.setTargetPicker([function = scriptFunction(scripts, definition, *name, "turret target"),
-                                        what = "turret target '" + *name + "' (" + definition.where() + ")"](
-                                           inventory::TargetContext& context) -> std::optional<inventory::TurretTarget> {
-                    const auto result = function.call(what, context);
-                    if (!result) return std::nullopt;
-                    return turretTargetAnswer(*result, what);
-                });
+                turret.setTargetPicker(luaHook(scriptFunction(scripts, definition, *name, "turret target"),
+                                               "turret target '" + *name + "' (" + definition.where() + ")",
+                                               turretTargetAnswer));
             }
             return TurretDefinition{itemDefinition(definition, TurretDefinition::DefaultPrice), std::move(turret),
                                     definition.get<std::vector<std::string>>("spells", {})};
@@ -676,10 +642,10 @@ namespace ms::content {
         luaPart("on_damage", [&] { result.onDamage = damageHook(scripts, ship); });
         if (const auto name = ship.optional<std::string>("controller")) {
             luaPart("controller", [&] {
+                // a call that fails leaves the flying to the built-in handling
                 result.handling.controller =
-                    [function = scriptFunction(scripts, ship, *name, "ship controller"),
-                     what = "ship controller '" + *name + "' (" + ship.where() + ")"](
-                        ship::ShipContext& context) { return function.call(what, context).has_value(); };
+                    luaHook(scriptFunction(scripts, ship, *name, "ship controller"),
+                            "ship controller '" + *name + "' (" + ship.where() + ")", &LuaAnswer::ran);
             });
         }
         return result;

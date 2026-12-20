@@ -22,9 +22,8 @@
 #include "game/World/BodyRegistry.h"
 #include "game/World/Bodies.h"
 #include "game/World/Spawners.h"
-#include "game/Lua/HookAnswer.h"
 #include "engine/Scripting/LuaBind.h"
-#include "engine/Scripting/LuaCall.h"
+#include "engine/Scripting/LuaHook.h"
 #include "engine/Physics/OpenCLCollisionDetector.h"
 #include "game/Inventory/Pickups.h"
 #include "game/World/ChunkContent.h"
@@ -290,11 +289,9 @@ namespace ms::world {
                 pickup.magnetic = chosen.magnetic;
                 pickup.interact = chosen.interact;
                 pickup.label = chosen.label;
-                pickup.onCollect = [onCollect = std::move(onCollect)](inventory::PickupContext& context) {
-                    const auto result = onCollect(context);
-                    if (!engine::scripting::checkLuaResult(result, "spawn_pickup on_collect")) return false;
-                    return lua::booleanAnswer(result, "spawn_pickup on_collect").value_or(true);
-                };
+                // one that fails leaves it lying there too
+                pickup.onCollect = engine::scripting::luaHook(std::move(onCollect), "spawn_pickup on_collect",
+                                                              &engine::scripting::LuaAnswer::accepted);
                 return inventory::spawnPickup(world, position, sprite, std::move(pickup), {.scale = chosen.scale, .glow = chosen.glow});
             },
             // world:spawn_enemy(id, position) -> the new enemy, or nil (unknown id, or it failed)

@@ -8,7 +8,7 @@
 
 #include "TestFramework.h"
 #include "game/Content/ActionTable.h"
-#include "game/Lua/HookAnswer.h"
+#include "game/Lua/Hooks.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Files/DataPath.h"
 #include "engine/Files/Json.h"
@@ -22,8 +22,7 @@ namespace {
 
     // the string a function returns, or "" when it failed or isn't there
     std::string callForString(const engine::scripting::LuaFunctionRef& function) {
-        const auto result = function.call("test");
-        return result && result->get_type() == sol::type::string ? result->get<std::string>() : "";
+        return function.call("test").as<std::string>().value_or("");
     }
 
     // the table of {"<action>": [effects]} parsed from JSON text
@@ -41,8 +40,7 @@ namespace {
     // what describe_hit (tests/lua/effects.lua) returns through an action effect
     std::string describeHit(const content::EffectSpec& effect) {
         if (!effect.function) return "";
-        const auto result = effect.function->call("test effect", 7u, 1.f, 2.f, std::string("hit"));
-        return result && result->get_type() == sol::type::string ? result->get<std::string>() : "";
+        return effect.function->call("test effect", 7u, 1.f, 2.f, std::string("hit")).as<std::string>().value_or("");
     }
 }
 
@@ -72,7 +70,7 @@ TEST(a_failing_function_is_switched_off_until_reload) {
     const auto function = scripts.function(ScriptA, "fails_on_purpose");
     CHECK(function.defined());
     CHECK(!function.isDisabled());
-    CHECK(!function.call("test").has_value());
+    CHECK(!function.call("test").ran());
     CHECK(function.isDisabled());
     CHECK(!function.defined());
     // copies share the switch, as every projectile of one spell does
@@ -149,7 +147,7 @@ TEST(on_collision_answers_keep_destroy_or_nothing) {
     auto& lua = scripts.state();
     const auto answer = [&lua](const std::string& body) {
         const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();
-        return lua::collisionAnswer(function(), "test hook");
+        return lua::collisionAnswer(engine::scripting::callLua(function, "test hook"));
     };
     CHECK(answer("return 'keep'") == std::optional(true));
     CHECK(answer("return 'destroy'") == std::optional(false));
@@ -183,23 +181,4 @@ TEST(entity_state_is_kept_per_entity_until_it_is_gone) {
     scripts.forgetEntityState([](const engine::ecs::Entity entity) { return entity == 2; });
     CHECK(scripts.entityStateCount() == 1);
     CHECK(!scripts.entityState(1)["heading"].valid()); // a fresh table
-}
-
-TEST(hook_answers_for_can_hit_on_damage_and_on_explode) {
-    engine::scripting::ScriptManager scripts;
-    auto& lua = scripts.state();
-    const auto run = [&lua](const std::string& body) {
-        const sol::protected_function function = lua.load("return function() " + body + " end")().get<sol::protected_function>();
-        return function();
-    };
-    // can_hit / on_explode: true or false
-    CHECK(lua::booleanAnswer(run("return false"), "test") == std::optional(false));
-    CHECK(lua::booleanAnswer(run("return true"), "test") == std::optional(true));
-    CHECK(!lua::booleanAnswer(run(""), "test").has_value());
-    CHECK(!lua::booleanAnswer(run("return 'no'"), "test").has_value());
-    // on_damage: a number
-    CHECK(lua::numberAnswer(run("return 7.5"), "test") == std::optional(7.5f));
-    CHECK(!lua::numberAnswer(run(""), "test").has_value());
-    CHECK(!lua::numberAnswer(run("return 'lots'"), "test").has_value());
-    CHECK(!lua::numberAnswer(run("return 0/0"), "test").has_value());
 }

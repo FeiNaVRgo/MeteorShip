@@ -12,8 +12,7 @@
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 #include "engine/Scripting/LuaBind.h"
-#include "game/Lua/HookAnswer.h"
-#include "engine/Scripting/LuaCall.h"
+#include "game/Lua/Hooks.h"
 #include "engine/Scripting/LuaValues.h"
 
 namespace ms::inventory {
@@ -37,14 +36,9 @@ namespace ms::inventory {
         // hook:set_on_init(fn), set_on_update, set_on_collision, set_on_death
         for (const auto& [hookName, slot] : inventory::ProjectileModifierHook::slots) {
             hookType["set_" + std::string(hookName)] =
-                [slot, slotName = hookName, what = std::string(hookName) + " hook"](
+                [slot, what = std::string(hookName) + " hook"](
                     inventory::ProjectileModifierHook& hook, sol::protected_function callback) {
-                    hook.*slot = [callback = std::move(callback), slotName, what](
-                                     inventory::ModifierContext& context) mutable {
-                        const auto result = callback(context);
-                        // some hooks answer (on_collision: keep / destroy, on_damage: an amount...)
-                        if (engine::scripting::checkLuaResult(result, what)) lua::applyHookAnswer(slotName, result, context, what);
-                    };
+                    hook.*slot = lua::spellHook(slot, std::move(callback), what);
                 };
         }
         bind_reflected_methods(hookType);

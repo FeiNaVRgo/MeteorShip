@@ -27,9 +27,7 @@ namespace ms::engine::input {
             const sol::table table = sol::stack::pop<sol::table>(L);
             // a copy: the function may remove its own layer
             const auto call = function;
-            const auto result = call(name, table);
-            if (!scripting::checkLuaResult(result, "input layer")) return Handled::Passed;
-            return result.get_type() == sol::type::boolean && result.get<bool>() ? Handled::Taken : Handled::Passed;
+            return scripting::callLua(call, "input layer", name, table).isTrue() ? Handled::Taken : Handled::Passed;
         }
     };
 

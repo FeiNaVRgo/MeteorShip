@@ -229,7 +229,7 @@ namespace ms::drawing {
         for (const auto& entry : *hooks) {
             if (entry.second.get_type() == sol::type::function) functions.push_back(entry.second.as<sol::protected_function>());
         }
-        for (const auto& function : functions) engine::scripting::callChecked(function, "effects.every_frame", deltaTime);
+        for (const auto& function : functions) (void)engine::scripting::callLua(function, "effects.every_frame", deltaTime);
     }
 
     engine::graphics::ShaderEffect makeShaderEffect(engine::World& world, const std::string_view shaderName, const float duration,

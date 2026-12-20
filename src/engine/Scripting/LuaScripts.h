@@ -4,6 +4,7 @@
 // Scripts run in an environment of their own, so two mods can both define on_update
 // without clashing. Engine code that calls a script function holds a LuaFunctionRef:
 // it finds the function once and looks it up again only after F5 reloads the scripts.
+// luaHook (LuaHook.h) makes a C++ hook from one.
 
 #include <memory>
 #include <optional>
@@ -124,18 +125,19 @@ namespace ms::engine::scripting {
         }
 
         // Calls the function. A call that fails is logged once (as `what`) and the
-        // function is switched off until the scripts are reloaded. nullopt when it
-        // failed or isn't defined.
+        // function is switched off until the scripts are reloaded. The answer says it didn't
+        // run when it failed or isn't defined.
         template<typename... Args>
-        std::optional<sol::protected_function_result> call(const std::string_view what, Args&&... args) const {
+        LuaAnswer call(const std::string_view what, Args&&... args) const {
             auto* function = get();
-            if (!function) return std::nullopt;
-            auto result = (*function)(std::forward<Args>(args)...);
-            if (checkLuaResult(result, what)) return result;
-            disable();
-            log::writeOnce<log::Level::Warn>(std::string(what) + " disabled",
-                                                     "{} disabled after its first error (F5 reloads the scripts)", what);
-            return std::nullopt;
+            if (!function) return {};
+            auto answer = callLua(*function, what, std::forward<Args>(args)...);
+            if (!answer.ran()) {
+                disable();
+                log::writeOnce<log::Level::Warn>(std::string(what) + " disabled",
+                                                 "{} disabled after its first error (F5 reloads the scripts)", what);
+            }
+            return answer;
         }
     };
 }
