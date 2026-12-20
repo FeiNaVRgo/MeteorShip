@@ -15,7 +15,6 @@
 
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/Placement.h"
-#include "engine/ECS/Transform.h"
 #include "game/Inventory/Pickup.h"
 #include "engine/ECS/World.h"
 #include "game/Game.h"
@@ -27,6 +26,7 @@
 #include "engine/Physics/OpenCLCollisionDetector.h"
 #include "game/Inventory/Pickups.h"
 #include "game/World/ChunkContent.h"
+#include "game/Combat/Queries.h"
 #include "game/Combat/Targeting.h"
 #include "engine/Core/Math.h"
 #include "engine/Core/Random.h"
@@ -260,8 +260,7 @@ namespace ms::world {
         engine::scripting::bind_view<BodyContext>(lua, "BodyContext")
             .property("ecs", [](const BodyContext& body) -> engine::ecs::ECS& { return body.world->getECS(); })
             .property("position", [](const BodyContext& body) {
-                const auto* transform = body.world->getECS().tryGetComponent<engine::ecs::Transform>(body.entity);
-                return transform ? transform->getPosition() : sf::Vector2f{};
+                return combat::positionOf(body.world->getECS(), body.entity).value_or(sf::Vector2f{});
             });
 
         lua.new_usertype<engine::World>("World", sol::no_constructor,

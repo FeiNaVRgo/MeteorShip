@@ -6,7 +6,7 @@
 
 -- `pieces` pieces of scrap worth about `total` between them, around `center`
 local function scatter_scrap(chunk, center, pieces, total)
-    local each = math.max(1, math.floor(total / pieces + 0.5))
+    local each = math.max(1, math.round(total / pieces))
     for _ = 1, pieces do
         local angle = math.random() * 2 * math.pi
         local radius = 12 + math.random() * 60

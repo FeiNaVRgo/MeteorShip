@@ -3,6 +3,7 @@
 #include <string>
 
 #include "TestFramework.h"
+#include "engine/Files/DataPath.h"
 #include "game/Content/ShapeJson.h"
 
 namespace shape_json = ms::content::shape_json;
@@ -50,6 +51,24 @@ TEST(shape_json_missing_keys_mean_sprite_rectangle) {
     const auto boxes = shape_json::rectangleHitboxes({32.f, 20.f});
     CHECK(boxes.size() == 1);
     CHECK(boxes[0].position == sf::Vector2f(-16.f, -10.f));
+}
+
+TEST(shape_json_takes_what_a_file_leaves_out_from_its_shape) {
+    ms::engine::files::initDataRoot();
+    const auto read = [](const std::string& text) {
+        const auto value = boost::json::parse(text);
+        return shape_json::readShape(ms::engine::files::json::Reader(value.as_object(), "test.json"));
+    };
+    const auto shared = read(R"({ "shape": "jet_fighter" })");
+    CHECK(shared.outline.size() == 25 && shared.hitboxes.size() == 5);
+    const auto boxed = read(R"({ "shape": "jet_fighter", "hitboxes": [{ "x": 1, "y": 2, "w": 3, "h": 4 }] })");
+    CHECK(boxed.outline == shared.outline && boxed.hitboxes.size() == 1);
+    const auto outlined = read(R"({ "shape": "jet_fighter", "collision_shape": [[0, 0], [4, 0], [0, 4]] })");
+    CHECK(outlined.outline.size() == 3 && outlined.hitboxes == shared.hitboxes);
+    const auto none = read("{}");
+    CHECK(none.outline.empty() && none.hitboxes.empty());
+    CHECK_THROWS(read(R"({ "shape": "no_such_shape" })"));
+    CHECK_THROWS(read(R"({ "shape": 5 })"));
 }
 
 TEST(shape_json_rejects_bad_shapes) {

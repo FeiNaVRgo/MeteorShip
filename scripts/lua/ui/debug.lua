@@ -51,9 +51,9 @@ ui.controller("debug", {
     draw_tags = function(self, g)
         for _, tag in ipairs(self.model.tags or {}) do
             local width = g:text_width(tag.text, "mono") + 8
-            local x, y = math.floor(tag.x + 0.5), math.floor(tag.y + 0.5)
+            local x, y = math.round(tag.x), math.round(tag.y)
             g:rect(x, y, width, 16, "#00000096")
-            g:text(x + 4, y + 8 + math.floor(g:cap("mono") / 2 + 0.5), tag.text, "mono", "cyan")
+            g:text(x + 4, y + 8 + math.round(g:cap("mono") / 2), tag.text, "mono", "cyan")
         end
     end,
 

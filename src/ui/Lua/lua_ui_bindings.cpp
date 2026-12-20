@@ -68,9 +68,7 @@ namespace ms::ui::lua {
             if (const auto* number = std::get_if<float>(&value)) return sol::make_object(lua, *number);
             if (const auto* truth = std::get_if<bool>(&value)) return sol::make_object(lua, *truth);
             if (const auto* integer = std::get_if<int>(&value)) return sol::make_object(lua, *integer);
-            if (const auto* color = std::get_if<nk_color>(&value)) {
-                return sol::make_object(lua, std::format("#{:02x}{:02x}{:02x}{:02x}", color->r, color->g, color->b, color->a));
-            }
+            if (const auto* color = std::get_if<nk_color>(&value)) return sol::make_object(lua, colorText(*color));
             if (const auto* insets = std::get_if<Insets>(&value)) {
                 return lua.create_table_with("top", insets->top, "right", insets->right, "bottom", insets->bottom, "left", insets->left);
             }

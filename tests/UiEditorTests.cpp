@@ -159,6 +159,11 @@ TEST(ui_editor_lists_attributes_where_they_matter) {
     CHECK(valueText(*graph::parseValue(graph::ValueType::Number, "Infinity"), graph::ValueType::Number) == "Infinity");
 }
 
+TEST(ui_editor_writes_a_solid_colour_without_its_alpha) {
+    CHECK(shortColorText({1, 2, 255, 255}) == "#0102ff");
+    CHECK(shortColorText({1, 2, 255, 254}) == "#0102fffe");
+}
+
 TEST(ui_editor_offers_every_kind_ready_to_use) {
     test::useGameLook();
     std::size_t offered = 0;

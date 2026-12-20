@@ -5,6 +5,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstdint>
+#include <format>
 #include <utility>
 
 #include "ui/Draw.h"
@@ -196,6 +197,10 @@ namespace ms::ui::graph {
         if (digits.size() == 6) value = (value << 8u) | 0xFFu;
         return nk_color{static_cast<nk_byte>(value >> 24u), static_cast<nk_byte>(value >> 16u), static_cast<nk_byte>(value >> 8u),
                         static_cast<nk_byte>(value)};
+    }
+
+    std::string colorText(const nk_color color) {
+        return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a);
     }
 
     std::optional<Value> parseValue(const ValueType type, const std::string_view text) {

@@ -288,6 +288,12 @@ namespace ms::ui_editor {
         return "";
     }
 
+    std::string shortColorText(const nk_color color) {
+        auto text = graph::colorText(color);
+        if (color.a == 255) text.resize(text.size() - 2);
+        return text;
+    }
+
     std::string valueText(const graph::Value& value, const ValueType type) {
         if (std::holds_alternative<std::monostate>(value)) return {};
         if (const auto* amount = std::get_if<float>(&value)) return number(*amount);
@@ -303,8 +309,7 @@ namespace ms::ui_editor {
                 const auto named = graph::parseColor(name);
                 if (named && named->r == color->r && named->g == color->g && named->b == color->b && named->a == color->a) return name;
             }
-            return color->a == 255 ? std::format("#{:02x}{:02x}{:02x}", color->r, color->g, color->b)
-                                   : std::format("#{:02x}{:02x}{:02x}{:02x}", color->r, color->g, color->b, color->a);
+            return shortColorText(*color);
         }
         // a position or a choice: the name that reads as it
         for (const auto& name : graph::valueNames(type)) {

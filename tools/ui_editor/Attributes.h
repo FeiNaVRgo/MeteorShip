@@ -56,6 +56,9 @@ namespace ms::ui_editor {
         std::vector<ui::graph::Kind> kinds;
     };
     [[nodiscard]] const std::vector<LibraryGroup>& library();
+
+    // a colour as a view file writes it: #rrggbb, or #rrggbbaa when it is see-through
+    [[nodiscard]] std::string shortColorText(nk_color color);
     // what a new node of this kind is given, so it reads and shows at once
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> startingAttributes(ui::graph::Kind kind);
     [[nodiscard]] std::string_view kindHelp(ui::graph::Kind kind);

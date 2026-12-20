@@ -165,6 +165,28 @@ TEST(the_shop_offers_what_its_picker_chooses) {
     CHECK(shop.getOffers().size() == run::Shop::OfferCount);
 }
 
+TEST(a_weighted_pick_follows_the_weights) {
+    const std::vector<float> weights{0.f, 1.f, 3.f, -2.f, 0.f};
+    const auto itself = [](const float weight) { return weight; };
+    engine::core::Random random(7);
+    int second = 0, third = 0;
+    for (int i = 0; i < 4000; ++i) {
+        const auto* picked = random.pickWeighted(weights, itself);
+        second += picked == &weights[1];
+        third += picked == &weights[2];
+    }
+    CHECK(second + third == 4000); // never one without a weight
+    CHECK(third > 2 * second && third < 4 * second);
+
+    // one draw a pick, and none when there is nothing to pick
+    engine::core::Random picks(9), draws(9);
+    (void)picks.pickWeighted(weights, itself);
+    (void)draws.uniform();
+    const std::vector<float> nothing{0.f, 0.f};
+    CHECK(picks.pickWeighted(nothing, itself) == nullptr);
+    CHECK(picks.uniform() == draws.uniform());
+}
+
 TEST(shipped_loot_tables_name_what_exists) {
     engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;

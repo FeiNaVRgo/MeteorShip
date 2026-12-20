@@ -72,8 +72,7 @@ namespace ms::content {
         [[nodiscard]] const inventory::Item* find(const inventory::ItemRef& item) const { return find(item.kind, item.id); }
         [[nodiscard]] const inventory::Spell* findSpell(std::string_view id) const;
         [[nodiscard]] const inventory::Turret* findTurret(std::string_view id) const;
-        // the enemy by id; an unknown id gets the first enemy (logged once), and nullptr
-        // only when there are no enemies at all
+        // the enemy by id, or nullptr
         [[nodiscard]] const content::EnemyDefinition* findEnemy(std::string_view id) const;
 
         [[nodiscard]] const std::vector<content::EnemyDefinition>& getEnemies() const { return enemies; }

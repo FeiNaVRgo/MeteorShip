@@ -149,11 +149,6 @@ namespace ms::content {
 
     const content::EnemyDefinition* Catalog::findEnemy(const std::string_view id) const {
         const auto it = std::ranges::find(enemies, id, &content::EnemyDefinition::id);
-        if (it != enemies.end()) return &*it;
-        if (enemies.empty()) return nullptr;
-        engine::log::writeOnce<engine::log::Level::Warn>("wave enemy " + std::string(id),
-                                                 "Waves ask for unknown enemy '{}'; spawning '{}' instead", id,
-                                                 enemies.front().id);
-        return &enemies.front();
+        return it == enemies.end() ? nullptr : &*it;
     }
 }

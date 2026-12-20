@@ -79,7 +79,14 @@ namespace ms::run {
         const auto facing = combat::positionOf(world.getECS(), ship);
         for (const auto& request : requests) {
             const auto* definition = catalog.findEnemy(request.enemy);
-            if (!definition) break;
+            if (!definition) {
+                // the first enemy stands in for an unknown one, so the wave isn't short of any
+                if (catalog.getEnemies().empty()) break;
+                definition = &catalog.getEnemies().front();
+                engine::log::writeOnce<engine::log::Level::Warn>(
+                    "wave enemy " + request.enemy, "Waves ask for unknown enemy '{}'; spawning '{}' instead",
+                    request.enemy, definition->id);
+            }
             try {
                 // a Lua spawn function's place, or the entry's pattern (E6)
                 std::optional<sf::Vector2f> position;

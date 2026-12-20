@@ -1,7 +1,6 @@
 #include "game/Saves/Achievements.h"
 
 #include "engine/Platform/Steam.h"
-#include "engine/Scripting/LuaCall.h"
 #include "game/Saves/Profiles.h"
 #include "game/Saves/UnlockRules.h"
 
@@ -10,26 +9,12 @@ namespace ms::saves {
                                                 const std::function<bool(std::string_view)>& skip) {
         std::vector<std::string> earned;
         if (!profiles.get(index)) return earned;
-        const sol::optional<sol::table> rules = lua["achievements"]["rules"];
-        if (!rules) return earned;
-        // copied first: a check may define rules (or F5 may), which must not change the table mid-walk
-        struct Rule {
-            std::string name;
-            sol::protected_function check;
-        };
-        std::vector<Rule> pending;
-        for (const auto& [key, value] : *rules) {
-            if (value.get_type() != sol::type::table) continue;
-            const sol::table rule = value.as<sol::table>();
+        checkRules(lua["achievements"]["rules"], {.profiles = &profiles, .index = index},
+                   [&](const sol::table& rule) -> std::optional<RuleGoal> {
             const sol::optional<std::string> name = rule["name"];
-            const sol::optional<sol::protected_function> check = rule["check"];
-            if (!name || !check || (skip && skip(*name))) continue;
-            pending.push_back({*name, *check});
-        }
-        const SaveFileRef save{.profiles = &profiles, .index = index};
-        for (const auto& [name, check] : pending) {
-            if (engine::scripting::callLua(check, "achievement rule '" + name + "'", save).isTruthy()) earned.push_back(name);
-        }
+            if (!name || (skip && skip(*name))) return std::nullopt;
+            return RuleGoal{.name = "achievement rule '" + *name + "'", .earned = [&earned, name = *name] { earned.push_back(name); }};
+        });
         return earned;
     }
 

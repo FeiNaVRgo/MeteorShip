@@ -79,7 +79,7 @@ local function rock(settings)
     function kind.on_death(body)
         local world, ecs = body.world, body.ecs
         local position = body.position
-        local scrap = math.floor((settings.scrap or 0) * body.scale * body.scale + 0.5)
+        local scrap = math.round((settings.scrap or 0) * body.scale * body.scale)
         if scrap > 0 then world:spawn_scrap(scrap, position) end
         -- a loot table's roll (assets/loot), better the further out the rock was
         if settings.loot then world:spawn_loot(settings.loot, position) end

@@ -12,11 +12,10 @@
 #include "engine/Physics/Hitbox.h"
 #include "game/Inventory/Pickup.h"
 #include "game/Ship/Player.h"
-#include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "game/Ship/PlayerSystem.h"
-#include "engine/Core/Math.h"
+#include "game/Combat/Queries.h"
 #include "engine/Scripting/LuaBind.h"
 
 namespace ms::lua {
@@ -55,8 +54,7 @@ namespace ms::lua {
             })
             // the way the ship's nose points, length 1
             .method("forward", [](const ship::ShipContext& context) {
-                const auto* transform = context.world.getECS().tryGetComponent<engine::ecs::Transform>(context.entity);
-                return transform ? engine::core::angleToVector(transform->getRotation()) : sf::Vector2f{};
+                return combat::forwardOf(context.world.getECS(), context.entity);
             });
         lua.new_usertype<engine::graphics::AnimatedSprite>("AnimatedSprite", sol::no_constructor,
             "sprite", &engine::graphics::AnimatedSprite::sprite,

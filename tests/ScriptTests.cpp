@@ -168,6 +168,16 @@ TEST(require_returns_what_the_module_returns) {
     CHECK(callForString(scripts.function("tests/lua/uses_module.lua", "has_borrowed")) == "function");
 }
 
+TEST(math_round_gives_the_nearest_whole_number) {
+    engine::scripting::ScriptManager scripts;
+    const auto result = scripts.state().safe_script(R"lua(
+        local seen = {}
+        for _, x in ipairs({ 2.4, 2.5, -2.4, -2.5, -2.6, -5.0000001, 7 }) do seen[#seen + 1] = math.round(x) end
+        return table.concat(seen, " ") .. " " .. math.type(math.round(2.4))
+    )lua", sol::script_pass_on_error);
+    CHECK(result.valid() && result.get<std::string>() == "2 3 -2 -2 -3 -5 7 integer");
+}
+
 TEST(entity_state_is_kept_per_entity_until_it_is_gone) {
     engine::scripting::ScriptManager scripts;
     auto first = scripts.entityState(1);

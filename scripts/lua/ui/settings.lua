@@ -14,9 +14,9 @@
 -- To add a setting: its field in src/game/Saves/SettingsData.h (it is then saved, and
 -- readable here as settings.<part>.<field>), what reads it in the game, and a row below.
 
-local function percent(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
+local function percent(v) return string.format("%d%%", math.round(v * 100)) end
 local function signed_percent(v)
-    local p = math.floor(v * 100 + (v < 0 and -0.5 or 0.5))
+    local p = math.round(v * 100)
     return (p > 0 and "+" or "") .. p .. "%"
 end
 

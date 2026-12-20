@@ -8,8 +8,7 @@
 
 local pilot_parts = {}
 
-local floor, sin, fmod = math.floor, math.sin, math.fmod
-local function round(x) return floor(x + 0.5) end
+local floor, round, sin, fmod = math.floor, math.round, math.sin, math.fmod
 
 local SILHOUETTE = "#3a4c58ff" -- a locked pilot: a dim shape in the dark
 local PORTRAIT = 48 -- the portraits' pixels a side

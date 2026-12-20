@@ -4,8 +4,7 @@
 
 local stats = require("ui.parts.stats")
 
-local floor, max, min = math.floor, math.max, math.min
-local function round(x) return floor(x + 0.5) end
+local floor, round, max, min = math.floor, math.round, math.max, math.min
 
 local GAP = 12           -- between the parts
 local SECTION_TITLE = 34 -- a part's title strip

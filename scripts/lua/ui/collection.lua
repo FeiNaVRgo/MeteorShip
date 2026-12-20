@@ -5,7 +5,7 @@
 
 local pilot_parts = require("ui.parts.pilot_parts")
 
-local function round(x) return math.floor(x + 0.5) end
+local round = math.round
 
 local TABS = { { key = "pilots", name = "PILOTS" }, { key = "turrets", name = "TURRETS" }, { key = "spells", name = "SPELLS" } }
 local STATE_TEXT = { locked = "LOCKED", found = "FOUND", unlocked = "NOT FOUND YET" }

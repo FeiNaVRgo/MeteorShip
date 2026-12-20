@@ -18,10 +18,13 @@
 #include "game/Pilots/PilotCards.h"
 #include "game/Saves/Profiles.h"
 #include "game/Screens/ItemLook.h"
+#include "ui/Draw.h"
+#include "ui/Graph/Node.h"
 
 namespace ms::scenes {
     namespace {
-        std::string hex(const sf::Color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
+        using ui::draw::rgba;
+        using ui::graph::colorText;
     }
 
     std::string prettyName(const std::string_view id) {
@@ -53,9 +56,7 @@ namespace ms::scenes {
             tally.name = "Own fire";
             return tally;
         }
-        // an enemy kind (not Catalog::findEnemy, which stands in the first enemy for an unknown id)
-        const auto& enemies = game.getCatalog().getEnemies();
-        if (const auto enemy = std::ranges::find(enemies, id, &content::EnemyDefinition::id); enemy != enemies.end()) {
+        if (const auto* enemy = game.getCatalog().findEnemy(id)) {
             if (!enemy->name.empty()) tally.name = enemy->name;
             tally.icon = {.shape = Shape::Sprite, .sprite = enemy->sprite, .tint = enemy->color.value_or(sf::Color::White)};
             if (!hasSprite(enemy->sprite)) tally.icon.shape = Shape::Unknown;
@@ -82,7 +83,7 @@ namespace ms::scenes {
 
     sol::table tallyTable(sol::state_view lua, const StatTally& tally) {
         static constexpr const char* Shapes[] = {"sprite", "rock", "hole", "unknown"};
-        auto icon = lua.create_table_with("shape", Shapes[static_cast<int>(tally.icon.shape)], "tint", hex(tally.icon.tint));
+        auto icon = lua.create_table_with("shape", Shapes[static_cast<int>(tally.icon.shape)], "tint", colorText(rgba(tally.icon.tint)));
         if (tally.icon.shape == StatIcon::Shape::Sprite) icon["image"] = tally.icon.sprite;
         return lua.create_table_with("name", tally.name, "count", tally.count, "icon", icon);
     }
@@ -165,7 +166,7 @@ namespace ms::scenes {
             auto entry = lua.create_table();
             entry["name"] = pilot.name;
             entry["picture"] = card.portrait.empty() ? card.ship : card.portrait;
-            entry["tint"] = card.portrait.empty() ? hex(card.shipTint) : std::string("#ffffffff");
+            entry["tint"] = card.portrait.empty() ? colorText(rgba(card.shipTint)) : std::string("#ffffffff");
             entry["locked"] = card.locked;
             entry["runs"] = saves::counterValue(counters, saves::counterKey(counter::Runs, pilot.id));
             entry["deaths"] = saves::counterValue(counters, saves::counterKey(counter::Deaths, pilot.id));

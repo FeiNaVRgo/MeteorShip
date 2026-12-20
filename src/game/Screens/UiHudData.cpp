@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
-#include <format>
 #include <string>
 
 #include <lua.hpp>
@@ -16,6 +15,7 @@
 #include "game/Screens/ItemLook.h"
 #include "ui/Draw.h"
 #include "ui/Graph/Model.h"
+#include "ui/Graph/Node.h"
 
 // The HUD's readings, written every frame into the table assets/screens/hud.xml reads;
 // scripts/lua/ui/hud.lua turns them into what is shown (UI_SCREENS.md lists them). In a
@@ -26,7 +26,7 @@ namespace ms::screens {
     namespace {
         constexpr float MessageSeconds = 4.f; // how long showMessage's line stays
 
-        std::string hex(const nk_color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
+        using ui::graph::colorText;
 
         std::string upper(std::string text) {
             for (auto& letter : text) letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
@@ -44,9 +44,9 @@ namespace ms::screens {
         auto card = lua.create_table();
         card["name"] = info.name;
         card["kind"] = std::string(nameOf(kind));
-        card["line"] = hex(colors.line);
-        card["fill"] = hex(colors.fill);
-        card["title_color"] = hex(kind == CardKind::Turret ? look.color("cyan") : colors.line);
+        card["line"] = colorText(colors.line);
+        card["fill"] = colorText(colors.fill);
+        card["title_color"] = colorText(kind == CardKind::Turret ? look.color("cyan") : colors.line);
         if (!info.description.empty()) card["description"] = info.description;
         if (icon) card["picture"] = pictureNumber(icon);
         auto stats = lua.create_table();
@@ -69,7 +69,7 @@ namespace ms::screens {
                 continue;
             }
             const auto spellColors = colorsOf(kindOf(inventory::describe(*slot).kind));
-            auto entry = lua.create_table_with("empty", false, "slot_style", "", "line", hex(spellColors.line), "fill", hex(spellColors.fill));
+            auto entry = lua.create_table_with("empty", false, "slot_style", "", "line", colorText(spellColors.line), "fill", colorText(spellColors.fill));
             if (const auto* spellIcon = slot->getIcon()) entry["picture"] = pictureNumber(spellIcon);
             spells.add(entry);
         }

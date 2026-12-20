@@ -8,7 +8,10 @@
 // what happens in a run.
 
 #include <cstdint>
+#include <memory>
 #include <random>
+#include <ranges>
+#include <type_traits>
 
 namespace ms::engine::core {
     class Random {
@@ -40,6 +43,29 @@ namespace ms::engine::core {
             return std::uniform_int_distribution<Integer>(min, max)(engine_);
         }
         bool chance(const float probability) { return uniform() < probability; }
+
+        // One of `items`, as likely as weightOf(item) is against the others' (0 or less: never).
+        // Returns a pointer to it, or nullptr, with nothing drawn, when none has a weight.
+        template<std::ranges::forward_range Items, typename WeightOf>
+            requires std::ranges::borrowed_range<Items> && std::is_lvalue_reference_v<std::ranges::range_reference_t<Items>>
+        [[nodiscard]] auto pickWeighted(Items&& items, const WeightOf& weightOf)
+            -> std::add_pointer_t<std::ranges::range_reference_t<Items>> {
+            float total = 0.f;
+            for (const auto& item : items) {
+                if (const float weight = weightOf(item); weight > 0.f) total += weight;
+            }
+            if (total <= 0.f) return nullptr;
+            float roll = uniform(0.f, total);
+            std::add_pointer_t<std::ranges::range_reference_t<Items>> last = nullptr;
+            for (auto& item : items) {
+                const float weight = weightOf(item);
+                if (weight <= 0.f) continue;
+                last = std::addressof(item);
+                if (roll < weight) break;
+                roll -= weight;
+            }
+            return last; // the last one with a weight, when rounding left a bit of the roll over
+        }
 
         // puts back a stream saved earlier (engine() and seed())
         void restore(const Engine& engine, const std::uint64_t seed) {

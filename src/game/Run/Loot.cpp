@@ -22,22 +22,10 @@ namespace ms::run {
             for (int t = std::clamp(tier, 0, content::MaxLootTier); t >= 0; --t) order.push_back(t);
             for (int t = std::clamp(tier, 0, content::MaxLootTier) + 1; t <= content::MaxLootTier; ++t) order.push_back(t);
             for (const int at : order) {
-                float total = 0.f;
-                for (const auto& candidate : candidates) {
-                    if (fits(candidate)) total += candidate.spawn.weightAt(at);
-                }
-                if (total <= 0.f) continue;
-                float roll = random.uniform(0.f, total);
-                const std::string* last = nullptr;
-                for (const auto& candidate : candidates) {
-                    if (!fits(candidate)) continue;
-                    const float weight = candidate.spawn.weightAt(at);
-                    if (weight <= 0.f) continue;
-                    if (roll < weight) return candidate.id;
-                    roll -= weight;
-                    last = &candidate.id;
-                }
-                if (last) return *last; // only reached through rounding
+                const auto* picked = random.pickWeighted(candidates, [&](const auto& candidate) {
+                    return fits(candidate) ? candidate.spawn.weightAt(at) : 0.f;
+                });
+                if (picked) return picked->id;
             }
             return std::nullopt;
         }
@@ -163,25 +151,13 @@ namespace ms::run {
         const int tier = tierOf(table, context);
         // only the lines that can give something available take part
         std::vector<const content::LootEntry*> lines;
-        float total = 0.f;
         for (const auto& entry : table.entries) {
-            if (entry.weight > 0.f && canGive(entry, tier, context, depth)) {
-                lines.push_back(&entry);
-                total += entry.weight;
-            }
+            if (entry.weight > 0.f && canGive(entry, tier, context, depth)) lines.push_back(&entry);
         }
-        if (lines.empty()) return;
         for (int roll = 0; roll < table.rolls; ++roll) {
-            float at = random.uniform(0.f, total);
-            const content::LootEntry* picked = lines.back();
-            for (const auto* line : lines) {
-                if (at < line->weight) {
-                    picked = line;
-                    break;
-                }
-                at -= line->weight;
-            }
-            give(*picked, tier, context, random, drops, depth);
+            const auto* picked = random.pickWeighted(lines, [](const auto* line) { return line->weight; });
+            if (!picked) return; // no line can give anything
+            give(**picked, tier, context, random, drops, depth);
         }
     }
 

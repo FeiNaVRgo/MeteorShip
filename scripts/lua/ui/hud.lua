@@ -4,7 +4,7 @@
 
 local MARGIN, STATUS_WIDTH = 16, 240
 
-local function round(x) return math.floor(x + 0.5) end
+local round = math.round
 
 -- a turret's tile: manual aim is bright, automatic dim
 local TURRET = {

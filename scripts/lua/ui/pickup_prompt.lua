@@ -16,8 +16,8 @@ ui.controller("pickup_prompt", {
         if not model.x then return end
         local strip = self.strip
         -- the strip 52 above the item, its middle over it
-        model.row_x = math.floor(model.x - 1200 + 0.5)
-        model.row_y = math.floor(model.y - 52 + 0.5)
+        model.row_x = math.round(model.x - 1200)
+        model.row_y = math.round(model.y - 52)
         if model.label ~= self.label or model.room ~= self.room then
             self.label, self.room = model.label, model.room
             model.line = model.room and ("Pick up " .. model.label) or ("No room for " .. model.label .. " - throw something out")

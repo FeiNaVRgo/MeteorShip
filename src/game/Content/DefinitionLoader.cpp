@@ -272,8 +272,9 @@ namespace ms::content {
         template<std::derived_from<CraftDefinition> Craft>
         Craft craftDefinition(const Reader& definition) {
             auto craft = readFields<Craft>(definition);
-            craft.collisionShape = shape_json::readCollisionShape(definition.object(), definition.where());
-            craft.hitboxes = shape_json::readHitboxes(definition.object(), definition.where());
+            auto shape = shape_json::readShape(definition);
+            craft.collisionShape = std::move(shape.outline);
+            craft.hitboxes = std::move(shape.hitboxes);
             if (craft.light && craft.light->radius <= 0.f) craft.light.reset(); // "light": false
             return craft;
         }

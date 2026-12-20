@@ -1,12 +1,15 @@
 #ifndef METEORSHIP_SHAPE_JSON_H
 #define METEORSHIP_SHAPE_JSON_H
 
-// Collision outlines and hitboxes read from ship and enemy JSON (L4).
+// Collision outlines and hitboxes read from ship and enemy JSON (L4), or from the shape they
+// share (assets/shapes/<name>.json, the same two keys).
 // Coordinates are pixels relative to the sprite's centre, before rotation; -y is the nose.
 //   "collision_shape": [[0, -16], [2, -15], ...]    a simple polygon, in order around the edge
 //   "hitboxes": [{ "x": -4, "y": -16, "w": 8, "h": 32 }, ...]   x, y = top-left corner
+//   "shape": "jet_fighter"      those of that shape; a key the file gives itself replaces the shape's
 // A missing key means "use the sprite's rectangle".
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -14,6 +17,7 @@
 #include <SFML/System/Vector2.hpp>
 
 #include "engine/Physics/CollisionGeometry.h"
+#include "engine/Files/DataPath.h"
 #include "engine/Files/Json.h"
 
 namespace ms::engine::files::json {
@@ -64,6 +68,24 @@ namespace ms::content::shape_json {
         auto rectangles = reader.get<std::vector<sf::FloatRect>>("hitboxes", {});
         if (reader.has("hitboxes") && rectangles.empty()) reader.fail("'hitboxes' must not be empty");
         return rectangles;
+    }
+
+    struct Shape {
+        std::vector<sf::Vector2f> outline;   // empty: the sprite's rectangle
+        std::vector<sf::FloatRect> hitboxes; // empty: the sprite's rectangle
+    };
+
+    // a file's own outline and hitboxes, over those of the "shape" it names
+    inline Shape readShape(const engine::files::json::Reader& reader) {
+        Shape shape{.outline = readCollisionShape(reader.object(), reader.where()), .hitboxes = readHitboxes(reader.object(), reader.where())};
+        if (const auto name = reader.optional<std::string>("shape")) {
+            const auto path = engine::files::modDataPath("assets/shapes/" + *name + ".json");
+            if (!std::filesystem::is_regular_file(path)) reader.fail("unknown shape '" + *name + "' (assets/shapes)");
+            const auto shared = engine::files::json::readObjectFile(path, "shape");
+            if (!reader.has("collision_shape")) shape.outline = readCollisionShape(shared, path.string());
+            if (!reader.has("hitboxes")) shape.hitboxes = readHitboxes(shared, path.string());
+        }
+        return shape;
     }
 }
 

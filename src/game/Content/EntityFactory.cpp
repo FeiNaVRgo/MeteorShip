@@ -202,12 +202,13 @@ namespace ms::content {
     void EntityFactory::registerMakers(engine::spatial::EntityMakers& makers) {
         using engine::spatial::EntityRecipe;
         // summoners, enemies that split on death, a chunk's...: full health, facing the ship.
-        // Logged, and NullEntity, when there are no enemies at all or it fails.
+        // Logged, and NullEntity, for an unknown id or when it fails.
         makers.add(std::string(world::recipe_kind::Enemy), {.make = [this](const EntityRecipe& recipe) {
             const auto& id = recipe.id;
             const auto* definition = catalog.findEnemy(id);
             if (!definition) {
-                engine::log::writeOnce<engine::log::Level::Warn>("spawn_enemy " + id, "spawn_enemy: no enemy '{}'", id);
+                engine::log::writeOnce<engine::log::Level::Warn>(
+                    "spawn_enemy " + id, "No enemy '{}' to make (spawn_enemy's, a structure's or a saved chunk's); it is left out", id);
                 return engine::ecs::NullEntity;
             }
             try {

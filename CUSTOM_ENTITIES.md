@@ -13,11 +13,11 @@ finds its functions in the script named by its `script` field. Without one, the 
 looked up in the shared globals. Scripts can still read the shared globals (`game`, `sf`,
 `log`, `math`...).
 
-Scripts get Lua's `math`, `string`, `table` and `utf8` libraries, plus `print`, which writes to
-the log. `io`, `os`, `debug`, `package`, `dofile` and `loadfile` are not available, and `load`
-only accepts source text. To share code, put it in a module under `scripts/lua/` and load it
-with `require("folder.name")`, which runs `scripts/lua/folder/name.lua` once and returns what
-it returns:
+Scripts get Lua's `math`, `string`, `table` and `utf8` libraries, plus `math.round(x)` (the
+nearest whole number, halves up) and `print`, which writes to the log. `io`, `os`, `debug`,
+`package`, `dofile` and `loadfile` are not available, and `load` only accepts source text. To
+share code, put it in a module under `scripts/lua/` and load it with `require("folder.name")`,
+which runs `scripts/lua/folder/name.lua` once and returns what it returns:
 
 ```lua
 -- scripts/lua/common/steering.lua
@@ -443,8 +443,10 @@ An enemy's outline for bumping into things is `collision_shape`, a list of `[x, 
 order around its edge, and what projectiles hit is `hitboxes`, a list of
 `{ "x", "y", "w", "h" }` rectangles (`x`, `y` is the top-left corner). Both are in pixels from
 the centre of the sprite before it turns, with the nose at negative `y`. The outline must not
-cross itself. Leave either out and the sprite's rectangle is used. The player ship reads the
-same two keys from `player_ship.json`, and F1 draws them.
+cross itself. Leave either out and the sprite's rectangle is used. Enemies that look alike can
+share both: `"shape": "jet_fighter"` takes them from `assets/shapes/jet_fighter.json`, a file
+with just those two keys, and a key the enemy's own file gives replaces the shape's. Ship files
+(`assets/ships`) read the same three keys, and F1 draws the result.
 
 Enemies drop what their `loot` gives: the id of a loot table (see Loot tables), rolled on
 each kill where the enemy died, with the enemy's `drop_chance` (0 to 1) in place of the

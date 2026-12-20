@@ -77,6 +77,11 @@ namespace ms::engine::scripting {
         math.set_function("randomseed", [](const sol::optional<lua_Integer> seed) {
             core::random().reseed(seed ? static_cast<std::uint64_t>(*seed) : core::Random::freshSeed());
         });
+        // the nearest whole number, halves up; Lua has none. In Lua, so calling it stays cheap
+        lua.script(R"(
+            local floor = math.floor
+            function math.round(x) return floor(x + 0.5) end
+        )");
     }
 
     ScriptManager::RunResult ScriptManager::runFile(const std::string& relativePath, const std::string& what) {

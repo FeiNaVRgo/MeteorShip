@@ -3,7 +3,6 @@
 #include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
-#include <format>
 #include <string>
 #include <utility>
 
@@ -22,13 +21,15 @@
 #include "game/Screens/Ui.h"
 #include "game/Screens/ItemLook.h"
 #include "ui/Draw.h"
+#include "ui/Graph/Node.h"
 #include "engine/Scripting/LuaBind.h"
 
 namespace ms::screens {
     namespace {
         namespace saves = saves;
 
-        std::string hex(const sf::Color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
+        using ui::draw::rgba;
+        using ui::graph::colorText;
 
         // a save file's place from Lua's number (from 1); -1 when there is none such
         int place(const int number) { return number >= 1 && number <= saves::ProfileCount ? number - 1 : -1; }
@@ -42,7 +43,7 @@ namespace ms::screens {
             table["file_number"] = screens::fileNumber(card.pilot.id);
             if (!card.portrait.empty()) table["portrait"] = card.portrait;
             if (!card.ship.empty()) table["ship"] = card.ship;
-            table["ship_tint"] = hex(card.shipTint);
+            table["ship_tint"] = colorText(rgba(card.shipTint));
             table["ship_name"] = card.shipName;
             table["ship_numbers"] = engine::scripting::to_table(lua, card.shipNumbers); // {name, value}
             table["stats"] = engine::scripting::to_table(lua, card.stats);              // {name, percent}
@@ -150,7 +151,7 @@ namespace ms::screens {
                 auto entry = view.create_table_with("name", pilot.name, "state", status, "detail",
                                                     status == "locked" ? pilot.locked : pilot.description);
                 entry["picture"] = look;
-                entry["tint"] = card.portrait.empty() ? hex(card.shipTint) : std::string("#ffffffff");
+                entry["tint"] = card.portrait.empty() ? colorText(rgba(card.shipTint)) : std::string("#ffffffff");
                 entry["card"] = pilotCard(view, card);
                 pilots.add(entry);
             }

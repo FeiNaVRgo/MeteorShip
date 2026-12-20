@@ -160,7 +160,7 @@ end
 
 local function rail_reach(speed)
     if speed <= 1.05 then return 0 end
-    return math.min(5, 1 + math.floor((speed - 1) * 8 + 0.5))
+    return math.min(5, 1 + math.round((speed - 1) * 8))
 end
 
 -- Drawing -----------------------------------------------------------------------------

@@ -20,6 +20,7 @@
 #include <behaviortree_cpp/tree_node.h>
 #include <SFML/System/Vector2.hpp>
 
+#include "game/Combat/Queries.h"
 #include "game/Enemies/Behavior/EnemyContext.h"
 #include "game/Ship/Player.h"
 #include "engine/ECS/Transform.h"
@@ -40,8 +41,7 @@ namespace ms::enemies::behavior {
         // the player's position, when the context names a live player (that isn't self)
         [[nodiscard]] std::optional<sf::Vector2f> playerPosition() const {
             if (!player || *player == self || !ecs.hasComponent<ship::Player>(*player)) return std::nullopt;
-            const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(*player);
-            return transform ? std::optional(transform->getPosition()) : std::nullopt;
+            return combat::positionOf(ecs, *player);
         }
     };
 

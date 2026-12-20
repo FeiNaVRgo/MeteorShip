@@ -27,11 +27,12 @@
 #include "game/Ship/Controls.h"
 #include "ui/Console.h"
 #include "ui/Graph/Model.h"
+#include "ui/Graph/Node.h"
 #include "ui/Nuklear/nuklear_config.h"
 
 namespace ms::scenes {
     namespace {
-        std::string hex(const nk_color color) { return std::format("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a); }
+        using ui::graph::colorText;
 
         std::string upper(std::string text) {
             for (auto& letter : text) letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
@@ -167,8 +168,8 @@ namespace ms::scenes {
                 row.integer("index", static_cast<long long>(i) + 1);
                 row.text("name", item.name);
                 row.text("kind", upper(kind));
-                row.text("line", hex(colors.line));
-                row.text("fill", hex(colors.fill));
+                row.text("line", colorText(colors.line));
+                row.text("fill", colorText(colors.fill));
                 row.handle("picture", ui.pictureNumber(icon));
                 row.text("button", blocked.empty() ? std::format("BUY {}", item.price) : blocked);
                 row.boolean("blocked", !blocked.empty());

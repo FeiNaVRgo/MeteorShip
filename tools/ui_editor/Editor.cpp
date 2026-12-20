@@ -1221,9 +1221,8 @@ namespace ms::ui_editor {
                 if (ImGui::ColorPicker4("##pick", rgba, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf)) {
                     // the whole time the picker is open is one undo step
                     if (!editStart) editStart = document->write();
-                    const auto byte = [](const float f) { return static_cast<int>(std::round(std::clamp(f, 0.f, 1.f) * 255.f)); };
-                    apply(rgba[3] >= 1.f ? std::format("#{:02x}{:02x}{:02x}", byte(rgba[0]), byte(rgba[1]), byte(rgba[2]))
-                                         : std::format("#{:02x}{:02x}{:02x}{:02x}", byte(rgba[0]), byte(rgba[1]), byte(rgba[2]), byte(rgba[3])));
+                    const auto byte = [](const float f) { return static_cast<nk_byte>(std::round(std::clamp(f, 0.f, 1.f) * 255.f)); };
+                    apply(shortColorText({byte(rgba[0]), byte(rgba[1]), byte(rgba[2]), byte(rgba[3])}));
                 }
                 ImGui::EndPopup();
             } else if (editStart && !ImGui::IsAnyItemActive()) {

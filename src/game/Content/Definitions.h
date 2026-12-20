@@ -127,7 +127,7 @@ namespace ms::content {
         std::string sprite;
         MS_JSON_NOT_NEGATIVE float drag = 0.f;    // per second
         MS_JSON_ABOVE_ZERO float health = 30.f;
-        // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
+        // "shape", "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
         MS_JSON_HIDDEN std::vector<sf::Vector2f> collisionShape;
         MS_JSON_HIDDEN std::vector<sf::FloatRect> hitboxes;
         std::optional<engine::graphics::Light> light; // a light it carries

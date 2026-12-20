@@ -85,20 +85,9 @@ namespace ms::world {
     template<std::ranges::forward_range Definitions>
     const std::ranges::range_value_t<Definitions>* pickByWeight(const Definitions& definitions, const int distance,
                                                                 engine::core::Random& random) {
-        float total = 0.f;
-        for (const auto& definition : definitions) {
-            if (definition.fits(distance)) total += definition.weight;
-        }
-        if (total <= 0.f) return nullptr;
-        float roll = random.uniform(0.f, total);
-        const std::ranges::range_value_t<Definitions>* last = nullptr;
-        for (const auto& definition : definitions) {
-            if (!definition.fits(distance)) continue;
-            if (roll < definition.weight) return &definition;
-            roll -= definition.weight;
-            last = &definition;
-        }
-        return last; // only reached through rounding
+        return random.pickWeighted(definitions, [distance](const auto& definition) {
+            return definition.fits(distance) ? definition.weight : 0.f;
+        });
     }
 }
 

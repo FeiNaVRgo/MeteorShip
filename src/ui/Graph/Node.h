@@ -85,6 +85,8 @@ namespace ms::ui::graph {
     [[nodiscard]] std::optional<Value> parseValue(ValueType type, std::string_view text);
     // a colour by its palette name ("cyan-mid") or #rrggbb / #rrggbbaa, or "transparent"
     [[nodiscard]] std::optional<nk_color> parseColor(std::string_view text);
+    // and back, as #rrggbbaa
+    [[nodiscard]] std::string colorText(nk_color color);
     // the names a value of this type can be written as, as a view file writes them (the
     // palette's colours, TOP_LEFT..., the fonts, true/false); none for numbers and insets
     [[nodiscard]] std::vector<std::string> valueNames(ValueType type);

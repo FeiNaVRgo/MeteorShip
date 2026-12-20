@@ -9,8 +9,7 @@
 
 local stats = {}
 
-local floor, max, min, sqrt = math.floor, math.max, math.min, math.sqrt
-local function round(x) return floor(x + 0.5) end
+local floor, round, max, min, sqrt = math.floor, math.round, math.max, math.min, math.sqrt
 
 stats.SILHOUETTE = "#3a4c58ff" -- an unknown kind: a dim shape in the dark
 stats.CHALK = "#96acb4ff"      -- marks scratched into the wall

@@ -1,8 +1,8 @@
 #ifndef METEORSHIP_QUERIES_H
 #define METEORSHIP_QUERIES_H
 
-// Questions about entities that many systems ask: is it dead, where is it, which side
-// is it on, where is the player.
+// Questions about entities that many systems ask: is it dead, where is it, which way does it
+// point, which side is it on, where is the player.
 
 #include <optional>
 #include <utility>
@@ -13,6 +13,7 @@
 #include "game/Combat/Health.h"
 #include "game/Ship/Player.h"
 #include "game/Combat/Team.h"
+#include "engine/Core/Math.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 
@@ -26,6 +27,12 @@ namespace ms::combat {
     [[nodiscard]] inline std::optional<sf::Vector2f> positionOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
         const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity);
         return transform ? std::optional(transform->getPosition()) : std::nullopt;
+    }
+
+    // the way its nose points, length 1 (0, 0 without a Transform)
+    [[nodiscard]] inline sf::Vector2f forwardOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity) {
+        const auto* transform = ecs.tryGetComponent<engine::ecs::Transform>(entity);
+        return transform ? engine::core::angleToVector(transform->getRotation()) : sf::Vector2f{};
     }
 
     // the player's ship while it exists and isn't destroyed

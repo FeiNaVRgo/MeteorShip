@@ -164,6 +164,14 @@ TEST(ui_kinds_are_found_by_name_and_say_what_they_are) {
     CHECK(node.clips());
 }
 
+TEST(ui_colours_are_written_as_they_are_read) {
+    for (const auto* text : {"#00000000", "#0a0b0cff", "#ff8001fe"}) {
+        const auto color = parseColor(text);
+        CHECK(color && colorText(*color) == text);
+    }
+    CHECK(colorText(parseColor("#123456").value_or(nk_color{})) == "#123456ff");
+}
+
 TEST(ui_view_files_refuse_what_they_cant_build) {
     test::useGameLook();
     CHECK(refused("<VBox><Buton/></VBox>", "line 1: <Buton> is not a kind of node"));

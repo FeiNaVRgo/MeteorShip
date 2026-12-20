@@ -5,7 +5,7 @@
 
 local pilot_parts = require("ui.parts.pilot_parts")
 
-local function round(x) return math.floor(x + 0.5) end
+local round = math.round
 
 local WHITE, DIMMED, SILHOUETTE = "#ffffffff", "#c8d0d4ff", "#3a4c58ff"
 
