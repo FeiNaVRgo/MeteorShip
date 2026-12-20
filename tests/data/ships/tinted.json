@@ -1,0 +1,13 @@
+{
+  "name": "Tinted",
+  "color": "#102030",
+  "glow": 9,
+  "light": false,
+  "health": 80,
+  "max_speed": 250,
+  "script": "tests/lua/ship.lua",
+  "controller": "fly",
+  "behavior": { "on_damage": "soak" },
+  "pickups": { "radius": 44 },
+  "turret_mounts": [{ "x": 1, "y": 2 }, { "x": 3, "y": 4 }]
+}

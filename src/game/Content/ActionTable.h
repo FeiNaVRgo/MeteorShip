@@ -9,9 +9,7 @@
 
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <string>
-#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -96,20 +94,9 @@ namespace ms::content {
     // One effect object ({"shader": ...}, {"screen": ...}, ...); throws when malformed.
     [[nodiscard]] EffectSpec parseEffect(const engine::files::json::Reader& effect, const EffectScripts& scripts);
 
-    // `key` as a colour ([r, g, b], [r, g, b, a] in 0-255, or "#rrggbb"), or fallback
-    [[nodiscard]] sf::Color parseColor(const engine::files::json::Reader& object, std::string_view key, sf::Color fallback);
-
     // The file's table, or an empty one when it is missing or broken (logged).
     [[nodiscard]] std::shared_ptr<const ActionTable> loadActionTable(const std::filesystem::path& path,
                                                                      const EffectScripts& scripts);
-
-    // A "light" object: color ([r, g, b] 0-255, or "#rrggbb"), intensity, radius,
-    // offset [x, y], flicker, fade ("quadratic", "linear", "none"). Missing keys keep `defaults`.
-    [[nodiscard]] engine::graphics::Light parseLight(const engine::files::json::Reader& light, engine::graphics::Light defaults = {});
-
-    // The optional "light" key of an entity definition: an object, or false for none.
-    // Returns nullopt when the key is missing, and a light with radius 0 for false.
-    [[nodiscard]] std::optional<engine::graphics::Light> optionalLight(const engine::files::json::Reader& definition);
 }
 
 #endif //METEORSHIP_ACTIONTABLE_H

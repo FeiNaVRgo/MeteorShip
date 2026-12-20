@@ -2,21 +2,19 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
+#include <optional>
+#include <string_view>
 #include <utility>
 
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Files/Json.h"
+#include "engine/Files/JsonFields.h"
 #include "engine/Core/Log.h"
 
 namespace ms::content {
     namespace json = engine::files::json;
 
     namespace {
-        sf::Color parseColorValue(const json::Value& value, const std::string& field, const std::string& where) {
-            return json::as<sf::Color>(value, field, where);
-        }
-
         UniformSpec parseUniform(const std::string& name, const json::Value& value, const std::string& where) {
             const std::string field = "uniforms." + name;
             if (value.is_number()) return {name, json::as<float>(value, field, where)};
@@ -68,8 +66,8 @@ namespace ms::content {
             if (!effect.has(key)) continue;
             ++found;
             spec.kind = kind;
-            if (kind == Kind::Light) spec.light = parseLight(effect.child(key));
-            else if (kind == Kind::Tint) spec.color = parseColor(effect, key, spec.color);
+            if (kind == Kind::Light) spec.light = json::readFields<engine::graphics::Light>(effect.child(key));
+            else if (kind == Kind::Tint) spec.color = effect.get(key, spec.color);
             else if (kind == Kind::Blink) spec.alpha = std::clamp(effect.required<float>(key), 0.f, 1.f);
             else spec.name = effect.required<std::string>(key);
         }
@@ -94,31 +92,6 @@ namespace ms::content {
             }
         }
         return spec;
-    }
-
-    sf::Color parseColor(const json::Reader& object, const std::string_view key, const sf::Color fallback) {
-        const auto* value = object.find(key);
-        return value ? parseColorValue(*value, std::string(key), object.where()) : fallback;
-    }
-
-    engine::graphics::Light parseLight(const json::Reader& light, engine::graphics::Light defaults) {
-        if (const auto* color = light.find("color")) defaults.color = parseColorValue(*color, "color", light.where());
-        defaults.intensity = light.nonNegative("intensity", defaults.intensity);
-        defaults.radius = light.nonNegative("radius", defaults.radius);
-        defaults.offset = light.get("offset", defaults.offset);
-        defaults.flicker = light.nonNegative("flicker", defaults.flicker);
-        defaults.fade = light.get("fade", defaults.fade);
-        return defaults;
-    }
-
-    std::optional<engine::graphics::Light> optionalLight(const json::Reader& definition) {
-        const auto* value = definition.find("light");
-        if (!value) return std::nullopt;
-        if (value->is_bool()) {
-            if (value->as_bool()) definition.fail("'light' must be an object or false");
-            return engine::graphics::Light{.radius = 0.f};
-        }
-        return parseLight(definition.child("light"));
     }
 
     std::shared_ptr<const ActionTable> parseActionTable(const json::Reader& actions, const EffectScripts& scripts) {

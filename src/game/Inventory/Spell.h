@@ -27,6 +27,7 @@
 #include "engine/ECS/Entity.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "engine/Core/SharedList.h"
+#include "engine/Files/JsonMarks.h"
 
 namespace ms::engine {
     class World;
@@ -133,7 +134,7 @@ namespace ms::inventory {
         template<typename T>
         using opt = std::optional<T>;
 
-        opt<int> uses; // casts left; a spell at 0 is skipped (unset = unlimited)
+        MS_JSON_NOT_NEGATIVE opt<int> uses; // casts left; a spell at 0 is skipped (unset = unlimited)
         opt<float> manaDrain;
         opt<float> castDelay;
         opt<float> rechargeTime;
@@ -153,7 +154,7 @@ namespace ms::inventory {
         bool Piercing{};
         bool Penetrating{};
 
-        TriggerType triggerType = TriggerType::None;
+        MS_JSON_NAME("trigger") TriggerType triggerType = TriggerType::None;
 
         // Adds a modifier on top: numbers add up, flags switch on, and uses, the timer,
         // the damage type, damage_every and the trigger are replaced when the modifier

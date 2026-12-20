@@ -2,7 +2,9 @@
 #define METEORSHIP_DEFINITIONS_H
 
 // What the game's JSON files describe, after loading (see DefinitionLoader and
-// CUSTOM_ENTITIES.md). Each field notes its JSON key.
+// CUSTOM_ENTITIES.md). Fields are read by their names in snake_case (json::readFields), as the
+// marks on them say (engine/Files/JsonMarks.h); the MS_JSON_HIDDEN ones are read by the loader
+// itself, and note their key.
 
 #include <functional>
 #include <memory>
@@ -18,6 +20,7 @@
 #include "game/Combat/Damage.h"
 #include "game/Enemies/Enemy.h"
 #include "game/Combat/HealthBar.h"
+#include "engine/Files/JsonMarks.h"
 #include "engine/Graphics/Light.h"
 #include "game/Inventory/Pickup.h"
 #include "game/Ship/Player.h"
@@ -27,6 +30,9 @@
 #include "game/Inventory/Turret.h"
 
 namespace ms::content {
+    // the largest score, scrap or price a file may give, so sums can't overflow
+    inline constexpr int MaxAmount = 1'000'000;
+
     // Loot tiers go from 0 (the first waves, near the start) to this; see LootTables.
     inline constexpr int MaxLootTier = 6;
 
@@ -52,13 +58,13 @@ namespace ms::content {
 
     // What the file of any item says about getting it, whatever kind it is.
     struct ItemDefinition {
-        std::string id;
-        bool enemyOnly = false;        // "enemy_only": the player never has it
-        bool starting = false;         // "starting": carried or mounted when a run starts
-        int price = 0;                 // "price": scrap in the shop; -1 keeps it out of the shop
-        SpawnTiers spawn;              // "spawn"
-        // "locked": how a save file unlocks it (shown in the collection); empty: open from
-        // the start. Until unlocked it never drops and isn't sold.
+        MS_JSON_REQUIRED std::string id;
+        bool enemyOnly = false; // the player never has it
+        bool starting = false;  // carried or mounted when a run starts
+        int price = 0;          // scrap in the shop; -1 keeps it out of the shop
+        SpawnTiers spawn;
+        // how a save file unlocks it (shown in the collection); empty: open from the start.
+        // Until unlocked it never drops and isn't sold.
         std::string locked;
     };
 
@@ -106,110 +112,100 @@ namespace ms::content {
 
     // assets/loot/*.json: what something drops (CUSTOM_ENTITIES.md, Loot tables)
     struct LootTableDefinition {
-        std::string id;
-        float chance = 1.f;    // "chance": that it drops anything at all
-        int rolls = 1;         // "rolls": lines picked when it does
-        LootTier tier = LootTier::Source;
-        int fixedTier = 0;     // "tier": a number
-        int tierOffset = 0;    // "tier_offset": added to the tier (a boss drops better)
-        std::vector<LootEntry> entries;
+        MS_JSON_REQUIRED std::string id;
+        MS_JSON_CLAMPED(0, 1) float chance = 1.f; // that it drops anything at all
+        MS_JSON_CLAMPED(0, 32) int rolls = 1;     // lines picked when it does
+        MS_JSON_HIDDEN LootTier tier = LootTier::Source; // "tier": one of those, or a number
+        MS_JSON_HIDDEN int fixedTier = 0;                // the number
+        MS_JSON_CLAMPED(-MaxLootTier, MaxLootTier) int tierOffset = 0; // added to the tier (a boss drops better)
+        MS_JSON_HIDDEN std::vector<LootEntry> entries;   // "entries"
     };
 
-    struct EnemyDefinition {
-        std::string id;
-        std::string name;
+    // What every craft is, the player's ships and the enemies alike: how it looks, its hull and
+    // its outline.
+    struct CraftDefinition {
         std::string sprite;
-        std::string behaviorTree;      // "behavior_tree": an XML file
-        boost::json::object parameters; // "parameters": handed to the tree's Lua nodes
-        float health = 30.f;
-        float drag = 0.f;              // per second
-        float maxAcceleration = 0.f;   // "max_acceleration", px/s per second
-        float contactDamage = 10.f;    // "contact_damage"
-        int score = 10;
-        std::vector<std::string> turrets; // turret ids the enemy fires
-        float fireRange = 320.f;       // "fire_range", px; how close auto fire waits for
-        bool autoFire = true;          // "auto_fire": false leaves firing to the behavior tree / Lua
-        float farDistance = 5.f;       // "far_distance", screens: left behind past this
-        bool removeWhenFar = false;    // "when_far": "return" (default) or "remove"
+        MS_JSON_NOT_NEGATIVE float drag = 0.f;    // per second
+        MS_JSON_ABOVE_ZERO float health = 30.f;
+        // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
+        MS_JSON_HIDDEN std::vector<sf::Vector2f> collisionShape;
+        MS_JSON_HIDDEN std::vector<sf::FloatRect> hitboxes;
+        std::optional<engine::graphics::Light> light; // a light it carries
+        MS_JSON_HIDDEN std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
+        MS_JSON_CLAMPED(0, 4) float glow = 0.f;       // how much it glows and blooms
+        std::optional<sf::Color> color;               // a tint over its sprite
+        std::optional<combat::Resistances> resistances; // damage multipliers by type
+        // "behavior": on_damage, a Lua function from its "script" (shields, a second life...),
+        // attached as a combat::OnDamage
+        MS_JSON_HIDDEN std::function<void(combat::DamageContext&)> onDamage;
+    };
+
+    // assets/entities/enemies/*.json
+    struct EnemyDefinition : CraftDefinition {
+        MS_JSON_REQUIRED std::string id;
+        MS_JSON_REQUIRED std::string name;
+        MS_JSON_REQUIRED std::string behaviorTree; // an XML file
+        boost::json::object parameters;            // handed to the tree's Lua nodes
+        MS_JSON_NOT_NEGATIVE float maxAcceleration = 0.f; // px/s per second
+        float contactDamage = 10.f;
+        MS_JSON_NOT_NEGATIVE MS_JSON_CLAMPED(0, MaxAmount) int score = 10;
+        std::vector<std::string> turrets;          // turret ids the enemy fires
+        MS_JSON_NOT_NEGATIVE float fireRange = 320.f; // px; how close auto fire waits for
+        bool autoFire = true;                      // false leaves firing to the behavior tree / Lua
+        MS_JSON_ABOVE_ZERO float farDistance = 5.f;   // screens: left behind past this
+        MS_JSON_HIDDEN bool removeWhenFar = false; // "when_far": "return" (default) or "remove"
         // "loot": a loot table's id, or a list of spell and turret ids (one picked per drop,
         // Catalog makes it the table "enemy:<id>"); empty: drops no items
-        std::string lootTable;
-        std::vector<std::string> loot;
-        // "drop_chance", 0..1: that it drops anything; with a table, in place of the table's chance
-        std::optional<float> dropChance;
-        int scrap = 5;                 // dropped on every kill, spent in the shop
-        // "collision_shape" and "hitboxes" (see ShapeJson.h); empty = the sprite's rectangle
-        std::vector<sf::Vector2f> collisionShape;
-        std::vector<sf::FloatRect> hitboxes;
-        std::optional<engine::graphics::Light> light; // "light": a light it carries
-        std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
-        float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
-        float scale = 1.f;                      // "scale": its size (sprite, outline, hitboxes)
-        std::optional<sf::Color> color;         // "color": a tint over its sprite
+        MS_JSON_HIDDEN std::string lootTable;
+        MS_JSON_HIDDEN std::vector<std::string> loot;
+        // that it drops anything; with a table, in place of the table's chance
+        MS_JSON_CLAMPED(0, 1) std::optional<float> dropChance;
+        MS_JSON_NOT_NEGATIVE MS_JSON_CLAMPED(0, MaxAmount) int scrap = 5; // dropped on every kill, spent in the shop
+        MS_JSON_ABOVE_ZERO float scale = 1.f;      // its size (sprite, outline, hitboxes)
         // "behavior": on_spawn / on_death / on_contact, Lua functions from its "script"
-        std::shared_ptr<const enemies::EnemyHooks> hooks;
-        // "behavior": on_damage, attached as a combat::OnDamage
-        std::function<void(combat::DamageContext&)> onDamage;
-        // "health_bar": false, or { "width", "height", "above", "color", "low_color",
-        // "low_below", "always" }; nullopt: the default bar
-        std::optional<combat::HealthBar> healthBar;
-        std::optional<combat::Resistances> resistances; // "resistances": damage multipliers by type
+        MS_JSON_HIDDEN std::shared_ptr<const enemies::EnemyHooks> hooks;
+        std::optional<combat::HealthBar> healthBar; // an object, or false for none; nullopt: the default bar
     };
 
     // assets/ships/<id>.json: a ship a pilot can fly ("ship" in pilots.define;
     // player_ship when it names none)
-    struct ShipDefinition {
-        std::string sprite = "JetFighter-Var3-Spritesheet";
-        // "thrust", "reverse_thrust", "turn_rate", "max_speed", and "controller": a Lua
-        // function from "script" that flies the ship instead of W/A/S/D
-        ship::Player handling;
-        float drag = 1.2f;
-        float health = 100.f;
-        float invulnerabilityTime = 0.75f; // "invulnerability_time", seconds
-        std::vector<sf::Vector2f> turretMounts; // "turret_mounts": [{ "x", "y" }], from the sprite's top-left
-        std::vector<sf::Vector2f> collisionShape;
-        std::vector<sf::FloatRect> hitboxes;
-        std::optional<engine::graphics::Light> light; // "light": a light it carries
-        std::shared_ptr<const ActionTable> effects; // "effects": replaces actions.json per action
-        float glow = 0.f;                       // "glow": how much it glows and blooms (0-4)
-        std::optional<sf::Color> color;         // "color": a tint over its sprite
-        std::optional<combat::Resistances> resistances; // "resistances": damage multipliers by type
-        // "behavior": { "on_damage": ... } from "script": shields, a second life...
-        std::function<void(combat::DamageContext&)> onDamage;
-        // "pickups": { "radius", "magnet_radius", "magnet_speed", "blink_time" }
+    struct ShipDefinition : CraftDefinition {
+        ShipDefinition() : CraftDefinition{.sprite = "JetFighter-Var3-Spritesheet", .drag = 1.2f, .health = 100.f} {}
+
+        std::string name; // what the pilots' cards call it; empty: its id
+        // written beside the rest: "thrust", "reverse_thrust", "turn_rate", "max_speed", and
+        // "controller", a Lua function from "script" that flies the ship instead of W/A/S/D
+        MS_JSON_HIDDEN ship::Player handling;
+        MS_JSON_NOT_NEGATIVE float invulnerabilityTime = 0.75f;  // seconds, after a hit
+        MS_JSON_HIDDEN std::vector<sf::Vector2f> turretMounts;   // "turret_mounts": [{ "x", "y" }], from the sprite's top-left
         inventory::PickupTuning pickups;
     };
 
-    // assets/chunks/*.json: one kind of chunk the world can generate (CUSTOM_ENTITIES.md,
-    // Chunk generators). Each chunk picks one of those that fit its distance, by weight.
-    struct ChunkGeneratorDefinition {
-        std::string id;
-        float weight = 1.f;   // "weight": how often it is picked, against the others that fit
-        int minDistance = 0;  // "min_distance": at least this many chunks from where the run starts
-        int maxDistance = -1; // "max_distance": at most this many; -1 for no limit
-        std::string script;   // "script"
-        std::string generate; // "generate": the Lua function that fills the chunk; none leaves it empty
+    // What the world places by how far out it is: each time, one of those that fit the distance
+    // is picked, by weight.
+    struct PickedByDistance {
+        MS_JSON_REQUIRED std::string id;
+        MS_JSON_NOT_NEGATIVE float weight = 1.f;  // how often, against the others that fit
+        MS_JSON_NOT_NEGATIVE int minDistance = 0; // at least this many chunks from where the run starts
+        int maxDistance = -1;                     // at most this many; -1 for no limit
+        std::string script;                       // where its function is
 
         [[nodiscard]] bool fits(const int distance) const {
             return weight > 0.f && distance >= minDistance && (maxDistance < 0 || distance <= maxDistance);
         }
     };
 
-    // assets/structures/*.json: something the sector layer places, laid out by a Lua
-    // function (CUSTOM_ENTITIES.md, Structures). Each sector picks one of those that fit
-    // the distance of its structure's centre, by weight; one without "plan" leaves the
-    // sector empty.
-    struct StructureDefinition {
-        std::string id;
-        float weight = 1.f;   // "weight"
-        int minDistance = 0;  // "min_distance": chunks from where the run starts
-        int maxDistance = -1; // "max_distance": -1 for no limit
-        std::string script;   // "script"
-        std::string plan;     // "plan": the Lua function that lays it out
+    // assets/chunks/*.json: one kind of chunk the world can generate (CUSTOM_ENTITIES.md,
+    // Chunk generators). Each chunk picks one.
+    struct ChunkGeneratorDefinition : PickedByDistance {
+        std::string generate; // the Lua function that fills the chunk; none leaves it empty
+    };
 
-        [[nodiscard]] bool fits(const int distance) const {
-            return weight > 0.f && distance >= minDistance && (maxDistance < 0 || distance <= maxDistance);
-        }
+    // assets/structures/*.json: something the sector layer places, laid out by a Lua
+    // function (CUSTOM_ENTITIES.md, Structures). Each sector picks one by the distance of its
+    // structure's centre; one without "plan" leaves the sector empty.
+    struct StructureDefinition : PickedByDistance {
+        std::string plan; // the Lua function that lays it out
     };
 }
 

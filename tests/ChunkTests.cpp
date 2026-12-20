@@ -331,9 +331,9 @@ TEST(chunk_seeds_depend_on_the_run_and_the_chunk) {
 
 TEST(chunk_generators_are_picked_by_weight_where_they_fit) {
     std::vector<content::ChunkGeneratorDefinition> generators{
-        {.id = "near", .weight = 1.f, .maxDistance = 2},
-        {.id = "far", .weight = 3.f, .minDistance = 3},
-        {.id = "never", .weight = 0.f},
+        {{.id = "near", .weight = 1.f, .maxDistance = 2}, {}},
+        {{.id = "far", .weight = 3.f, .minDistance = 3}, {}},
+        {{.id = "never", .weight = 0.f}, {}},
     };
     engine::core::Random random(9);
     int far = 0;

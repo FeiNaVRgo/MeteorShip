@@ -11,6 +11,7 @@
 
 #include "engine/ECS/ComponentMark.h"
 #include "engine/ECS/Entity.h"
+#include "engine/Files/JsonMarks.h"
 
 namespace ms::engine {
     class World;
@@ -58,14 +59,14 @@ namespace ms::inventory {
 
     // How the ship collects things ("pickups" in player_ship.json).
     struct PickupTuning {
-        float pickupRadius = 30.f;   // "radius": px; flying this close collects it
-        float blinkTime = 3.f;       // "blink_time": pickups blink for this long before they vanish
-        float magnetRadius = 180.f;  // "magnet_radius": px; magnetic pickups drift in from this close
-        float magnetSpeed = 420.f;   // "magnet_speed": px/s
-        float spinSpeed = 90.f;      // degrees/s
-        float interactRadius = 70.f; // "interact_radius": px; E picks up an item this close
-        float throwSpeed = 360.f;    // "throw_speed": px/s an item leaves the ship at when thrown
-        float glideDrag = 2.5f;      // a thrown item loses this fraction of its speed per second (roughly)
+        MS_JSON_NAME("radius") MS_JSON_NOT_NEGATIVE float pickupRadius = 30.f; // px; flying this close collects it
+        MS_JSON_NOT_NEGATIVE float blinkTime = 3.f;       // pickups blink for this long before they vanish
+        MS_JSON_NOT_NEGATIVE float magnetRadius = 180.f;  // px; magnetic pickups drift in from this close
+        MS_JSON_NOT_NEGATIVE float magnetSpeed = 420.f;   // px/s
+        MS_JSON_HIDDEN float spinSpeed = 90.f;            // degrees/s
+        MS_JSON_NOT_NEGATIVE float interactRadius = 70.f; // px; E picks up an item this close
+        MS_JSON_NOT_NEGATIVE float throwSpeed = 360.f;    // px/s an item leaves the ship at when thrown
+        MS_JSON_HIDDEN float glideDrag = 2.5f;            // a thrown item loses this fraction of its speed per second (roughly)
     };
 
     // On the ship: how it collects things, and the interact key. PickupSystem keeps

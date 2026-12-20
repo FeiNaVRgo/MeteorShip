@@ -89,6 +89,20 @@ namespace ms::content {
             return drawable;
         }
 
+        // a craft's sprite (tinted, glowing), drag, outline and full health
+        BodySpec bodyOf(const CraftDefinition& craft, const engine::graphics::AnimatedSprite& sprite) {
+            BodySpec body{
+                .drawable = drawableOf(sprite),
+                .rigidbody = {.drag = craft.drag},
+                .outline = craft.collisionShape,
+                .hitboxes = craft.hitboxes,
+                .health = {.current = craft.health, .max = craft.health},
+            };
+            body.drawable.glow = craft.glow;
+            if (craft.color) body.drawable.sprite->sprite.setColor(*craft.color);
+            return body;
+        }
+
         // what an item without an icon is drawn in
         sf::Color diamondColor(const inventory::ItemKind kind) {
             switch (kind) {
@@ -107,22 +121,11 @@ namespace ms::content {
         // how it collects things (its "pickups"), and the E key
         ecs.addComponent<inventory::PickupReach>(player, inventory::PickupReach{.tuning = ship.pickups});
 
-        BodySpec body{
-            .drawable = drawableOf(game.getAssetManager().sprite(ship.sprite)),
-            .rigidbody = {.drag = ship.drag},
-            .outline = ship.collisionShape,
-            .hitboxes = ship.hitboxes,
-            .health = {.current = ship.health, .max = ship.health, .invulnerabilityTime = ship.invulnerabilityTime},
-        };
+        auto body = bodyOf(ship, game.getAssetManager().sprite(ship.sprite));
+        body.health.invulnerabilityTime = ship.invulnerabilityTime;
         body.transform.setPosition(position);
         attachBody(*world, player, std::move(body));
-        attachLook(player, ship.light, ship.effects);
-        if (ship.resistances) ecs.addComponent<combat::Resistances>(player, *ship.resistances);
-        if (ship.onDamage) ecs.addComponent<combat::OnDamage>(player, combat::OnDamage{ship.onDamage});
-        if (auto* drawable = ecs.tryGetComponent<engine::graphics::Drawable>(player)) {
-            drawable->glow = ship.glow;
-            if (ship.color && drawable->sprite) drawable->sprite->sprite.setColor(*ship.color);
-        }
+        attachCraft(player, ship);
         world->raise(ship::PlayerSpawned{.entity = player, .position = position});
         return player;
     }
@@ -167,29 +170,18 @@ namespace ms::content {
                            .BTTree = std::make_shared<BT::Tree>(trees.createTree(definition.behaviorTree, blackboard)),
                            .blackboard = blackboard});
 
-            const float health = definition.health * healthScale;
-            BodySpec body{
-                .drawable = drawableOf(game.getAssetManager().sprite(definition.sprite)),
-                .rigidbody = {.drag = definition.drag, .maxAcceleration = definition.maxAcceleration},
-                .outline = definition.collisionShape,
-                .hitboxes = definition.hitboxes,
-                .health = {.current = health, .max = health},
-            };
+            auto body = bodyOf(definition, game.getAssetManager().sprite(definition.sprite));
+            body.rigidbody.maxAcceleration = definition.maxAcceleration;
+            body.health.current = body.health.max = definition.health * healthScale;
             body.transform.setPosition(position);
             body.transform.setScale({definition.scale, definition.scale});
-            if (definition.color) body.drawable.sprite->sprite.setColor(*definition.color);
             // arrive nose first
             if (facing && (*facing - position).lengthSquared() > 0.f) {
                 body.transform.setRotation(engine::core::rotationFromDirection(*facing - position));
             }
             attachBody(*world, enemy, std::move(body));
-            attachLook(enemy, definition.light, definition.effects);
-            if (definition.resistances) ecs.addComponent<combat::Resistances>(enemy, *definition.resistances);
+            attachCraft(enemy, definition);
             if (definition.healthBar) ecs.addComponent<combat::HealthBar>(enemy, *definition.healthBar);
-            if (definition.onDamage) {
-                ecs.addComponent<combat::OnDamage>(enemy, combat::OnDamage{definition.onDamage});
-            }
-            if (auto* drawable = ecs.tryGetComponent<engine::graphics::Drawable>(enemy)) drawable->glow = definition.glow;
         } catch (...) {
             ecs.destroyEntity(enemy);
             throw;
@@ -251,11 +243,12 @@ namespace ms::content {
             }});
     }
 
-    void EntityFactory::attachLook(const engine::ecs::Entity entity, const std::optional<engine::graphics::Light>& light,
-                                   const std::shared_ptr<const content::ActionTable>& effects) {
+    void EntityFactory::attachCraft(const engine::ecs::Entity entity, const content::CraftDefinition& craft) {
         auto& ecs = world->getECS();
-        if (light) ecs.addComponent<engine::graphics::Light>(entity, *light);
-        if (effects) ecs.addComponent<drawing::ActionEffects>(entity, drawing::ActionEffects{effects});
+        if (craft.light) ecs.addComponent<engine::graphics::Light>(entity, *craft.light);
+        if (craft.effects) ecs.addComponent<drawing::ActionEffects>(entity, drawing::ActionEffects{craft.effects});
+        if (craft.resistances) ecs.addComponent<combat::Resistances>(entity, *craft.resistances);
+        if (craft.onDamage) ecs.addComponent<combat::OnDamage>(entity, combat::OnDamage{craft.onDamage});
     }
 
     void EntityFactory::dropLoot(const content::EnemyDefinition& enemy, const sf::Vector2f position,

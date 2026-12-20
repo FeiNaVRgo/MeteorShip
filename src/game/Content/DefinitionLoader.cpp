@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -17,6 +18,7 @@
 #include <SFML/Graphics/Image.hpp>
 
 #include "game/Content/ActionTable.h"
+#include "game/Content/DefinitionJson.h"
 #include "game/Content/ShapeJson.h"
 #include "engine/ECS/World.h"
 #include "game/Saves/AchievementRegistry.h"
@@ -31,6 +33,7 @@
 
 namespace ms::content {
     namespace {
+        using engine::files::json::readFields;
         using engine::files::json::Reader;
         using engine::scripting::LuaAnswer;
         using engine::scripting::luaHook;
@@ -64,7 +67,7 @@ namespace ms::content {
 
         // "light": an object, false, or (missing) a soft light in the sprite's colour
         std::optional<engine::graphics::Light> projectileLight(const Reader& definition, const inventory::Spell& spell) {
-            if (auto light = optionalLight(definition)) {
+            if (auto light = definition.optional<engine::graphics::Light>("light")) {
                 if (light->radius <= 0.f) return std::nullopt;
                 return light;
             }
@@ -83,9 +86,6 @@ namespace ms::content {
 
         // "type" in a spell file
         enum class SpellKind { Projectile, StaticProjectile, Modifier, Material, Other, Multicast, Utility };
-
-        // the largest score, scrap or price a file may give, so sums can't overflow
-        constexpr int MaxAmount = 1'000'000;
 
         // assets/entities/<category>, where the entity definitions are
         std::filesystem::path entityFolder(const std::string_view category) {
@@ -123,51 +123,12 @@ namespace ms::content {
             return definitions;
         }
 
-        // "price": a whole number of scrap, or -1 for "not sold in the shop"
-        int shopPrice(const Reader& definition, const int fallback) {
-            const int price = definition.get("price", fallback);
-            if (price < -1) definition.fail("'price' must be -1 (not sold) or more");
-            return std::min(price, MaxAmount);
-        }
-
-        // "spawn": the loot tiers a spell or turret turns up at, and how often (SpawnTiers)
-        SpawnTiers spawnTiers(const Reader& definition) {
-            SpawnTiers spawn;
-            const auto* value = definition.find("spawn");
-            if (!value) return spawn;
-            if (value->is_bool()) {
-                spawn.never = !value->as_bool();
-                return spawn;
-            }
-            const auto reader = definition.child("spawn");
-            spawn.tiers = reader.required<std::vector<int>>("tiers");
-            for (const int tier : spawn.tiers) {
-                if (tier < 0 || tier > MaxLootTier) {
-                    reader.fail("'spawn' tiers go from 0 to " + std::to_string(MaxLootTier));
-                }
-            }
-            // no tiers at all: it never turns up by itself
-            spawn.never = spawn.tiers.empty();
-            if (reader.has("weights")) {
-                spawn.weights = reader.required<std::vector<float>>("weights");
-                if (spawn.weights.size() != spawn.tiers.size()) reader.fail("'spawn' needs one weight per tier");
-                for (const float weight : spawn.weights) {
-                    if (weight < 0.f) reader.fail("'spawn' weights must not be negative");
-                }
-            }
-            return spawn;
-        }
-
         // what every item's file says, whatever kind it is
         ItemDefinition itemDefinition(const Reader& definition, const int defaultPrice) {
-            return {
-                .id = definition.required<std::string>("id"),
-                .enemyOnly = definition.get("enemy_only", false),
-                .starting = definition.get("starting", false),
-                .price = shopPrice(definition, defaultPrice),
-                .spawn = spawnTiers(definition),
-                .locked = definition.get<std::string>("locked", {}),
-            };
+            auto item = readFields(definition, ItemDefinition{.price = defaultPrice});
+            if (item.price < -1) definition.fail("'price' must be -1 (not sold) or more");
+            item.price = std::min(item.price, MaxAmount);
+            return item;
         }
 
         const engine::graphics::AnimatedSprite& spriteAsset(const engine::assets::AssetManager& assets, const Reader& definition,
@@ -307,21 +268,25 @@ namespace ms::content {
             return std::nullopt;
         }
 
-        // "resistances": {"fire": 0.5, "explosion": 0} -> damage multipliers by type
-        std::optional<combat::Resistances> optionalResistances(const Reader& definition) {
-            const auto* value = definition.find("resistances");
-            if (!value) return std::nullopt;
-            if (!value->is_object()) definition.fail("'resistances' must be an object like {\"fire\": 0.5}");
-            combat::Resistances resistances;
-            for (const auto& entry : value->as_object()) {
-                const std::string name(entry.key());
-                const auto type = engine::files::json::as<combat::DamageType>(boost::json::value(name),
-                                                                            "resistances." + name, definition.where());
-                const auto factor = engine::files::json::as<float>(entry.value(), "resistances." + name, definition.where());
-                if (factor < 0.f) definition.fail("'resistances." + name + "' must not be negative");
-                resistances.factors[type] = factor;
+        // A ship's or an enemy's file: its fields, and the outline every craft has.
+        template<std::derived_from<CraftDefinition> Craft>
+        Craft craftDefinition(const Reader& definition) {
+            auto craft = readFields<Craft>(definition);
+            craft.collisionShape = shape_json::readCollisionShape(definition.object(), definition.where());
+            craft.hitboxes = shape_json::readHitboxes(definition.object(), definition.where());
+            if (craft.light && craft.light->radius <= 0.f) craft.light.reset(); // "light": false
+            return craft;
+        }
+
+        // the file of something picked by how far out it is
+        template<std::derived_from<PickedByDistance> Picked>
+        Picked pickedByDistance(const Reader& definition) {
+            auto picked = readFields<Picked>(definition);
+            if (picked.maxDistance < -1) definition.fail("'max_distance' must be -1 (no limit) or more");
+            if (picked.maxDistance >= 0 && picked.maxDistance < picked.minDistance) {
+                definition.fail("'max_distance' is less than 'min_distance'");
             }
-            return resistances;
+            return picked;
         }
 
         // What a "formation" function returned: a list of `count` angles in radians. Anything
@@ -351,34 +316,14 @@ namespace ms::content {
                 [](const LuaAnswer& answer, const std::size_t count, float) { return formationAnswer(answer, count); })};
         }
 
-        inventory::ProjectileStats spellStats(const Reader& stats, const bool makesProjectile) {
+        inventory::ProjectileStats spellStats(const Reader& definition, const bool makesProjectile) {
+            // a projectile always has a speed, so a speed modifier adds to it (B9)
+            auto stats = readFields(definition, inventory::ProjectileStats{
+                .speed = makesProjectile ? std::optional(inventory::DefaultProjectileSpeed) : std::nullopt,
+                .lifeTime = makesProjectile ? 5.f : 0.f});
             // "crit_change_bonus" is the old spelling, still read so older files keep working
-            auto critChance = stats.optional<float>("crit_chance_bonus");
-            if (!critChance) critChance = stats.optional<float>("crit_change_bonus");
-            return {
-                .uses = stats.optional<int>("uses").transform([&](const int uses) {
-                    if (uses < 0) stats.fail("'uses' must not be negative");
-                    return uses;
-                }),
-                .manaDrain = stats.optional<float>("mana_drain"),
-                .castDelay = stats.optional<float>("cast_delay"),
-                .rechargeTime = stats.optional<float>("recharge_time"),
-                .spreadModification = stats.optional<float>("spread_modification"),
-                .radius = stats.optional<float>("radius"),
-                // a projectile always has a speed, so a speed modifier adds to it (B9)
-                .speed = makesProjectile ? std::optional(stats.get("speed", inventory::DefaultProjectileSpeed))
-                                         : stats.optional<float>("speed"),
-                .critChanceBonus = critChance,
-                .damage = stats.optional<float>("damage"),
-                .damageType = stats.optional<combat::DamageType>("damage_type"),
-                .damageEvery = stats.optional<float>("damage_every"),
-                .lifeTime = stats.get("life_time", makesProjectile ? 5.f : 0.f),
-                .timerLifeTime = stats.optional<float>("timer_life_time"),
-                .friendlyFire = stats.get("friendly_fire", false),
-                .Piercing = stats.get("piercing", false),
-                .Penetrating = stats.get("penetrating", false),
-                .triggerType = stats.get("trigger", inventory::TriggerType::None),
-            };
+            if (!stats.critChanceBonus) stats.critChanceBonus = definition.optional<float>("crit_change_bonus");
+            return stats;
         }
 
         inventory::ProjectileType spellKind(engine::scripting::ScriptManager& scripts, const Reader& definition,
@@ -461,19 +406,7 @@ namespace ms::content {
         return loadAll<TurretDefinition>(entityFolder("turrets"), [this](const Reader& definition) {
             loadScript(scripts, definition);
             if (definition.has("spell_slots")) definition.fail("'spell_slots' was removed; set 'stats.capacity' instead");
-            const auto statsReader = definition.child("stats");
-            const inventory::TurretStats defaults;
-            const inventory::TurretStats stats{
-                .shuffle = statsReader.get("shuffle", defaults.shuffle),
-                .spellsPerCast = statsReader.get("spells_per_cast", defaults.spellsPerCast),
-                .castDelay = statsReader.get("cast_delay", defaults.castDelay),
-                .rechargeTime = statsReader.get("recharge_time", defaults.rechargeTime),
-                .manaMax = statsReader.get("mana_max", defaults.manaMax),
-                .manaChargeSpeed = statsReader.get("mana_charge_speed", defaults.manaChargeSpeed),
-                .capacity = statsReader.get("capacity", defaults.capacity),
-                .spread = statsReader.get("spread", defaults.spread),
-                .speedMultiplier = statsReader.get("speed_multiplier", defaults.speedMultiplier),
-            };
+            const auto stats = readFields<inventory::TurretStats>(definition.child("stats"));
             const auto id = definition.required<std::string>("id");
             auto icon = definition.has("icon") ? optionalIcon(assets, definition)
                                                : drawnTurretIcon(scripts, assets, id, stats);
@@ -510,29 +443,8 @@ namespace ms::content {
     std::vector<EnemyDefinition> DefinitionLoader::loadEnemies() const {
         return loadAll<EnemyDefinition>(entityFolder("enemies"), [this](const Reader& definition) {
             loadScript(scripts, definition);
-            const EnemyDefinition defaults;
-            EnemyDefinition enemy{
-                .id = definition.required<std::string>("id"),
-                .name = definition.required<std::string>("name"),
-                .sprite = definition.required<std::string>("sprite"),
-                .behaviorTree = definition.required<std::string>("behavior_tree"),
-                .parameters = definition.get<engine::files::json::Object>("parameters", {}),
-                .health = definition.positive("health", defaults.health),
-                .drag = definition.nonNegative("drag", defaults.drag),
-                .maxAcceleration = definition.nonNegative("max_acceleration", defaults.maxAcceleration),
-                .contactDamage = definition.get("contact_damage", defaults.contactDamage),
-                .score = std::min(definition.nonNegative("score", defaults.score), MaxAmount),
-                .turrets = definition.get<std::vector<std::string>>("turrets", {}),
-                .fireRange = definition.nonNegative("fire_range", defaults.fireRange),
-                .autoFire = definition.get("auto_fire", defaults.autoFire),
-                .farDistance = definition.positive("far_distance", defaults.farDistance),
-                .dropChance = definition.optional<float>("drop_chance").transform([](const float chance) {
-                    return std::clamp(chance, 0.f, 1.f);
-                }),
-                .scrap = std::min(definition.nonNegative("scrap", defaults.scrap), MaxAmount),
-                .collisionShape = shape_json::readCollisionShape(definition.object(), definition.where()),
-                .hitboxes = shape_json::readHitboxes(definition.object(), definition.where()),
-            };
+            auto enemy = craftDefinition<EnemyDefinition>(definition);
+            (void)definition.requiredValue("sprite");
             if (!std::filesystem::is_regular_file(engine::files::modDataPath(enemy.behaviorTree))) {
                 definition.fail("behavior tree XML does not exist: " + enemy.behaviorTree);
             }
@@ -543,8 +455,6 @@ namespace ms::content {
             } else if (loot) {
                 enemy.loot = definition.required<std::vector<std::string>>("loot");
             }
-            enemy.light = optionalLight(definition);
-            if (enemy.light && enemy.light->radius <= 0.f) enemy.light.reset();
             enemy.effects = optionalEffects(scripts, definition);
             // the death sound moved into the "death" effects (actions.json, or the enemy's own)
             if (definition.has("death_sound")) {
@@ -552,80 +462,40 @@ namespace ms::content {
                               "\"effects\": {{ \"death\": [...] }} instead (see SHADERS.md)",
                               definition.where());
             }
-            enemy.glow = std::clamp(definition.get("glow", 0.f), 0.f, 4.f);
-            enemy.scale = definition.positive("scale", enemy.scale);
-            if (definition.has("color")) enemy.color = parseColor(definition, "color", sf::Color::White);
             enemy.hooks = enemyHooks(scripts, definition);
             enemy.onDamage = damageHook(scripts, definition);
-            if (const auto* bar = definition.find("health_bar")) {
-                combat::HealthBar look;
-                if (bar->is_bool()) {
-                    if (bar->as_bool()) definition.fail("'health_bar' must be false or an object");
-                    look.visible = false;
-                } else {
-                    const auto reader = definition.child("health_bar");
-                    look.width = reader.positive("width", look.width);
-                    look.height = reader.positive("height", look.height);
-                    look.above = reader.get("above", look.above);
-                    look.lowBelow = std::clamp(reader.get("low_below", look.lowBelow), 0.f, 1.f);
-                    look.always = reader.get("always", look.always);
-                    look.color = parseColor(reader, "color", look.color);
-                    look.lowColor = parseColor(reader, "low_color", look.lowColor);
-                }
-                enemy.healthBar = look;
-            }
             if (const auto whenFar = definition.optional<std::string>("when_far")) {
                 if (*whenFar != "return" && *whenFar != "remove") {
                     definition.fail("'when_far' must be \"return\" or \"remove\"");
                 }
                 enemy.removeWhenFar = *whenFar == "remove";
             }
-            enemy.resistances = optionalResistances(definition);
             return enemy;
         });
+    }
+
+    namespace {
+        ShipDefinition shipDefinition(const Reader& ship) {
+            auto result = craftDefinition<ShipDefinition>(ship);
+            result.handling = readFields<ship::Player>(ship);
+            for (const auto& mount : ship.required<std::vector<engine::files::json::Object>>("turret_mounts")) {
+                const Reader point(mount, ship.where());
+                result.turretMounts.emplace_back(point.required<float>("x"), point.required<float>("y"));
+            }
+            return result;
+        }
+    }
+
+    ShipDefinition readShip(const std::filesystem::path& path) {
+        const auto object = engine::files::json::readObjectFile(path, "ship layout");
+        return shipDefinition(Reader(object, path.string()));
     }
 
     ShipDefinition DefinitionLoader::loadShip(const std::filesystem::path& path, const std::size_t mountCount) const {
         const auto object = engine::files::json::readObjectFile(path, "ship layout");
         const Reader ship(object, path.string());
-        const ShipDefinition defaults;
-        const ship::Player handling = defaults.handling;
-
-        ShipDefinition result{
-            .sprite = ship.get("sprite", defaults.sprite),
-            .handling = {
-                .thrust = ship.nonNegative("thrust", handling.thrust),
-                .reverseThrust = ship.nonNegative("reverse_thrust", handling.reverseThrust),
-                .turnRate = ship.nonNegative("turn_rate", handling.turnRate),
-                .maxSpeed = ship.positive("max_speed", handling.maxSpeed),
-            },
-            .drag = ship.nonNegative("drag", defaults.drag),
-            .health = ship.positive("health", defaults.health),
-            .invulnerabilityTime = ship.nonNegative("invulnerability_time", defaults.invulnerabilityTime),
-            .turretMounts = {},
-            .collisionShape = shape_json::readCollisionShape(object, path.string()),
-            .hitboxes = shape_json::readHitboxes(object, path.string()),
-        };
-        for (const auto& mount : ship.required<std::vector<engine::files::json::Object>>("turret_mounts")) {
-            const Reader point(mount, path.string());
-            result.turretMounts.emplace_back(point.required<float>("x"), point.required<float>("y"));
-        }
+        auto result = shipDefinition(ship);
         if (result.turretMounts.size() < mountCount) ship.fail("the ship needs at least one hardpoint per turret mount");
-        result.light = optionalLight(ship);
-        if (result.light && result.light->radius <= 0.f) result.light.reset();
-        result.glow = std::clamp(ship.get("glow", 0.f), 0.f, 4.f);
-        if (ship.has("color")) result.color = parseColor(ship, "color", sf::Color::White);
-        result.resistances = optionalResistances(ship);
-        if (ship.has("pickups")) {
-            const auto pickups = ship.child("pickups");
-            auto& tuning = result.pickups;
-            tuning.pickupRadius = pickups.nonNegative("radius", tuning.pickupRadius);
-            tuning.magnetRadius = pickups.nonNegative("magnet_radius", tuning.magnetRadius);
-            tuning.magnetSpeed = pickups.nonNegative("magnet_speed", tuning.magnetSpeed);
-            tuning.blinkTime = pickups.nonNegative("blink_time", tuning.blinkTime);
-            tuning.interactRadius = pickups.nonNegative("interact_radius", tuning.interactRadius);
-            tuning.throwSpeed = pickups.nonNegative("throw_speed", tuning.throwSpeed);
-        }
 
         // The Lua parts. A broken script, controller or "lua" effect is logged and left
         // out instead of failing the file: there is no run without a ship, and the
@@ -653,12 +523,7 @@ namespace ms::content {
 
     std::vector<LootTableDefinition> DefinitionLoader::loadLootTables() const {
         return loadAll<LootTableDefinition>(engine::files::dataPath("assets/loot"), [](const Reader& definition) {
-            LootTableDefinition table{
-                .id = definition.required<std::string>("id"),
-                .chance = std::clamp(definition.get("chance", 1.f), 0.f, 1.f),
-                .rolls = std::clamp(definition.get("rolls", 1), 0, 32),
-                .tierOffset = std::clamp(definition.get("tier_offset", 0), -MaxLootTier, MaxLootTier),
-            };
+            auto table = readFields<LootTableDefinition>(definition);
             if (const auto* tier = definition.find("tier"); tier && tier->is_number()) {
                 table.tier = LootTier::Fixed;
                 table.fixedTier = std::clamp(definition.required<int>("tier"), 0, MaxLootTier);
@@ -732,21 +597,8 @@ namespace ms::content {
     std::vector<ChunkGeneratorDefinition> DefinitionLoader::loadChunkGenerators() const {
         return loadAll<ChunkGeneratorDefinition>(engine::files::dataPath("assets/chunks"), [this](const Reader& definition) {
             loadScript(scripts, definition);
-            ChunkGeneratorDefinition generator{
-                .id = definition.required<std::string>("id"),
-                .weight = definition.nonNegative("weight", 1.f),
-                .minDistance = definition.nonNegative("min_distance", 0),
-                .maxDistance = definition.get("max_distance", -1),
-                .script = definition.get<std::string>("script", {}),
-            };
-            if (generator.maxDistance < -1) definition.fail("'max_distance' must be -1 (no limit) or more");
-            if (generator.maxDistance >= 0 && generator.maxDistance < generator.minDistance) {
-                definition.fail("'max_distance' is less than 'min_distance'");
-            }
-            if (const auto name = definition.optional<std::string>("generate")) {
-                (void)scriptFunction(scripts, definition, *name, "chunk generator");
-                generator.generate = *name;
-            }
+            auto generator = pickedByDistance<ChunkGeneratorDefinition>(definition);
+            if (!generator.generate.empty()) (void)scriptFunction(scripts, definition, generator.generate, "chunk generator");
             return generator;
         });
     }
@@ -815,21 +667,8 @@ namespace ms::content {
     std::vector<StructureDefinition> DefinitionLoader::loadStructures() const {
         return loadAll<StructureDefinition>(engine::files::dataPath("assets/structures"), [this](const Reader& definition) {
             loadScript(scripts, definition);
-            StructureDefinition structure{
-                .id = definition.required<std::string>("id"),
-                .weight = definition.nonNegative("weight", 1.f),
-                .minDistance = definition.nonNegative("min_distance", 0),
-                .maxDistance = definition.get("max_distance", -1),
-                .script = definition.get<std::string>("script", {}),
-            };
-            if (structure.maxDistance < -1) definition.fail("'max_distance' must be -1 (no limit) or more");
-            if (structure.maxDistance >= 0 && structure.maxDistance < structure.minDistance) {
-                definition.fail("'max_distance' is less than 'min_distance'");
-            }
-            if (const auto name = definition.optional<std::string>("plan")) {
-                (void)scriptFunction(scripts, definition, *name, "structure plan");
-                structure.plan = *name;
-            }
+            auto structure = pickedByDistance<StructureDefinition>(definition);
+            if (!structure.plan.empty()) (void)scriptFunction(scripts, definition, structure.plan, "structure plan");
             return structure;
         });
     }

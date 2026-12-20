@@ -18,7 +18,7 @@ namespace ms::content {
             engine::graphics::readRenderLook(look, result.settings);
             if (look.has("scrap")) {
                 const auto scrap = look.child("scrap");
-                result.pickups.scrapColor = parseColor(scrap, "color", result.pickups.scrapColor);
+                result.pickups.scrapColor = scrap.get("color", result.pickups.scrapColor);
                 result.pickups.scrapGlow = std::clamp(scrap.nonNegative("glow", result.pickups.scrapGlow), 0.f, 4.f);
             }
             if (look.has("loot")) {

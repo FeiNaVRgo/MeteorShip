@@ -9,6 +9,7 @@
 
 #include "engine/ECS/Entity.h"
 #include "engine/ECS/ComponentMark.h"
+#include "engine/Files/JsonMarks.h"
 
 namespace ms::engine {
     class World;
@@ -28,13 +29,14 @@ namespace ms::ship {
     // the built-in handling flies the ship instead, so it never becomes uncontrollable.
     using ShipController = std::function<bool(ShipContext&)>;
 
-    // Ship handling, read from assets/ships/player_ship.json.
+    // Ship handling, read from the ship's file (assets/ships/<id>.json).
     struct MS_COMPONENT Player {
-        float thrust = 320.f;        // px/s² forward while W is held
-        float reverseThrust = 140.f; // px/s² backward while S is held
-        float turnRate = 180.f;      // degrees per second for A / D
-        float maxSpeed = 280.f;      // px/s
-        MS_LUA_HIDDEN ShipController controller;   // empty: the built-in handling
+        MS_JSON_NOT_NEGATIVE float thrust = 320.f;        // px/s² forward while W is held
+        MS_JSON_NOT_NEGATIVE float reverseThrust = 140.f; // px/s² backward while S is held
+        MS_JSON_NOT_NEGATIVE float turnRate = 180.f;      // degrees per second for A / D
+        MS_JSON_ABOVE_ZERO float maxSpeed = 280.f;        // px/s
+        // "controller" names its Lua function; empty: the built-in handling
+        MS_LUA_HIDDEN MS_JSON_HIDDEN ShipController controller;
     };
 }
 

@@ -36,9 +36,9 @@ namespace ms::content {
         std::shared_ptr<engine::World> world;
         const Catalog& catalog;
 
-        // the definition's light and own action effects, when it has them
-        void attachLook(engine::ecs::Entity entity, const std::optional<engine::graphics::Light>& light,
-                        const std::shared_ptr<const content::ActionTable>& effects);
+        // what any craft has on top of its body (a ship, an enemy), when its definition gives it:
+        // its light, its own action effects, its resistances and its on_damage
+        void attachCraft(engine::ecs::Entity entity, const content::CraftDefinition& craft);
 
     public:
         EntityFactory(Game& game, std::shared_ptr<engine::World> world, const Catalog& catalog)

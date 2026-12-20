@@ -21,6 +21,10 @@ namespace ms::engine::assets {
     class AssetManager;
 }
 namespace ms::content {
+    // What a ship's file says, without its Lua parts (no script runs): for showing the ship.
+    // Throws as DefinitionLoader::loadShip does.
+    [[nodiscard]] ShipDefinition readShip(const std::filesystem::path& path);
+
     class DefinitionLoader {
         engine::scripting::ScriptManager& scripts;
         // not const: turrets add the sprites drawn for them

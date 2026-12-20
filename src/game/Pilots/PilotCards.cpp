@@ -1,20 +1,19 @@
 #include "game/Pilots/PilotCards.h"
 
-#include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdint>
 #include <exception>
 #include <format>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "engine/Files/DataPath.h"
-#include "engine/Files/Json.h"
 #include "engine/Core/Log.h"
 #include "engine/Core/Reflection.h"
 #include "game/Game.h"
 #include "game/Content/Catalog.h"
+#include "game/Content/DefinitionLoader.h"
 #include "game/Saves/Profiles.h"
 #include "game/Saves/Unlocks.h"
 #include "game/Ship/Controls.h"
@@ -47,39 +46,14 @@ namespace ms::pilots {
             return text;
         }
 
-        // what the ship file says, read without running its scripts
-        struct ShipFile {
-            std::string sprite;
-            sf::Color tint = sf::Color::White;
-            std::string name; // "name"; its id, prettified, without one
-            float health = 0.f;
-            float maxSpeed = 0.f;
-            float turnRate = 0.f;
-            std::size_t mounts = 0;
-        };
-
-        ShipFile readShipFile(const std::string& ship) {
-            ShipFile file{.name = prettyId(ship)};
-            const auto path = engine::files::dataPath("assets/ships/" + ship + ".json");
+        // what the pilot's ship file says; nullopt (logged once) when it can't be read
+        std::optional<content::ShipDefinition> shipOf(const std::string& id) {
             try {
-                const auto object = engine::files::json::readObjectFile(path, "ship layout");
-                const engine::files::json::Reader reader(object, path.string());
-                if (const auto color = reader.optional<std::vector<int>>("color"); color && color->size() >= 3) {
-                    const auto channel = [&](const std::size_t i) { return static_cast<std::uint8_t>(std::clamp((*color)[i], 0, 255)); };
-                    file.tint = sf::Color(channel(0), channel(1), channel(2), color->size() > 3 ? channel(3) : 255);
-                }
-                file.sprite = reader.get<std::string>("sprite", "JetFighter-Var3-Spritesheet");
-                file.name = reader.get<std::string>("name", file.name);
-                file.health = reader.get("health", 0.f);
-                file.maxSpeed = reader.get("max_speed", 0.f);
-                file.turnRate = reader.get("turn_rate", 0.f);
-                if (const auto* mounts = reader.find("turret_mounts"); mounts && mounts->is_array()) {
-                    file.mounts = mounts->as_array().size();
-                }
+                return content::readShip(engine::files::dataPath("assets/ships/" + id + ".json"));
             } catch (const std::exception& error) {
-                engine::log::writeOnce<engine::log::Level::Warn>("pilot card ship " + ship, "{}", error.what());
+                engine::log::writeOnce<engine::log::Level::Warn>("pilot card ship " + id, "{}", error.what());
+                return std::nullopt;
             }
-            return file;
         }
 
         int percentOf(const float value) { return static_cast<int>(std::lround((value - 1.f) * 100.f)); }
@@ -87,21 +61,21 @@ namespace ms::pilots {
 
     PilotCardData describePilot(Game& game, PilotInfo pilot, const int profile) {
         PilotCardData card;
-        const auto ship = readShipFile(pilot.ship);
+        const auto ship = shipOf(pilot.ship);
         card.portrait = pilot.portrait;
-        card.ship = ship.sprite;
-        card.shipTint = ship.tint;
-        card.shipName = ship.name;
+        if (ship) card.ship = ship->sprite;
+        if (ship && ship->color) card.shipTint = *ship->color;
+        card.shipName = ship && !ship->name.empty() ? ship->name : prettyId(pilot.ship);
         // a run without a save file has every pilot
         card.locked = !saves::isAvailable(game.getProfiles().get(profile), saves::PilotKind, pilot.id, pilot.locked);
 
         // the ship as this pilot flies it
         const auto& flies = pilot.shipStats;
         const auto whole = [](const float value) { return std::format("{}", std::lround(value)); };
-        card.shipNumbers = {{"HULL", whole(ship.health * flies.hull)},
-                            {"SPEED", whole(ship.maxSpeed * flies.speed)},
-                            {"TURN", whole(ship.turnRate * flies.handling)},
-                            {"MOUNTS", std::to_string(ship.mounts)}};
+        card.shipNumbers = {{"HULL", whole(ship ? ship->health * flies.hull : 0.f)},
+                            {"SPEED", whole(ship ? ship->handling.maxSpeed * flies.speed : 0.f)},
+                            {"TURN", whole(ship ? ship->handling.turnRate * flies.handling : 0.f)},
+                            {"MOUNTS", std::to_string(ship ? ship->turretMounts.size() : 0)}};
 
         const auto& run = pilot.stats;
         card.stats = {{"HULL", percentOf(flies.hull)},
