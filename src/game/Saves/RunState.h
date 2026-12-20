@@ -3,7 +3,7 @@
 
 // Turning spells and turrets into save data and back (SaveData.h): by their definition
 // id, with the uses, slots and mana that change during a run. The rest of a run is saved
-// as it is (SceneMain::listRunParts), and its entities as chunk records
+// as it is (run::RunSaver), and its entities as chunk records
 // (engine/Spatial/ChunkMap.h, exportChunks).
 
 #include <optional>

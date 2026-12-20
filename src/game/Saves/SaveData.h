@@ -106,7 +106,7 @@ namespace ms::saves {
         // the ship's saved components (engine/Saves/SavedEntity.h, saveComponents):
         // where it is, its hull, its pilot's stats and its abilities' time left
         boost::json::object ship;
-        // everything else, by name (SceneMain::listRunParts): stats, scrap, waves, the
+        // everything else, by name (run::RunSaver): stats, scrap, waves, the
         // shop, the inventory, the random stream (engine/Saves/Parts.h)
         boost::json::object parts;
         // every chunk filled so far, with everything in it that can be made again

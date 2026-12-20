@@ -129,7 +129,7 @@ TEST(the_ship_is_lost_to_its_killer_or_to_what_last_hit_it) {
 
 TEST(a_new_run_starts_over_and_its_parts_follow_it) {
     CurrentRun run;
-    // as SceneMain::listRunParts has them: bound once, to the run's own fields
+    // as RunSaver::listParts has them: bound once, to the run's own fields
     engine::saves::Parts parts;
     parts.add("stats", run.stats)
         .add("scrap", run.scrap)

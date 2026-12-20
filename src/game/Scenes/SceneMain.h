@@ -15,7 +15,6 @@
 
 #include "engine/ECS/Entity.h"
 #include "engine/Input/InputStack.h"
-#include "engine/Saves/Parts.h"
 #include "game/Combat/CombatEvents.h"
 #include "engine/Events/Event.h"
 #include "engine/Core/Timing.h"
@@ -25,7 +24,8 @@
 #include "game/Content/Catalog.h"
 #include "game/Content/EntityFactory.h"
 #include "game/Run/CurrentRun.h"
-#include "game/Saves/SaveData.h"
+#include "game/Run/RunSaveFile.h"
+#include "game/Run/RunSaver.h"
 #include "game/Scenes/RunViews.h"
 #include "game/Scenes/SceneBase.h"
 #include "game/World/Spawners.h"
@@ -65,7 +65,8 @@ namespace ms::scenes {
         run::Shop shop;
         // what loot may drop and the shop may offer: what the save file has unlocked
         inventory::ItemFilter itemAvailable;
-        engine::saves::Parts runParts; // listRunParts
+        run::RunSaveFile saveFile; // where the run is kept: counters, what was found, unlocks, records
+        run::RunSaver saver;       // the run as its run file holds it
 
         // The run's own keys, under the views and the scripts' layers (LayerPlace::World):
         // Escape pauses and resumes, F1-F3 the debug views, and the loadout and interact
@@ -113,43 +114,12 @@ namespace ms::scenes {
         // so the pilot's on_start runs (not for a saved run carried on)
         void createPlayer(bool runStarts);
 
-        // ---- saving (saves::Profiles) ----
-        // the save file this run is kept in; nullptr for a run that isn't saved
-        [[nodiscard]] saves::ProfileData* profile() const;
-        // The run's state that isn't an entity, saved under these names as it is
-        // (RunSave::parts). Listed once, by the constructor: to save something new about
-        // the run, keep it in run::CurrentRun (a plain struct, number, map...) and add a line there.
-        void listRunParts();
-        // everything about the run, the whole world included, as a run file holds it
-        [[nodiscard]] saves::RunSave captureRun();
         // writes the run into its slot (with the play time so far); nothing for a run that isn't saved
         void saveRun();
-        // carries on with a saved run in the freshly cleared world: what init() hasn't
-        // already set up from it (the chunks, the ship's saved components, the parts)
-        void restoreRun(const saves::RunSave& saved);
-        // adds the play time since the last call to the save file (not written yet)
-        void countPlayTime();
-        // the ship was lost: the save file's records, and the slot's run is gone
-        void recordRunLost();
-
-        // ---- stats (saves/Stats.h, run::RunCounts) ----
-        // adds to this run's counter and the save file's
-        void count(std::string_view key, int amount = 1);
         // damage dealt by the ship, and taken by it (and by what)
         void onEntityDamaged(const combat::EntityDamaged& event);
-
-        // ---- unlocks (saves/Unlocks.h, unlocks.rule) ----
-        // whether loot and the shop may give it: open from the start, or unlocked
-        [[nodiscard]] bool isAvailable(inventory::ItemKind kind, std::string_view id) const;
-        // runs the unlock rules for this run's save file; what they unlock is announced
-        void checkUnlocks();
-        // the save file's news as toasts, with the "unlock" action
+        // what the save file has just unlocked, as toasts, with the "unlock" action
         void announceUnlocks();
-        // notes in the save file that the player had it (the collection shows it as found)
-        void markFound(std::string_view kind, std::string_view id);
-        void markFound(const inventory::Spell& spell);
-        void markFound(const inventory::Turret& turret);
-        void markFound(const inventory::Item& item);
         // where a roll of loot happens: the wave, how far out `position` is, and whether it
         // was dropped by something in space (a chunk's) rather than by a wave
         [[nodiscard]] run::LootContext lootContext(sf::Vector2f position, bool inSpace) const;

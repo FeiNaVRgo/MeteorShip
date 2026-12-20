@@ -6,7 +6,7 @@
 // next to what plays the run (the world, the inventory, the waves and the shop).
 //
 // A new run is a fresh one (SceneMain::init: `run = {}`), so whatever is added here starts
-// over by itself. What a saved run keeps of it is listed in SceneMain::listRunParts.
+// over by itself. What a saved run keeps of it is listed in RunSaver::listParts.
 
 #include <cstddef>
 #include <cstdint>

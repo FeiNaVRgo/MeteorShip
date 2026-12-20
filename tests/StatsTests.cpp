@@ -122,7 +122,7 @@ TEST(counters_and_history_are_saved_with_the_save_file_and_the_run) {
         addCounter(profile.counters, "kills.scout", 12);
         recordRunLost(profile, {.pilot = "rook", .pilotName = "Rook", .wave = 4, .lostTo = "black_hole"});
         CHECK(profiles.save(1));
-        // the run's counters are one of its parts (SceneMain::listRunParts)
+        // the run's counters are one of its parts (run::RunSaver)
         Counters counters;
         addCounter(counters, "scrap_collected", 33);
         engine::saves::Parts parts;
