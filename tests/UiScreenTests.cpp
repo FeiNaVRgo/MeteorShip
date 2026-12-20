@@ -131,6 +131,39 @@ TEST(ui_view_files_build_nodes) {
     CHECK(copy->find("panel") == copy->children[0].get());
 }
 
+TEST(ui_kinds_are_found_by_name_and_say_what_they_are) {
+    std::string holders, clipping, mouse, boxless, keepsSize, texts, centred;
+    for (const auto& row : Kinds) {
+        CHECK(kindByName(row.name) == row.kind && kindName(row.kind) == row.name);
+        const auto list = [&row](std::string& names, const bool is) { if (is) names += (names.empty() ? "" : " ") + std::string(row.name); };
+        list(holders, row.holdsChildren);
+        list(clipping, row.clips);
+        list(mouse, row.takesMouse);
+        list(boxless, !row.box);
+        list(keepsSize, !row.grows);
+        list(texts, row.showsText);
+        list(centred, row.centersText);
+    }
+    CHECK(!kindByName("vbox") && !kindByName("")); // as written
+    CHECK(holders == "Pane StackPane VBox HBox AnchorPane TilePane ScrollPane Repeat");
+    CHECK(clipping == "ScrollPane Canvas");
+    CHECK(mouse == "ScrollPane Button ToggleButton CheckBox Slider ComboBox");
+    CHECK(boxless == "CheckBox Slider KeyCap Repeat");
+    CHECK(keepsSize == "Label Button ToggleButton CheckBox ImageView KeyCap");
+    CHECK(texts == "Label Button ToggleButton CheckBox ComboBox KeyCap TextField");
+    CHECK(centred == "Button ToggleButton KeyCap");
+    CHECK(info(Kind::Region).group == KindGroup::Pane && info(Kind::Canvas).group == KindGroup::Control);
+
+    // what a node adds to its kind: clip="true"
+    Node node;
+    CHECK(!node.clips());
+    node.setValue(Prop::Clip, Value{true});
+    CHECK(node.clips());
+    node = {};
+    node.kind = Kind::Canvas;
+    CHECK(node.clips());
+}
+
 TEST(ui_view_files_refuse_what_they_cant_build) {
     test::useGameLook();
     CHECK(refused("<VBox><Buton/></VBox>", "line 1: <Buton> is not a kind of node"));

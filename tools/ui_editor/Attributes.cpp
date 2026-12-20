@@ -167,33 +167,6 @@ namespace ms::ui_editor {
             return list;
         }
 
-        bool isBox(const Kind kind) {
-            switch (kind) {
-                case Kind::Pane:
-                case Kind::StackPane:
-                case Kind::VBox:
-                case Kind::HBox:
-                case Kind::AnchorPane:
-                case Kind::TilePane:
-                case Kind::ScrollPane:
-                case Kind::Region: return true;
-                default: return false;
-            }
-        }
-
-        bool showsText(const Kind kind) {
-            switch (kind) {
-                case Kind::Label:
-                case Kind::Button:
-                case Kind::ToggleButton:
-                case Kind::CheckBox:
-                case Kind::KeyCap:
-                case Kind::TextField:
-                case Kind::ComboBox: return true;
-                default: return false;
-            }
-        }
-
         std::string number(const float value) {
             if (std::isinf(value)) return value > 0 ? "Infinity" : "USE_PREF_SIZE";
             if (value == std::floor(value) && std::fabs(value) < 1e7f) return std::format("{}", static_cast<long long>(value));
@@ -223,8 +196,8 @@ namespace ms::ui_editor {
             for (const auto& word : entry.where) {
                 if (word == "*") return true;
                 if (word == "root" && root) return true;
-                if (word == "boxes" && isBox(kind)) return true;
-                if (word == "texts" && showsText(kind)) return true;
+                if (word == "boxes" && graph::info(kind).group == graph::KindGroup::Pane) return true;
+                if (word == "texts" && graph::info(kind).showsText) return true;
                 if (word == graph::kindName(kind)) return true;
                 if (word.starts_with("in:") && parent && word.substr(3) == graph::kindName(*parent)) return true;
             }
@@ -258,18 +231,15 @@ namespace ms::ui_editor {
         }
     }
 
-    bool holdsChildren(const Kind kind) {
-        switch (kind) {
-            case Kind::Pane:
-            case Kind::StackPane:
-            case Kind::VBox:
-            case Kind::HBox:
-            case Kind::AnchorPane:
-            case Kind::TilePane:
-            case Kind::ScrollPane:
-            case Kind::Repeat: return true;
-            default: return false;
-        }
+    const std::vector<LibraryGroup>& library() {
+        // the ones used most come first
+        static const std::vector<LibraryGroup> groups{
+            {"Panes", {Kind::VBox, Kind::HBox, Kind::StackPane, Kind::AnchorPane, Kind::Pane, Kind::TilePane, Kind::ScrollPane, Kind::Region}},
+            {"Controls", {Kind::Label, Kind::Button, Kind::ToggleButton, Kind::CheckBox, Kind::Slider, Kind::ComboBox, Kind::TextField,
+                          Kind::ImageView, Kind::Bar, Kind::KeyCap, Kind::Canvas}},
+            {"Structure", {Kind::Include, Kind::Repeat}},
+        };
+        return groups;
     }
 
     std::vector<std::pair<std::string, std::string>> startingAttributes(const Kind kind) {

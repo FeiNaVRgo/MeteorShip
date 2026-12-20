@@ -104,18 +104,6 @@ namespace ms::ui::graph {
             "onDragEntered", "onDragExited",
         };
 
-        struct KindInfo {
-            std::string_view name;
-            std::string_view styleClass;
-        };
-        constexpr std::array<KindInfo, KindCount> Kinds{{
-            {"Pane", ""}, {"StackPane", ""}, {"VBox", ""}, {"HBox", ""}, {"AnchorPane", ""}, {"TilePane", ""},
-            {"ScrollPane", "scroll-pane"}, {"Region", ""}, {"Label", "label"}, {"Button", "button"},
-            {"ToggleButton", "toggle-button"}, {"CheckBox", "check-box"}, {"Slider", "slider"}, {"ComboBox", "combo-box"},
-            {"ImageView", "image-view"}, {"Bar", "bar"}, {"KeyCap", "key-cap"}, {"Canvas", "canvas"},
-            {"TextField", "text-field"}, {"Include", ""}, {"Repeat", ""},
-        }};
-
         std::string lower(std::string_view text) {
             std::string result(text);
             for (auto& c : result) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -407,17 +395,6 @@ namespace ms::ui::graph {
         if (!life) life = std::make_shared<bool>(true);
         return life;
     }
-
-    std::optional<Kind> kindByName(const std::string_view name) {
-        for (std::size_t i = 0; i < Kinds.size(); ++i) {
-            if (Kinds[i].name == name) return static_cast<Kind>(i);
-        }
-        return std::nullopt;
-    }
-
-    std::string_view kindName(const Kind kind) { return Kinds[static_cast<std::size_t>(kind)].name; }
-
-    std::string_view kindClass(const Kind kind) { return Kinds[static_cast<std::size_t>(kind)].styleClass; }
 
     std::unique_ptr<Node> clone(const Node& node) {
         auto copy = std::make_unique<Node>();

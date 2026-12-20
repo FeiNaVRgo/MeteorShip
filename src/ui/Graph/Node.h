@@ -5,7 +5,7 @@
 // from a view file (assets/screens/<name>.xml), styled by a stylesheet, laid out by its
 // panes, drawn every frame, and driven by a Lua controller.
 //
-// Every kind of node is this one struct with a Kind: the panes (Pane, StackPane, VBox,
+// Every kind of node is this one struct with a Kind (Kind.h): the panes (Pane, StackPane, VBox,
 // HBox, AnchorPane, TilePane, ScrollPane, Region) and the controls (Label, Button,
 // ToggleButton, CheckBox, Slider, ComboBox, ImageView, Bar, KeyCap, Canvas), plus Repeat,
 // which stands for its children once per item of a list. One property table (Props)
@@ -22,34 +22,10 @@
 #include <variant>
 #include <vector>
 
+#include "ui/Graph/Kind.h"
 #include "ui/Nuklear/nuklear_config.h"
 
 namespace ms::ui::graph {
-    enum class Kind : std::uint8_t {
-        Pane,        // children where their layoutX/layoutY say
-        StackPane,   // children on top of each other, placed by alignment
-        VBox,        // children down, one under the other
-        HBox,        // children across
-        AnchorPane,  // children held at distances from its edges
-        TilePane,    // children in rows of equal tiles, wrapping
-        ScrollPane,  // one child, scrolled up and down by the wheel
-        Region,      // an empty box: a background, a rule, a gap
-        Label,
-        Button,
-        ToggleButton,
-        CheckBox,
-        Slider,
-        ComboBox,
-        ImageView,   // a sprite the game handed the model (by number) or named
-        Bar,         // a fraction: ticks, cells or a fill
-        KeyCap,      // a key's name in a small box
-        Canvas,      // drawn by its controller every frame (onDraw)
-        TextField,   // one line of text the player types
-        Include,     // another view file's nodes here (source="item_card"), sharing this view's controller
-        Repeat,      // its children once per item of a list (items="${list}")
-    };
-    inline constexpr std::size_t KindCount = static_cast<std::size_t>(Kind::Repeat) + 1;
-
     struct Insets {
         float top = 0.f, right = 0.f, bottom = 0.f, left = 0.f;
         [[nodiscard]] float width() const { return left + right; }
@@ -222,6 +198,8 @@ namespace ms::ui::graph {
 
         [[nodiscard]] bool shown() const { return flag(Prop::Visible, true); }
         [[nodiscard]] bool managed() const { return flag(Prop::Managed, true) && shown(); }
+        // nothing in it shows outside its box: its kind's way, or clip="true"
+        [[nodiscard]] bool clips() const { return info(kind).clips || flag(Prop::Clip); }
         [[nodiscard]] bool disabled() const; // its own Disable or a parent's
         [[nodiscard]] bool hasClass(std::string_view name) const;
         void addClass(std::string_view name);
@@ -244,11 +222,6 @@ namespace ms::ui::graph {
         bool operator==(const NodeRef& other) const { return get() == other.get(); }
     };
 
-    // a node's kind by its element name ("VBox"), and back
-    [[nodiscard]] std::optional<Kind> kindByName(std::string_view name);
-    [[nodiscard]] std::string_view kindName(Kind kind);
-    // the style class every node of a kind has ("button" for Button), as JavaFX's controls do
-    [[nodiscard]] std::string_view kindClass(Kind kind);
     // a deep copy (parents set; state reset)
     [[nodiscard]] std::unique_ptr<Node> clone(const Node& node);
 }

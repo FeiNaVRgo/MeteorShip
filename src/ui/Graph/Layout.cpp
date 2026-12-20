@@ -11,13 +11,7 @@ namespace ms::ui::graph {
         // the layout pass under way: sizes worked out in it are kept on the nodes until the next
         std::uint32_t currentPass = 1;
 
-        constexpr float CheckGap = 8.f;   // between a CheckBox's box and its words
-        constexpr float ComboArrow = 22.f; // a ComboBox's arrow on the right
         constexpr float SliderWidth = 120.f;
-
-        const draw::Font& fontOf(const Node& node, const Toolkit& toolkit) {
-            return toolkit.font(static_cast<FontId>(node.choice(Prop::Font, static_cast<int>(FontId::Body))));
-        }
 
         float baselineOffset(const Node& node, const Toolkit& toolkit);
 
@@ -44,30 +38,16 @@ namespace ms::ui::graph {
             return value;
         }
 
-        // As JavaFX's: labels, buttons, check boxes, key caps and images keep their preferred
-        // size unless given a maxWidth / maxHeight (Infinity); panes and the other controls
-        // grow to what their parent gives them.
-        bool growsByDefault(const Kind kind) {
-            switch (kind) {
-                case Kind::Label:
-                case Kind::Button:
-                case Kind::ToggleButton:
-                case Kind::CheckBox:
-                case Kind::KeyCap:
-                case Kind::ImageView: return false;
-                default: return true;
-            }
-        }
-
-        // a parent stretches a child up to `available` unless the child's max says otherwise
+        // a parent stretches a child up to `available` when its kind grows, unless the child's
+        // max says otherwise
         bool stretchesWidth(const Node& child) {
             const auto max = child.optionalNumber(Prop::MaxWidth);
-            return max ? *max > 0.f : growsByDefault(child.kind);
+            return max ? *max > 0.f : info(child.kind).grows;
         }
 
         bool stretchesHeight(const Node& child) {
             const auto max = child.optionalNumber(Prop::MaxHeight);
-            return max ? *max > 0.f : growsByDefault(child.kind);
+            return max ? *max > 0.f : info(child.kind).grows;
         }
 
         bool infiniteMax(const Node& child, const Prop prop) {
@@ -148,7 +128,7 @@ namespace ms::ui::graph {
                 case Kind::Button:
                 case Kind::ToggleButton: return std::ceil(textWidth(node, toolkit));
                 case Kind::CheckBox: {
-                    const float box = node.number(Prop::MarkSize, 16.f);
+                    const float box = node.number(Prop::MarkSize, CheckSide);
                     return node.text.empty() ? box : box + CheckGap + std::ceil(textWidth(node, toolkit));
                 }
                 case Kind::Slider: return SliderWidth;
@@ -218,7 +198,7 @@ namespace ms::ui::graph {
                 case Kind::ToggleButton:
                 case Kind::ComboBox:
                 case Kind::TextField: return lineHeight(font);
-                case Kind::CheckBox: return std::max(node.number(Prop::MarkSize, 16.f), node.text.empty() ? 0.f : lineHeight(font));
+                case Kind::CheckBox: return std::max(node.number(Prop::MarkSize, CheckSide), node.text.empty() ? 0.f : lineHeight(font));
                 case Kind::Slider: return 18.f;
                 case Kind::KeyCap: return font.cap + 6.f;
                 case Kind::ImageView: return spriteSide(node, toolkit, false);
@@ -384,6 +364,10 @@ namespace ms::ui::graph {
                 }
             }
         }
+    }
+
+    const draw::Font& fontOf(const Node& node, const Toolkit& toolkit) {
+        return toolkit.font(static_cast<FontId>(node.choice(Prop::Font, static_cast<int>(FontId::Body))));
     }
 
     void eachChild(Node& node, const std::function<void(Node&)>& each) {

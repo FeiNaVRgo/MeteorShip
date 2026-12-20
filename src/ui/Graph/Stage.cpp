@@ -105,15 +105,7 @@ namespace ms::ui::graph {
 
         // the node takes the mouse: a control, something with a handler, or a box you can see
         bool takesPointer(const Node& node) {
-            switch (node.kind) {
-                case Kind::Button:
-                case Kind::ToggleButton:
-                case Kind::CheckBox:
-                case Kind::Slider:
-                case Kind::ComboBox:
-                case Kind::ScrollPane: return true;
-                default: break;
-            }
+            if (info(node.kind).takesMouse) return true;
             for (std::size_t i = 0; i < EventCount; ++i) {
                 if (static_cast<Event>(i) != Event::Draw && !node.handlers[i].empty()) return true;
             }
@@ -124,8 +116,7 @@ namespace ms::ui::graph {
             if (!node.shown() || node.flag(Prop::MouseTransparent)) return nullptr;
             const bool repeat = node.kind == Kind::Repeat;
             const bool in = !repeat && inside(node, p);
-            const bool clips = node.kind == Kind::ScrollPane || node.kind == Kind::Canvas || node.flag(Prop::Clip);
-            if (clips && !in) return nullptr;
+            if (node.clips() && !in) return nullptr;
             for (auto child = node.children.rbegin(); child != node.children.rend(); ++child) {
                 if (auto* hit = pickNode(**child, p)) return hit;
             }
@@ -239,7 +230,7 @@ namespace ms::ui::graph {
                     if (words == binding.lastText) return;
                     // the kind's own class, then these
                     node.classes.clear();
-                    if (const auto own = kindClass(node.kind); !own.empty()) node.classes.emplace_back(own);
+                    if (const auto own = info(node.kind).styleClass; !own.empty()) node.classes.emplace_back(own);
                     std::string_view rest = words;
                     while (!rest.empty()) {
                         const auto start = rest.find_first_not_of(" \t,");

@@ -5,6 +5,7 @@
 #include "TestFramework.h"
 #include "UiLook.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -156,4 +157,38 @@ TEST(ui_editor_lists_attributes_where_they_matter) {
     CHECK(valueText(*graph::parseValue(graph::ValueType::Font, "label-bold"), graph::ValueType::Font) == "label-bold");
     CHECK(valueText(*graph::parseValue(graph::ValueType::Color, "cyan"), graph::ValueType::Color) == "cyan");
     CHECK(valueText(*graph::parseValue(graph::ValueType::Number, "Infinity"), graph::ValueType::Number) == "Infinity");
+}
+
+TEST(ui_editor_offers_every_kind_ready_to_use) {
+    test::useGameLook();
+    std::size_t offered = 0;
+    for (std::size_t i = 0; i < graph::KindCount; ++i) {
+        const auto kind = static_cast<graph::Kind>(i);
+        const std::string name(graph::kindName(kind));
+        // once in the library, under its own group's title
+        std::size_t times = 0;
+        for (std::size_t group = 0; group < library().size(); ++group) {
+            const auto here = static_cast<std::size_t>(std::ranges::count(library()[group].kinds, kind));
+            times += here;
+            if (here > 0) CHECK(group == static_cast<std::size_t>(graph::info(kind).group));
+        }
+        if (times != 1) std::printf("  the library has <%s> %zu times\n", name.c_str(), times);
+        CHECK(times == 1);
+        offered += times;
+        CHECK(!kindHelp(kind).empty());
+        // and what a new one is given is an attribute that matters for it, in a view that reads
+        std::string element = "<" + name;
+        for (const auto& [attribute, value] : startingAttributes(kind)) {
+            const auto* known = attributeInfo(attribute);
+            const bool fits = known && matters(*known, kind, graph::Kind::VBox, false);
+            if (!fits) std::printf("  a new <%s> is given %s, which isn't for it\n", name.c_str(), attribute.c_str());
+            CHECK(fits);
+            element += " " + attribute + "=\"" + value + "\"";
+        }
+        const auto view = graph::parseView("<VBox>" + element + "/></VBox>", "test");
+        if (!view) std::printf("  a new <%s>: %s\n", name.c_str(), view.error().c_str());
+        CHECK(view.has_value());
+        if (view) CHECK(view->warnings.empty());
+    }
+    CHECK(offered == graph::KindCount);
 }

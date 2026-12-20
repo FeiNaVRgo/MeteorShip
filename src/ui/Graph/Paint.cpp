@@ -9,13 +9,6 @@
 
 namespace ms::ui::graph {
     namespace {
-        constexpr float ComboArrow = 22.f;
-        constexpr float CheckGap = 8.f;
-
-        const draw::Font& fontOf(const Node& node, const Toolkit& toolkit) {
-            return toolkit.font(static_cast<FontId>(node.choice(Prop::Font, static_cast<int>(FontId::Body))));
-        }
-
         nk_color fade(const nk_color color, const float opacity) {
             return opacity >= 1.f ? color : draw::faded(color, opacity);
         }
@@ -24,15 +17,6 @@ namespace ms::ui::graph {
             const float x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y);
             const float x1 = std::min(a.x + a.w, b.x + b.w), y1 = std::min(a.y + a.h, b.y + b.h);
             return nk_rect(x0, y0, std::max(0.f, x1 - x0), std::max(0.f, y1 - y0));
-        }
-
-        Pos defaultAlignment(const Kind kind) {
-            switch (kind) {
-                case Kind::Button:
-                case Kind::ToggleButton:
-                case Kind::KeyCap: return {0.5f, 0.5f};
-                default: return {0.f, 0.5f};
-            }
         }
     }
 
@@ -74,7 +58,7 @@ namespace ms::ui::graph {
         const auto wrapped = wraps ? linesOf(node, node.width, toolkit) : std::vector<std::string>{};
         const std::size_t count = wraps ? wrapped.size() : (node.text.empty() ? 0 : 1);
         if (count == 0) return;
-        auto align = node.pos(Prop::Alignment, defaultAlignment(node.kind));
+        auto align = node.pos(Prop::Alignment, {info(node.kind).centersText ? 0.5f : 0.f, 0.5f});
         if (align.y < 0.f) align.y = 0.5f; // on a baseline: its box was placed for that
         const auto color = fade(node.color(Prop::TextFill, theme().text), opacity);
         const bool halo = node.flag(Prop::Halo);
@@ -107,7 +91,7 @@ namespace ms::ui::graph {
                 return;
             }
             case Kind::CheckBox: {
-                const float side = node.number(Prop::MarkSize, 16.f);
+                const float side = node.number(Prop::MarkSize, CheckSide);
                 const auto square = nk_rect(area.x, std::round(area.y + (area.h - side) / 2.f), side, side);
                 const auto border = fade(node.color(Prop::BorderColor, theme().border), opacity);
                 const auto fill = fade(node.color(Prop::Background, theme().field), opacity);
@@ -210,12 +194,9 @@ namespace ms::ui::graph {
         if (!node.shown()) return;
         const float opacity = parentOpacity * std::clamp(node.number(Prop::Opacity, 1.f), 0.f, 1.f);
         if (opacity <= 0.f) return;
-        // a KeyCap, CheckBox and Slider draw their own; everything else may have a box
-        if (node.kind != Kind::KeyCap && node.kind != Kind::CheckBox && node.kind != Kind::Slider && node.kind != Kind::Repeat) {
-            box(node, bounds(node), opacity);
-        }
+        if (info(node.kind).box) box(node, bounds(node), opacity);
 
-        const bool clip = node.kind == Kind::ScrollPane || node.kind == Kind::Canvas || node.flag(Prop::Clip);
+        const bool clip = node.clips();
         const auto outer = canvas->clip;
         if (clip) nk_push_scissor(canvas, intersect(outer, bounds(node)));
         content(node, opacity);

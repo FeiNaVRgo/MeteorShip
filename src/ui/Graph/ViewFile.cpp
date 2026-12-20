@@ -24,21 +24,6 @@ namespace ms::ui::graph {
             });
         }
 
-        // the kinds that hold other nodes
-        bool holdsChildren(const Kind kind) {
-            switch (kind) {
-                case Kind::Pane:
-                case Kind::StackPane:
-                case Kind::VBox:
-                case Kind::HBox:
-                case Kind::AnchorPane:
-                case Kind::TilePane:
-                case Kind::ScrollPane:
-                case Kind::Repeat: return true;
-                default: return false;
-            }
-        }
-
         // the node's own fields an attribute may set
         std::optional<Field> fieldByName(const std::string_view name) {
             if (name == "text") return Field::Text;
@@ -67,7 +52,7 @@ namespace ms::ui::graph {
                 node->kind = *kind;
                 node->line = xml.GetLineNum();
                 node->viewLine = node->line;
-                if (const auto own = kindClass(*kind); !own.empty()) node->classes.emplace_back(own);
+                if (const auto own = info(*kind).styleClass; !own.empty()) node->classes.emplace_back(own);
 
                 for (const auto* attribute = xml.FirstAttribute(); attribute; attribute = attribute->Next()) {
                     if (auto problem = read(*node, attribute->Name(), attribute->Value(), root); !problem.empty()) {
@@ -81,7 +66,7 @@ namespace ms::ui::graph {
                     if (const auto* text = piece->ToText()) content += text->Value();
                 }
                 if (const auto words = trim(content); !words.empty()) {
-                    if (holdsChildren(*kind)) {
+                    if (info(*kind).holdsChildren) {
                         warnings.push_back(std::format("line {}: <{}> shows no text of its own; \"{}\" ignored", node->line, element,
                                                        trim(words)));
                     } else if (auto problem = read(*node, "text", trim(words), false); !problem.empty()) {
@@ -113,7 +98,7 @@ namespace ms::ui::graph {
 
         private:
             std::string adopt(Node& parent, const tinyxml2::XMLElement& xml) {
-                if (!holdsChildren(parent.kind)) {
+                if (!info(parent.kind).holdsChildren) {
                     return std::format("line {}: <{}> can't hold other nodes (only panes and Repeat do)", xml.GetLineNum(),
                                        kindName(parent.kind));
                 }

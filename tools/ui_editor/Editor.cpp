@@ -309,7 +309,7 @@ namespace ms::ui_editor {
     bool Editor::canHold(const XmlNode& node) const {
         if (node.name == "children") return true;
         const auto kind = kindOf(node);
-        return kind && holdsChildren(*kind);
+        return kind && graph::info(*kind).holdsChildren;
     }
 
     void Editor::move(XmlNode& node, XmlNode& at, const Place place) {
@@ -449,7 +449,7 @@ namespace ms::ui_editor {
     }
 
     void Editor::changeKind(XmlNode& node, const Kind kind) {
-        if (!holdsChildren(kind) && !node.elements().empty()) {
+        if (!graph::info(kind).holdsChildren && !node.elements().empty()) {
             status = std::format("A {} can't hold the nodes in this one", graph::kindName(kind));
             return;
         }
@@ -776,7 +776,8 @@ namespace ms::ui_editor {
             kinds("Add before", Place::Before);
             kinds("Add after", Place::After);
             if (ImGui::BeginMenu("Wrap in")) {
-                for (const Kind kind : {Kind::VBox, Kind::HBox, Kind::StackPane, Kind::AnchorPane, Kind::Pane, Kind::TilePane, Kind::ScrollPane}) {
+                for (const Kind kind : library().front().kinds) {
+                    if (!graph::info(kind).holdsChildren) continue;
                     if (ImGui::MenuItem(std::string(graph::kindName(kind)).c_str())) {
                         later.emplace_back([this, kind, target] { wrap(*target, kind); });
                     }
@@ -809,7 +810,7 @@ namespace ms::ui_editor {
     void Editor::libraryPanel() {
         ImGui::BeginChild("##library", ImVec2(0.f, 0.f), ImGuiChildFlags_Borders);
         ImGui::TextColored(Dim, "Library: click to add, or drag into the tree");
-        const auto group = [&](const char* title, const std::initializer_list<Kind> kinds) {
+        for (const auto& [title, kinds] : library()) {
             ImGui::SeparatorText(title);
             const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
             bool first = true;
@@ -831,11 +832,7 @@ namespace ms::ui_editor {
                     ImGui::EndDragDropSource();
                 }
             }
-        };
-        group("Panes", {Kind::VBox, Kind::HBox, Kind::StackPane, Kind::AnchorPane, Kind::Pane, Kind::TilePane, Kind::ScrollPane, Kind::Region});
-        group("Controls", {Kind::Label, Kind::Button, Kind::ToggleButton, Kind::CheckBox, Kind::Slider, Kind::ComboBox, Kind::TextField,
-                           Kind::ImageView, Kind::Bar, Kind::KeyCap, Kind::Canvas});
-        group("Structure", {Kind::Include, Kind::Repeat});
+        }
         ImGui::EndChild();
     }
 
@@ -1173,7 +1170,7 @@ namespace ms::ui_editor {
                 if (set && value.find("${") != std::string::npos) now = valueText(built->valueOf(*attribute.prop), type);
             } else if (value.find("${") != std::string::npos || !set) {
                 if (name == "text" && !built->text.empty()) (set ? now : hint) = built->text;
-                else if (name == "value" && (built->kind == Kind::Slider || built->kind == Kind::Bar || built->kind == Kind::ComboBox)) {
+                else if (name == "value" && matters(attribute, built->kind, std::nullopt, false)) {
                     (set ? now : hint) = std::format("{}", built->value);
                 } else if (name == "selected" && set) now = built->selected ? "true" : "false";
                 else if (name == "image" && set) {

@@ -11,6 +11,14 @@
 #include "ui/Graph/Toolkit.h"
 
 namespace ms::ui::graph {
+    // sizes that layout leaves room for and painting fills (Paint.cpp)
+    inline constexpr float CheckSide = 16.f;  // a CheckBox's box, without a markSize
+    inline constexpr float CheckGap = 8.f;    // between it and the words
+    inline constexpr float ComboArrow = 22.f; // a ComboBox's arrow on the right
+
+    // the font the node's words are in
+    [[nodiscard]] const draw::Font& fontOf(const Node& node, const Toolkit& toolkit);
+
     // its children as its pane lays them out: a Repeat's copies stand in for the Repeat
     void eachChild(Node& node, const std::function<void(Node&)>& each);
     void eachChild(const Node& node, const std::function<void(const Node&)>& each);

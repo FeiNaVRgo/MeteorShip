@@ -50,7 +50,12 @@ namespace ms::ui_editor {
     [[nodiscard]] std::vector<std::string> choicesFor(Input input);
 
     // ---- kinds ----
-    [[nodiscard]] bool holdsChildren(ui::graph::Kind kind);
+    // the kinds as the editor's library offers them: every one, in its group (KindInfo::group)
+    struct LibraryGroup {
+        const char* title;
+        std::vector<ui::graph::Kind> kinds;
+    };
+    [[nodiscard]] const std::vector<LibraryGroup>& library();
     // what a new node of this kind is given, so it reads and shows at once
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> startingAttributes(ui::graph::Kind kind);
     [[nodiscard]] std::string_view kindHelp(ui::graph::Kind kind);
