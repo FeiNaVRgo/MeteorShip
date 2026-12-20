@@ -188,6 +188,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Migrations.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/RunState.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Loot.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/RunCounts.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Unlocks.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/UnlockRules.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Stats.cpp"

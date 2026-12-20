@@ -659,7 +659,7 @@ What you add decides where its saved data lives; each case is one step:
 | What you are adding | What you do | Where it ends up |
 |---|---|---|
 | a kind of thing in the world (an enemy, a body, a pickup) | whatever makes it gives it an `ecs::Recipe` (its kind, id, seed and scale), and the components that change during play say `.save = true` in their mark | its chunk: in memory while the chunk is unloaded, then the run file |
-| run state that isn't an entity | keep it in a plain struct (or a number, a map) and add a line to `SceneMain::listRunParts` | the run file's `parts` |
+| run state that isn't an entity | keep it in `run::CurrentRun` (`game/Run/CurrentRun.h`; a plain struct, a number, a map), which every new run starts afresh, and add a line to `SceneMain::listRunParts` | the run file's `parts` |
 | a file of its own (like settings, a profile) | `engine::saves::File<T>` over a plain struct, with a `Format` in `Migrations.cpp` | that file |
 
 ```cpp
