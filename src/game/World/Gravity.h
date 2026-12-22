@@ -17,6 +17,8 @@ namespace ms::world {
         // how fast the pull drops with distance: 1 like gravity in a flat world (1/r, felt
         // far out), 2 like in space (1/r², only felt close in)
         float falloff = 1.f;
+        // only enemies feel it: not the ship, nor shots, rocks and loot (one the ship made)
+        bool enemiesOnly = false;
 
         // the pull at `distance` px from the centre, in px/s² towards it
         [[nodiscard]] float pullAt(const float distance) const {

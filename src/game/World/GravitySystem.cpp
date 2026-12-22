@@ -37,7 +37,9 @@ namespace ms::world {
                       const engine::ecs::Transform& transform) {
                 if (ecs.hasComponent<GravityWell>(entity)) return;
                 const sf::Vector2f position = transform.getPosition();
+                const bool isEnemy = ecs.hasComponent<enemies::Enemy>(entity);
                 for (const auto& [wellEntity, center, well, swallows] : wells) {
+                    if (well.enemiesOnly && !isEnemy) continue;
                     const sf::Vector2f towards = center - position;
                     const float distance = towards.length();
                     if (distance >= well.reach) continue;
@@ -55,7 +57,7 @@ namespace ms::world {
                 if (pickup.taken || ecs.hasComponent<engine::physics::Rigidbody>(entity)) return;
                 const sf::Vector2f position = transform.getPosition();
                 for (const auto& [wellEntity, center, well, swallows] : wells) {
-                    if (swallows && (center - position).lengthSquared() < well.radius * well.radius) {
+                    if (swallows && !well.enemiesOnly && (center - position).lengthSquared() < well.radius * well.radius) {
                         swallowed.push_back({entity, wellEntity, position});
                         break;
                     }

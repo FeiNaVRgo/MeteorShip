@@ -1,0 +1,9 @@
+{
+  "id": "comet_tail",
+  "name": "Comet Tail",
+  "description": "It has never once stood still.",
+  "origin": "cosmic",
+  "quality": "common",
+  "icon": "Relic-Comet-Tail",
+  "stats": { "speed": 1.06, "handling": 1.08 }
+}

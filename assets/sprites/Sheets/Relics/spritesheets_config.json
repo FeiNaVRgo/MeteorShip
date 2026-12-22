@@ -25,5 +25,9 @@
   {"name": "Relic-Unbroken-Seal", "texture": "Relic-Unbroken-Seal", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Guardian-Feather", "texture": "Relic-Guardian-Feather", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Alms-Bowl", "texture": "Relic-Alms-Bowl", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
-  {"name": "Relic-Dawn-Lantern", "texture": "Relic-Dawn-Lantern", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
+  {"name": "Relic-Dawn-Lantern", "texture": "Relic-Dawn-Lantern", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Comet-Tail", "texture": "Relic-Comet-Tail", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Hollow-Moon", "texture": "Relic-Hollow-Moon", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Far-Compass", "texture": "Relic-Far-Compass", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Slow-Star", "texture": "Relic-Slow-Star", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
 ]

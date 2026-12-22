@@ -17,6 +17,7 @@ namespace ms::ship {
         float speed = 1.f;       // its thrust (both ways) and top speed
         float handling = 1.f;    // how fast it turns
         float pickupRange = 1.f; // how far it picks things up, pulls them in and reaches with E
+        float magnet = 1.f;      // how far it pulls scrap in, on top of that
         // ---- what is asked for whenever it matters ----
         float damage = 1.f;       // what the ship's shots, blasts and ramming deal
         float fireRate = 1.f;     // how fast its turrets' cast delay and recharge run out
@@ -48,6 +49,7 @@ namespace ms::ship {
         ShipStatInfo{"mana_recharge", "MANA", &ShipStats::manaRecharge},
         ShipStatInfo{"scrap_gain", "SCRAP", &ShipStats::scrapGain},
         ShipStatInfo{"pickup_range", "REACH", &ShipStats::pickupRange},
+        ShipStatInfo{"magnet", "MAGNET", &ShipStats::magnet},
     };
     static_assert(sizeof(ShipStats) == ShipStatList.size() * sizeof(float), "a stat is missing from ShipStatList");
 

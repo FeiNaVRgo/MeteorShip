@@ -7,6 +7,7 @@
 
 #include "TestFramework.h"
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -90,6 +91,14 @@ namespace ms::test {
             auto worldType = lua.new_usertype<engine::World>("World", sol::no_constructor);
             worldType["ecs"] = sol::property([](engine::World& of) -> engine::ecs::ECS& { return of.getECS(); });
             worldType["is_on_screen"] = [](engine::World&, const sf::Vector2f& at) { return at.length() <= 1000.f; };
+            // the game's own bodies and chunks need a running game: what is opened is noted, and a
+            // chunk is 1024 px from the middle on
+            lua.safe_script("opened = ''");
+            worldType["spawn_body"] = [&lua](engine::World&, const std::string& kind, const sf::Vector2f& at) {
+                lua["opened"] = kind + " " + std::to_string(static_cast<int>(std::lround(at.x)));
+            };
+            lua.safe_script("chunks = { distance_at = function(self, at) return math.abs(at.x) // 1024 end }");
+            worldType["chunks"] = sol::property([&lua](engine::World&) { return lua["chunks"].get<sol::table>(); });
             lua::bindDamageContext(lua);
             world.registerSystem<combat::SlowSystem>();
             world.registerSystem<ship::TraitSystem>();

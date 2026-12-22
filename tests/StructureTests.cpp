@@ -114,13 +114,15 @@ TEST(shipped_bodies_and_structures_load) {
     // the game binds GravityWell in full (lua_component_bind); this is what the kinds use
     scripts.state().new_usertype<world::GravityWell>("GravityWell", sol::constructors<sol::types<>>(),
         "strength", &world::GravityWell::strength, "radius", &world::GravityWell::radius,
-        "reach", &world::GravityWell::reach, "falloff", &world::GravityWell::falloff);
+        "reach", &world::GravityWell::reach, "falloff", &world::GravityWell::falloff,
+        "enemies_only", &world::GravityWell::enemiesOnly);
     engine::assets::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     const auto kinds = loader.loadBodies();
     const std::set<std::string> ids(kinds.begin(), kinds.end());
     // what the structures and rocks.lua's splitting ask for
-    for (const char* id : {"asteroid", "ore_asteroid", "black_hole", "quasar", "starved_hole"}) CHECK(ids.contains(id));
+    // (and Cosmic's hexagon, for the rift)
+    for (const char* id : {"asteroid", "ore_asteroid", "black_hole", "quasar", "starved_hole", "rift"}) CHECK(ids.contains(id));
     const sol::table defined = scripts.state()["bodies"]["kinds"];
     for (const auto& id : kinds) {
         const sol::table kind = defined[id];
@@ -133,6 +135,11 @@ TEST(shipped_bodies_and_structures_load) {
     CHECK(made.valid());
     const world::GravityWell well = made.get<world::GravityWell>();
     CHECK(well.radius > 0.f && well.reach > well.radius && well.orbitSpeed(well.radius * 4.f) > 0.f);
+    // the rift is the only one that leaves the ship alone
+    for (const char* id : {"black_hole", "quasar", "starved_hole", "rift"}) {
+        const sol::protected_function pull = defined[id]["gravity"];
+        CHECK(pull(1.0).get<world::GravityWell>().enemiesOnly == (std::string(id) == "rift"));
+    }
 
     const auto structures = loader.loadStructures();
     for (const char* id : {"asteroid_field", "black_hole"}) {

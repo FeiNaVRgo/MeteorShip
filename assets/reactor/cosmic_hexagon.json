@@ -1,0 +1,9 @@
+{
+  "id": "cosmic_hexagon",
+  "origin": "cosmic",
+  "corners": 6,
+  "name": "Rift",
+  "description": "Every 15 seconds a small black hole opens among the enemies, and does {16} damage a second for 4 seconds.",
+  "script": "scripts/lua/reactor/cosmic.lua",
+  "behavior": { "on_update": "rift" }
+}

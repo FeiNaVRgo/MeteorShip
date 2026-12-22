@@ -19,6 +19,7 @@
 #include "game/Inventory/InventoryEvents.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Pilots/PilotStats.h"
+#include "game/Ship/ShipEvents.h"
 
 using namespace ms;
 using inventory::ItemKind;
@@ -448,4 +449,43 @@ TEST(a_number_in_a_description_can_get_smaller) {
     CHECK(inventory::textAt("back {/20} seconds after", 1.f) == "back 20 seconds after");
     CHECK(inventory::textAt("repairs {5} every {/30} s", 1.5f) == "repairs 7.5 every 20 s");
     CHECK(!inventory::textAt("{/}", 1.f) && !inventory::textAt("{/x}", 1.f));
+}
+
+TEST(hollow_moon_lets_some_hits_through) {
+    Relics relics;
+    relics.take("hollow_moon");
+    int through = 0;
+    const auto hit = [&](const combat::DamageType type) {
+        auto& health = relics.health(relics.ship);
+        health.current = 100.f;
+        health.invulnerableFor = 0.f;
+        return !combat::dealDamage(relics.world, relics.ship, {.amount = 10.f, .type = type});
+    };
+    for (int time = 0; time < 2000; ++time) through += hit(combat::DamageType::Projectile);
+    CHECK(through > 220 && through < 380); // 300 of them, give or take
+    for (int time = 0; time < 200; ++time) CHECK(!hit(combat::DamageType::Gravity));
+}
+
+TEST(far_compass_hurts_more_far_from_the_start) {
+    Relics relics;
+    relics.take("far_compass");
+    const auto enemy = relics.enemyAt(0.f, 1000.f);
+    const auto hit = [&](const float chunks) {
+        relics.ecs.getComponent<engine::ecs::Transform>(relics.ship).setPosition({chunks * 1024.f + 10.f, 0.f});
+        const float before = relics.hullOf(enemy);
+        CHECK(combat::dealDamage(relics.world, enemy, {.amount = 100.f, .source = relics.ship}));
+        return before - relics.hullOf(enemy);
+    };
+    CHECK(std::abs(hit(0.f) - 100.f) < 0.01f && std::abs(hit(8.f) - 112.5f) < 0.01f && std::abs(hit(16.f) - 125.f) < 0.01f && std::abs(hit(90.f) - 125.f) < 0.01f);
+}
+
+TEST(slow_star_slows_everyone_when_an_ability_is_used) {
+    Relics relics;
+    relics.take("slow_star");
+    const auto enemy = relics.enemyAt(500.f), away = relics.enemyAt(2000.f);
+    const ship::AbilityUsed event{.entity = relics.ship, .ability = engine::core::Name("Blink")};
+    ship::tellTraits(relics.world, relics.ship, engine::eventType<ship::AbilityUsed>(), &event);
+    CHECK(relics.slowOf(enemy) == 0.5f && relics.slowOf(away) == 0.f);
+    (void)relics.goOn(3.2f);
+    CHECK(relics.slowOf(enemy) == 0.f);
 }

@@ -100,6 +100,18 @@
     { "sprite": "Radiance", "scale": 3.5, "glow": 0.15 },
     { "light": { "color": [255, 230, 160], "radius": 320, "intensity": 1.2 }, "duration": 0.4 }
   ],
+  "rift": [
+    { "sound": "explosion", "volume": 0.3 },
+    { "light": { "color": [170, 120, 255], "radius": 420, "intensity": 1.6 }, "duration": 0.5 },
+    { "screen": "shockwave", "duration": 0.6, "stack": true, "uniforms": { "strength": 0.03, "size": 0.35 } }
+  ],
+  "pass_through": [
+    { "tint": [170, 140, 255], "duration": 0.25, "glow": 1 },
+    { "light": { "color": [170, 140, 255], "radius": 120, "intensity": 1.2 }, "duration": 0.3 }
+  ],
+  "slow_star": [
+    { "light": { "color": [170, 140, 255], "radius": 700, "intensity": 1 }, "duration": 0.5 }
+  ],
   "wave_start": [
     { "sound": "wave", "volume": 0.7 },
     { "screen": "chromatic", "duration": 0.5, "uniforms": { "strength": 0.004 } }

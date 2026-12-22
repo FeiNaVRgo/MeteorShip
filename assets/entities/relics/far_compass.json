@@ -1,0 +1,10 @@
+{
+  "id": "far_compass",
+  "name": "Far Compass",
+  "description": "The further you are from where the run started the more damage you do, up to {25}% more.",
+  "origin": "cosmic",
+  "quality": "uncommon",
+  "icon": "Relic-Far-Compass",
+  "script": "scripts/lua/relics/far_compass.lua",
+  "behavior": { "on_deal_damage": "far_out" }
+}

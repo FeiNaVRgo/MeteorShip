@@ -9,7 +9,9 @@
 --   size     how far its picture reaches, in radii; keep the disk's `outer` inside it
 --   glow     how much the disk blooms (0-4). Blooming draws the picture a second time,
 --            and the shader is costly, so the shipped holes use their own halo instead
---   gravity  { strength = px/s² at the horizon, reach = px at scale 1, falloff = 1 }
+--   gravity  { strength = px/s² at the horizon, reach = px at scale 1, falloff = 1,
+--              enemies_only = true for one that leaves everything but enemies alone }
+--   horizon  false for one that swallows nothing
 --   lens     { radius = where it bends starlight to, reach = where the bending stops },
 --            both in radii; nil for none
 --   light    { color = {r, g, b}, radius = px at scale 1, intensity, flicker }, optional
@@ -57,6 +59,7 @@ local function black_hole(settings)
         well.strength = settings.gravity.strength
         well.reach = settings.gravity.reach * scale
         well.falloff = settings.gravity.falloff or 1
+        well.enemies_only = settings.gravity.enemies_only or false
         return well
     end
 
@@ -74,7 +77,8 @@ local function black_hole(settings)
         well.strength = made.strength
         well.reach = made.reach
         well.falloff = made.falloff
-        ecs:add_horizon(entity)
+        well.enemies_only = made.enemies_only
+        if settings.horizon ~= false then ecs:add_horizon(entity) end
         if settings.lens then
             local lens = ecs:add_gravity_lens(entity)
             lens.radius = settings.lens.radius
@@ -154,5 +158,22 @@ bodies.define("starved_hole", black_hole {
         tilt = 0.1, inner = 1.35, outer = 2.9,
         hotColor = { 1.0, 0.55, 0.35 }, coolColor = { 0.6, 0.08, 0.05 }, ringColor = { 1.0, 0.6, 0.45 },
         brightness = 1.1, ring = 0.45, spin = -0.6, arms = 0, turbulence = 0.9, halo = 0.15,
+    },
+})
+
+-- a small violet one the ship makes (Cosmic's hexagon, scripts/lua/reactor/cosmic.lua): only enemies
+-- feel it, and nothing is swallowed. Whoever makes one also ends it.
+bodies.define("rift", black_hole {
+    radius = 26,
+    size = 5,
+    glow = 0,
+    horizon = false,
+    gravity = { strength = 1500, reach = 430, falloff = 0.5, enemies_only = true },
+    lens = { radius = 2.4, reach = 6 },
+    light = { color = { 170, 120, 255 }, radius = 330, intensity = 0.9 },
+    look = {
+        tilt = 0.25, inner = 1.2, outer = 4.2,
+        hotColor = { 0.92, 0.85, 1.0 }, coolColor = { 0.5, 0.25, 1.0 }, ringColor = { 0.85, 0.75, 1.0 },
+        brightness = 1.7, spin = 2.2, arms = 3, twist = 3.5,
     },
 })

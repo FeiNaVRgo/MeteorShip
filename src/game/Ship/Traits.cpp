@@ -125,7 +125,7 @@ namespace ms::ship {
         values.maxSpeed = std::max(1.f, base.maxSpeed * stats.speed);
         values.turnRate *= stats.handling;
         values.pickupRadius *= stats.pickupRange;
-        values.magnetRadius *= stats.pickupRange;
+        values.magnetRadius *= stats.pickupRange * stats.magnet;
         values.interactRadius *= stats.pickupRange;
         return values;
     }

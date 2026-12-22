@@ -1,0 +1,10 @@
+{
+  "id": "slow_star",
+  "name": "Slow Star",
+  "description": "Using an ability makes every enemy on screen 50% slower for {3} seconds.",
+  "origin": "cosmic",
+  "quality": "epic",
+  "icon": "Relic-Slow-Star",
+  "script": "scripts/lua/relics/slow_star.lua",
+  "behavior": { "on_ability_used": "slow_down" }
+}

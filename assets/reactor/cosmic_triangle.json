@@ -1,0 +1,8 @@
+{
+  "id": "cosmic_triangle",
+  "origin": "cosmic",
+  "corners": 3,
+  "name": "Tractor Field",
+  "description": "Scrap flies to you from across the screen.",
+  "stats": { "magnet": 4.5 }
+}

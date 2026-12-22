@@ -1,0 +1,10 @@
+{
+  "id": "hollow_moon",
+  "name": "Hollow Moon",
+  "description": "{15}% of the hits on you pass right through.",
+  "origin": "cosmic",
+  "quality": "uncommon",
+  "icon": "Relic-Hollow-Moon",
+  "script": "scripts/lua/relics/hollow_moon.lua",
+  "behavior": { "on_damage": "pass_through" }
+}

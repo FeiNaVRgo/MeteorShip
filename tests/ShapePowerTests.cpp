@@ -321,3 +321,54 @@ TEST(holys_hexagon_saves_the_ship_once_a_wave) {
     CHECK(combat::dealDamage(other.world, other.ship, {.amount = 500.f, .type = combat::DamageType::Gravity}));
     CHECK(other.health(other.ship).current == 0.f);
 }
+
+TEST(cosmics_triangle_pulls_scrap_from_far_away) {
+    Powers powers;
+    const auto& reach = powers.ecs.getComponent<inventory::PickupReach>(powers.ship).tuning;
+    const float before = reach.magnetRadius, touch = reach.pickupRadius;
+    powers.give({{"cosmic_triangle", 1.f}});
+    // only that: what it touches, and what E reaches, stay as they were
+    CHECK(powers.ecs.getComponent<inventory::PickupReach>(powers.ship).tuning.magnetRadius == before * 4.5f);
+    CHECK(powers.ecs.getComponent<inventory::PickupReach>(powers.ship).tuning.pickupRadius == touch);
+    powers.give({});
+    CHECK(powers.ecs.getComponent<inventory::PickupReach>(powers.ship).tuning.magnetRadius == before);
+}
+
+TEST(cosmics_square_bends_enemy_shots_around_the_ship) {
+    // how close a shot comes that would pass `off` px from the ship's middle, and how fast it is then
+    const auto closest = [](const bool bends, const float off, const bool ours) {
+        Powers powers;
+        if (bends) powers.give({{"cosmic_square", 1.f}});
+        const auto shot = powers.shotAt(-400.f, ours ? powers.ship : powers.enemyAt(-400.f));
+        powers.ecs.getComponent<engine::ecs::Transform>(shot).setPosition({-400.f, off});
+        powers.ecs.getComponent<engine::physics::Rigidbody>(shot).velocity = {300.f, 0.f};
+        float least = 1000.f;
+        for (int step = 0; step < 180; ++step) {
+            powers.ecs.update(1.f / 60.f);
+            least = std::min(least, powers.ecs.getComponent<engine::ecs::Transform>(shot).getPosition().length());
+        }
+        CHECK(std::abs(powers.ecs.getComponent<engine::physics::Rigidbody>(shot).velocity.length() - 300.f) < 0.5f);
+        return least;
+    };
+    CHECK(closest(false, 5.f, false) < 6.f);
+    for (const float off : {-20.f, -5.f, 0.f, 5.f, 20.f}) CHECK(closest(true, off, false) > 60.f);
+    CHECK(closest(true, 5.f, true) < 6.f); // not its own
+}
+
+TEST(cosmics_hexagon_opens_a_rift_where_the_most_enemies_are) {
+    Powers powers;
+    powers.give({{"cosmic_hexagon", 1.f}});
+    const auto opened = [&] { return powers.scripts.state()["opened"].get<std::string>(); };
+    (void)powers.goOn(20.f); // nobody there: it waits, ready
+    CHECK(opened().empty());
+    const auto alone = powers.enemyAt(-700.f, 100.f), one = powers.enemyAt(400.f, 100.f), two = powers.enemyAt(480.f, 100.f), three = powers.enemyAt(530.f, 100.f),
+               away = powers.enemyAt(1500.f, 100.f);
+    (void)powers.goOn(0.2f);
+    CHECK(opened() == "rift 470");
+    (void)powers.goOn(4.5f);
+    // 16 a second for 4 s
+    for (const auto enemy : {one, two, three}) CHECK(std::abs(powers.hullOf(enemy) - 36.f) < 1e-3f);
+    CHECK(powers.hullOf(alone) == 100.f && powers.hullOf(away) == 100.f && powers.health(powers.ship).current == 100.f);
+    (void)powers.goOn(8.f);
+    CHECK(std::abs(powers.hullOf(one) - 36.f) < 1e-3f);
+}

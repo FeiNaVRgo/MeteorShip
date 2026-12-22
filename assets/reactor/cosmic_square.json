@@ -1,0 +1,9 @@
+{
+  "id": "cosmic_square",
+  "origin": "cosmic",
+  "corners": 4,
+  "name": "Bent Space",
+  "description": "Enemy shots that come near you bend away.",
+  "script": "scripts/lua/reactor/cosmic.lua",
+  "behavior": { "on_update": "bend" }
+}

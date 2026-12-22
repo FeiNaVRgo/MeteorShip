@@ -132,6 +132,10 @@ namespace ms::world {
                 if (!chunk || chunk->generator.empty()) return std::nullopt;
                 return chunk->generator;
             },
+            // chunks:distance_at(position) -> how many chunks out it is from where the run started
+            "distance_at", [chunksOf, coordAt](const ChunksView& view, const sf::Vector2f& position) {
+                return chunksOf(view).distanceFromOrigin(coordAt(view, position));
+            },
             // chunks:home_of(entity) -> x, y of the chunk it is a member of, or nil
             "home_of", [](const ChunksView& view, const engine::ecs::Entity entity, sol::this_state state) {
                 const auto* member = view.world->getECS().tryGetComponent<engine::spatial::ChunkMember>(entity);

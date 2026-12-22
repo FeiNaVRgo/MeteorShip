@@ -444,7 +444,17 @@ same `context.trait.state`: a shield that was used up is no sooner back.
 | square       | Grace      | what the shield blocks repairs the hull                                  |
 | hexagon      | Last Light | once a wave a hit that would destroy the ship leaves it 1 hull, and safe |
 
-(A black hole goes through all three.) The other origins' shapes light up, and do nothing yet.
+(A black hole goes through all three.)
+
+| Cosmic's shape | power         | what it does                                                        |
+|----------------|---------------|---------------------------------------------------------------------|
+| triangle       | Tractor Field | scrap flies to the ship from across the screen (the `magnet` stat)  |
+| square         | Bent Space    | enemy shots that come near the ship bend away                       |
+| hexagon        | Rift          | every 15 seconds a small black hole opens where the most enemies are |
+
+The rift is a body (`rift`, in `scripts/lua/bodies/black_holes.lua`) whose gravity has
+`enemies_only`: it pulls nothing but enemies, and has no horizon. Machine's shapes light up, and do
+nothing yet.
 
 A shield is drawn around whatever has a bubble: `ecs:add_bubble(entity)`, whose `time_left`, `color`
 and `radius` (0: as big as it is) a script sets, again and again for as long as it is there. What it
@@ -908,6 +918,7 @@ file until an unlock rule says otherwise (see Unlocks).
 | `speed`         | thrust, reverse thrust and top speed                                     |
 | `handling`      | how fast it turns                                                        |
 | `pickup_range`  | how far it picks things up, pulls them in, and reaches with E            |
+| `magnet`        | how far it pulls scrap in, on top of that                                |
 | `damage`        | what its shots, blasts and ramming deal                                  |
 | `fire_rate`     | how fast its turrets' cast delay and recharge run out                    |
 | `mana_recharge` | how fast its turrets' mana fills up                                      |
@@ -1472,6 +1483,7 @@ but only until the next step rebuilds it.
 |---|---|
 | `state_at(position)` | `"active"`, `"loaded"`, `"queued"`, or nil when that chunk is unloaded |
 | `generator_at(position)` | the id of the generator that filled that chunk, or nil |
+| `distance_at(position)` | how many chunks out it is from where the run started, as `min_distance` counts them |
 | `home_of(entity)` | the `x, y` of the chunk it is a member of, or nil |
 | `is_dormant(entity)` | whether it is frozen in a loaded chunk |
 | `chunk_size`, `active_count`, `loaded_count`, `queued_count` | numbers |
@@ -1689,7 +1701,7 @@ Besides the usual components (drawable, collision_shape, hitbox, bounding_box, h
 | Component | What it does |
 |---|---|
 | `immovable` | moves for nobody when things collide: the ship and enemies bump off it, as off a rock. Two immovable things push each other apart |
-| `gravity_well` | pulls everything around it: `strength` (px/s² at `radius`), `radius` (px, the body's own size), `reach` (px; nothing further out is pulled, and it fades out over the last quarter), `falloff` (default 1). `pull_at(distance)` and `orbit_speed(distance)` (how fast something that far out must fly across the line to the centre to circle it). `GravityWell.new()` makes one to compute with |
+| `gravity_well` | pulls everything around it: `strength` (px/s² at `radius`), `radius` (px, the body's own size), `reach` (px; nothing further out is pulled, and it fades out over the last quarter), `enemies_only` (nothing but enemies feels it), `falloff` (default 1). `pull_at(distance)` and `orbit_speed(distance)` (how fast something that far out must fly across the line to the centre to circle it). `GravityWell.new()` makes one to compute with |
 | `horizon` | makes its gravity well's radius an event horizon: whatever crosses it is swallowed |
 | `gravity_lens` | bends the stars behind its gravity well: `radius` (where a star right behind would show as a ring) and `reach` (where the bending stops), both in well radii, and `shader` (default `gravitational_lens`, SHADERS.md) |
 | `body` | `kind`, `scale`, `seed` (read only) and `keep_whole` |
