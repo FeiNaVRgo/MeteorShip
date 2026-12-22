@@ -48,7 +48,9 @@
     "utility":          "#ff7ab6",
     "utility-fill":     "#200d17",
     "turret":           "#3fb8d0",
-    "turret-fill":      "#071216"
+    "turret-fill":      "#071216",
+    "relic":            "#f4ead0",
+    "relic-fill":       "#1d1912"
   },
   "roles": {
     "_comment": "What a node is drawn in when nothing gives it a colour: text, the accent of checks, handles, lit bars and the caret, borders, the panel behind lists and tooltips, the field inside a check box, the unlit part of a bar, a canvas's dashed lines, text on the accent, thin rules.",

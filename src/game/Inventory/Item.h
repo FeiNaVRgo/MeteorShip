@@ -1,7 +1,7 @@
 #ifndef METEORSHIP_ITEM_H
 #define METEORSHIP_ITEM_H
 
-// An item of any kind (a spell, a turret), for code that carries, shows or hands one out
+// An item of any kind (a spell, a turret, a relic), for code that carries, shows or hands one out
 // without caring which: pickups, the shop, loot, cards. It is the thing itself, with its uses
 // left, its slots and its mana, not its definition (ItemRef names that). What the game does
 // with each kind, beyond what every item has here, is in its descriptor (game/Items).
@@ -23,11 +23,12 @@
 #include "game/Inventory/ItemKind.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
+#include "game/Items/Relic/Relic.h"
 
 namespace ms::inventory {
     // The class of each kind's items, in ItemKind's order. Each has getId, setId, getName and
     // getIcon (nullptr without one).
-    using ItemTypes = engine::core::TypeList<Spell, Turret>;
+    using ItemTypes = engine::core::TypeList<Spell, Turret, Relic>;
 
     template<typename T>
     concept ItemClass = ItemTypes::contains<T>;

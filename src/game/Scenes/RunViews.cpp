@@ -129,6 +129,8 @@ namespace ms::scenes {
             const auto& offers = shop.getOffers();
             // as tall as its rows
             out.number("height", 220.0 + 48.0 * static_cast<double>(offers.size()));
+            // the HUD's status column over it has a row for each
+            out.integer("abilities", static_cast<long long>(abilityReadings.size()));
             const auto list = out.table("offers");
             for (std::size_t i = 0; i < offers.size(); ++i) {
                 const auto& [item, sold] = offers[i];

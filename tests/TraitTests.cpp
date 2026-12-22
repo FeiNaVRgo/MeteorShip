@@ -11,15 +11,13 @@
 #include <utility>
 #include <vector>
 
-#include <SFML/Graphics/RenderWindow.hpp>
 #include <boost/json.hpp>
 #include <sol/sol.hpp>
 
+#include "BareWorld.h"
 #include "engine/Assets/AssetManager.h"
-#include "engine/ECS/World.h"
 #include "engine/Files/DataPath.h"
 #include "engine/Files/Json.h"
-#include "engine/Graphics/RenderPipeline.h"
 #include "engine/Saves/SavedEntity.h"
 #include "engine/Scripting/LuaBind.h"
 #include "engine/Scripting/ScriptManager.h"
@@ -42,31 +40,9 @@
 using namespace ms;
 using ship::NamedTrait;
 using ship::Trait;
+using test::BareWorld;
 
 namespace {
-    // a world nothing is drawn in: no window is opened
-    struct BareWorld {
-        sf::RenderWindow window;
-        engine::graphics::RenderPipeline pipeline;
-        engine::World world{window, pipeline};
-        engine::ecs::ECS& ecs = world.getECS();
-
-        // a ship as its file makes it, before anything is on it
-        engine::ecs::Entity makeShip() {
-            const auto ship = ecs.createEntity();
-            ecs.addComponent<ship::Player>(ship, ship::Player{.thrust = 300.f, .reverseThrust = 100.f, .turnRate = 180.f, .maxSpeed = 200.f});
-            ecs.addComponent<combat::Health>(ship, combat::Health{.current = 100.f, .max = 100.f});
-            ecs.addComponent<inventory::PickupReach>(ship, inventory::PickupReach{.tuning = {.magnetRadius = 50.f}});
-            ship::startTraits(ecs, ship);
-            return ship;
-        }
-
-        combat::Health& health(const engine::ecs::Entity ship) { return ecs.getComponent<combat::Health>(ship); }
-        ship::Player& player(const engine::ecs::Entity ship) { return ecs.getComponent<ship::Player>(ship); }
-        ship::Abilities& abilities(const engine::ecs::Entity ship) { return ecs.getComponent<ship::Abilities>(ship); }
-        ship::Traits& traits(const engine::ecs::Entity ship) { return ecs.getComponent<ship::Traits>(ship); }
-    };
-
     NamedTrait with(std::string id, Trait trait) { return {std::move(id), std::make_shared<const Trait>(std::move(trait))}; }
 
     ship::Ability ability(std::string name, const float duration = 0.f) {

@@ -54,6 +54,12 @@
   "throw_item": [
     { "sound": "pickup", "volume": 0.4 }
   ],
+  "phase_shell": [
+    { "sound": "pickup", "volume": 0.5 },
+    { "tint": [190, 170, 255], "duration": 0.4, "glow": 1.5 },
+    { "blink": 0.45, "rate": 8 },
+    { "light": { "color": [160, 140, 255], "radius": 160, "intensity": 1.8, "fade": "linear" }, "duration": 0.5 }
+  ],
   "pickup_scrap": [
     { "sound": "pickup", "volume": 0.35 },
     { "light": { "color": [255, 210, 110], "radius": 130, "intensity": 1.4 }, "duration": 0.35 }

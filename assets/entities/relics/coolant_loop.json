@@ -1,0 +1,9 @@
+{
+  "id": "coolant_loop",
+  "name": "Coolant Loop",
+  "description": "Runs the guns cold and fast. The plumbing takes up room the plating used to have.",
+  "price": 110,
+  "icon": "Relic-Coolant-Loop",
+  "stats": { "fire_rate": 1.15, "hull": 0.9 },
+  "spawn": { "tiers": [0, 1, 2, 3, 4, 5, 6] }
+}

@@ -5,6 +5,7 @@
     { "any": "spell", "weight": 4 },
     { "any": "spell", "type": "multicast", "weight": 1 },
     { "any": "turret", "weight": 0.4 },
+    { "any": "relic", "weight": 0.2 },
     { "scrap": [8, 16], "weight": 1 }
   ]
 }

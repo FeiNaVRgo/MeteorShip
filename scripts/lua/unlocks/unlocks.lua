@@ -1,4 +1,4 @@
--- Unlock rules (CUSTOM_ENTITIES.md, Unlocks). A pilot, turret or spell with a "locked" hint
+-- Unlock rules (CUSTOM_ENTITIES.md, Unlocks). A pilot, turret, spell or relic with a "locked" hint
 -- (in its pilots.define, or its JSON file) stays out of a save file's runs until its rule
 -- here says it has been earned: never dropped, never sold, a pilot not flown. The game
 -- runs the rules of what a save file hasn't unlocked yet when a run starts, when the

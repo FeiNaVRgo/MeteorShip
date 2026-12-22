@@ -5,6 +5,7 @@ return {
         wave = 4,
         scrap = 140,
         height = 220 + 48 * 4,
+        abilities = 1,
         offers = {
             { index = 1, name = "Spark", kind = "PROJECTILE", line = "projectile", fill = "projectile-fill", picture = "Fire-projectile",
               button = "BUY 40", blocked = false },

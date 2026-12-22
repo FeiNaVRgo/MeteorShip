@@ -1,6 +1,6 @@
 # Custom entities
 
-Custom definitions are loaded at startup from `assets/entities/{spells,turrets,enemies}/*.json`.
+Custom definitions are loaded at startup from `assets/entities/{spells,turrets,relics,enemies}/*.json`.
 Bodies (rocks, black holes...) are defined in Lua instead, in `scripts/lua/bodies/*.lua` (see Bodies).
 Paths in definitions (scripts, behavior trees) are relative to the game folder, the one that
 holds `assets/` and `scripts/`, and must stay inside it.
@@ -287,6 +287,54 @@ If the function fails it is switched off until F5, and the turret aims at the ne
 meanwhile. Anything other than an enemy, a point or nil is logged once and treated the same
 way.
 
+## Relics
+
+A relic works just by being on the ship, for the rest of the run. It goes in no slot and can't
+be thrown out: the loadout lists the ones the ship has, and it takes only one of each. One file
+each in `assets/entities/relics`:
+
+```json
+{
+  "id": "coolant_loop",
+  "name": "Coolant Loop",
+  "description": "Runs the guns cold and fast.",
+  "price": 110,
+  "icon": "Relic-Coolant-Loop",
+  "stats": { "fire_rate": 1.15, "hull": 0.9 },
+  "spawn": { "tiers": [0, 1, 2, 3, 4, 5, 6] }
+}
+```
+
+What it does is any of these; a relic with none of them is refused:
+
+- **`stats`** multiply the ship's, with a pilot's names for them (see Pilots). They add to the
+  pilot's and the other relics' by multiplying: 1.2 and 1.5 make 1.8.
+- **`behavior`** names functions in the relic's `script` for its hooks. They are a pilot's
+  (`on_kill`, `on_wave_started`, `on_damage`, `on_<event>` for any game event; see Pilots, Hooks)
+  except for `on_start`: a relic's `on_gain` runs once, when the ship gets it (not when a saved
+  run is carried on). They run after the pilot's, in the order the ship got the relics.
+- **`abilities`** are a pilot's too, naming functions: `{ "name": "Phase Shell", "cooldown": 20,
+  "duration": 1.5, "use": "slip_out" }`, with an `on_end` and a `key` if it needs them. Without a
+  `key` it goes on the first ABILITY control that is free; with none left it can't be used
+  (logged). An ability the ship already has one of by that name is left out.
+
+```lua
+-- scripts/lua/relics/salvage_heart.lua, with "behavior": { "on_kill": "count_kill" }
+function count_kill(context)
+    local state = context.trait.state -- saved with the run
+    state.kills = (state.kills or 0) + 1
+    if state.kills % 10 == 0 then
+        context.ecs:get_health(context.ship):heal(5 * context.trait.strength)
+    end
+end
+```
+
+`context.trait.strength` is how much of the relic counts, normally 1. Its stats follow it by
+themselves; a script multiplies by it what should grow with it.
+
+Icons are 14x14 pixels, which doubled fills a slot. They are in `assets/sprites/Sheets/Relics`, and
+listed in the `spritesheets_config.json` there.
+
 ## Enemies and Lua behavior trees
 
 Enemies have `id`, `name`, a `sprite` asset name, a `behavior_tree` path to a
@@ -455,7 +503,7 @@ table's `chance` when it has one. The older form, a list of spell and turret ids
 works: on a `drop_chance` roll one of them, picked evenly, is dropped. Drops blink and vanish
 after 15 seconds; the enemy's `scrap` drops on every kill whatever its loot.
 
-Spells and turrets lying in space are picked up with **E**: when the ship is within
+Spells, turrets and relics lying in space are picked up with **E**: when the ship is within
 `interact_radius` of one, a "Press E to pick up ..." prompt and the item's card show next to
 it (the closest one wins). A full inventory leaves it where it is.
 
@@ -487,11 +535,13 @@ world:spawn_pickup("Fire-projectile", position, function(context)
     hull:heal(20)
     effects.trigger("pickup", context.ship)
 end, { magnetic = true })
-``` Scrap is spent in the shop that opens after each cleared wave: it offers three
-random spells and turrets (bought turrets come with their usual `spells`), a hull repair and
-a reroll, and the next wave waits until **NEXT WAVE** is pressed. A spell or turret costs its
-`price` in scrap (default 25 for spells, 80 for turrets); `"price": -1` keeps it out of the
-shop. Bought items and pickups only last for the run: Restart puts the pilot's kit back.
+```
+
+Scrap is spent in the shop that opens after each cleared wave: it offers three random items
+(bought turrets come with their usual `spells`), a hull repair and a reroll, and the next wave
+waits until **NEXT WAVE** is pressed. An item costs its `price` in scrap (default 25 for spells,
+80 for turrets, 120 for relics); `"price": -1` keeps it out of the shop. Bought items and pickups
+only last for the run: Restart puts the pilot's kit back.
 
 ## Flying the ship
 
@@ -579,10 +629,10 @@ that changes those keeps its change when they are worked out again. The last fou
 as its `pilot_stats` and can change during the run: `ecs:get_pilot_stats(ship).fire_rate = 2`.
 
 **loadout** is the kit the run starts with: turret ids (each with the spells its own file
-gives it, onto the mounts in order) and spell ids (into free slots). Without a `loadout` the
-pilot gets what the spell and turret files mark `"starting": true`; with one, only what it
-lists (an empty `loadout = {}` starts with nothing). Unknown and `enemy_only` ids are logged
-and left out.
+gives it, onto the mounts in order), spell ids (into free slots) and `relics` ids. Without a
+`loadout` the pilot gets what the item files mark `"starting": true`; with one, only what it lists
+(an empty `loadout = {}` starts with nothing). Unknown and `enemy_only` ids are logged and left
+out.
 
 **abilities** each go on a key. Without a `key`, the abilities take the player's ABILITY 1
 to ABILITY 4 controls in list order (Left Shift, Space, Q and R until the player changes
@@ -663,7 +713,7 @@ Things a recipe can't hold start over: a behavior tree halfway through, `ecs:sta
 script changed on a body after `make` (a body kind with `keep_whole` is made again from its kind
 and seed), shots in flight, and pickups a script made with its own `on_collect`.
 
-A spell, turret or enemy whose definition is gone when a run is carried on is left out
+A spell, turret, relic or enemy whose definition is gone when a run is carried on is left out
 (logged). What the save file has unlocked and found is kept in `profile.json` too (see Unlocks).
 From Lua, `game.run_setup` says what the next run is (`pilot`, `profile` and
 `slot`, numbered from 1 like the files, 0 for a run that isn't saved, and `resume`); set it
@@ -716,9 +766,9 @@ one leaves older files without it (it gets its default) unless a migration renam
 
 ## Unlocks
 
-Each save file unlocks things as it goes. A pilot, turret or spell is **locked** when its
+Each save file unlocks things as it goes. A pilot, turret, spell or relic is **locked** when its
 definition has a `"locked"` hint (`locked = "..."` in `pilots.define`, `"locked": "..."` in a
-spell or turret file): the text says how to unlock it, and the collection shows it. Until the
+spell's, turret's or relic's file): the text says how to unlock it, and the collection shows it. Until the
 save file unlocks it, it never drops, the shop never offers it, and a locked pilot can't be
 flown (the pilot select shows the hint in place of FLY). Things without a hint are open from
 the start. A run without a save file (one started from Lua) has everything. Starting kits
@@ -749,17 +799,17 @@ is a **SaveFile**:
 | `runs_started`, `runs_lost`, `play_time` | so far (play time in seconds)                       |
 | `save:counter(name)`            | a counter, 0 when it was never counted: any of the game's (see Stats: `kills`, `kills.<enemy>`, `killed_by.<cause>`, `waves_cleared`, `deaths`, `scrap_collected`...), or one a script keeps |
 | `save:add(name [, amount])`     | adds to a counter (1 by default) and returns it; kept with the save file |
-| `save:unlock(kind, id)`         | unlocks it now (true when it was locked until now): `kind` is `"pilot"`, `"turret"` or `"spell"` |
+| `save:unlock(kind, id)`         | unlocks it now (true when it was locked until now): `kind` is `"pilot"`, `"turret"`, `"spell"` or `"relic"` |
 | `save:has_unlocked(kind, id)`   | whether the save file has unlocked it                        |
 | `save:has_found(kind, id)`      | whether the player has had it in a run (picked up, bought, in the kit, flown) |
 
 So a script can unlock things its own way, a boss's `on_death` for instance:
 `if game.profile then game.profile:unlock("turret", "sweeper") end`.
 
-**The collection** (COLLECTION on a save file's run slots) lists every pilot, turret and
-spell, a tab each, with how many are unlocked: locked ones as `???` (hover for the hint),
-unlocked ones by name, marked found once the player has had them. Hovering a spell or turret
-shows its card, a pilot its description.
+**The collection** (COLLECTION on a save file's run slots) lists every pilot, turret,
+spell and relic, a tab each, with how many are unlocked: locked ones as `???` (hover for the
+hint), unlocked ones by name, marked found once the player has had them. Hovering an item shows
+its card, a pilot its description.
 
 ## Stats
 
@@ -883,13 +933,13 @@ What enemies, rocks, caches and the shop give comes from loot tables, one per fi
 ```
 
 A roll first takes `chance` (default 1) to drop anything at all, then picks `rolls` (default
-1) lines by `weight` (default 1). A line is exactly one of: a `"spell"` or `"turret"` by id,
+1) lines by `weight` (default 1). A line is exactly one of: a `"spell"`, `"turret"` or `"relic"` by id,
 `"any": "spell"` (optionally of one `"type"`: projectile, static_projectile, modifier,
-material, other, multicast, utility) or `"any": "turret"`, `"scrap"` (an amount or
+material, other, multicast, utility), `"any": "turret"` or `"any": "relic"`, `"scrap"` (an amount or
 `[least, most]`), `"nothing": true`, or another `"table"`'s roll.
 
 **Tiers.** "Any" lines work like Noita's spawn levels. A roll happens at a tier from 0 to 6,
-and every spell and turret says at which tiers it turns up and how often against the others
+and every spell, turret and relic says at which tiers it turns up and how often against the others
 there:
 
 ```json
@@ -899,7 +949,7 @@ there:
 Without `spawn` it turns up at every tier, weight 1; `"spawn": false` (or no tiers) keeps it
 out of "any" lines and the shop's picks, though a table can still name it. When nothing
 fits the tier, the nearest tier below with something is used, then the nearest above.
-`enemy_only` spells and turrets never drop.
+`enemy_only` items never drop, nor does a relic the ship has already.
 
 A table's `tier` says where its tier comes from:
 
@@ -925,8 +975,8 @@ table, offers are picked evenly). Rocks name one as `loot` in their kind (see
 - `chunk:spawn_loot(table, position)` in a chunk generator: the same, kept by the chunk and
   lying until collected.
 
-What the tables name is checked when the game starts: an id that is no spell, turret or
-table, or names an `enemy_only` one, is logged, and that line never drops anything.
+What the tables name is checked when the game starts: an id that is no spell, turret, relic
+or table, or names an `enemy_only` one, is logged, and that line never drops anything.
 
 ## Waves
 

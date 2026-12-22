@@ -1,0 +1,10 @@
+{
+  "id": "salvage_heart",
+  "name": "Salvage Heart",
+  "description": "Every 10th kill repairs the hull by 5.",
+  "price": 130,
+  "icon": "Relic-Salvage-Heart",
+  "script": "scripts/lua/relics/salvage_heart.lua",
+  "behavior": { "on_kill": "count_kill" },
+  "spawn": { "tiers": [1, 2, 3, 4, 5, 6] }
+}

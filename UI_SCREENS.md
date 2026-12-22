@@ -160,8 +160,8 @@ Colours are the names the look file gives them (The look), written in kebab case
 - `panel-fill`, `panel-border`, `slot-fill`, `rule`
 - `better`, `worse`, `warn`
 - `backing`, `ink`, `white`, `transparent`
-- how items look: `projectile`, `modifier`, `multicast`, `trigger`, `utility`, `turret`, and the
-  same with `-fill` (`projectile-fill`); a new kind of item needs its two
+- how items look: `projectile`, `modifier`, `multicast`, `trigger`, `utility`, `turret`, `relic`, and
+  the same with `-fill` (`projectile-fill`); a new kind of item needs its two
 
 `assets/screens/look.json` has the full list. You can also write `#rrggbb` or `#rrggbbaa`.
 
@@ -439,7 +439,7 @@ What the run scene writes:
 
 | View | Model |
 |---|---|
-| `shop` (every frame) | `wave`, `scrap`, `height`, `offers` (`index`, `name`, `kind`, `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
+| `shop` (every frame) | `wave`, `scrap`, `height`, `abilities` (how many the HUD shows above it), `offers` (`index`, `name`, `kind`, `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
 | `loadout` (every frame) | `mounts` (each a slot with `collection = "mount"`: `full`, `empty`, `kind`, `picture`, `name`, `count`, `manual`, `aim`, `mana_text`, `mana`, `recharging`, `recharge` and `slots`), `backpack` (slots), `carried`, `lists` (the kinds it holds without slots for them: `title`, `slots`), `legend` (what the colours mean: `look`, `name`), `shop_left`. A slot's `kind` is how its item looks, a colour of the look file with its `-fill` (`projectile`, `turret`...), or `empty`; a spell slot also has `full`, `picture`, `uses` and `used_up`. |
 | `debug` (every frame) | `frame`, `step` (smoothed seconds), `systems` (the slowest: `name`, `seconds`), `reports` (what systems say of themselves: `label`, `value`), `entities`, `enemies`, `projectiles`, `active_chunks`, `loaded_chunks`, `queued_chunks`, `saved_chunks`, `stored_entities`, `stored_recipes`, `stored_kb`, `chunk_size`, `chunk_groups`, `sectors`, `structures`, `quadtree_nodes`, `errors`, `tags` (the chunks on screen: `x`, `y`, `text`) and `map` (`columns`, `rows`, `cells`: a letter a chunk, row by row, `a`ctive, `l`oaded, `q`ueued, `s`aved or `.`; `view` and `groups`: boxes `x`, `y`, `w`, `h` in cells; `origin`: `x`, `y`). |
 | `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room` (whether the ship takes it), `refusal` (why not: `No room for Repeater - throw something out`), `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |

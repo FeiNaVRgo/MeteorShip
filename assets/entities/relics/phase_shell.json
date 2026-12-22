@@ -1,0 +1,10 @@
+{
+  "id": "phase_shell",
+  "name": "Phase Shell",
+  "description": "On its key: the ship slips out of phase, and nothing can hurt it for a moment.",
+  "price": 150,
+  "icon": "Relic-Phase-Shell",
+  "script": "scripts/lua/relics/phase_shell.lua",
+  "abilities": [{ "name": "Phase Shell", "cooldown": 20, "duration": 1.5, "use": "slip_out" }],
+  "spawn": { "tiers": [2, 3, 4, 5, 6] }
+}

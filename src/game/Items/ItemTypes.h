@@ -18,6 +18,7 @@
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/ItemKind.h"
 #include "game/Items/ItemType.h"
+#include "game/Items/Relic/RelicType.h"
 #include "game/Items/Spell/SpellType.h"
 #include "game/Items/Turret/TurretType.h"
 

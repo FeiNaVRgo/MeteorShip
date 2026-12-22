@@ -22,15 +22,15 @@
 #include "engine/Core/Reflection.h"
 
 namespace ms::inventory {
-    enum class ItemKind { Spell, Turret };
+    enum class ItemKind { Spell, Turret, Relic };
 
     // in ItemKind's order
     inline constexpr auto AllItemKinds = engine::core::enumValues<ItemKind>;
 
-    // "spell", "turret": as JSON files, Lua and save files (unlocked, discovered) write it
+    // "spell", "turret", "relic": as JSON files, Lua and save files (unlocked, discovered) write it
     [[nodiscard]] constexpr std::string_view nameOf(const ItemKind kind) { return engine::core::enumNameView(kind); }
 
-    // "spells", "turrets": the kind's folder in assets/entities, and its list in a saved run, in
+    // "spells", "turrets", "relics": the kind's folder in assets/entities, and its list in a saved run, in
     // a pilot's loadout and in the collection
     [[nodiscard]] inline std::string pluralOf(const ItemKind kind) { return std::string(nameOf(kind)) + "s"; }
 
