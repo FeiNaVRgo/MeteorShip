@@ -6,6 +6,9 @@
 // into (a renamed or moved field; adding one needs nothing) means: raise the version here
 // and add a migration from the old one to Migrations.cpp. A file no migration reaches is
 // moved into the backups folder and read as missing.
+//
+// tests/data/runs has a run file of each version from 3 on, which must go on loading
+// (tests/SavedRunTests.cpp): a new version adds one, and the old ones stay as they are.
 
 #include "engine/Saves/SaveFile.h"
 

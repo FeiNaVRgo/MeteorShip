@@ -1,0 +1,144 @@
+{
+  "version": 3,
+  "data": {
+    "summary": {
+      "pilot": "rook",
+      "pilotName": "Rook",
+      "wave": 4,
+      "score": 1250,
+      "time": 3.1275E2,
+      "savedAt": "2026-12-20 12:00"
+    },
+    "pilot": "rook",
+    "seed": 18364758544493064720,
+    "origin": { "x": 1, "y": -1 },
+    "ship": {
+      "Transform": {
+        "position": { "x": 3.29375E3, "y": -4.355E2 },
+        "rotation": 9E0,
+        "scale": { "x": 1E0, "y": 1E0 },
+        "origin": { "x": 0E0, "y": 0E0 }
+      },
+      "Health": { "current": 6.25E1, "max": 1.25E2, "invulnerabilityTime": 7.5E-1, "invulnerableFor": 0E0 },
+      "Abilities": [ { "name": "Overdrive", "remaining": 7.5E0, "active": 1.5E0 } ],
+      "PilotStats": { "damage": 1E0, "fireRate": 2E0, "manaRecharge": 1.25E0, "scrapGain": 1E0 }
+    },
+    "parts": {
+      "stats": { "score": 1250, "kills": 31, "timeSurvived": 3.1275E2 },
+      "scrap": 85,
+      "scrap_fraction": 2.5E-1,
+      "counters": { "kills": 31, "kills.scout": 24, "scrap_collected": 140, "waves_cleared": 4 },
+      "waves": { "waveIndex": 4, "loop": 0, "wavesStarted": 4, "pauseLeft": 4E0 },
+      "shop": {
+        "offers": [
+          { "item": { "kind": 0, "id": "mend", "name": "Mend", "price": 50 }, "sold": true },
+          { "item": { "kind": 1, "id": "cannon", "name": "Cannon", "price": 90 }, "sold": false },
+          { "item": { "kind": 0, "id": "bolt", "name": "Bolt", "price": 25 }, "sold": false }
+        ],
+        "rerolls": 2
+      },
+      "shop_open": true,
+      "shop_wave": 4,
+      "inventory": {
+        "spells": [
+          { "id": "bolt", "uses": null },
+          null,
+          { "id": "mend", "uses": 3 },
+          null, null, null, null, null, null, null, null, null
+        ],
+        "turrets": [
+          {
+            "id": "gun",
+            "spells": [ { "id": "bolt", "uses": null }, null, { "id": "mend", "uses": 1 } ],
+            "manual": true,
+            "mana": 3.75E1
+          },
+          null,
+          { "id": "cannon", "spells": [ null, null ], "manual": false, "mana": 1E2 },
+          null
+        ]
+      }
+    },
+    "chunks": [
+      {
+        "coord": { "x": 3, "y": -4 },
+        "generator": "open_space",
+        "entities": [
+          {
+            "recipe": { "kind": "scrap", "id": "", "seed": 0, "scale": 1E0, "keepWhole": false },
+            "components": {
+              "Transform": {
+                "position": { "x": 3.305E3, "y": -2.775E3 },
+                "rotation": 3.315E2,
+                "scale": { "x": 1E0, "y": 1E0 },
+                "origin": { "x": 0E0, "y": 0E0 }
+              },
+              "Pickup": {
+                "scrap": 7, "lifeLeft": "inf", "magnetic": true, "interact": false, "label": "",
+                "velocity": { "x": 0E0, "y": 0E0 }
+              }
+            }
+          },
+          {
+            "recipe": { "kind": "item", "id": "", "seed": 0, "scale": 1E0, "keepWhole": true },
+            "components": {
+              "Transform": {
+                "position": { "x": 3.4E3, "y": -2.8E3 },
+                "rotation": 0E0,
+                "scale": { "x": 2E0, "y": 2E0 },
+                "origin": { "x": 0E0, "y": 0E0 }
+              },
+              "Pickup": {
+                "scrap": 0, "lifeLeft": "inf", "magnetic": false, "interact": true, "label": "Mend",
+                "velocity": { "x": 0E0, "y": 0E0 }
+              },
+              "HeldItem": { "item": { "spell": { "id": "mend", "uses": 2 }, "turret": null } }
+            }
+          },
+          {
+            "recipe": { "kind": "item", "id": "", "seed": 0, "scale": 1E0, "keepWhole": true },
+            "components": {
+              "Transform": {
+                "position": { "x": 3.45E3, "y": -2.81E3 },
+                "rotation": 0E0,
+                "scale": { "x": 2E0, "y": 2E0 },
+                "origin": { "x": 0E0, "y": 0E0 }
+              },
+              "Pickup": {
+                "scrap": 0, "lifeLeft": "inf", "magnetic": false, "interact": true, "label": "Gun",
+                "velocity": { "x": 0E0, "y": 0E0 }
+              },
+              "HeldItem": {
+                "item": {
+                  "spell": null,
+                  "turret": {
+                    "id": "gun",
+                    "spells": [ null, { "id": "bolt", "uses": null }, null ],
+                    "manual": true,
+                    "mana": 1.25E1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "recipe": { "kind": "item", "id": "", "seed": 0, "scale": 1E0, "keepWhole": true },
+            "components": {
+              "Transform": {
+                "position": { "x": 3.5E3, "y": -2.82E3 },
+                "rotation": 0E0,
+                "scale": { "x": 2E0, "y": 2E0 },
+                "origin": { "x": 0E0, "y": 0E0 }
+              },
+              "Pickup": {
+                "scrap": 0, "lifeLeft": "inf", "magnetic": false, "interact": true, "label": "Retired Spell",
+                "velocity": { "x": 0E0, "y": 0E0 }
+              },
+              "HeldItem": { "item": { "spell": { "id": "retired_spell", "uses": null }, "turret": null } }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

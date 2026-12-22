@@ -6,9 +6,10 @@
 // save files all go by these; the thing itself is an Item (game/Inventory/Item.h).
 //
 // A new kind: add it to ItemKind and AllItemKinds (at the end: saved runs hold the number)
-// and give it a name here, then a type in Item's variant. The compiler points at every
-// switch and visit that has to say something about it. Lua's unlocks.rule lists the kinds
-// too (game/Saves/UnlockRegistry.h).
+// and give it a name here, then a type in Item's variant. The build stops at every switch and
+// visit that has to say something about it (-Werror=switch, CMakeLists.txt). What else it
+// needs, tests/ItemKindTests.cpp names when it is missing: files, loot, a card, colours, a
+// tab in the collection, a place in pilots' kits and in Lua's unlocks.rule.
 
 #include <array>
 #include <cstddef>

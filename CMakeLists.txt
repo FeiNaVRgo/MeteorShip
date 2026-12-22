@@ -111,7 +111,11 @@ endfunction()
 # the game's.
 add_library(MeteorShipEngine STATIC ${ENGINE_INCLUDE} ${ENGINE_SOURCES})
 target_include_directories(MeteorShipEngine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_compile_options(MeteorShipEngine PUBLIC -freflection)
+# A switch over an enum has to have a case for each of its values (or a default), in every
+# target here: adding one, a kind of item say, stops the build at each switch that has to say
+# something about it. GCC says nothing about them without this. (Libraries' own headers are
+# system headers, which it leaves alone.)
+target_compile_options(MeteorShipEngine PUBLIC -freflection -Werror=switch)
 meteorship_check_includes(check_engine_includes src/engine "game,ui")
 add_dependencies(MeteorShipEngine check_engine_includes)
 
@@ -184,6 +188,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Screens/ItemLook.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Migrations.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/RunState.cpp"
