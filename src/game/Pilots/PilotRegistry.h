@@ -13,6 +13,8 @@
 #include <sol/sol.hpp>
 
 #include "game/Inventory/ItemKind.h"
+#include "game/Lua/TraitHooks.h"
+#include "game/Ship/ShipStats.h"
 
 namespace ms::pilots {
     // Makes the global `pilots` table, unless a script state already has one.
@@ -20,16 +22,25 @@ namespace ms::pilots {
         // what a loadout may list: "spells", "turrets"...
         auto kits = lua.create_table();
         for (const auto kind : inventory::AllItemKinds) kits.add(inventory::pluralOf(kind));
+        auto stats = lua.create_table();
+        for (const auto& stat : ship::ShipStatList) stats.add(stat.name);
+        // what runs on something happening, every game event's on_<name> among them
+        auto hooks = lua.create_table();
+        hooks.add("on_start");
+        for (const auto& name : ms::lua::traitHookNames()) {
+            if (name != "on_gain") hooks.add(name); // a pilot's is on_start
+        }
         const sol::protected_function install = lua.load(R"lua(
-            local KIT_NAMES = ...
+            local KIT_NAMES, STAT_NAMES, HOOK_NAMES = ...
             if pilots then return end
             pilots = { kinds = {}, order = {} }
 
-            local KITS = {}
-            for _, name in ipairs(KIT_NAMES) do KITS[name] = true end
-            local STATS = { hull = true, speed = true, handling = true, damage = true, fire_rate = true,
-                            mana_recharge = true, scrap_gain = true, pickup_range = true }
-            local HOOKS = { "controller", "on_start", "on_kill", "on_wave_started", "on_damage" }
+            local function set(names)
+                local result = {}
+                for _, name in ipairs(names) do result[name] = true end
+                return result
+            end
+            local KITS, STATS, HOOKS = set(KIT_NAMES), set(STAT_NAMES), set(HOOK_NAMES)
             local TEXTS = { "name", "description", "ship", "portrait", "locked" }
 
             -- pilots.define(id, pilot) -> pilot. Everything but the id is optional.
@@ -42,15 +53,16 @@ namespace ms::pilots {
                 for _, key in ipairs(TEXTS) do
                     if pilot[key] ~= nil and type(pilot[key]) ~= "string" then wrong("'" .. key .. "' must be a string") end
                 end
-                for _, key in ipairs(HOOKS) do
-                    if pilot[key] ~= nil and type(pilot[key]) ~= "function" then wrong("'" .. key .. "' must be a function") end
+                for key, value in pairs(pilot) do
+                    local hook = type(key) == "string" and key:sub(1, 3) == "on_"
+                    if hook and not HOOKS[key] then wrong("there is no hook '" .. key .. "' (CUSTOM_ENTITIES.md, Pilots)") end
+                    if (hook or key == "controller") and type(value) ~= "function" then wrong("'" .. key .. "' must be a function") end
                 end
                 if pilot.stats ~= nil then
                     if type(pilot.stats) ~= "table" then wrong("'stats' must be a table") end
                     for key, value in pairs(pilot.stats) do
                         if not STATS[key] then
-                            wrong("'stats' has no '" .. tostring(key) .. "' (hull, speed, handling, damage, " ..
-                                  "fire_rate, mana_recharge, scrap_gain, pickup_range)")
+                            wrong("'stats' has no '" .. tostring(key) .. "' (" .. table.concat(STAT_NAMES, ", ") .. ")")
                         end
                         if type(value) ~= "number" or value < 0 then wrong("stat '" .. key .. "' must be a number, 0 or more") end
                     end
@@ -94,7 +106,7 @@ namespace ms::pilots {
                 return pilot
             end
         )lua");
-        const auto result = install(kits);
+        const auto result = install(kits, stats, hooks);
         if (!result.valid()) throw sol::error(result);
     }
 }

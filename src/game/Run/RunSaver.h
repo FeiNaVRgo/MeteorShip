@@ -47,7 +47,7 @@ namespace ms::run {
         // everything about the run as it is now; pilotName: the pilot's, for the slot's card
         [[nodiscard]] saves::RunSave capture(std::string pilotName);
         // Carries on with a saved run in a freshly cleared world where its ship has just been
-        // made: the chunks, the ship's saved components and the parts.
+        // made: the chunks, the parts, then the ship with its items and its saved components.
         void restore(const saves::RunSave& saved);
     };
 }

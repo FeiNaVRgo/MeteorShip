@@ -1,19 +1,19 @@
 #include "game/Pilots/Pilots.h"
 
 #include <algorithm>
-#include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 
-#include "engine/ECS/World.h"
+#include "engine/ECS/ECS.h"
 #include "engine/Scripting/LuaHook.h"
 #include "engine/Core/Log.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Controls.h"
-#include "game/Combat/Damage.h"
 #include "game/Ship/Player.h"
-#include "game/Content/Definitions.h"
-#include "game/Lua/Hooks.h"
+#include "game/Ship/Traits.h"
+#include "game/Lua/TraitHooks.h"
+#include "game/Pilots/PilotStats.h"
 
 namespace ms::pilots {
     namespace {
@@ -116,15 +116,9 @@ namespace ms::pilots {
 
         if (const sol::object stats = (*table)["stats"]; stats.get_type() == sol::type::table) {
             const sol::table values = stats.as<sol::table>();
-            const auto stat = [&](const char* key) { return std::max(0.f, number(values, key, 1.f)); };
-            pilot.shipStats = {.hull = stat("hull"),
-                               .speed = stat("speed"),
-                               .handling = stat("handling"),
-                               .pickupRange = stat("pickup_range")};
-            pilot.stats = {.damage = stat("damage"),
-                           .fireRate = stat("fire_rate"),
-                           .manaRecharge = stat("mana_recharge"),
-                           .scrapGain = stat("scrap_gain")};
+            for (const auto& stat : ship::ShipStatList) {
+                pilot.stats.*stat.value = std::max(0.f, number(values, std::string(stat.name).c_str(), 1.f));
+            }
         }
 
         for (auto& [ability, _] : readAbilities(*table, pilot.id)) pilot.abilities.push_back(std::move(ability));
@@ -149,31 +143,21 @@ namespace ms::pilots {
         return result;
     }
 
-    void applyPilotStats(content::ShipDefinition& ship, const PilotShipStats& stats) {
-        // a ship always has some hull, or it would be lost before the run starts
-        ship.health = std::max(1.f, ship.health * stats.hull);
-        ship.handling.thrust *= stats.speed;
-        ship.handling.reverseThrust *= stats.speed;
-        ship.handling.maxSpeed = std::max(1.f, ship.handling.maxSpeed * stats.speed);
-        ship.handling.turnRate *= stats.handling;
-        ship.pickups.pickupRadius *= stats.pickupRange;
-        ship.pickups.magnetRadius *= stats.pickupRange;
-        ship.pickups.interactRadius *= stats.pickupRange;
-    }
-
-    void attachPilot(engine::World& world, sol::state_view lua, const engine::ecs::Entity ship, const std::string_view id,
-                     const bool runStarts) {
+    void attachPilot(engine::ecs::ECS& ecs, sol::state_view lua, const engine::ecs::Entity ship, const std::string_view id) {
         using engine::scripting::LuaAnswer;
         using engine::scripting::luaHook;
         const auto table = pilotTable(lua, id);
         const auto info = readPilot(lua, id);
         if (!table || !info) return;
-        auto& ecs = world.getECS();
         const std::string where = "pilot '" + info->id + "'";
 
-        ecs.addComponent<PilotStats>(ship, info->stats);
+        ship::Trait trait{.stats = info->stats};
+        // the run-long ones are its PilotStats, where a script can change them: not here as well
+        ecs.addComponent<PilotStats>(ship, PilotStats{.damage = std::exchange(trait.stats.damage, 1.f),
+                                                      .fireRate = std::exchange(trait.stats.fireRate, 1.f),
+                                                      .manaRecharge = std::exchange(trait.stats.manaRecharge, 1.f),
+                                                      .scrapGain = std::exchange(trait.stats.scrapGain, 1.f)});
 
-        ship::Abilities abilities;
         for (auto& [ability, abilityTable] : readAbilities(*table, info->id)) {
             if (!ability.usable()) continue; // nothing to use it with
             const auto use = hook(abilityTable, "use");
@@ -181,43 +165,24 @@ namespace ms::pilots {
             const std::string what = where + " ability '" + ability.name + "'";
             ship::Ability part{.name = ability.name, .key = ability.key, .action = ability.action,
                                .cooldown = ability.cooldown, .duration = ability.duration};
-            // false, and only false, says it wasn't used after all
-            part.use = luaHook(*use, what, &LuaAnswer::accepted);
-            if (const auto end = hook(abilityTable, "on_end")) part.end = luaHook(*end, what + " on_end");
-            abilities.list.push_back(std::move(part));
+            part.use = lua::abilityUse(*use, what);
+            if (const auto end = hook(abilityTable, "on_end")) part.end = lua::abilityEnd(*end, what + " on_end");
+            trait.abilities.push_back(std::move(part));
         }
-        if (!abilities.list.empty()) ecs.addComponent<ship::Abilities>(ship, std::move(abilities));
 
-        const auto pilotHook = [&](const char* key) -> std::function<void(ship::PilotContext&)> {
-            const auto function = hook(*table, key);
-            if (!function) return {};
-            return luaHook(*function, where + " " + key);
-        };
-        ship::PilotHooks hooks{.onKill = pilotHook("on_kill"), .onWaveStarted = pilotHook("on_wave_started")};
-        if (hooks.onKill || hooks.onWaveStarted) ecs.addComponent<ship::PilotHooks>(ship, std::move(hooks));
-
-        // its on_damage runs after the ship's own, on what that left: the ship's shield
-        // first, then the pilot's knack for taking a hit
-        if (const auto onDamage = hook(*table, "on_damage")) {
-            const auto* existing = ecs.tryGetComponent<combat::OnDamage>(ship);
-            auto shipHook = existing ? existing->hook : std::function<void(combat::DamageContext&)>{};
-            ecs.addComponent<combat::OnDamage>(
-                ship, combat::OnDamage{[shipHook = std::move(shipHook),
-                                        ownHook = lua::damageHook(*onDamage, where + " on_damage")](combat::DamageContext& context) {
-                    if (shipHook) shipHook(context);
-                    if (context.amount > 0.f) ownHook(context);
-                }});
+        if (const auto onStart = hook(*table, "on_start")) trait.onGain = luaHook(*onStart, where + " on_start");
+        for (const auto& name : lua::traitHookNames()) {
+            if (name == "on_gain") continue; // a pilot's is on_start
+            if (const auto function = hook(*table, name.c_str())) {
+                (void)lua::setTraitHook(trait, name, *function, where + " " + name);
+            }
         }
+        ship::setPilotTrait(ecs, ship, {"pilot:" + info->id, std::make_shared<const ship::Trait>(std::move(trait))});
 
         if (const auto controller = hook(*table, "controller")) {
             if (auto* player = ecs.tryGetComponent<ship::Player>(ship)) {
                 player->controller = luaHook(*controller, where + " controller", &LuaAnswer::ran);
             }
-        }
-
-        if (const auto onStart = pilotHook("on_start"); onStart && runStarts) {
-            ship::PilotContext context{.world = world, .ship = ship};
-            onStart(context);
         }
     }
 }

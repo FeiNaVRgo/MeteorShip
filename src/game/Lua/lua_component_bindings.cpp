@@ -15,6 +15,7 @@
 #include "engine/ECS/World.h"
 #include "engine/Graphics/AnimatedSprite.h"
 #include "game/Ship/PlayerSystem.h"
+#include "game/Ship/Traits.h"
 #include "game/Combat/Queries.h"
 #include "engine/Scripting/LuaBind.h"
 
@@ -44,7 +45,8 @@ namespace ms::lua {
         // what a world:spawn_pickup on_collect gets
         bind_view<inventory::PickupContext>(lua, "PickupContext");
         // what an "on_damage" hook gets (enemies, the ship, ecs:set_on_damage): return a
-        // number to take that much instead; less than `health` survives the hit
+        // number to take that much instead; less than `health` survives the hit. `trait`: whose
+        // hook it is, when a pilot's or an item's (nil otherwise)
         bind_view<combat::DamageContext>(lua, "DamageContext");
         // what a ship "controller" function gets every step
         bind_view<ship::ShipContext>(lua, "ShipContext")

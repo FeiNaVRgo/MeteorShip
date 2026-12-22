@@ -1,6 +1,6 @@
-// Pilots: what pilots.define accepts, reading a pilot back (defaults, keys, kit), the
-// stats a pilot puts on its ship, an ability's readiness, and the shipped pilots with
-// the ships they fly.
+// Pilots: what pilots.define accepts, reading a pilot back (defaults, keys, kit), an ability's
+// readiness, and the shipped pilots with the ships they fly. What a pilot does for its ship is
+// in TraitTests.cpp.
 
 #include "TestFramework.h"
 
@@ -18,6 +18,7 @@
 #include "game/Inventory/Inventory.h"
 #include "game/Pilots/PilotRegistry.h"
 #include "game/Pilots/Pilots.h"
+#include "game/Run/RunEvents.h"
 
 using namespace ms;
 using inventory::ItemKind;
@@ -39,6 +40,7 @@ namespace {
 TEST(pilots_define_refuses_what_it_cant_use) {
     auto lua = pilotState();
     CHECK(defines(lua, "pilots.define('fine', { stats = { speed = 1.2, scrap_gain = 0 } })"));
+    CHECK(defines(lua, "pilots.define('fine', { on_start = function() end, on_shop_opened = function() end })")); // any game event
     CHECK(!defines(lua, "pilots.define('', {})"));
     CHECK(!defines(lua, "pilots.define('typo', { stats = { sped = 1.2 } })"));
     CHECK(!defines(lua, "pilots.define('negative', { stats = { hull = -1 } })"));
@@ -47,6 +49,8 @@ TEST(pilots_define_refuses_what_it_cant_use) {
     CHECK(!defines(lua, "pilots.define('bad_key', { abilities = { { name = 'D', key = true, use = function() end } } })"));
     CHECK(!defines(lua, "pilots.define('bad_kit', { loadout = { turrets = 'repeater' } })"));
     CHECK(!defines(lua, "pilots.define('bad_hook', { on_kill = 5 })"));
+    CHECK(!defines(lua, "pilots.define('typo_hook', { on_kil = function() end })"));
+    CHECK(!defines(lua, "pilots.define('items_hook', { on_gain = function() end })")); // a pilot's is on_start
     // only the one that was fine is there
     CHECK(pilots::listPilots(lua).size() == 1);
 }
@@ -76,13 +80,13 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
     CHECK(zed.name == "Zed");
     CHECK(zed.ship == pilots::DefaultShip);
     CHECK(zed.locked.empty());
-    CHECK(zed.shipStats.hull == 1.f && zed.stats.damage == 1.f);
+    CHECK(zed.stats == ship::ShipStats{});
     CHECK(zed.abilities.empty());
     CHECK(!zed.loadout); // no loadout: the "starting" items
 
     const auto& amy = pilots[1];
     CHECK(amy.name == "Amy" && amy.ship == "interceptor" && amy.locked == "Reach wave 8");
-    CHECK(amy.shipStats.hull == 0.5f && amy.shipStats.speed == 1.f);
+    CHECK(amy.stats.hull == 0.5f && amy.stats.speed == 1.f);
     CHECK(amy.stats.fireRate == 2.f);
     CHECK(amy.abilities.size() == 3);
     // the player's control for its place
@@ -95,24 +99,6 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
     CHECK(amy.loadout && (*amy.loadout)[ItemKind::Spell].empty());
 
     CHECK(!pilots::readPilot(lua, "nobody"));
-}
-
-TEST(pilot_stats_change_the_ship) {
-    content::ShipDefinition ship;
-    ship.health = 100.f;
-    ship.handling.thrust = 300.f;
-    ship.handling.reverseThrust = 100.f;
-    ship.handling.maxSpeed = 200.f;
-    ship.handling.turnRate = 180.f;
-    ship.pickups.magnetRadius = 50.f;
-    pilots::applyPilotStats(ship, {.hull = 1.5f, .speed = 0.5f, .handling = 2.f, .pickupRange = 2.f});
-    CHECK(ship.health == 150.f);
-    CHECK(ship.handling.thrust == 150.f && ship.handling.reverseThrust == 50.f && ship.handling.maxSpeed == 100.f);
-    CHECK(ship.handling.turnRate == 360.f);
-    CHECK(ship.pickups.magnetRadius == 100.f);
-    // never so little hull that the ship is lost before it starts
-    pilots::applyPilotStats(ship, {.hull = 0.f});
-    CHECK(ship.health == 1.f);
 }
 
 TEST(ability_readiness_follows_its_cooldown) {

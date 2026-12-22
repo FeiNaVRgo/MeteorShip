@@ -37,6 +37,7 @@
 #include "game/Ship/Player.h"
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/Transform.h"
+#include "game/Ship/Traits.h"
 #include "game/Ship/TurretMountLayout.h"
 #include "game/Drawing/Actions.h"
 #include "game/Content/ShapeJson.h"
@@ -118,6 +119,8 @@ namespace ms::content {
         body.transform.setPosition(position);
         attachBody(*world, player, std::move(body));
         attachCraft(player, ship);
+        // what its pilot and its items then change of it
+        ship::startTraits(ecs, player);
         world->raise(ship::PlayerSpawned{.entity = player, .position = position});
         return player;
     }

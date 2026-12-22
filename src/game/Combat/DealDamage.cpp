@@ -5,9 +5,9 @@
 
 #include "game/Combat/Damage.h"
 #include "game/Combat/Health.h"
-#include "game/Pilots/PilotStats.h"
 #include "engine/ECS/World.h"
 #include "game/Combat/Queries.h"
+#include "game/Ship/Traits.h"
 
 namespace ms::combat {
     bool dealDamage(engine::World& world, const engine::ecs::Entity target, const DamageInfo& damage) {
@@ -19,22 +19,23 @@ namespace ms::combat {
         if (!before || before->dead || before->invulnerableFor > 0.f) return false;
         const auto credited = responsibleFor(ecs, damage.source);
 
-        // what the pilot of whoever dealt it adds ("stats": damage)
-        float amount = damage.amount;
-        if (const auto* pilot = ecs.tryGetComponent<pilots::PilotStats>(credited)) amount *= std::max(0.f, pilot->damage);
+        // what the ship's pilot and items add, when it dealt it ("stats": damage)
+        float amount = damage.amount * ship::statsOf(ecs, credited).damage;
         // its resistances to this type ("resistances": 0 = immune, 0.5 = half...)
         if (const auto* resistances = ecs.tryGetComponent<Resistances>(target)) {
             amount *= std::max(0.f, resistances->factorFor(damage.type));
         }
-        // then its own on_damage, which may change the amount (armour, shields, a second life)
+        // then its own on_damage, which may change the amount (armour, shields, a second life),
+        // and for the ship its pilot's and its items', each on what the one before it left
+        DamageContext context{.world = world, .entity = target, .amount = amount,
+                              .damageType = damage.type, .critical = damage.critical,
+                              .source = credited, .health = before->current};
         if (const auto* onDamage = ecs.tryGetComponent<OnDamage>(target); onDamage && onDamage->hook) {
             const auto hook = onDamage->hook; // a copy: the hook may change the entity's components
-            DamageContext context{.world = world, .entity = target, .amount = amount,
-                                              .damageType = damage.type, .critical = damage.critical,
-                                              .source = credited, .health = before->current};
             hook(context);
-            amount = context.amount;
         }
+        ship::runDamageTraits(ecs, context);
+        amount = context.amount;
         if (!(amount > 0.f)) return false;
 
         // looked up again: the hook may have added entities, which moves components

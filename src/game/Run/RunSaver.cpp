@@ -9,10 +9,12 @@
 #include "engine/ECS/World.h"
 #include "engine/Saves/SavedEntity.h"
 #include "game/Content/Catalog.h"
+#include "game/Items/ItemTraits.h"
 #include "game/Run/Shop.h"
 #include "game/Run/WaveSpawner.h"
 #include "game/Saves/Profiles.h"
 #include "game/Saves/RunState.h"
+#include "game/Ship/Traits.h"
 #include "game/World/ChunkContent.h"
 
 namespace ms::run {
@@ -75,8 +77,13 @@ namespace ms::run {
     void RunSaver::restore(const saves::RunSave& saved) {
         // every chunk comes back from what was saved of it; the rest is generated as usual
         world.getChunks().importChunks(saved.seed, saved.origin, saved.chunks);
-        engine::saves::loadComponents(world.getECS(), run.player, saved.ship);
         parts.load(saved.parts);
+        // the items are back on the ship before what was saved of it: the time left on an
+        // ability goes to one that is there. Nothing is gained, so no on_gain
+        auto& ecs = world.getECS();
+        (void)ship::setItemTraits(ecs, run.player, items::traitsIn(inventory));
+        engine::saves::loadComponents(ecs, run.player, saved.ship);
+        ship::applyTraits(ecs, run.player);
         // what follows from the parts
         run.timeCounted = run.stats.timeSurvived;
         run.savedWave = waves.getDirector().waveNumber();

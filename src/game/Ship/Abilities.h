@@ -1,13 +1,14 @@
 #ifndef METEORSHIP_ABILITIES_H
 #define METEORSHIP_ABILITIES_H
 
-// A pilot's abilities, each on a key of its own (AbilitySystem): pressing the key (the
-// player's control for its place, or one its pilot names) uses it,
-// then it waits out its cooldown. An ability with a duration also gets an end call when
-// that runs out, for effects that last a while (a shield, a burst of fire rate).
+// The ship's abilities: its pilot's, then its items' (Ship/Traits.h), each on a key of its own
+// (AbilitySystem). Pressing the key (one of the player's controls, or one the ability names)
+// uses it, then it waits out its cooldown. An ability with a duration also gets an end call
+// when that runs out, for effects that last a while (a shield, a burst of fire rate).
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,6 +25,8 @@ namespace ms::engine {
 }
 
 namespace ms::ship {
+    struct GivenTrait; // Ship/Traits.h
+
     // What an ability's use and end functions get (Lua: AbilityContext).
     struct AbilityContext {
         engine::World& world;
@@ -31,6 +34,7 @@ namespace ms::ship {
         std::string name;             // the ability's
         MS_LUA_WRITABLE float cooldown = 0.f; // use: what it waits after this use; the function may change it
         MS_LUA_WRITABLE float duration = 0.f; // use: how long until its end call; the function may change it
+        const GivenTrait* trait = nullptr;    // whose ability it is
     };
 
     // Uses the ability; false when it wasn't used after all (nothing to use it on), so it
@@ -40,10 +44,10 @@ namespace ms::ship {
 
     struct Ability {
         std::string name;
-        // its pilot's own key or mouse button; without one, the player's control `action`
-        // (Controls.h: "ability_1" for the first)
+        // a key or mouse button of its own; without one, the player's control `action`
+        // (Controls.h: "ability_1"). Neither yet: it gets one when it goes on the ship
         std::optional<engine::input::Input> key;
-        std::string action = "ability_1";
+        std::string action;
         float cooldown = 0.f;  // seconds from one use to the next
         float duration = 0.f;  // seconds from a use to its end call; 0: no end call
         float remaining = 0.f; // until it can be used again
@@ -51,6 +55,7 @@ namespace ms::ship {
         bool keyWasDown = false; // it is used on the press, not while the key is held
         AbilityUse use;
         AbilityEnd end;
+        std::shared_ptr<const GivenTrait> owner; // the trait that gave it, once it is on the ship
 
         [[nodiscard]] bool ready() const { return remaining <= 0.f; }
         // 1 when ready, 0 right after a use
@@ -65,7 +70,7 @@ namespace ms::ship {
         std::vector<Ability> list;
 
         // A saved run keeps each ability's time left (remaining, active) by name; the rest
-        // comes from the pilot again. A saved one the pilot no longer has is left out.
+        // comes from the pilot and the items again. A saved one nothing gives any more is left out.
         [[nodiscard]] boost::json::value saveState() const;
         void loadState(const boost::json::value& json);
 
@@ -77,20 +82,6 @@ namespace ms::ship {
             const auto found = std::ranges::find(list, name, &Ability::name);
             return found == list.end() ? nullptr : &*found;
         }
-    };
-
-    // What a pilot's on_start, on_kill and on_wave_started get (Lua: PilotContext).
-    struct PilotContext {
-        engine::World& world;
-        engine::ecs::Entity ship{};
-        MS_LUA_MAYBE engine::ecs::Entity victim = engine::ecs::NullEntity; // on_kill: what was killed
-        int wave = 0;                                         // on_wave_started: the wave
-    };
-
-    // A pilot's hooks that run on things happening in the run (SceneMain calls them).
-    struct PilotHooks {
-        std::function<void(PilotContext&)> onKill;        // an enemy the ship killed
-        std::function<void(PilotContext&)> onWaveStarted; // a wave began
     };
 }
 

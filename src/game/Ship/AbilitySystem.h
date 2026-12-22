@@ -15,7 +15,7 @@
 #include "game/Combat/Queries.h"
 
 namespace ms::ship {
-    // The pilot's abilities (Abilities): counts their cooldowns and durations
+    // The ship's abilities (Abilities): counts their cooldowns and durations
     // down, uses one when its key goes down while it is ready (and not still running),
     // and calls its end when its duration runs out. Each use triggers the "ability" action
     // on the ship and puts the ability on cooldown, unless its use function said it wasn't
@@ -60,8 +60,9 @@ namespace ms::ship {
                 auto* abilities = ecs.tryGetComponent<Abilities>(ship);
                 if (!abilities || index >= abilities->list.size()) continue;
                 const auto& ability = abilities->list[index];
+                const auto owner = ability.owner; // kept while the call runs
                 AbilityContext context{.world = world, .entity = ship, .name = ability.name,
-                                                   .cooldown = ability.cooldown, .duration = ability.duration};
+                                                   .cooldown = ability.cooldown, .duration = ability.duration, .trait = owner.get()};
                 if (end) {
                     const auto call = ability.end; // a copy: it may change the ship's components
                     call(context);

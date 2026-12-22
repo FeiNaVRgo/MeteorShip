@@ -6,8 +6,9 @@
 // What the pilot flying the ship is better or worse at during the run, as multipliers
 // (1 = like everyone else). Set from the pilot's `stats` when the run starts
 // (Pilots/Pilots.h); Lua may change them any time (ecs:get_pilot_stats), so an
-// ability can double the fire rate for a while. Hull, speed, handling and pickup range
-// are stats too, but they are applied to the ship once, when it is made.
+// ability can double the fire rate for a while. They are the pilot's part only: what its
+// items add comes on top when a stat is asked for (ship::statsOf, Ship/Traits.h). Hull, speed,
+// handling and pickup range are stats too, but those are in what the ship is made of.
 
 namespace ms::pilots {
     // A saved run keeps them as they were (an ability running may have changed them; its

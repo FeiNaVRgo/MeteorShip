@@ -363,7 +363,8 @@ end
 ```
 
 `ecs:set_on_damage(entity, function(context) ... end)` gives any entity one from Lua (a
-shield spell, a boss phase), replacing the one it had; `nil` removes it.
+shield spell, a boss phase), replacing the one it had; `nil` removes it. What the ship's pilot has
+as its `on_damage` still runs after it.
 
 Enemies and the ship (`player_ship.json`) can also resist damage types:
 `"resistances": { "fire": 0.5, "explosion": 0 }` multiplies fire damage by 0.5 and makes it
@@ -555,9 +556,9 @@ with the bust running off the bottom edge: the select screen stands it on the bo
 panel, at the biggest whole-number scale that fits.
 
 Everything but the id is optional, and `pilots.define` raises an error naming the pilot for
-anything it can't use (a stat it doesn't know, a `loadout` list for no kind of item, an ability
-without `use`). `locked = "Clear wave 5"` keeps the pilot locked in each save file until an
-unlock rule says otherwise (see Unlocks).
+anything it can't use (a stat or an `on_` hook it doesn't know, a `loadout` list for no kind of
+item, an ability without `use`). `locked = "Clear wave 5"` keeps the pilot locked in each save
+file until an unlock rule says otherwise (see Unlocks).
 
 **stats** multiply the ship's (1 = no change, 1.2 = 20% more):
 
@@ -572,8 +573,10 @@ unlock rule says otherwise (see Unlocks).
 | `mana_recharge` | how fast its turrets' mana fills up                                      |
 | `scrap_gain`    | scrap per piece picked up (fractions add up over the run)                |
 
-The first four are applied once, when the ship is made. The last four stay on the ship as
-its `pilot_stats` and can change during the run: `ecs:get_pilot_stats(ship).fire_rate = 2`.
+The first four go into what the ship is made of (`ecs:get_health(ship).max`,
+`ecs:get_player(ship).max_speed`...), always worked out from the ship file's own values. A script
+that changes those keeps its change when they are worked out again. The last four stay on the ship
+as its `pilot_stats` and can change during the run: `ecs:get_pilot_stats(ship).fire_rate = 2`.
 
 **loadout** is the kit the run starts with: turret ids (each with the spells its own file
 gives it, onto the mounts in order) and spell ids (into free slots). Without a `loadout` the
@@ -593,22 +596,34 @@ be used again before then. `use` returning `false` means it wasn't used after al
 to use it on), so it doesn't go on cooldown. Each use triggers the `"ability"` action on the
 ship, for a sound or a flash in `actions.json`. The HUD shows each ability above the hull bar.
 
-The `AbilityContext` has `world`, `ecs`, `entity` (the ship), `name`, `position` and
-`forward()` (the way the nose points), and `cooldown` and `duration`, which `use` may change
+The `AbilityContext` has `world`, `ecs`, `entity` (the ship), `name`, `trait` (below), `position`
+and `forward()` (the way the nose points), and `cooldown` and `duration`, which `use` may change
 for this one use. `ecs:get_abilities(ship)` reaches them during the run, by name:
 `names()`, `has(name)`, `is_ready(name)`, `remaining(name)` / `set_remaining(name, s)`,
 `cooldown(name)` / `set_cooldown(name, s)` and `active(name)` (seconds until its `on_end`).
 
-**Hooks** react to the run; each gets a `PilotContext` (`world`, `ecs`, `ship`, and `victim`
-or `wave` where they apply):
+**Hooks** react to the run; each gets a `TraitContext` (`world`, `ecs`, `ship`, `trait`, and
+`victim`, `wave` or `event` where they apply):
 
 | hook              | when                                                                     |
 |-------------------|--------------------------------------------------------------------------|
 | `on_start`        | the ship was made, at the start of a run (not when a saved run is carried on) |
 | `on_kill`         | the ship killed an enemy (`victim`, still there to look at)              |
 | `on_wave_started` | a wave began (`wave`)                                                    |
-| `on_damage`       | like a ship's `on_damage` (a `DamageContext`; return the amount to take), after the ship file's own |
+| `on_damage`       | like a ship's `on_damage` (a `DamageContext`; return the amount to take), after the ship file's own or the one `ecs:set_on_damage` gave it |
+| `on_<event>`      | any other game event, whoever it is about, after the step it happened in: `on_scrap_picked_up`, `on_shop_opened`... with its fields in `event` (`context.event.amount`). The `events` table lists them |
 | `controller`      | flies the ship in place of the ship file's controller (a `ShipContext`, see Flying the ship) |
+
+`context.trait` is what the hook or ability belongs to (here the pilot): `id` (`"pilot:vex"`),
+`strength` (1), and `state`, a table to keep things in for the rest of the run. The table is saved
+with the run, so put only numbers, strings, booleans and tables of them in it:
+
+```lua
+on_kill = function(context)
+    local state = context.trait.state
+    state.streak = (state.streak or 0) + 1
+end,
+```
 
 A hook or ability that fails is logged once and the run carries on.
 
@@ -641,12 +656,12 @@ has a recipe, with its saved components (like an unloaded chunk, see Chunks): en
 and scrap and items lying in space, whether a chunk keeps them whole in memory or not. An enemy
 or body a script made with `world:` and never made a member is saved too, with the chunk it lies
 in (and is that chunk's member once the run is carried on). Then the ship (where it was, its
-hull, its pilot's `pilot_stats` and abilities' cooldowns), the inventory (spells with the uses
-they had left, turrets with their slots, aim and mana), the score, scrap and counters, the waves,
-the shop's offers and the run's random stream. Things a recipe can't hold start over: a
-behavior tree halfway through, `ecs:state` tables, what a script changed on a body after `make`
-(a body kind with `keep_whole` is made again from its kind and seed), shots in flight, and
-pickups a script made with its own `on_collect`.
+hull, how it flies, its pilot's `pilot_stats`, its abilities' cooldowns and its traits'
+`state`), the inventory (spells with the uses they had left, turrets with their slots, aim and
+mana), the score, scrap and counters, the waves, the shop's offers and the run's random stream.
+Things a recipe can't hold start over: a behavior tree halfway through, `ecs:state` tables, what a
+script changed on a body after `make` (a body kind with `keep_whole` is made again from its kind
+and seed), shots in flight, and pickups a script made with its own `on_collect`.
 
 A spell, turret or enemy whose definition is gone when a run is carried on is left out
 (logged). What the save file has unlocked and found is kept in `profile.json` too (see Unlocks).

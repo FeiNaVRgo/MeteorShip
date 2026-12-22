@@ -6,6 +6,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -19,6 +20,10 @@
 #include "game/Items/ItemType.h"
 #include "game/Items/Spell/SpellType.h"
 #include "game/Items/Turret/TurretType.h"
+
+namespace ms::ship {
+    struct Trait; // Ship/Traits.h
+}
 
 namespace ms::items {
     using inventory::ItemClass;
@@ -35,6 +40,10 @@ namespace ms::items {
     concept HasTypes = std::is_enum_v<typename ItemType<T>::Types>;
     template<typename T>
     concept HoldsItems = requires(const T& item) { ItemType<T>::forEachInside(item, [](const auto&) {}); };
+    template<typename T>
+    concept HasTraits = requires(const T& item) {
+        { ItemType<T>::traitOf(item) } -> std::convertible_to<std::shared_ptr<const ship::Trait>>;
+    };
 
     // ---- what it must have ----
     namespace detail {

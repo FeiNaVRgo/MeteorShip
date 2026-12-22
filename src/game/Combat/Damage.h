@@ -10,6 +10,9 @@
 namespace ms::engine {
     class World;
 }
+namespace ms::ship {
+    struct GivenTrait; // Ship/Traits.h
+}
 namespace ms::combat {
     // The one damage type list (Lua: DamageType; JSON: "fire", "frost"...).
     // A spell's "damage_type" says what its shots deal (default projectile); contact
@@ -53,12 +56,13 @@ namespace ms::combat {
         bool critical = false;
         MS_LUA_MAYBE engine::ecs::Entity source = engine::ecs::NullEntity; // who is credited (a shot's shooter)
         float health = 0.f;                   // its health before this hit
+        const ship::GivenTrait* trait = nullptr; // whose hook it is, when a pilot's or an item's (Ship/Traits.h)
     };
 
     // "on_damage" of an enemy or the ship ("behavior"), or set from Lua with
     // ecs:set_on_damage: runs before any damage lands on the entity, from any source,
     // and may change context.amount (Lua: return a number). Armour, shields, a second
-    // life (return less than context.health).
+    // life (return less than context.health). The ship's pilot and items have theirs after it.
     struct OnDamage {
         std::function<void(DamageContext&)> hook;
     };

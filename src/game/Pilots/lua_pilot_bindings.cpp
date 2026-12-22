@@ -11,16 +11,23 @@
 #include <sol/sol.hpp>
 
 #include "engine/ECS/World.h"
+#include "engine/Scripting/lua_event_bindings.h"
 #include "engine/Scripting/LuaBind.h"
 #include "game/Combat/Queries.h"
 #include "game/Ship/Abilities.h"
+#include "game/Ship/Traits.h"
+#include "game/Ship/TraitState.h"
 #include "game/Pilots/PilotRegistry.h"
 
 namespace ms::pilots {
     void lua_pilot_bind(sol::state& lua) {
         using engine::scripting::bind_view;
         installPilotRegistry(lua);
-        // what an ability's use and on_end get: world, entity, name, and in use the
+        // context.trait in every hook and ability of a pilot's or an item's: its id, its
+        // strength, and the table its script keeps things in
+        bind_view<ship::GivenTrait>(lua, "Trait")
+            .property("state", [](const ship::GivenTrait& given, sol::this_state state) { return given.state->in(state); });
+        // what an ability's use and on_end get: world, entity, name, trait, and in use the
         // cooldown and duration it may change
         bind_view<ship::AbilityContext>(lua, "AbilityContext")
             .property("ecs", [](const ship::AbilityContext& context) -> engine::ecs::ECS& { return context.world.getECS(); })
@@ -30,9 +37,15 @@ namespace ms::pilots {
             .method("forward", [](const ship::AbilityContext& context) {
                 return combat::forwardOf(context.world.getECS(), context.entity);
             });
-        // what a pilot's passive hooks get: world, ship, victim (on_kill; nil otherwise),
-        // wave (on_wave_started; 0 otherwise)
-        bind_view<ship::PilotContext>(lua, "PilotContext")
-            .property("ecs", [](const ship::PilotContext& context) -> engine::ecs::ECS& { return context.world.getECS(); });
+        // what a pilot's or an item's hooks get: world, ship, trait, victim (on_kill; nil
+        // otherwise), wave (on_wave_started; 0 otherwise), and event, the table of a game
+        // event's fields (its on_<name>; nil otherwise)
+        bind_view<ship::TraitContext>(lua, "TraitContext")
+            .property("ecs", [](const ship::TraitContext& context) -> engine::ecs::ECS& { return context.world.getECS(); })
+            .property("event", [](const ship::TraitContext& context, sol::this_state state) -> sol::object {
+                if (!context.eventType || !context.event) return sol::make_object(state, sol::lua_nil);
+                engine::scripting::push_event_table(state, *context.eventType, context.event);
+                return sol::stack::pop<sol::object>(state);
+            });
     }
 }

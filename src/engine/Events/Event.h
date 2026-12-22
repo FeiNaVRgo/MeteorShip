@@ -13,6 +13,7 @@
 // or listen to. An event marked MS_EVENT (engine/Events/EventMark.h) is described with its
 // fields, and Lua can listen to it (engine/Scripting/lua_event_bindings.h).
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <memory>
@@ -74,6 +75,14 @@ namespace ms::engine {
 
         // every event type C++ names, in no particular order
         [[nodiscard]] const std::vector<const EventType*>& types() const { return all; }
+
+        // the event Lua knows by that name ("wave_started"); nullptr when there is none
+        [[nodiscard]] const EventType* find(const std::string_view luaName) const {
+            const auto found = std::ranges::find_if(all, [luaName](const EventType* type) {
+                return !luaName.empty() && type->luaName == luaName;
+            });
+            return found == all.end() ? nullptr : *found;
+        }
     };
 
     namespace detail {

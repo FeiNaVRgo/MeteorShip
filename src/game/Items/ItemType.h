@@ -37,6 +37,10 @@
 //       // the look on its card (ItemInfo::look), for a kind whose items don't all look alike;
 //       // without it they look as the kind is called ("turret", "turret-fill" in look.json)
 //       static std::string_view lookOf(const inventory::Spell& spell);
+//       // What it does for the ship that holds it: stats, abilities and hooks, as its file says
+//       // (content::readTrait); nullptr for one that does nothing. Kinds without it do nothing
+//       // by being held, as spells and turrets (Ship/Traits.h, ItemTraits.h).
+//       static std::shared_ptr<const ship::Trait> traitOf(const inventory::Relic& relic);
 
 #include <cstddef>
 #include <span>

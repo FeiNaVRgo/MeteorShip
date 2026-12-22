@@ -5,9 +5,9 @@
 -- portrait names a sprite: the pilots' are 48x48 sheets in assets/sprites/Sheets/Pilots,
 -- an open-eyed frame and a blink.
 --
--- stats multiply the ship's (1 = no change): hull, speed, handling and pickup_range when
--- the ship is made; damage, fire_rate, mana_recharge and scrap_gain all run long
--- (ecs:get_pilot_stats(ship) changes them during a run).
+-- stats multiply the ship's (1 = no change): hull, speed, handling and pickup_range are in
+-- what the ship is made of; damage, fire_rate, mana_recharge and scrap_gain count all run
+-- long (ecs:get_pilot_stats(ship) changes them during a run).
 
 ------------------------------------------------------------------------------------------
 -- Rook: an old hound; the standard ship and kit, and a burst of fire when it counts

@@ -6,9 +6,9 @@
 #include <SFML/Window/Mouse.hpp>
 
 #include "engine/Graphics/Drawable.h"
-#include "game/Pilots/PilotStats.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/Player.h"
+#include "game/Ship/Traits.h"
 #include "engine/ECS/Transform.h"
 #include "game/Ship/TurretMountLayout.h"
 #include "engine/ECS/World.h"
@@ -39,10 +39,9 @@ namespace ms::ship {
         for (const auto player : ships) {
             const auto* layout = ecs.tryGetComponent<TurretMountLayout>(player);
             const auto mounts = layout ? std::min(layout->topLeftOffsets.size(), inventory.slotCount(inventory::ItemKind::Turret)) : 0;
-            // its pilot's fire rate and mana recharge, read once: aiming may run Lua
-            const auto* pilot = ecs.tryGetComponent<pilots::PilotStats>(player);
-            const Rates rates{.cooldown = pilot ? std::max(0.f, pilot->fireRate) : 1.f,
-                              .mana = pilot ? std::max(0.f, pilot->manaRecharge) : 1.f};
+            // its fire rate and mana recharge, read once: aiming may run Lua
+            const auto stats = statsOf(ecs, player);
+            const Rates rates{.cooldown = stats.fireRate, .mana = stats.manaRecharge};
             for (std::size_t index = 0; index < mounts; ++index) {
                 if (auto shot = updateTurret(player, index, mouseTarget, elapsedTime, firing, rates)) shots.push_back(*shot);
             }

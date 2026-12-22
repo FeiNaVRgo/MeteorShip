@@ -34,7 +34,6 @@
 #include "game/Ship/Abilities.h"
 #include "game/Enemies/Enemy.h"
 #include "game/Combat/Health.h"
-#include "game/Pilots/PilotStats.h"
 #include "game/Inventory/Pickup.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Game.h"
@@ -51,9 +50,11 @@
 #include "game/Combat/HitResponseSystem.h"
 #include "game/Combat/HitSystem.h"
 #include "game/Inventory/PickupSystem.h"
+#include "game/Items/ItemTraits.h"
 #include "game/Ship/AbilitySystem.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/PlayerSystem.h"
+#include "game/Ship/Traits.h"
 #include "game/Ship/TurretSystem.h"
 #include "game/Combat/ProjectileSystem.h"
 #include "game/Combat/Queries.h"
@@ -149,9 +150,13 @@ namespace ms::scenes {
         listen<combat::EntityDamaged>([this](const combat::EntityDamaged& e) { onEntityDamaged(e); });
         listen<combat::PlayerDied>([this](const combat::PlayerDied&) { enterGameOver(); });
         listen<run::WaveStarted>([this](const run::WaveStarted& e) {
-            runPilotHook(engine::ecs::NullEntity, e.wave, false);
+            if (!run.over()) ship::runTraits(*world, run.player, &ship::Trait::onWaveStarted, engine::ecs::NullEntity, e.wave);
             saveFile.checkUnlocks();
         });
+        // the pilot's and the items' on_<event>, for whatever is published
+        connections.emplace_back(game.getEvents().subscribeAll([this](const engine::EventType& type, const void* event) {
+            if (!run.over()) ship::tellTraits(*world, run.player, type, event);
+        }));
         listen<sf::Event::FocusLost>([this](const sf::Event::FocusLost&) {
             if (run.playing() && game.getSettings()->gameplay.pause_unfocused) setPaused(true);
         });
@@ -205,6 +210,7 @@ namespace ms::scenes {
         views.open();
         installRunApi(game.getScripts().state(), run, inventory, game.getUi());
         run = {}; // nothing of the last run is left
+        traitsForVersion.reset();
 
         // the save file and slot the menus chose; a saved run to carry on with, if asked
         auto& setup = game.getRunSetup();
@@ -260,7 +266,10 @@ namespace ms::scenes {
     }
 
     void SceneMain::saveRun() {
-        if (saveFile.data()) saveFile.saveRun(saver.capture(saveFile.pilotName()));
+        if (!saveFile.data()) return;
+        // what the ship got this very step: its on_gain runs now, not never (a load runs none)
+        updateItemTraits();
+        saveFile.saveRun(saver.capture(saveFile.pilotName()));
     }
 
     void SceneMain::onEntityDamaged(const combat::EntityDamaged& event) {
@@ -289,7 +298,7 @@ namespace ms::scenes {
 
     void SceneMain::createPlayer(const bool runStarts) {
         // handling and health come from the ship file, read every run so they can be
-        // tuned without rebuilding; then the pilot's stats change them
+        // tuned without rebuilding; then the pilot and the items change them
         const content::DefinitionLoader loader{game.getScripts(), game.getAssetManager()};
         const auto mounts = inventory.slotCount(inventory::ItemKind::Turret);
         const auto pilot = pilots::readPilot(game.getScripts().state(), run.pilotId);
@@ -302,12 +311,23 @@ namespace ms::scenes {
             engine::log::error("{}; {} flies the {} instead", error.what(), pilot->name, pilots::DefaultShip);
             ship = loader.loadShip(shipPath(pilots::DefaultShip), mounts);
         }
-        if (pilot) pilots::applyPilotStats(ship, pilot->shipStats);
         run.player = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
         if (pilot) {
             engine::log::info("{} flies the {}", pilot->name, shipId);
-            pilots::attachPilot(*world, game.getScripts().state(), run.player, run.pilotId, runStarts);
+            pilots::attachPilot(world->getECS(), game.getScripts().state(), run.player, run.pilotId);
         }
+        if (!runStarts) return; // the saver puts the items back first
+        // what it starts with is all there before the first on_start (the pilot's) and on_gain
+        (void)ship::setItemTraits(world->getECS(), run.player, items::traitsIn(inventory));
+        traitsForVersion = inventory.getVersion();
+        ship::runTraits(*world, run.player, &ship::Trait::onGain);
+    }
+
+    void SceneMain::updateItemTraits() {
+        if (traitsForVersion == inventory.getVersion()) return;
+        traitsForVersion = inventory.getVersion();
+        const auto changes = ship::setItemTraits(world->getECS(), run.player, items::traitsIn(inventory));
+        ship::runChanges(*world, run.player, changes);
     }
 
     run::LootContext SceneMain::lootContext(const sf::Vector2f position, const bool inSpace) const {
@@ -331,16 +351,6 @@ namespace ms::scenes {
             }
         }
         return picked;
-    }
-
-    void SceneMain::runPilotHook(const engine::ecs::Entity victim, const int wave, const bool kill) {
-        const auto* hooks = world->getECS().tryGetComponent<ship::PilotHooks>(run.player);
-        if (!hooks || run.over()) return;
-        // a copy: the hook may change the ship's components
-        const auto hook = kill ? hooks->onKill : hooks->onWaveStarted;
-        if (!hook) return;
-        ship::PilotContext context{.world = *world, .ship = run.player, .victim = victim, .wave = wave};
-        hook(context);
     }
 
     void SceneMain::destroy() {
@@ -424,6 +434,7 @@ namespace ms::scenes {
     }
 
     void SceneMain::step(const float deltaTime) {
+        updateItemTraits(); // what was bought, picked up or moved since
         world->getECS().update(deltaTime);
         debugOverlay.addStep(*world);
         // hits, deaths and removals from this step are handled before the next
@@ -475,11 +486,11 @@ namespace ms::scenes {
             // a chunk's enemy drops by how far out it was, a wave's by the wave
             const bool inSpace = ecs.hasComponent<engine::spatial::ChunkMember>(event.entity);
             if (definition && position) factory.dropLoot(*definition, *position, lootContext(*position, inSpace));
-            // the pilot's on_kill, while the enemy is still there to look at
+            // the pilot's and the items' on_kill, while the enemy is still there to look at
             if (event.killer == run.player && run.player != engine::ecs::NullEntity) {
                 saveFile.count(saves::counterKey(saves::counter::Kills, enemyId));
                 saveFile.count(saves::counter::Kills);
-                runPilotHook(event.entity, 0, true);
+                ship::runTraits(*world, run.player, &ship::Trait::onKill, event.entity);
                 saveFile.checkUnlocks();
             }
         }
@@ -494,9 +505,8 @@ namespace ms::scenes {
 
     bool SceneMain::collectPickup(const inventory::Pickup& pickup) {
         if (pickup.scrap > 0) {
-            // the pilot's scrap_gain; what it adds beyond whole pieces is kept for the next one
-            const auto* pilot = world->getECS().tryGetComponent<pilots::PilotStats>(run.player);
-            const float gain = pilot ? std::max(0.f, pilot->scrapGain) : 1.f;
+            // its scrap_gain; what that adds beyond whole pieces is kept for the next one
+            const float gain = ship::statsOf(world->getECS(), run.player).scrapGain;
             const int gained = run.scrapFraction.add(static_cast<float>(pickup.scrap) * gain);
             run.scrap += gained;
             saveFile.count(saves::counter::ScrapCollected, gained);

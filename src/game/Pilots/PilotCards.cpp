@@ -71,22 +71,14 @@ namespace ms::pilots {
         card.locked = !saves::isAvailable(game.getProfiles().get(profile), saves::PilotKind, pilot.id, pilot.locked);
 
         // the ship as this pilot flies it
-        const auto& flies = pilot.shipStats;
+        const auto& stats = pilot.stats;
         const auto whole = [](const float value) { return std::format("{}", std::lround(value)); };
-        card.shipNumbers = {{"HULL", whole(ship ? ship->health * flies.hull : 0.f)},
-                            {"SPEED", whole(ship ? ship->handling.maxSpeed * flies.speed : 0.f)},
-                            {"TURN", whole(ship ? ship->handling.turnRate * flies.handling : 0.f)},
+        card.shipNumbers = {{"HULL", whole(ship ? ship->health * stats.hull : 0.f)},
+                            {"SPEED", whole(ship ? ship->handling.maxSpeed * stats.speed : 0.f)},
+                            {"TURN", whole(ship ? ship->handling.turnRate * stats.handling : 0.f)},
                             {"MOUNTS", std::to_string(ship ? ship->turretMounts.size() : 0)}};
 
-        const auto& run = pilot.stats;
-        card.stats = {{"HULL", percentOf(flies.hull)},
-                      {"SPEED", percentOf(flies.speed)},
-                      {"HANDLING", percentOf(flies.handling)},
-                      {"DAMAGE", percentOf(run.damage)},
-                      {"FIRE RATE", percentOf(run.fireRate)},
-                      {"MANA", percentOf(run.manaRecharge)},
-                      {"SCRAP", percentOf(run.scrapGain)},
-                      {"REACH", percentOf(flies.pickupRange)}};
+        for (const auto& stat : ship::ShipStatList) card.stats.push_back({std::string(stat.label), percentOf(stats.*stat.value)});
 
         for (const auto& ability : pilot.abilities) {
             std::string detail;

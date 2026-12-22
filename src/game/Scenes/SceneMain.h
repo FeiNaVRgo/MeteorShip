@@ -4,6 +4,7 @@
 // A run: the ship, the waves, the shop between them, and game over.
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -51,6 +52,7 @@ namespace ms::scenes {
         int bestScore = 0; // the save file's, or this session's for a run that isn't saved
 
         inventory::Inventory inventory;
+        std::optional<std::uint64_t> traitsForVersion; // of the inventory: the ship has those items' traits
         const content::Catalog& catalog; // the game's
         content::EntityFactory factory;
         // how the world makes enemies, scrap, bodies and items, by recipe, and rolls loot;
@@ -108,8 +110,8 @@ namespace ms::scenes {
         [[nodiscard]] std::string choosePilot() const;
         // the pilot's kit (or the "starting" items) into the emptied inventory
         void equipPilot();
-        // the pilot's ship, with the pilot's stats and parts on it; runStarts: a new run,
-        // so the pilot's on_start runs (not for a saved run carried on)
+        // the pilot's ship, with the pilot on it; runStarts: a new run, so the items are too, and
+        // the on_start and on_gain run (a saved run's are put back without)
         void createPlayer(bool runStarts);
 
         // writes the run into its slot (with the play time so far); nothing for a run that isn't saved
@@ -123,8 +125,8 @@ namespace ms::scenes {
         [[nodiscard]] run::LootContext lootContext(sf::Vector2f position, bool inSpace) const;
         // the shop's offers: the "shop" loot table at the wave's tier, different items
         [[nodiscard]] std::vector<inventory::ItemRef> pickShopOffers(std::size_t count) const;
-        // the pilot's on_kill / on_wave_started (ship::PilotHooks), if it has one
-        void runPilotHook(engine::ecs::Entity victim, int wave, bool kill);
+        // when the inventory changed: the ship gets what its items do for it now (Ship/Traits.h)
+        void updateItemTraits();
         // moves the world camera towards the ship; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);
         // one fixed simulation step: systems, the events they raised, then the waves

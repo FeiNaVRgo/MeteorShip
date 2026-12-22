@@ -79,7 +79,7 @@ namespace {
             says["id"] = id;
             says["name"] = "The " + id;
             says["icon"] = "sample";
-            says["stats"] = boost::json::object{{"capacity", 2}};
+            says["stats"] = kind == ItemKind::Turret ? boost::json::object{{"capacity", 2}} : boost::json::object{};
             loader.loadItem(catalog, kind, engine::files::json::Reader(says, id));
         };
         for (const auto kind : AllItemKinds) {

@@ -80,7 +80,8 @@ namespace ms::saves {
         std::uint64_t seed = 0;
         engine::spatial::ChunkCoord origin; // the chunk the run started in
         // the ship's saved components (engine/Saves/SavedEntity.h, saveComponents):
-        // where it is, its hull, its pilot's stats and its abilities' time left
+        // where it is, its hull, how it flies, its pilot's stats, its abilities' time left and what its
+        // traits' scripts keep
         boost::json::object ship;
         // everything else, by name (run::RunSaver): stats, scrap, waves, the
         // shop, the inventory, the random stream (engine/Saves/Parts.h)
