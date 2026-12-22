@@ -3,6 +3,7 @@
 #include "engine/Scripting/sol_optional_compat.h"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
 #include <utility>
 
@@ -157,7 +158,14 @@ namespace ms::screens {
             }
             result["pilots"] = pilots;
 
-            // the items, a list for each kind: "spells", "turrets"
+            // The items, a list for each kind: "spells", "turrets"... And the tabs that show them:
+            // the pilots, then the kinds backwards (what holds others before what it holds).
+            auto tabs = view.create_table_with(1, view.create_table_with("key", "pilots", "name", "PILOTS"));
+            for (const auto kind : inventory::AllItemKinds | std::views::reverse) {
+                const auto key = inventory::pluralOf(kind);
+                tabs.add(view.create_table_with("key", key, "name", upper(key)));
+            }
+            result["tabs"] = tabs;
             const auto& catalog = game.getCatalog();
             for (const auto kind : inventory::AllItemKinds) {
                 auto list = view.create_table();

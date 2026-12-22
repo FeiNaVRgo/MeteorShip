@@ -44,6 +44,12 @@ return {
             bag(4), bag(5), bag(6), bag(7), bag(8),
         },
         carried = 3,
+        -- a kind of item without slots, when there is one: { title = "RELICS", slots = { { collection = "relics", index = 1, full = true, kind = ..., picture = ... } } }
+        lists = {},
+        legend = {
+            { look = "projectile", name = "Projectile" }, { look = "modifier", name = "Modifier" }, { look = "multicast", name = "Multicast" },
+            { look = "trigger", name = "Trigger" }, { look = "utility", name = "Utility" },
+        },
         shop_left = 0,
     },
 }

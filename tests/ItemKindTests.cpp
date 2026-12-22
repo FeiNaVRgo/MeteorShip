@@ -186,6 +186,13 @@ TEST(every_item_kind_has_shipped_definitions_that_all_load) {
             const std::string id(file.at("id").as_string());
             if (!catalog.find(kind, id)) std::printf("  %s wasn't loaded\n", id.c_str());
             CHECK_KIND(kind, catalog.find(kind, id));
+            // it looks like one of its kind's looks, or as the kind is called
+            const auto* item = catalog.find(kind, id);
+            if (!item) continue;
+            const auto look = items::describe(*item).look;
+            const auto looks = items::infoOf(kind).looks;
+            CHECK_KIND(kind, looks.empty() ? look == kindName(kind) : std::ranges::contains(looks, look));
+            CHECK_KIND(kind, item->visit([&](const auto& held) { return items::lookOf(held) == look; }));
         }
         CHECK_KIND(kind, !catalog.getPlayerItems(kind).empty());
     }
@@ -396,30 +403,37 @@ TEST(every_item_kind_has_a_card_in_colours_of_its_own) {
         // its line and its fill, in look.json; without them it gets a plain slot's
         CHECK_KIND(kind, !info.look.empty() && cards.insert(info.look).second);
         CHECK_KIND(kind, ui::graph::theme().find(info.look) && ui::graph::theme().find(info.look + "-fill"));
+        for (const auto one : items::infoOf(kind).looks) {
+            const std::string look(one);
+            CHECK_KIND(kind, ui::graph::theme().find(look) && ui::graph::theme().find(look + "-fill"));
+        }
     }
 }
 
-TEST(the_collection_has_a_tab_for_every_item_kind) {
+TEST(the_collection_shows_every_item_kind) {
     engine::files::initDataRoot();
     engine::scripting::ScriptManager scripts;
     auto& lua = scripts.state();
     ui::lua::installUiRegistry(lua);
     (void)scripts.load("scripts/lua/ui/collection.lua");
-    // what the screen reads: one thing of each kind, named for it (as collection.list has them)
-    std::string lists = "pilots = {}, ";
+    // what the screen reads: a tab for each kind and one thing in it, named for it (as
+    // collection.list has them)
+    std::string lists = "pilots = {}, ", tabs = "{ key = 'pilots', name = 'PILOTS' }, ";
     for (const auto kind : AllItemKinds) {
         lists += pluralOf(kind) + " = { { name = '" + openId(kind) + "', state = 'found', detail = '', item = { line = 'x', fill = 'x' } } }, ";
+        tabs += "{ key = '" + pluralOf(kind) + "', name = '" + pluralOf(kind) + "' }, ";
     }
+    lists += "tabs = { " + tabs + "}";
     const auto shown = lua.safe_script(R"lua(
         saves = { selected = function() return 1 end, file = function() return { name = "Test" } end }
         collection = { list = function() return { )lua" + lists + R"lua( } end }
         local screen = setmetatable({ model = {} }, { __index = ui.controllers.collection })
         screen:initialize()
-        -- the names on every tab
+        -- the names on every tab, each with its item's colours
         local names, tabs = {}, #screen.model.tabs
         for i = 1, tabs do
             screen:tab({ item = { index = i } })
-            for _, entry in ipairs(screen.model.entries) do names[entry.shown_name] = true end
+            for _, entry in ipairs(screen.model.entries) do names[entry.shown_name] = entry.line == 'x' and entry.fill == 'x' end
         end
         return names
     )lua", sol::script_pass_on_error);
@@ -428,4 +442,48 @@ TEST(the_collection_has_a_tab_for_every_item_kind) {
     if (!shown.valid()) return;
     const sol::table names = shown;
     for (const auto kind : AllItemKinds) CHECK_KIND(kind, names[openId(kind)].get_or(false));
+}
+
+TEST(the_loadout_shows_what_the_ship_holds_of_every_item_kind) {
+    engine::files::initDataRoot();
+    engine::scripting::ScriptManager scripts;
+    auto& lua = scripts.state();
+    ui::lua::installUiRegistry(lua);
+    (void)scripts.load("scripts/lua/ui/loadout.lua");
+    // the model as the run scene writes it, with a list for each kind; the card asked for is noted
+    std::string lists;
+    for (const auto kind : AllItemKinds) {
+        const auto slot = "{ collection = '" + pluralOf(kind) + "', index = 1, full = true, kind = '" + kindName(kind) + "' }";
+        lists += "{ title = 'X', slots = { " + slot + " } }, ";
+    }
+    const auto result = lua.safe_script(R"lua(
+        cards = {}
+        run = { card = function(slot) cards[slot.collection] = slot.index return {} end, can_move = function() return false end }
+        local box = { x = 0, y = 0, width = 10, height = 10 }
+        local screen = setmetatable({ panel = box, card = box, view = box, close_key = {} }, { __index = ui.controllers.loadout })
+        screen.model = { mounts = {}, backpack = { { collection = "backpack", index = 1, full = true, kind = "modifier" },
+                                                   { collection = "backpack", index = 2, full = false, kind = "empty" } },
+                         lists = { )lua" + lists + R"lua( } }
+        screen:initialize()
+        screen:update(0.1)
+        local one, two = screen.model.backpack[1], screen.model.backpack[2]
+        assert(one.state == "" and one.line == "modifier" and one.fill == "modifier-fill")
+        assert(two.state == "empty" and two.line == false and two.fill == false)
+        for _, list in ipairs(screen.model.lists) do
+            local slot = list.slots[1]
+            assert(slot.line == slot.kind and slot.fill == slot.kind .. "-fill")
+            -- under the mouse: its card, and the stylesheet's colours for that
+            screen:enter({ item = slot })
+            screen:update(0.1)
+            assert(slot.line == false and cards[slot.collection] == 1)
+            screen:leave({ item = slot })
+        end
+        -- dragged, over a slot that won't have it: the drag's looks for both
+        screen:drag({ item = one })
+        screen:drag_over({ item = two, payload = one })
+        screen:update(0.1)
+        assert(one.state == " source" and one.line == false and two.state == "empty refused")
+    )lua", sol::script_pass_on_error);
+    if (!result.valid()) std::printf("  %s\n", result.get<sol::error>().what());
+    CHECK(result.valid());
 }

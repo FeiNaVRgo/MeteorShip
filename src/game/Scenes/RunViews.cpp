@@ -1,7 +1,6 @@
 #include "game/Scenes/RunViews.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -33,12 +32,9 @@
 
 namespace ms::scenes {
     namespace {
+        using screens::capitalized;
+        using screens::upper;
         using ui::graph::colorText;
-
-        std::string upper(std::string text) {
-            for (auto& letter : text) letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
-            return text;
-        }
 
         // fills the view's model through a writer of raw sets (ui/Graph/Model.h)
         template<typename Fill>
@@ -175,7 +171,7 @@ namespace ms::scenes {
             // false, not nil: a nil would be looked up in the mount around the slot (its picture)
             if (const int picture = spell ? ui.pictureNumber(spell->getIcon()) : 0; picture > 0) slot.integer("picture", picture);
             else slot.boolean("picture", false);
-            slot.text("kind", spell ? items::ItemType<inventory::Spell>::lookOf(*spell) : "empty");
+            slot.text("kind", spell ? items::lookOf(*spell) : "empty");
             // uses left, in the corner; red once used up
             if (const auto uses = inventory.usesLeft(address)) {
                 slot.text("uses", std::to_string(std::max(0, *uses)));
@@ -244,6 +240,40 @@ namespace ms::scenes {
             }
             backpack.resize(static_cast<int>(count));
             out.text("carried", std::format("{}/{}", carried, count));
+            // the kinds it has no slots for: a row for each it holds any of, only to look at
+            const auto lists = out.table("lists");
+            int rows = 0;
+            inventory::ItemTypes::forEach([&]<typename T>() {
+                constexpr auto kind = inventory::kindOf<T>;
+                const auto& held = inventory.slots<T>();
+                if (items::infoOf(kind).slots > 0 || held.empty()) return;
+                const auto name = inventory::pluralOf(kind);
+                const auto list = lists.item(++rows);
+                list.text("title", upper(name));
+                const auto slots = list.table("slots");
+                int place = 0;
+                for (const auto& item : held) {
+                    const auto slot = slots.item(++place);
+                    slot.text("collection", name);
+                    slot.integer("index", place);
+                    slot.boolean("full", true);
+                    slot.text("kind", items::lookOf(*item));
+                    slot.handle("picture", ui.pictureNumber(item->getIcon()));
+                }
+                slots.resize(place);
+            });
+            lists.resize(rows);
+            // what the colours mean, for the kinds whose items don't all look alike
+            const auto legend = out.table("legend");
+            int looks = 0;
+            for (const auto kind : inventory::AllItemKinds) {
+                for (const auto look : items::infoOf(kind).looks) {
+                    const auto entry = legend.item(++looks);
+                    entry.text("look", look);
+                    entry.text("name", capitalized(look));
+                }
+            }
+            legend.resize(looks);
             // the shop's panel, for a drop over it to count as missed
             if (shop) out.number("shop_left", shop->position.x);
             else out.clear("shop_left");

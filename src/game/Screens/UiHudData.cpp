@@ -1,7 +1,6 @@
 #include "game/Screens/Ui.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <string>
 
@@ -26,11 +25,6 @@ namespace ms::screens {
         constexpr float MessageSeconds = 4.f; // how long showMessage's line stays
 
         using ui::graph::colorText;
-
-        std::string upper(std::string text) {
-            for (auto& letter : text) letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
-            return text;
-        }
     }
 
     std::optional<sf::FloatRect> Ui::nodeBounds(const ui::graph::Stage::ViewId view, const std::string_view id) const {

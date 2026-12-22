@@ -1,5 +1,6 @@
 <!-- TAB: the loadout. Every mount with its turret (A/M: aimed automatically or by hand) and
-     its spell slots in firing order, wrapping every 13; the backpack; what the colours mean.
+     its spell slots in firing order, wrapping every 13; the backpack; what it holds without
+     slots for it; what the colours mean.
      Drag an item onto a slot to move it (swapping), onto a turret to put it in its first
      free slot, out of the panel to throw it away. The card of what is dragged, else of what
      the mouse is over, shows beside the panel. The run scene writes the slots into the model
@@ -16,7 +17,8 @@
 
     <Repeat items="${mounts}">
       <HBox spacing="12" fillHeight="false" VBox.margin="0 0 14 0">
-        <StackPane styleClass="slot mount ${state}" onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
+        <StackPane styleClass="slot mount ${state}" borderColor="${line}" background="${fill}"
+                   onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
                    onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
           <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
           <Label text="${aim}" visible="${full}" styleClass="aim ${aim_style}" StackPane.alignment="TOP_RIGHT"
@@ -32,7 +34,8 @@
           </HBox>
           <TilePane prefTileWidth="36" prefTileHeight="36" hgap="4" vgap="4" prefColumns="13" maxWidth="USE_PREF_SIZE" VBox.margin="6 0 0 0">
             <Repeat items="${slots}">
-              <StackPane styleClass="slot ${state}" onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
+              <StackPane styleClass="slot ${state}" borderColor="${line}" background="${fill}"
+                         onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
                          onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
                 <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
                 <Label text="${uses}" visible="${uses}" styleClass="uses ${uses_style}" StackPane.alignment="BOTTOM_RIGHT"
@@ -54,7 +57,8 @@
     </HBox>
     <TilePane prefTileWidth="36" prefTileHeight="36" hgap="4" vgap="4" prefColumns="12" maxWidth="USE_PREF_SIZE">
       <Repeat items="${backpack}">
-        <StackPane styleClass="slot ${state}" onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
+        <StackPane styleClass="slot ${state}" borderColor="${line}" background="${fill}"
+                   onMouseEntered="#enter" onMouseExited="#leave" onDragDetected="#drag"
                    onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
           <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
           <Label text="${uses}" visible="${uses}" styleClass="uses ${uses_style}" StackPane.alignment="BOTTOM_RIGHT"
@@ -63,13 +67,25 @@
       </Repeat>
     </TilePane>
 
+    <!-- what the ship carries without slots for it: only to look at -->
+    <Repeat items="${lists}">
+      <VBox>
+        <Label text="${title}" styleClass="field-label" prefHeight="14" VBox.margin="12 0 8 0"/>
+        <TilePane prefTileWidth="36" prefTileHeight="36" hgap="4" vgap="4" prefColumns="12" maxWidth="USE_PREF_SIZE">
+          <Repeat items="${slots}">
+            <StackPane styleClass="slot" borderColor="${line}" background="${fill}" onMouseEntered="#enter" onMouseExited="#leave">
+              <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+            </StackPane>
+          </Repeat>
+        </TilePane>
+      </VBox>
+    </Repeat>
+
     <!-- what the colours mean, and what to do -->
     <HBox spacing="14" alignment="CENTER_LEFT" fillHeight="false" VBox.margin="14 0 0 0">
-      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend projectile"/><Label text="Projectile" styleClass="hint"/></HBox>
-      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend modifier"/><Label text="Modifier" styleClass="hint"/></HBox>
-      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend multicast"/><Label text="Multicast" styleClass="hint"/></HBox>
-      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend trigger"/><Label text="Trigger" styleClass="hint"/></HBox>
-      <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend utility"/><Label text="Utility" styleClass="hint"/></HBox>
+      <Repeat items="${legend}">
+        <HBox spacing="6" alignment="CENTER_LEFT"><Region styleClass="legend" background="${look}"/><Label text="${name}" styleClass="hint"/></HBox>
+      </Repeat>
     </HBox>
     <Label text="${status}" font="small" textFill="${status_color}" VBox.margin="12 0 0 0"/>
   </VBox>

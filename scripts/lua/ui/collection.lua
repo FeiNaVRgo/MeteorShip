@@ -1,4 +1,4 @@
--- COLLECTION (assets/screens/collection.xml): the pilots, turrets and spells there are, and
+-- COLLECTION (assets/screens/collection.xml): the pilots and the items there are, by kind, and
 -- for each whether the save file has it (LOCKED, with what unlocks it), has it but never
 -- found one in a run (NOT FOUND YET) or has found one (FOUND). Escape closes a pilot's file,
 -- else goes back to the run slots.
@@ -7,10 +7,9 @@ local pilot_parts = require("ui.parts.pilot_parts")
 
 local round = math.round
 
-local TABS = { { key = "pilots", name = "PILOTS" }, { key = "turrets", name = "TURRETS" }, { key = "spells", name = "SPELLS" } }
 local STATE_TEXT = { locked = "LOCKED", found = "FOUND", unlocked = "NOT FOUND YET" }
--- the tab shown last, kept for the next visit (SPELLS at first)
-local last_tab = 3
+-- the tab shown last, kept for the next visit
+local last_tab = "spells"
 
 local function unlocked(list)
     local count = 0
@@ -23,15 +22,16 @@ end
 local function refresh(self)
     local model, lists = self.model, self.lists
     local tabs = {}
-    for i, tab in ipairs(TABS) do
+    local narrow = #lists.tabs > 3 and " narrow" or ""
+    for i, tab in ipairs(lists.tabs) do
         local list = lists[tab.key]
         tabs[i] = { index = i, label = string.format("%s %d/%d", tab.name, unlocked(list), #list),
-                    style = i == self.tab_index and "tab-active" or "tab" }
+                    style = (tab.key == self.tab_key and "tab-active" or "tab") .. narrow }
     end
     model.tabs = tabs
 
-    local list = lists[TABS[self.tab_index].key]
-    local pilots = TABS[self.tab_index].key == "pilots"
+    local list = lists[self.tab_key]
+    local pilots = self.tab_key == "pilots"
     local found = 0
     local entries = {}
     for i, entry in ipairs(list) do
@@ -49,9 +49,9 @@ local function refresh(self)
             entry = entry,
         }
         if not locked then
-            -- a spell's box in its kind's colours; a pilot's picture in its ship's colour
+            -- an item's box in the colours it looks like; a pilot's picture in its ship's colour
             local item = entry.item
-            if TABS[self.tab_index].key == "spells" then row.line, row.fill = item.line, item.fill end
+            if item then row.line, row.fill = item.line, item.fill end
             row.picture = item and item.picture or entry.picture
             row.tint = entry.tint
         end
@@ -82,7 +82,7 @@ ui.controller("collection", {
         self.model.title = file and ("COLLECTION  -  " .. file.name) or "COLLECTION"
         self.lists = collection.list(index)
         for _, pilot in ipairs(self.lists.pilots) do pilot_parts.prepare(pilot.card) end
-        self.tab_index = last_tab
+        self.tab_key = last_tab
         self.time = 0
         refresh(self)
     end,
@@ -112,14 +112,14 @@ ui.controller("collection", {
     end,
 
     tab = function(self, event)
-        if event.item.index == self.tab_index then return end
-        self.tab_index = event.item.index
-        last_tab = self.tab_index
+        local key = self.lists.tabs[event.item.index].key
+        if key == self.tab_key then return end
+        self.tab_key, last_tab = key, key
         close_file(self)
         refresh(self)
     end,
 
-    -- a found or unlocked turret's or spell's card beside its row
+    -- a found or unlocked item's card beside its row
     enter = function(self, event)
         local row = event.item
         if row.locked or not row.entry.item then return end

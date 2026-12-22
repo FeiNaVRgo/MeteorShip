@@ -1,7 +1,7 @@
 -- TAB: the loadout (assets/screens/loadout.xml). The run scene writes the mounts, their
--- slots and the backpack into the model every frame; this styles each slot by its kind and
--- the drag going on, shows the card of what is dragged or hovered, and moves, swaps and
--- throws through the run (Lua's `run`, UI_SCREENS.md).
+-- slots, the backpack and the lists into the model every frame; this colours each slot as its
+-- item looks and by the drag going on, shows the card of what is dragged or hovered, and
+-- moves, swaps and throws through the run (Lua's `run`, UI_SCREENS.md).
 
 local HELP = "Drag to move. Drag out of the panel to throw away. Click A/M to switch aim."
 local MESSAGE_SECONDS = 6
@@ -13,23 +13,26 @@ end
 
 local function place_of(slot) return { collection = slot.collection, index = slot.index, turret = slot.turret } end
 
--- its classes: its kind ("projectile"... "turret", or "empty"), then the drag's part in it
-local function state_of(self, slot)
-    local kind = slot.full and slot.kind or "empty"
-    if same(slot, self.source) then return kind .. " source" end
-    if same(slot, self.target) then return kind .. (self.target_ok and " ok" or " refused") end
-    return kind
+-- a slot's classes, "empty" and the drag's part in it, and the colours its item looks like
+-- (slot.kind: "projectile"... "turret"), unless the drag or the mouse gives it others
+local function style(self, slot)
+    local part
+    if same(slot, self.source) then part = "source"
+    elseif same(slot, self.target) then part = self.target_ok and "ok" or "refused" end
+    slot.state = (slot.full and "" or "empty") .. (part and " " .. part or "")
+    -- (false: none of its own, what the stylesheet says)
+    local own = slot.full and not part and not same(slot, self.hover)
+    slot.line = own and slot.kind
+    slot.fill = own and slot.kind .. "-fill"
+    slot.uses_style = slot.used_up and "out" or ""
 end
 
 local function say(self, message)
     if message and message ~= "" then self.message, self.message_at = message, self.time end
 end
 
-local function style_slots(self, slots)
-    for _, slot in ipairs(slots) do
-        slot.state = state_of(self, slot)
-        slot.uses_style = slot.used_up and "out" or ""
-    end
+local function style_all(self, slots)
+    for _, slot in ipairs(slots) do style(self, slot) end
 end
 
 ui.controller("loadout", {
@@ -45,11 +48,12 @@ ui.controller("loadout", {
         local model = self.model
         if not model.mounts then return end
         for _, mount in ipairs(model.mounts) do
-            mount.state = state_of(self, mount)
+            style(self, mount)
             mount.aim_style = mount.manual and "manual" or ""
-            style_slots(self, mount.slots)
+            style_all(self, mount.slots)
         end
-        style_slots(self, model.backpack)
+        style_all(self, model.backpack)
+        for _, list in ipairs(model.lists) do style_all(self, list.slots) end
 
         -- the card of what is dragged, else of what the mouse is over, beside the panel
         local shown = self.source or (self.hover ~= nil and self.hover.full and self.hover or nil)
@@ -77,8 +81,7 @@ ui.controller("loadout", {
         local slot = event.item
         if not slot or not slot.full then return nil end
         self.source = place_of(slot)
-        local fill = slot.kind == "turret" and "slot-fill" or slot.kind .. "-fill"
-        return self.source, { image = slot.picture, border = "cyan", fill = fill }
+        return self.source, { image = slot.picture, border = "cyan", fill = slot.kind .. "-fill" }
     end,
     -- over a slot: lit if the item may go there, red if not
     drag_over = function(self, event)

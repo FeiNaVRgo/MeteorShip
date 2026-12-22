@@ -160,8 +160,8 @@ Colours are the names the look file gives them (The look), written in kebab case
 - `panel-fill`, `panel-border`, `slot-fill`, `rule`
 - `better`, `worse`, `warn`
 - `backing`, `ink`, `white`, `transparent`
-- an item kind's colours: `projectile`, `modifier`, `multicast`, `trigger`, `utility`, `turret`,
-  and the same with `-fill` (`projectile-fill`)
+- how items look: `projectile`, `modifier`, `multicast`, `trigger`, `utility`, `turret`, and the
+  same with `-fill` (`projectile-fill`); a new kind of item needs its two
 
 `assets/screens/look.json` has the full list. You can also write `#rrggbb` or `#rrggbbaa`.
 
@@ -403,7 +403,7 @@ Save files and run slots count from 1.
 | `saves.record(i)` | nil, or the save file's record: `name`, `file_number`, `created`, `deaths`, `numbers`, `kills` (every enemy kind, the most killed first; never killed ones with `count` 0), `total_kills`, `causes` (what destroyed the ships), `pilots` (`name`, `picture`, `tint`, `locked`, `runs`, `deaths`, `best_wave`, `time`) and `runs` (the last ones, oldest first: `pilot_name`, `wave`, `score`, `kills`, `time`, `lost_to`, `ended_at`). A number is `name`, `value`, `format` (`plain`, `time`, `distance`) and maybe `note`; a kind or cause is `name`, `count` and `icon` (`shape`: `sprite` with its `image`, `rock`, `hole` or `unknown`; `tint`). |
 | `game.run_setup` | `pilot`, `profile`, `slot`, `resume`: what the next run is. |
 | `pilots.cards([i])` | Every pilot's card, locked or not in save file `i` (none: all unlocked). Its unlock rules run first. A card: `id`, `name`, `description`, `file_number`, `portrait` and `ship` (sprite names, or nil), `ship_tint`, `ship_name`, `ship_numbers` (`name`, `value`), `stats` (`name`, `percent`), `abilities` (`name`, `detail`, `key`), `kit`, `locked`, `locked_hint`. |
-| `collection.list([i])` | `pilots`, `turrets`, `spells`: lists of `name`, `state` (`locked`, `unlocked`, `found`) and `detail` (what unlocks it, or a pilot's description). A pilot also has `picture`, `tint` and `card`; a turret or spell `item`, for `item_card.xml`: `name`, `kind`, `line`, `fill`, `title_color`, `description`, `picture`, `stats` (`name`, `value`), and a turret's `spells` (`empty`, `line`, `fill`, `picture`). |
+| `collection.list([i])` | `pilots` and a list for each kind of item (`turrets`, `spells`...), and `tabs`, the lists in the order they are shown (`key`, `name`: `TURRETS`). An entry has `name`, `state` (`locked`, `unlocked`, `found`) and `detail` (what unlocks it, or a pilot's description). A pilot also has `picture`, `tint` and `card`; an item `item`, for `item_card.xml`: `name`, `kind`, `line`, `fill`, `title_color`, `description`, `picture`, `stats` (`name`, `value`), and a turret's `spells` (`empty`, `line`, `fill`, `picture`). |
 
 `require("ui.parts.pilot_parts")` (`scripts/lua/ui/parts/pilot_parts.lua`) makes a card ready
 for the `pilot_*` parts (`prepare`) and draws their two canvases. `require("ui.parts.stats")`
@@ -431,14 +431,16 @@ what their buttons ask, at the start of the next frame:
 | `run.throw(slot, x, y)` | Throws the item out towards that window point (next frame). |
 
 A slot is `{ collection = "backpack" | "mount" | "turret", index, turret }`, counting from 1;
-`turret` is the mount of a turret's spell slot. The loadout's model's slots are such tables.
+`turret` is the mount of a turret's spell slot. An item of a kind the ship has no slots for is in
+a list, named after its kind: `{ collection = "relics", index }`. The loadout's model's slots are
+such tables.
 
 What the run scene writes:
 
 | View | Model |
 |---|---|
 | `shop` (every frame) | `wave`, `scrap`, `height`, `offers` (`index`, `name`, `kind`, `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
-| `loadout` (every frame) | `mounts` (each a slot with `collection = "mount"`: `full`, `empty`, `kind`, `picture`, `name`, `count`, `manual`, `aim`, `mana_text`, `mana`, `recharging`, `recharge` and `slots`), `backpack` (slots), `carried`, `shop_left`. A spell slot has `full`, `kind` (`projectile`... or `empty`), `picture`, `uses` and `used_up`. |
+| `loadout` (every frame) | `mounts` (each a slot with `collection = "mount"`: `full`, `empty`, `kind`, `picture`, `name`, `count`, `manual`, `aim`, `mana_text`, `mana`, `recharging`, `recharge` and `slots`), `backpack` (slots), `carried`, `lists` (the kinds it holds without slots for them: `title`, `slots`), `legend` (what the colours mean: `look`, `name`), `shop_left`. A slot's `kind` is how its item looks, a colour of the look file with its `-fill` (`projectile`, `turret`...), or `empty`; a spell slot also has `full`, `picture`, `uses` and `used_up`. |
 | `debug` (every frame) | `frame`, `step` (smoothed seconds), `systems` (the slowest: `name`, `seconds`), `reports` (what systems say of themselves: `label`, `value`), `entities`, `enemies`, `projectiles`, `active_chunks`, `loaded_chunks`, `queued_chunks`, `saved_chunks`, `stored_entities`, `stored_recipes`, `stored_kb`, `chunk_size`, `chunk_groups`, `sectors`, `structures`, `quadtree_nodes`, `errors`, `tags` (the chunks on screen: `x`, `y`, `text`) and `map` (`columns`, `rows`, `cells`: a letter a chunk, row by row, `a`ctive, `l`oaded, `q`ueued, `s`aved or `.`; `view` and `groups`: boxes `x`, `y`, `w`, `h` in cells; `origin`: `x`, `y`). |
 | `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room` (whether the ship takes it), `refusal` (why not: `No room for Repeater - throw something out`), `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |
 | `run_report` (once) | `pilot_name`, `file_number`, `portrait` (a sprite's name), `numbers`, `kills` (the most first) and `lost_to`, written as `saves.record` writes them. |

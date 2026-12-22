@@ -6,6 +6,8 @@
 
 #include <concepts>
 #include <cstddef>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -104,6 +106,13 @@ namespace ms::items {
     inventory::ItemInfo describe(const T&& item) = delete;
     [[nodiscard]] inventory::ItemInfo describe(const inventory::Item& item);
     inventory::ItemInfo describe(const inventory::Item&& item) = delete;
+
+    // how it looks by itself, for a slot that shows only that: its card's ItemInfo::look
+    template<ItemClass T>
+    [[nodiscard]] std::string_view lookOf(const T& item) {
+        if constexpr (requires { ItemType<T>::lookOf(item); }) return ItemType<T>::lookOf(item);
+        else return inventory::nameOf(inventory::kindOf<T>);
+    }
 
     // by their definitions: the item, then every one in it
     template<ItemClass T>

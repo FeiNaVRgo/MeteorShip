@@ -34,8 +34,12 @@
 //       static void resolve(Definition& definition, const content::Catalog& catalog);
 //       // calls f with every item in it (a turret's spells): finding it finds them too
 //       template<typename F> static void forEachInside(const inventory::Turret& turret, F&& f);
+//       // the look on its card (ItemInfo::look), for a kind whose items don't all look alike;
+//       // without it they look as the kind is called ("turret", "turret-fill" in look.json)
+//       static std::string_view lookOf(const inventory::Spell& spell);
 
 #include <cstddef>
+#include <span>
 #include <string_view>
 
 #include <SFML/Graphics/Color.hpp>
@@ -69,6 +73,9 @@ namespace ms::items {
         std::string_view noRoom;       // all are full, {} being the item: "No free spell slot for {}. ..."
         std::string_view noRoomButton; // the same on the shop's button: "NO SLOT"
         std::string_view wrongSlot;    // dropped on another kind's: "Turrets go on turret mounts."
+        // The looks its items can have (ItemInfo::look), for the loadout to say what each colour
+        // means; empty for a kind whose items all look alike.
+        std::span<const std::string_view> looks;
     };
 
     // the KindInfo of that kind's descriptor

@@ -1,5 +1,5 @@
-<!-- COLLECTION: what the save file has unlocked and found, by kind. Hovering a turret or a
-     spell shows its card beside the list; a pilot's INFO opens its file over everything.
+<!-- COLLECTION: what the save file has unlocked and found, by kind. Hovering an item shows its
+     card beside the list; a pilot's INFO opens its file over everything.
      Controller: scripts/lua/ui/collection.lua. -->
 <StackPane fx:controller="collection">
   <VBox fx:id="panel" styleClass="panel" prefWidth="640" prefHeight="640" StackPane.margin="16 8">

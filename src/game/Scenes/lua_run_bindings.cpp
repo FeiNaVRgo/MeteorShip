@@ -16,7 +16,8 @@ namespace ms::scenes {
     using run::ShopAction;
 
     namespace {
-        // a slot from Lua: { collection = "backpack" | "mount" | "turret", index, turret } (from 1)
+        // a slot from Lua: { collection = "backpack" | "mount" | "turret", index, turret } (from 1);
+        // one in a list the loadout has by its kind's name: { collection = "relics", index }
         std::optional<inventory::SlotAddress> slotOf(const sol::object& value) {
             using inventory::ItemKind;
             if (value.get_type() != sol::type::table) return std::nullopt;
@@ -30,6 +31,9 @@ namespace ms::scenes {
             if (collection == "mount") return inventory::SlotAddress{ItemKind::Turret, at};
             if (collection == "turret" && turret >= 1) {
                 return inventory::SlotAddress{ItemKind::Spell, at, static_cast<std::size_t>(turret - 1)};
+            }
+            for (const auto kind : inventory::AllItemKinds) {
+                if (collection == inventory::pluralOf(kind)) return inventory::SlotAddress{kind, at};
             }
             return std::nullopt;
         }

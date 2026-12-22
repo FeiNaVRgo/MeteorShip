@@ -230,6 +230,7 @@ collection = {
             { { empty = false, line = "projectile", fill = "projectile-fill", picture = "Fire-projectile", slot_style = "" },
               { empty = true, slot_style = "empty" }, { empty = true, slot_style = "empty" } })
         return {
+            tabs = { { key = "pilots", name = "PILOTS" }, { key = "turrets", name = "TURRETS" }, { key = "spells", name = "SPELLS" } },
             pilots = pilot_entries,
             turrets = {
                 { name = "Repeater", state = "found", detail = "", item = repeater },
