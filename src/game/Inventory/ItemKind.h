@@ -5,12 +5,12 @@
 // without having it: its kind and its definition's id. The shop, loot tables, unlocks and
 // save files all go by these; the thing itself is an Item (game/Inventory/Item.h).
 //
-// A new kind: add it to ItemKind (at the end: saved runs hold the number), its class to
-// ItemTypes (Item.h), and a folder in game/Items with its descriptor: how it is read from its
-// files, shown and saved (game/Items/ItemType.h says what goes in it). The build stops at what
-// is missing (-Werror=switch, CMakeLists.txt; ItemTypes.h), and what else it needs,
-// tests/ItemKindTests.cpp names: files, loot, colours, a tab in the collection, a place in
-// pilots' kits.
+// A new kind: CUSTOM_ENTITIES.md, Adding a kind of item, step by step. In short: it goes in
+// ItemKind (at the end: saved runs hold the number), its class in ItemTypes (Item.h), and its
+// folder in game/Items has its descriptor: how it is read from its files, shown and saved
+// (game/Items/ItemType.h says what goes in it). The build stops at what is missing
+// (-Werror=switch, CMakeLists.txt; ItemTypes.h), and what else it needs,
+// tests/ItemKindTests.cpp names: files, loot, colours.
 
 #include <array>
 #include <cstddef>

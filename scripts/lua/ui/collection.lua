@@ -22,10 +22,13 @@ end
 local function refresh(self)
     local model, lists = self.model, self.lists
     local tabs = {}
+    -- so they fit: narrower letters for more than three, and for more than four only the names
+    -- (the line under them says how many of the open one are unlocked)
     local narrow = #lists.tabs > 3 and " narrow" or ""
     for i, tab in ipairs(lists.tabs) do
         local list = lists[tab.key]
-        tabs[i] = { index = i, label = string.format("%s %d/%d", tab.name, unlocked(list), #list),
+        local label = #lists.tabs > 4 and tab.name or string.format("%s %d/%d", tab.name, unlocked(list), #list)
+        tabs[i] = { index = i, label = label,
                     style = (tab.key == self.tab_key and "tab-active" or "tab") .. narrow }
     end
     model.tabs = tabs

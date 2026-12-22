@@ -5,6 +5,7 @@
 // ItemType<Spell> is in game/Items/Spell, ItemType<Turret> in game/Items/Turret. The definition
 // loader, the catalog, the inventory, saves, cards and what a save file has found all work from
 // it, for whatever kinds inventory::ItemTypes lists (game/Items/ItemTypes.h has the ways to ask).
+// CUSTOM_ENTITIES.md, Adding a kind of item, goes through making one; this is all it can have:
 //
 //   template<>
 //   struct ItemType<inventory::Relic> {

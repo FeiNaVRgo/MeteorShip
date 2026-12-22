@@ -5,6 +5,9 @@ Bodies (rocks, black holes...) are defined in Lua instead, in `scripts/lua/bodie
 Paths in definitions (scripts, behavior trees) are relative to the game folder, the one that
 holds `assets/` and `scripts/`, and must stay inside it.
 
+To make something new, start with **Adding an item** (a spell, a turret or a relic; no C++) or
+**Adding a kind of item** (something that is none of those), below.
+
 ## Lua scripts
 
 Each script runs once, in an environment of its own: the functions and globals it defines
@@ -45,8 +48,9 @@ drawing.
 
 F5 reloads every script. Each one runs again into a fresh environment, event handlers it
 registered are replaced, and spells, turrets and behavior nodes pick up the new functions. If a
-script fails to reload, the error is logged and its old version stays active. F5 reloads Lua
-only; JSON definitions are read again when a new run starts.
+script fails to reload, the error is logged and its old version stays active. F5 reads Lua
+only. Of the JSON files, ships and waves are read again when a run starts; items, enemies, loot
+tables and pictures only when the game does.
 
 ## Spells
 
@@ -334,6 +338,155 @@ themselves; a script multiplies by it what should grow with it.
 
 Icons are 14x14 pixels, which doubled fills a slot. They are in `assets/sprites/Sheets/Relics`, and
 listed in the `spritesheets_config.json` there.
+
+## Adding an item
+
+A new spell, turret or relic is one JSON file, and a script and a picture if it needs them. No
+C++, and nothing to register: the shop, loot, the collection, cards and saves find it by itself.
+The example is a relic that hurts whoever hurts the ship.
+
+**1. Its file**, `assets/entities/relics/spite_coil.json` (`spells/` and `turrets/` for the
+others), named after its `id`:
+
+```json
+{
+  "id": "spite_coil",
+  "name": "Spite Coil",
+  "description": "Whoever hits the ship takes half of it back.",
+  "price": 120,
+  "icon": "Relic-Spite-Coil",
+  "script": "scripts/lua/relics/spite_coil.lua",
+  "behavior": { "on_damage": "hit_back" },
+  "spawn": { "tiers": [1, 2, 3, 4, 5, 6] }
+}
+```
+
+What every item's file may say:
+
+| field         | what it is                                                                  |
+|---------------|-----------------------------------------------------------------------------|
+| `id`          | needed, and only one item of its kind may have it. Saves know it by this: a run with an item whose id changed loses it |
+| `name`        | needed: what the player reads                                               |
+| `description` | the line on its card                                                        |
+| `icon`        | a sprite's name (step 3)                                                    |
+| `script`      | the Lua file its functions are in (step 2)                                  |
+| `price`       | scrap in the shop; the kind's usual price without one, `-1` keeps it out of the shop |
+| `spawn`       | at which loot tiers it turns up, and how often (step 4)                     |
+| `locked`      | how it is unlocked (step 5)                                                 |
+| `starting`    | `true`: in the kit of a pilot that has no `loadout` (Rook)                  |
+| `enemy_only`  | `true`: only enemies have it                                                |
+
+The rest is its kind's own: see Spells, Turrets and Relics.
+
+**2. Its script**, if it does something its file can't say, `scripts/lua/relics/spite_coil.lua`:
+
+```lua
+-- on_damage: before a hit lands on the ship; it returns nothing, so the hit stays as it is
+function hit_back(context)
+    local ecs = context.world.ecs
+    if context.source and ecs:is_entity_alive(context.source) then
+        ecs:damage(context.source, context.amount / 2 * context.trait.strength, context.entity)
+    end
+end
+```
+
+**3. Its icon.** Any sprite's name will do, one of a projectile for instance. To draw one, save it
+as a PNG next to the others of its kind and add it to the `spritesheets_config.json` there. For a
+relic that is `assets/sprites/Sheets/Relics/Relic-Spite-Coil.png`, 14x14 pixels, and this line:
+
+```json
+{"name": "Relic-Spite-Coil", "texture": "Relic-Spite-Coil", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
+```
+
+A sheet can also go in a new folder under `assets/sprites/Sheets` with a config of its own; every
+one is read. A turret without an icon gets one drawn from its stats.
+
+**4. Where it turns up.** The shop, dreadnoughts and gunships give any relic, and most things that
+drop something any spell, so it is in play already, from the `tiers` in its `spawn` on: 0 is the
+first two waves, 1 the next two (see Loot tables). To put it somewhere in particular, name it in
+that loot table, `{ "relic": "spite_coil", "weight": 1 }`, or in a pilot's `loadout`,
+`relics = { "spite_coil" }`.
+
+**5. Locking it**, if it should be earned: the hint goes in its file, `"locked": "Clear wave 10"`,
+and the rule in `scripts/lua/unlocks/unlocks.lua`. A hint without a rule stays locked, unless a
+script unlocks it.
+
+```lua
+unlocks.rule("relic", "spite_coil", function(save) return save.best_wave >= 10 end)
+```
+
+**6. Trying it.** Give its file `"starting": true` for now, start the game and fly Rook: it is in
+the kit. Item files, loot tables and pictures are read when the game starts, so a change there
+needs a restart; F5 reads the scripts again while you play. If it isn't there, `logs/game.log` in
+the save folder says why, in a line that starts with `Skipping` and the file.
+
+**7. The tests** (`MeteorShipTests`) load every shipped item and name one that can't be. An item
+that does something unusual can have a test of its own, as the relics do in
+`tests/RelicTests.cpp`.
+
+## Adding a kind of item
+
+For something that is no spell, turret or relic. This one is C++, but only in a folder of its own
+and three lists; everything else asks the kind's descriptor. `src/game/Items/Relic` is the
+smallest one there is and the one to copy. The example here is a **charm**: a little trinket the
+ship can have any number of.
+
+Decide first:
+
+- **Slots or a list?** With `slots` above 0 the player moves its items between that many slots,
+  and full means full. With 0 they are a list that only grows. **A list shows in the loadout by
+  itself; slots don't:** the loadout has places for the backpack and the mounts, and a new kind's
+  need theirs in `RunViews::writeLoadout`, `slotOf` in `lua_run_bindings.cpp` and
+  `assets/screens/loadout.xml`.
+- **One of each?** `oneOfEach` has the ship refuse a second, and loot and the shop leave out what
+  it has.
+- **Does it work by being held?** Then what it does is a trait, which its file says as a relic's
+  does: `content::readTrait` reads it, and `traitOf` hands it out. Otherwise something in the game
+  has to use it, as `TurretSystem` does turrets.
+
+**1. The folder**, `src/game/Items/Charm`. Relic's three files, with every `Relic`, `relic` and
+`RELIC` in them renamed, are a start that works:
+
+- `Charm.h`: `class Charm` in `ms::inventory`, with `getId`, `setId`, `getName` and `getIcon`
+  (nullptr without one). It is one item, copied around by value; what copies share goes behind a
+  `shared_ptr`.
+- `CharmType.h` and `CharmType.cpp`: its descriptor, `items::ItemType<inventory::Charm>`, with
+  what its file says (`read`), its card (`describe`), what a saved run keeps of one (`save`,
+  `restore`) and the plain facts (`info`). The top of `src/game/Items/ItemType.h` lists it all,
+  and the parts only some kinds need.
+
+**2. The three lists.** The name is the class's everywhere, and spells the rest: `"charm"` in
+files, Lua and saves, `charms` for its folder and in a `loadout`.
+
+- `src/game/Inventory/ItemKind.h`: `enum class ItemKind { Spell, Turret, Relic, Charm };`. At the
+  end: saved shops hold the number.
+- `src/game/Inventory/Item.h`: `TypeList<Spell, Turret, Relic, Charm>`, in the same order, and
+  the `#include` of `Charm.h`.
+- `src/game/Items/ItemTypes.h`: the `#include` of `CharmType.h`.
+
+**3. The data:**
+
+- its two colours in `assets/screens/look.json`, `"charm"` (the line) and `"charm-fill"` (behind
+  it), or two for each of the `looks` its `info` lists;
+- at least one item in `assets/entities/charms` (see Adding an item);
+- a line in `assets/loot/shop.json`, `{ "any": "charm", "weight": 1 }`, and in the other tables
+  that should drop them.
+
+**4. Build it and run `MeteorShipTests`.** Whatever is missing is named:
+
+| what is missing                          | what says so                                                       |
+|------------------------------------------|--------------------------------------------------------------------|
+| the enumerator, the class in `ItemTypes`, or the same order in both | the build: "ItemTypes must list a class for every ItemKind, of the same name and in the same order" |
+| the `#include` in `ItemTypes.h`          | the build: "this item class has no ItemType: include its header in game/Items/ItemTypes.h" |
+| a part of its descriptor                 | the build, with the part: "its ItemType needs: static inventory::ItemInfo describe(const T&)" |
+| what the player reads about its slots    | the build: "its KindInfo has slots, so it needs noRoom (with {} for the item), noRoomButton and wrongSlot" |
+| its colours                              | a test: `charm: ...theme().find(info.look)...`                      |
+| its line in `shop.json`                  | a test: `charm: offered.contains(...)...`                           |
+| its files                                | a test: `charm: !files.empty()`                                     |
+| something in one of its files            | a test: `lucky_bolt wasn't loaded`; the `Skipping` line above it says why |
+
+What the tests can't tell: whether it reads well. Look at its card, its row in the loadout and its
+tab in the collection in the game, and say what its files hold here, in a section of its own.
 
 ## Enemies and Lua behavior trees
 
