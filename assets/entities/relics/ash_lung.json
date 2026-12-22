@@ -1,7 +1,7 @@
 {
   "id": "ash_lung",
   "name": "Ash Lung",
-  "description": "An enemy you kill burns those near it for {6} damage.",
+  "description": "An enemy you kill scorches those near it for {6} damage.",
   "origin": "fire",
   "quality": "rare",
   "icon": "Relic-Ash-Lung",

@@ -1,0 +1,162 @@
+// What the reactor's shapes do (game/Content/ShapePower.h): which powers the closed shapes give and
+// how strong (run::powersOf), what their files may say, and that the shipped ones, from
+// assets/reactor and scripts/lua/reactor, do to enemies what they say.
+
+#include "TestFramework.h"
+
+#include <cmath>
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "RelicShip.h"
+#include "game/Inventory/ItemInfo.h"
+#include "game/Run/Reactor.h"
+
+using namespace ms;
+using inventory::RelicOrigin;
+
+namespace {
+    content::ShapePower power(std::string id, const RelicOrigin origin, const int corners) {
+        return {.id = std::move(id), .name = "A power", .description = "It does something.", .origin = origin, .corners = corners,
+                .trait = std::make_shared<const ship::Trait>()};
+    }
+
+    run::ReactorShape shape(const RelicOrigin origin, const std::size_t corners) {
+        return {.origin = origin, .corners = std::vector<run::ReactorSpot>(corners)};
+    }
+
+    // "triangle 1, square 1.5": what those shapes give of a small set of powers
+    std::string given(const std::vector<run::ReactorShape>& shapes) {
+        const std::vector powers{power("triangle", RelicOrigin::Fire, 3), power("square", RelicOrigin::Fire, 4),
+                                 power("hexagon", RelicOrigin::Fire, 6), power("water", RelicOrigin::Water, 4)};
+        std::string text;
+        for (const auto& [which, strength] : run::powersOf(shapes, powers)) {
+            text += (text.empty() ? "" : ", ") + which->id + " " + inventory::formatNumber(strength);
+        }
+        return text;
+    }
+
+    // the ship with those of the shipped powers, by their ids, each that strong
+    struct Powers : test::RelicShip {
+        std::vector<content::ShapePower> all = content::DefinitionLoader{scripts, assets}.loadShapePowers();
+
+        void give(const std::initializer_list<std::pair<const char*, float>> ids) {
+            std::vector<ship::NamedTrait> traits;
+            for (const auto& [id, strength] : ids) {
+                const auto found = std::ranges::find(all, id, &content::ShapePower::id);
+                CHECK(found != all.end());
+                if (found != all.end()) traits.push_back({"shape:" + found->id, found->trait, strength});
+            }
+            ship::runChanges(world, ship, ship::setItemTraits(ecs, ship, traits));
+        }
+        // it is shot down by the ship
+        void shootDown(const engine::ecs::Entity enemy) {
+            (void)combat::dealDamage(world, enemy, {.amount = 1000.f, .source = ship});
+        }
+    };
+}
+
+TEST(a_shape_gives_its_power_and_the_smaller_ones) {
+    CHECK(given({}).empty());
+    CHECK(given({shape(RelicOrigin::Fire, 3)}) == "triangle 1");
+    CHECK(given({shape(RelicOrigin::Fire, 4)}) == "triangle 1, square 1");
+    CHECK(given({shape(RelicOrigin::Fire, 6)}) == "triangle 1, square 1, hexagon 1");
+    // only its own origin's; one without a power for so few corners gives none
+    CHECK(given({shape(RelicOrigin::Water, 3)}).empty());
+    CHECK(given({shape(RelicOrigin::Water, 4), shape(RelicOrigin::Holy, 6)}) == "water 1");
+}
+
+TEST(more_shapes_and_more_corners_make_a_power_stronger) {
+    CHECK(given({shape(RelicOrigin::Fire, 3), shape(RelicOrigin::Fire, 3)}) == "triangle 1.5");
+    CHECK(given({shape(RelicOrigin::Fire, 3), shape(RelicOrigin::Fire, 3), shape(RelicOrigin::Fire, 3)}) == "triangle 2");
+    // a pentagon has the square's, stronger; the triangle's as every shape has it
+    CHECK(given({shape(RelicOrigin::Fire, 5)}) == "triangle 1, square 1.5");
+    CHECK(given({shape(RelicOrigin::Fire, 7)}) == "triangle 1, square 1, hexagon 1.5");
+    CHECK(given({shape(RelicOrigin::Fire, 5), shape(RelicOrigin::Fire, 4)}) == "triangle 1.5, square 2");
+}
+
+TEST(the_powers_of_closed_shapes_are_traits_of_the_ship) {
+    test::RelicShip bare;
+    for (const char* id : {"ember_core", "ash_lung", "furnace_idol"}) bare.take(id);
+    run::Reactor reactor;
+    reactor.spareLinks = 3;
+    (void)reactor.hold(run::originsOf(bare.inventory));
+    const run::ReactorSpot near{0, -1}, tip{0, -2}, side{1, -1};
+    (void)reactor.place("ember_core", near);
+    (void)reactor.place("ash_lung", tip);
+    (void)reactor.place("furnace_idol", side);
+    const std::vector powers{power("fire_triangle", RelicOrigin::Fire, 3)};
+    CHECK(reactor.toggleLink(near, tip) && reactor.toggleLink(tip, side));
+    CHECK(run::itemTraits(bare.inventory, reactor, powers).size() == 3);
+    CHECK(reactor.toggleLink(near, side));
+    const auto traits = run::itemTraits(bare.inventory, reactor, powers);
+    CHECK(traits.size() == 4 && traits.back().id == "shape:fire_triangle" && traits.back().strength == 1.f);
+    CHECK(traits.front().strength == run::Reactor::LinkedStrength);
+}
+
+TEST(every_shipped_power_loads_and_says_what_it_does) {
+    const Powers powers;
+    int files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath("assets/reactor"))) files += entry.path().extension() == ".json";
+    CHECK(files >= 3 && powers.all.size() == static_cast<std::size_t>(files)); // one that is wrong is skipped
+    for (std::size_t i = 0; i < powers.all.size(); ++i) {
+        const auto& one = powers.all[i];
+        CHECK(one.trait && !one.name.empty() && inventory::textAt(one.description, 1.f).value_or("").size() > 20);
+        // origin by origin, the smallest first, as the board's screen lists them
+        if (i > 0) CHECK(std::pair(powers.all[i - 1].origin, powers.all[i - 1].corners) < std::pair(one.origin, one.corners));
+    }
+}
+
+TEST(fires_triangle_makes_kills_explode_and_no_more_than_that) {
+    Powers powers;
+    powers.give({{"fire_triangle", 1.f}});
+    const auto first = powers.enemyAt(0.f), weak = powers.enemyAt(80.f, 8.f), beyond = powers.enemyAt(160.f, 8.f), tough = powers.enemyAt(-80.f, 40.f);
+    powers.shootDown(first);
+    // the blast kills the weak one, which doesn't explode in its turn
+    CHECK(powers.bury() == 2 && powers.hullOf(weak) == 0.f && powers.hullOf(beyond) == 8.f && powers.hullOf(tough) == 30.f);
+    CHECK(!powers.ecs.hasComponent<combat::Burning>(tough));
+
+    // stronger, it hurts more and reaches further
+    powers.give({{"fire_triangle", 1.5f}});
+    const auto second = powers.enemyAt(1000.f), near = powers.enemyAt(1080.f, 40.f), further = powers.enemyAt(1130.f, 40.f);
+    powers.shootDown(second);
+    CHECK(powers.bury() == 1 && powers.hullOf(near) == 25.f && powers.hullOf(further) == 25.f);
+}
+
+TEST(fires_square_sets_what_a_blast_hits_on_fire) {
+    Powers powers;
+    powers.give({{"fire_triangle", 1.f}, {"fire_square", 1.f}});
+    const auto first = powers.enemyAt(0.f), tough = powers.enemyAt(80.f, 40.f), beyond = powers.enemyAt(160.f, 40.f);
+    powers.shootDown(first);
+    CHECK(powers.bury() == 1 && powers.hullOf(tough) == 30.f);
+    CHECK(powers.burnFor(4.f) == 0 && std::abs(powers.hullOf(tough) - 12.f) < 1e-3f && powers.hullOf(beyond) == 40.f); // 6 a second for 3 s
+    // one that burns to death was killed by the ship, and explodes
+    const auto third = powers.enemyAt(1000.f), burns = powers.enemyAt(1080.f, 14.f), last = powers.enemyAt(1160.f, 100.f);
+    powers.shootDown(third);
+    CHECK(powers.bury() == 1 && powers.burnFor(1.2f) == 1 && powers.hullOf(burns) == 0.f && powers.hullOf(last) < 100.f);
+}
+
+TEST(fires_hexagon_lets_one_blast_set_off_the_next) {
+    // a row of weak ones, each in reach of the next only
+    const auto left = [](const bool hexagon) {
+        Powers powers;
+        if (hexagon) powers.give({{"fire_triangle", 1.f}, {"fire_square", 1.f}, {"fire_hexagon", 1.f}});
+        else powers.give({{"fire_triangle", 1.f}, {"fire_square", 1.f}});
+        const auto first = powers.enemyAt(0.f, 8.f);
+        for (int i = 1; i < 10; ++i) (void)powers.enemyAt(static_cast<float>(i) * 80.f, 8.f);
+        powers.shootDown(first);
+        return 10 - powers.bury();
+    };
+    CHECK(left(false) == 8 && left(true) == 0);
+
+    // one that isn't burning only makes the triangle's blast
+    Powers powers;
+    powers.give({{"fire_hexagon", 1.f}});
+    const auto cold = powers.enemyAt(0.f), burning = powers.enemyAt(1000.f), near = powers.enemyAt(50.f, 40.f), other = powers.enemyAt(1050.f, 40.f);
+    (void)combat::setOnFire(powers.ecs, burning, 1.f, 3.f, powers.ship);
+    powers.shootDown(cold);
+    powers.shootDown(burning);
+    CHECK(powers.bury() == 2 && powers.hullOf(near) == 40.f && powers.hullOf(other) == 28.f);
+}

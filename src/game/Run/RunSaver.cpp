@@ -83,7 +83,7 @@ namespace ms::run {
         // run from before there was one is a fresh one, with the relics on it.)
         auto& ecs = world.getECS();
         (void)run.reactor.hold(originsOf(inventory));
-        (void)ship::setItemTraits(ecs, run.player, itemTraits(inventory, run.reactor));
+        (void)ship::setItemTraits(ecs, run.player, itemTraits(inventory, run.reactor, catalog.getShapePowers()));
         engine::saves::loadComponents(ecs, run.player, saved.ship);
         ship::applyTraits(ecs, run.player);
         // what follows from the parts

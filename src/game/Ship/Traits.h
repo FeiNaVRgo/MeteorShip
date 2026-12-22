@@ -81,11 +81,14 @@ namespace ms::ship {
     };
 
     // One the ship has now. In Lua every hook and ability finds its own as context.trait:
-    // its id, its strength, and `state`, a table the script keeps what it likes in. The table is
-    // saved with the run, so it holds only numbers, strings, booleans and tables of them.
+    // its id, its strength, its growth, and `state`, a table the script keeps what it likes in. The
+    // table is saved with the run, so it holds only numbers, strings, booleans and tables of them.
     struct GivenTrait {
         std::string id;        // "pilot:vex"; an item's kind and id, "relic:coolant"
         float strength = 1.f;  // how much of the good in it counts: at 1.5 its stats give half as much again
+        // How much its stats grew during the run (growTrait), on top of its strength: at 1 they
+        // give twice as much. Saved with the run.
+        float growth = 0.f;
         MS_LUA_HIDDEN std::shared_ptr<const Trait> trait;
         MS_LUA_HIDDEN std::shared_ptr<TraitState> state;
     };
@@ -96,6 +99,9 @@ namespace ms::ship {
         std::shared_ptr<const Trait> trait;
         float strength = 1.f;
     };
+
+    // what its stats are worth now, by its strength and how much they grew
+    [[nodiscard]] ShipStats statsOf(const GivenTrait& given);
 
     // How long that ability runs once it is used: its duration, by the strength of the trait that
     // gave it.
@@ -129,8 +135,11 @@ namespace ms::ship {
         // the pilot's, then the items'
         [[nodiscard]] std::vector<std::shared_ptr<GivenTrait>> all() const;
 
-        // A saved run keeps every trait's state by its id, and what the traits had made of the
-        // hull and the handling: those are saved with the ship, and this tells what a script
+        // the one with that id; nullptr when the ship hasn't got it
+        [[nodiscard]] GivenTrait* find(std::string_view id) const;
+
+        // A saved run keeps every trait's state and growth by its id, and what the traits had made of
+        // the hull and the handling: those are saved with the ship, and this tells what a script
         // changed (which stays) from what follows the files. The rest comes from the pilot and
         // the items again.
         [[nodiscard]] boost::json::value saveState() const;
@@ -155,8 +164,12 @@ namespace ms::ship {
     // the end calls of abilities that went while they ran, then on_gain of what is new
     void runChanges(engine::World& world, engine::ecs::Entity ship, const TraitChanges& changes);
 
-    // Works out the ship's own values again. What a script changed since keeps that change, in
-    // proportion, and so does damage to the hull: 80% of it stays 80%.
+    // That trait's stats give this much more from now on (0: as its file says; never less).
+    // Nothing happens when the ship hasn't got it. In Lua a hook's context:grow(growth).
+    void growTrait(engine::ecs::ECS& ecs, engine::ecs::Entity ship, std::string_view id, float growth);
+
+    // Works out all their stats together, and the ship's own values with them, again. What a script
+    // changed since keeps that change, in proportion, and so does damage to the hull: 80% of it stays 80%.
     void applyTraits(engine::ecs::ECS& ecs, engine::ecs::Entity ship);
 
     // The stats asked for when they matter (damage, fireRate, manaRecharge, scrapGain): the

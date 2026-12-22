@@ -7,6 +7,7 @@
 
 #include <sol/sol.hpp>
 
+#include "game/Combat/Burning.h"
 #include "game/Combat/Damage.h"
 #include "engine/Physics/Rigidbody.h"
 #include "engine/ECS/World.h"
@@ -70,6 +71,12 @@ namespace ms::lua {
                 return combat::dealDamage(*world, target, {.amount = amount,
                                                             .source = source.value_or(engine::ecs::NullEntity),
                                                             .type = type.value_or(combat::DamageType::Projectile)});
+            },
+            // ecs:burn(target, damage_per_second, seconds [, source]) -> true when it is on fire now
+            // (Combat/Burning.h); ecs:has_burning(target) says whether something is
+            "burn", [](engine::ecs::ECS& ecs, const engine::ecs::Entity target, const float perSecond, const float seconds,
+                       const sol::optional<engine::ecs::Entity> source) {
+                return combat::setOnFire(ecs, target, perSecond, seconds, source.value_or(engine::ecs::NullEntity));
             });
         // There is no ecs:update or ecs:render: a hook calling them would run every system
         // again from inside one (ECS audit, ECS7).

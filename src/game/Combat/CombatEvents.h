@@ -8,6 +8,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
+#include "engine/Core/Name.h"
 #include "engine/ECS/Entity.h"
 #include "engine/Events/EventMark.h"
 #include "game/Combat/Damage.h"
@@ -20,7 +21,8 @@ namespace ms::combat {
     };
 
     // Damage landed on an entity (dealDamage: shots, explosions, ramming, Lua's ecs:damage).
-    // "hit" effects (the flash, the blink, the sound; "player_hit" for the ship).
+    // "hit" effects (the flash, the blink, the sound; "player_hit" for the ship), or those its
+    // `action` names: "burn" for a hit of the fire it is on.
     struct MS_EVENT_WITH(.effects = "hit") EntityDamaged {
         engine::ecs::Entity entity;
         MS_LUA_MAYBE engine::ecs::Entity source = engine::ecs::NullEntity;     // who is credited
@@ -29,6 +31,7 @@ namespace ms::combat {
         bool critical = false;
         DamageType damageType = DamageType::Projectile;
         sf::Vector2f position; // where it landed
+        engine::core::Name action{"hit"};
     };
 
     // a critical hit landed (after its EntityDamaged): "crit" effects

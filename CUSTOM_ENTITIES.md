@@ -6,7 +6,8 @@ Paths in definitions (scripts, behavior trees) are relative to the game folder, 
 holds `assets/` and `scripts/`, and must stay inside it.
 
 To make something new, start with **Adding an item** (a spell, a turret or a relic; no C++) or
-**Adding a kind of item** (something that is none of those), below.
+**Adding a kind of item** (something that is none of those), below. What the shapes on the
+relics' board do is in `assets/reactor` (see Shape powers).
 
 ## Lua scripts
 
@@ -358,6 +359,17 @@ never what they make worse; a script multiplies by it what should grow with it. 
 `description`, a number in `{}` is shown as big as it is now: `"repairs the hull by {5}."` says 7.5
 on a linked relic's card.
 
+A relic can **grow** during the run: `context:grow(growth)` has its stats give that much more from
+then on, and its card shows it. 0 is as its file says, and 1 twice as much; what they make worse
+stays. `context.trait.growth` is what it is now, and a saved run keeps it:
+
+```lua
+-- scripts/lua/relics/cinder_seed.lua, with "stats": { "damage": 1.05 }: 0.1% more for each kill
+function feed(context)
+    context:grow(math.min(context.trait.growth + 0.1 / 5, 40 / 5))
+end
+```
+
 Icons are 14x14 pixels, which doubled fills a slot. They are in `assets/sprites/Sheets/Relics`, and
 listed in the `spritesheets_config.json` there.
 
@@ -371,10 +383,46 @@ there is no room for are in the hold, and work all the same. Relics can be moved
   last. A socket goes anywhere that touches the board, up to three spots from the middle. What
   isn't where it should be can be taken back and placed again for nothing.
 - Links that close a loop around an area make a **shape** of it, by its corners: a triangle, a
-  square, a hexagon. A link across a square makes two triangles of it. (They light up; they don't do
-  anything yet.)
+  square, a hexagon. A link across a square makes two triangles of it. What a shape does is up to
+  the origin of its relics.
 
 The rules and the prices are in `src/game/Run/Reactor.h`, and a saved run keeps the board.
+
+### Shape powers
+
+What a closed shape does is a file in `assets/reactor`, one for an origin and a number of corners.
+The board's screen lists them by themselves:
+
+```json
+{
+  "id": "fire_triangle",
+  "origin": "fire",
+  "corners": 3,
+  "name": "Combustion",
+  "description": "Enemies you kill explode for {10} damage.",
+  "script": "scripts/lua/reactor/fire.lua",
+  "behavior": { "on_kill": "combustion" }
+}
+```
+
+It does what a relic can: `stats`, `behavior` and `abilities`, and numbers in `{}` grow with its
+strength. The ship has it, as the trait `shape:fire_triangle`, for as long as such a shape is closed.
+
+- A shape has the powers of its origin for **as many corners as it has or fewer**: a fire square
+  the triangle's and the square's.
+- Another shape that gives a power makes it **50% stronger**, and so does every corner past the
+  biggest power there is for the shape: a pentagon has the square's at 1.5. (`run::powersOf`)
+- A script asks for another trait's strength with `context:strength_of("shape:fire_square")`: 0 when
+  the ship hasn't got it. So a power can be all in another's script, as Wildfire is in what
+  Combustion's blasts do, and its file then says no more than its name and its description.
+
+| Fire's shape | power      | what it does                                                            |
+|--------------|------------|-------------------------------------------------------------------------|
+| triangle     | Combustion | an enemy the ship kills explodes; what that blast kills doesn't         |
+| square       | Wildfire   | the blasts set enemies on fire                                          |
+| hexagon      | Firestorm  | whatever dies burning explodes, in a blast or not, so one sets off the next |
+
+The other origins' shapes light up, and do nothing yet.
 
 ## Adding an item
 
@@ -454,7 +502,7 @@ unlocks.rule("relic", "spite_coil", function(save) return save.best_wave >= 10 e
 ```
 
 **6. Trying it.** Give its file `"starting": true` for now, start the game and fly Rook: it is in
-the kit. Item files, loot tables and pictures are read when the game starts, so a change there
+the kit. Item files, shape powers, loot tables and pictures are read when the game starts, so a change there
 needs a restart; F5 reads the scripts again while you play. If it isn't there, `logs/game.log` in
 the save folder says why, in a line that starts with `Skipping` and the file.
 
@@ -558,6 +606,12 @@ when the target has no health, is already dead or invulnerable, or `amount` isn'
 -- in a spell's on_collision: 5 extra damage, credited to the shooter
 context.world.ecs:damage(context.target_entity, 5, context.projectile_entity)
 ```
+
+To set something on fire, use `ecs:burn(target, damage_per_second, seconds [, source])`: it takes a
+hit of `DamageType.Fire` every half second until the fire is out. The hits are `ecs:damage`'s, but
+show the `burn` effects instead of `hit`. Fires don't add up: what burns already burns on at the
+higher damage, for the longer time. `ecs:has_burning(target)` says whether something is on fire, and
+still does in an `on_kill` for what burnt to death.
 
 `ecs:get_health(entity)` reads and changes the numbers directly: `current`, `max`,
 `last_attacker`, `heal(amount)`, `is_depleted()`, and `apply_damage(amount)`, which only
@@ -857,8 +911,9 @@ for this one use. `ecs:get_abilities(ship)` reaches them during the run, by name
 | `controller`      | flies the ship in place of the ship file's controller (a `ShipContext`, see Flying the ship) |
 
 `context.trait` is what the hook or ability belongs to (here the pilot): `id` (`"pilot:vex"`),
-`strength` (1), and `state`, a table to keep things in for the rest of the run. The table is saved
-with the run, so put only numbers, strings, booleans and tables of them in it:
+`strength` (1), `growth` (0; how much more its stats give than they did, set with
+`context:grow(growth)`), and `state`, a table to keep things in for the rest of the run. The table is
+saved with the run, so put only numbers, strings, booleans and tables of them in it:
 
 ```lua
 on_kill = function(context)
@@ -1229,7 +1284,7 @@ Scripts can listen for what happens in a run with `game.event_handler:on_<event>
 
 | event                   | fields                                  | when                                                   |
 |-------------------------|-----------------------------------------|--------------------------------------------------------|
-| `on_entity_damaged`     | `entity`, `source`, `projectile`, `amount`, `critical`, `damage_type`, `position` | damage landed (shots, blasts, ramming, `ecs:damage`) |
+| `on_entity_damaged`     | `entity`, `source`, `projectile`, `amount`, `critical`, `damage_type`, `position`, `action` (`hit`, or `burn` for a fire's) | damage landed (shots, blasts, ramming, `ecs:damage`, `ecs:burn`) |
 | `on_entity_died`        | `entity`, `killer`, `position`          | anything's health ran out                              |
 | `on_player_died`        | `entity`                                | the ship was destroyed                                 |
 | `on_enemy_spawned`      | `entity`, `position`                    | an enemy was made (a wave or `world:spawn_enemy`)      |

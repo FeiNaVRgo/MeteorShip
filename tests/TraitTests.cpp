@@ -137,8 +137,8 @@ TEST(what_a_script_changed_on_the_ship_stays_changed) {
 }
 
 TEST(run_long_stats_are_the_pilots_as_they_are_now_times_the_items) {
+    sol::state lua; // (before the ship, which holds functions of its)
     BareWorld bare;
-    sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::table, sol::lib::string);
     pilots::installPilotRegistry(lua);
     CHECK(lua.safe_script(TestPilot, sol::script_pass_on_error).valid());
@@ -292,8 +292,8 @@ TEST(each_on_damage_gets_what_the_one_before_left) {
 }
 
 TEST(a_ship_comes_back_from_a_save_as_it_was_however_often) {
-    BareWorld bare;
     sol::state lua;
+    BareWorld bare;
     lua.open_libraries(sol::lib::base, sol::lib::table, sol::lib::string);
     pilots::installPilotRegistry(lua);
     CHECK(lua.safe_script(TestPilot, sol::script_pass_on_error).valid());
@@ -387,9 +387,9 @@ TEST(a_boost_running_when_the_run_was_saved_ends_as_it_should) {
 }
 
 TEST(a_script_finds_its_trait_and_keeps_its_state) {
+    engine::scripting::ScriptManager scripts;
     BareWorld bare;
     engine::files::initDataRoot();
-    engine::scripting::ScriptManager scripts;
     engine::assets::AssetManager assets;
     auto& lua = scripts.state();
     pilots::lua_pilot_bind(lua);
@@ -465,4 +465,33 @@ TEST(spells_and_turrets_do_nothing_by_being_held) {
     inventory::Inventory inventory;
     (void)inventory.store(inventory::Spell{});
     CHECK(items::traitsIn(inventory).empty());
+}
+
+TEST(a_trait_can_grow_during_a_run) {
+    BareWorld bare;
+    const auto ship = bare.makeShip();
+    const auto seed = with("relic:seed", {.stats = {.hull = 1.1f, .speed = 0.8f}});
+    (void)ship::setItemTraits(bare.ecs, ship, {seed});
+    const auto hull = [&] { return bare.health(ship).max; };
+    CHECK(std::abs(hull() - 110.f) < 1e-3f);
+    ship::growTrait(bare.ecs, ship, "relic:seed", 1.f);
+    CHECK(std::abs(hull() - 120.f) < 1e-3f && std::abs(bare.player(ship).maxSpeed - 160.f) < 1e-3f); // only the good in it grows
+    CHECK(bare.health(ship).current == hull());
+
+    // it stays grown whatever else the ship gets, and grows with its strength
+    auto stronger = seed;
+    stronger.strength = 1.5f;
+    (void)ship::setItemTraits(bare.ecs, ship, {with("relic:other", {}), stronger});
+    CHECK(std::abs(hull() - 130.f) < 1e-3f);
+    // nothing for one it hasn't got, and never less than its file says
+    ship::growTrait(bare.ecs, ship, "relic:nothing", 5.f);
+    ship::growTrait(bare.ecs, ship, "relic:seed", -3.f);
+    CHECK(std::abs(hull() - 115.f) < 1e-3f);
+    ship::growTrait(bare.ecs, ship, "relic:seed", NAN);
+    CHECK(std::abs(hull() - 115.f) < 1e-3f);
+    // gone and come back, it starts over
+    ship::growTrait(bare.ecs, ship, "relic:seed", 1.f);
+    (void)ship::setItemTraits(bare.ecs, ship, {});
+    (void)ship::setItemTraits(bare.ecs, ship, {seed});
+    CHECK(std::abs(hull() - 110.f) < 1e-3f && bare.traits(ship).items[0]->growth == 0.f);
 }

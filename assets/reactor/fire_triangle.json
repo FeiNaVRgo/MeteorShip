@@ -1,0 +1,9 @@
+{
+  "id": "fire_triangle",
+  "origin": "fire",
+  "corners": 3,
+  "name": "Combustion",
+  "description": "Enemies you kill explode for {10} damage.",
+  "script": "scripts/lua/reactor/fire.lua",
+  "behavior": { "on_kill": "combustion" }
+}

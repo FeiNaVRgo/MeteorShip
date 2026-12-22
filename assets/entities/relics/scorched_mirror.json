@@ -1,0 +1,10 @@
+{
+  "id": "scorched_mirror",
+  "name": "Scorched Mirror",
+  "description": "A hit on you sets every enemy near you on fire for {8} damage a second.",
+  "origin": "fire",
+  "quality": "common",
+  "icon": "Relic-Scorched-Mirror",
+  "script": "scripts/lua/relics/scorched_mirror.lua",
+  "behavior": { "on_entity_damaged": "burn_back" }
+}

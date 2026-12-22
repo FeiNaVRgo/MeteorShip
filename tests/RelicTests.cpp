@@ -4,102 +4,23 @@
 
 #include "TestFramework.h"
 
-#include <filesystem>
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <string>
-#include <utility>
-#include <vector>
 
-#include <SFML/Graphics/Texture.hpp>
-#include <sol/sol.hpp>
+#include <boost/json.hpp>
 
-#include "BareWorld.h"
-#include "engine/Assets/AssetManager.h"
-#include "engine/ECS/Transform.h"
-#include "engine/Files/DataPath.h"
-#include "engine/Files/Json.h"
+#include "RelicShip.h"
 #include "engine/Files/JsonFields.h"
 #include "engine/Saves/SavedEntity.h"
-#include "engine/Scripting/LuaComponents.h"
-#include "engine/Scripting/ScriptManager.h"
-#include "engine/Scripting/lua_sfml_bindings.h"
-#include "game/Content/Catalog.h"
 #include "game/Content/DefinitionJson.h"
-#include "game/Content/DefinitionLoader.h"
 #include "game/Content/LoadContext.h"
-#include "game/Enemies/Enemy.h"
-#include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
-#include "game/Items/ItemTraits.h"
-#include "game/Items/ItemTypes.h"
-#include "game/Pilots/lua_pilot_bindings.h"
 
 using namespace ms;
 using inventory::ItemKind;
-
-namespace {
-    // the game's relics, with what their scripts use
-    struct Relics : test::BareWorld {
-        engine::scripting::ScriptManager scripts;
-        engine::assets::AssetManager assets;
-        sf::Texture blank;
-        content::Catalog catalog;
-        inventory::Inventory inventory;
-        engine::ecs::Entity ship = makeShip();
-
-        Relics() {
-            engine::files::initDataRoot();
-            auto& lua = scripts.state();
-            engine::scripting::lua_sfml_bind(lua);
-            auto ecsType = lua.new_usertype<engine::ecs::ECS>("ECS", sol::no_constructor);
-            engine::scripting::lua_components_bind(lua, ecsType);
-            pilots::lua_pilot_bind(lua);
-            // (the game's own ecs:damage needs a running game: this only takes it off)
-            ecsType["is_entity_alive"] = &engine::ecs::ECS::isEntityAlive;
-            ecsType["damage"] = [](engine::ecs::ECS& ecs, const engine::ecs::Entity target, const float amount) {
-                if (auto* health = ecs.tryGetComponent<combat::Health>(target)) (void)health->applyDamage(amount);
-            };
-            lua.safe_script("DamageType = { Fire = 1 }");
-            // effects.<anything>(...) counts, and shows nothing
-            lua.safe_script("shown = 0 effects = setmetatable({}, { __index = function() return function() shown = shown + 1 end end })");
-            ecs.addComponent<engine::ecs::Transform>(ship);
-            const content::DefinitionLoader loader{scripts, assets};
-            for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath("assets/entities/relics"))) {
-                const auto path = entry.path();
-                const auto file = engine::files::json::readObjectFile(path, "relic");
-                assets.spriteMap.try_emplace(std::string(file.at("icon").as_string()), blank, sf::IntRect({0, 0}, {14, 14}), 1, std::nullopt);
-                loader.loadItem(catalog, ItemKind::Relic, engine::files::json::Reader(file, path.string()));
-            }
-        }
-
-        // the ship picks it up
-        void take(const std::string& id) {
-            const auto* relic = catalog.find(ItemKind::Relic, id);
-            CHECK(relic != nullptr);
-            if (relic) CHECK(inventory.store(*relic).has_value());
-            wear(ship);
-        }
-        void wear(const engine::ecs::Entity whose) {
-            ship::runChanges(world, whose, ship::setItemTraits(ecs, whose, items::traitsIn(inventory)));
-        }
-        void kill(const int times) {
-            for (int kill = 0; kill < times; ++kill) ship::runTraits(world, ship, &ship::Trait::onKill, ecs.createEntity());
-        }
-        [[nodiscard]] int shown() { return scripts.state()["shown"].get<int>(); }
-
-        // its card's numbers: "FIRE RATE +15%, HULL -10%"
-        [[nodiscard]] std::string card(const std::string& id, const float strength = 1.f) const {
-            const auto* relic = catalog.find(ItemKind::Relic, id);
-            std::string text;
-            if (!relic) return text;
-            const auto info = items::ItemType<inventory::Relic>::describe(*relic->as<inventory::Relic>(), strength);
-            for (const auto& [label, value, better] : info.stats) {
-                text += (text.empty() ? "" : ", ") + label + " " + value + (better ? "!" : "");
-            }
-            return text;
-        }
-    };
-}
+using Relics = test::RelicShip;
 
 TEST(coolant_loop_trades_hull_for_fire_rate) {
     Relics relics;
@@ -223,14 +144,7 @@ TEST(a_relics_quality_says_what_it_costs_and_how_often_it_turns_up) {
 TEST(ash_lung_burns_those_near_an_enemy_it_kills) {
     Relics relics;
     relics.take("ash_lung");
-    const auto enemyAt = [&](const float x) {
-        const auto enemy = relics.ecs.createEntity();
-        relics.ecs.addComponent<enemies::Enemy>(enemy);
-        relics.ecs.addComponent<combat::Health>(enemy, combat::Health{.current = 30.f, .max = 30.f});
-        relics.ecs.addComponent<engine::ecs::Transform>(enemy).setPosition({x, 0.f});
-        return enemy;
-    };
-    const auto victim = enemyAt(0.f), near = enemyAt(100.f), distant = enemyAt(200.f);
+    const auto victim = relics.enemyAt(0.f), near = relics.enemyAt(100.f), distant = relics.enemyAt(200.f);
     ship::runTraits(relics.world, relics.ship, &ship::Trait::onKill, victim);
     CHECK(relics.health(near).current == 24.f && relics.health(distant).current == 30.f && relics.health(victim).current == 30.f);
     relics.traits(relics.ship).items[0]->strength = 1.5f;
@@ -285,4 +199,60 @@ TEST(a_relic_that_does_nothing_is_refused) {
         typo["description"] = wrong;
         CHECK_THROWS(loader.loadItem(relics.catalog, ItemKind::Relic, engine::files::json::Reader(typo, "typo.json")));
     }
+}
+
+TEST(cinder_seed_grows_with_every_kill_and_stays_grown) {
+    Relics relics;
+    CHECK(relics.card("cinder_seed") == "DAMAGE +5%");
+    relics.take("cinder_seed");
+    const auto damage = [&] { return ship::statsOf(relics.ecs, relics.ship).damage; };
+    CHECK(damage() == 1.05f);
+    relics.kill(10);
+    CHECK(std::abs(damage() - 1.06f) < 1e-4f);
+    CHECK(relics.card("cinder_seed", 1.f, relics.traits(relics.ship).items[0]->growth) == "DAMAGE +6%!");
+    // linked, half as much again of all of it
+    relics.traits(relics.ship).items[0]->strength = 1.5f;
+    ship::applyTraits(relics.ecs, relics.ship);
+    CHECK(std::abs(damage() - 1.09f) < 1e-4f);
+    relics.traits(relics.ship).items[0]->strength = 1.f;
+
+    // and after a run is carried on
+    const auto saved = engine::saves::saveComponents(relics.ecs, relics.ship);
+    relics.ship = relics.makeShip();
+    relics.ecs.addComponent<engine::ecs::Transform>(relics.ship);
+    relics.wear(relics.ship);
+    engine::saves::loadComponents(relics.ecs, relics.ship, saved);
+    ship::applyTraits(relics.ecs, relics.ship);
+    CHECK(std::abs(damage() - 1.06f) < 1e-4f);
+    // up to what its description says
+    relics.kill(1000);
+    CHECK(std::abs(damage() - 1.45f) < 1e-4f);
+}
+
+TEST(kindling_jar_lights_what_every_fifth_shot_hits) {
+    Relics relics;
+    relics.take("kindling_jar");
+    const auto enemy = relics.enemyAt(0.f), other = relics.enemyAt(10.f);
+    const auto isBurning = [&](const engine::ecs::Entity entity) { return relics.ecs.hasComponent<combat::Burning>(entity); };
+    for (int hit = 0; hit < 4; ++hit) relics.tellOfHit(enemy, relics.ship, true);
+    // what isn't one of the ship's shots doesn't count
+    relics.tellOfHit(enemy, relics.ship, false);
+    relics.tellOfHit(relics.ship, enemy, true);
+    CHECK(!isBurning(enemy));
+    relics.tellOfHit(other, relics.ship, true);
+    CHECK(isBurning(other) && !isBurning(enemy));
+    (void)relics.burnFor(4.f);
+    CHECK(std::abs(relics.hullOf(other) - 18.f) < 1e-3f && !isBurning(other)); // 4 a second for 3 s
+}
+
+TEST(scorched_mirror_burns_those_near_when_the_ship_is_hit) {
+    Relics relics;
+    relics.take("scorched_mirror");
+    const auto near = relics.enemyAt(200.f, 100.f), distant = relics.enemyAt(400.f, 100.f);
+    relics.tellOfHit(near, relics.ship, true);
+    CHECK(!relics.ecs.hasComponent<combat::Burning>(near));
+    relics.tellOfHit(relics.ship, near, true);
+    CHECK(relics.ecs.hasComponent<combat::Burning>(near) && !relics.ecs.hasComponent<combat::Burning>(distant));
+    (void)relics.burnFor(4.f);
+    CHECK(std::abs(relics.hullOf(near) - 76.f) < 1e-3f && relics.hullOf(distant) == 100.f);
 }

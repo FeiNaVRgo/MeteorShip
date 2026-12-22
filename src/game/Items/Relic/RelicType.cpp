@@ -1,12 +1,8 @@
 #include "game/Items/Relic/RelicType.h"
 
 #include <array>
-#include <charconv>
 #include <cstddef>
-#include <optional>
 #include <string>
-#include <string_view>
-#include <system_error>
 #include <utility>
 
 #include "engine/Files/Json.h"
@@ -50,27 +46,6 @@ namespace ms::items {
             return spawn;
         }
 
-        // "repairs {5} hull" at 1.5: "repairs 7.5 hull"; nullopt when a {} holds no number
-        std::optional<std::string> atStrength(const std::string_view text, const float strength) {
-            std::string result;
-            for (std::size_t at = 0; at < text.size();) {
-                if (text[at] != '{') {
-                    result += text[at++];
-                    continue;
-                }
-                const auto end = text.find('}', at);
-                if (end == std::string_view::npos) return std::nullopt;
-                float number = 0.f;
-                const auto* last = text.data() + end;
-                if (const auto [read, error] = std::from_chars(text.data() + at + 1, last, number); error != std::errc{} || read != last) {
-                    return std::nullopt;
-                }
-                result += formatNumber(number * strength);
-                at = end + 1;
-            }
-            return result;
-        }
-
         // "legendary" -> "Legendary"
         template<typename E>
         std::string title(const E value) {
@@ -85,24 +60,24 @@ namespace ms::items {
         if (!trait) file.fail("a relic needs 'stats', 'behavior' or 'abilities', or it does nothing");
         const auto quality = file.required<RelicQuality>("quality");
         auto description = file.get<std::string>("description", {});
-        if (!atStrength(description, 1.f)) file.fail("'description': what is in {} must be a number");
+        content::checkDescription(file, description);
         if (!file.has("price")) common.price = infoOf(quality).price;
         if (!file.has("spawn")) common.spawn = spawnOf(quality);
         return {std::move(common), Relic{file.required<std::string>("name"), std::move(description),
                                          file.required<RelicOrigin>("origin"), quality, context.icon(file), std::move(trait)}};
     }
 
-    ItemInfo ItemType<Relic>::describe(const Relic& relic, const float strength) {
+    ItemInfo ItemType<Relic>::describe(const Relic& relic, const float strength, const float growth) {
         ItemInfo info{.name = relic.getName(), .kind = "Relic", .label = title(relic.getOrigin()) + " relic",
                       .quality = ItemQuality{.name = title(relic.getQuality()), .rank = static_cast<int>(relic.getQuality()) + 1},
-                      .look = std::string(lookOf(relic)), .description = atStrength(relic.getDescription(), strength).value_or(""), .icon = relic.getIcon()};
+                      .look = std::string(lookOf(relic)), .description = textAt(relic.getDescription(), strength).value_or(""), .icon = relic.getIcon()};
         const auto& trait = *relic.getTrait();
         const bool stronger = strength > 1.f;
-        const auto stats = trait.stats.at(strength);
+        const auto stats = trait.stats.at(strength * (1.f + growth));
         for (const auto& stat : ship::ShipStatList) {
             const float value = stats.*stat.value;
             if (value == 1.f) continue;
-            info.stats.push_back({std::string(stat.label), formatSigned((value - 1.f) * 100.f) + "%", stronger && value > 1.f});
+            info.stats.push_back({std::string(stat.label), formatSigned((value - 1.f) * 100.f) + "%", (stronger || growth > 0.f) && value > 1.f});
         }
         for (const auto& ability : trait.abilities) {
             info.stats.push_back({"Ability", ability.name});

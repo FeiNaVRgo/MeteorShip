@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <exception>
 #include <iterator>
 #include <set>
@@ -109,14 +110,9 @@ namespace ms::ship {
             return before;
         }
 
-        // after its traits changed: their stats together, on the ship
-        void settle(engine::ecs::ECS& ecs, const engine::ecs::Entity ship) {
-            auto& traits = ecs.getComponent<Traits>(ship);
-            traits.total = {};
-            for (const auto& given : traits.all()) traits.total *= given->trait->stats.at(given->strength);
-            applyTraits(ecs, ship);
-        }
     }
+
+    ShipStats statsOf(const GivenTrait& given) { return given.trait->stats.at(given.strength * (1.f + given.growth)); }
 
     float durationOf(const Ability& ability) { return ability.duration * (ability.owner ? ability.owner->strength : 1.f); }
 
@@ -142,9 +138,18 @@ namespace ms::ship {
         return result;
     }
 
+    GivenTrait* Traits::find(const std::string_view id) const {
+        for (const auto& given : all()) {
+            if (given->id == id) return given.get();
+        }
+        return nullptr;
+    }
+
     boost::json::value Traits::saveState() const {
         boost::json::object states;
+        boost::json::object growths;
         for (const auto& given : all()) try {
+            if (given->growth != 0.f) growths[given->id] = given->growth;
             const auto& state = *given->state;
             auto json = state.table.valid() ? engine::scripting::toJson(state.table, given->id + " state") : state.saved;
             // (an empty table reads as an empty list)
@@ -155,19 +160,26 @@ namespace ms::ship {
         }
         boost::json::object values;
         for (const auto& [name, value] : SavedValues) values[name] = given.*value;
-        return boost::json::object{{"given", std::move(values)}, {"states", std::move(states)}};
+        boost::json::object saved{{"given", std::move(values)}, {"states", std::move(states)}};
+        if (!growths.empty()) saved["growths"] = std::move(growths);
+        return saved;
     }
 
     void Traits::loadState(const boost::json::value& json) {
         const engine::saves::Reader in(json);
         boost::json::object values;
         boost::json::object states;
+        boost::json::object growths;
         in["given"] >> values;
         in["states"] >> states;
+        in["growths"] >> growths;
+        const engine::saves::Reader grown(growths);
         const engine::saves::Reader saved(values);
         for (const auto& [name, value] : SavedValues) saved[name] >> given.*value;
         for (const auto& one : all()) {
             if (const auto* state = states.if_contains(one->id)) *one->state = {.saved = *state, .table = {}};
+            one->growth = 0.f;
+            grown[one->id] >> one->growth;
         }
     }
 
@@ -182,6 +194,8 @@ namespace ms::ship {
     void applyTraits(engine::ecs::ECS& ecs, const engine::ecs::Entity ship) {
         auto* traits = ecs.tryGetComponent<Traits>(ship);
         if (!traits) return;
+        traits->total = {};
+        for (const auto& given : traits->all()) traits->total *= statsOf(*given);
         const auto before = traits->given;
         const auto now = valuesWith(traits->base, traits->total);
         traits->given = now;
@@ -197,7 +211,16 @@ namespace ms::ship {
     void setPilotTrait(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, NamedTrait pilot) {
         ecs.getComponent<Traits>(ship).pilot = give(pilot);
         (void)setAbilities(ecs, ship, ecs.getComponent<Traits>(ship));
-        settle(ecs, ship);
+        applyTraits(ecs, ship);
+    }
+
+    void growTrait(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const std::string_view id, const float growth) {
+        const auto* traits = ecs.tryGetComponent<Traits>(ship);
+        auto* given = traits ? traits->find(id) : nullptr;
+        const float now = std::isfinite(growth) ? std::max(0.f, growth) : 0.f;
+        if (!given || given->growth == now) return;
+        given->growth = now;
+        applyTraits(ecs, ship);
     }
 
     TraitChanges setItemTraits(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const std::vector<NamedTrait>& items) {
@@ -222,7 +245,7 @@ namespace ms::ship {
         }
         changes.ended = setAbilities(ecs, ship, *traits); // (may add a component: `traits` is done with)
         std::erase_if(changes.ended, [](const Ability& ability) { return ability.active <= 0.f || !ability.end; });
-        settle(ecs, ship);
+        applyTraits(ecs, ship);
         return changes;
     }
 

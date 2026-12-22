@@ -1,0 +1,11 @@
+{
+  "id": "cinder_seed",
+  "name": "Cinder Seed",
+  "description": "It grows: each kill adds {0.1}% damage, up to {40}%.",
+  "origin": "fire",
+  "quality": "rare",
+  "icon": "Relic-Cinder-Seed",
+  "stats": { "damage": 1.05 },
+  "script": "scripts/lua/relics/cinder_seed.lua",
+  "behavior": { "on_kill": "feed" }
+}

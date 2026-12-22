@@ -2,6 +2,8 @@
 #define METEORSHIP_BAREWORLD_H
 
 // A world for tests of what a ship is and does: nothing is drawn in it, and no window opens.
+// What is in it may hold Lua functions (a trait's hooks), so a test with a Lua state makes that
+// first: it has to be there still when the world goes.
 
 #include <SFML/Graphics/RenderWindow.hpp>
 

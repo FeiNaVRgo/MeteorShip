@@ -8,9 +8,11 @@
 
 #include <sol/sol.hpp>
 
+#include "engine/ECS/World.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Items/ItemTypes.h"
 #include "game/Screens/Ui.h"
+#include "game/Ship/Traits.h"
 
 namespace ms::scenes {
     using run::MenuAction;
@@ -41,15 +43,19 @@ namespace ms::scenes {
     }
 
     namespace {
-        // a relic's card, as strong as the reactor makes it
+        // a relic's card, as strong as the reactor makes it, with what it grew to on the ship
         sol::object relicCard(screens::Ui& ui, const sol::state_view lua, const run::CurrentRun& run, const inventory::Inventory& inventory,
-                              const inventory::Relic& relic) {
+                              engine::World& world, const inventory::Relic& relic) {
             const float strength = run.reactor.strengthOf(relic.getId(), run::originsOf(inventory));
-            return sol::make_object(lua, ui.itemCardModel(lua, items::ItemType<inventory::Relic>::describe(relic, strength)));
+            const auto* traits = world.getECS().tryGetComponent<ship::Traits>(run.player);
+            const auto* given = traits ? traits->find(std::string(inventory::nameOf(inventory::ItemKind::Relic)) + ":" + relic.getId()) : nullptr;
+            const auto info = items::ItemType<inventory::Relic>::describe(relic, strength, given ? given->growth : 0.f);
+            return sol::make_object(lua, ui.itemCardModel(lua, info));
         }
 
         // run.reactor: the board, changed at once; each says whether it did anything
-        void installReactorApi(sol::state& lua, sol::table& api, run::CurrentRun& run, const inventory::Inventory& inventory, screens::Ui& ui) {
+        void installReactorApi(sol::state& lua, sol::table& api, run::CurrentRun& run, const inventory::Inventory& inventory, screens::Ui& ui,
+                               engine::World& world) {
             auto reactor = lua.create_table();
             const auto change = [&run](const bool changed) {
                 if (changed) ++run.reactorChanges;
@@ -77,9 +83,9 @@ namespace ms::scenes {
             reactor.set_function("buy_socket", [&run] { run.requests.shop = ShopAction{.kind = ShopAction::Kind::Socket}; });
             // the board's own view, over the loadout
             reactor.set_function("show", [&run](const bool shown) { run.reactorOpen = shown && run.loadoutOpen; });
-            reactor.set_function("card", [&run, &inventory, &ui](const std::string& id, sol::this_state state) -> sol::object {
+            reactor.set_function("card", [&run, &inventory, &ui, &world](const std::string& id, sol::this_state state) -> sol::object {
                 for (const auto& relic : inventory.slots<inventory::Relic>()) {
-                    if (relic && relic->getId() == id) return relicCard(ui, state, run, inventory, *relic);
+                    if (relic && relic->getId() == id) return relicCard(ui, state, run, inventory, world, *relic);
                 }
                 return sol::make_object(state, sol::lua_nil);
             });
@@ -87,7 +93,8 @@ namespace ms::scenes {
         }
     }
 
-    void installRunApi(sol::state& lua, run::CurrentRun& run, inventory::Inventory& inventory, screens::Ui& ui) {
+    void installRunApi(sol::state& lua, run::CurrentRun& run, inventory::Inventory& inventory, screens::Ui& ui,
+                       engine::World& world) {
         auto api = lua.create_named_table("run");
         // the loadout: what is where, moved at once (drag and drop)
         api.set_function("move", [&run, &inventory, &ui](const sol::object& from, const sol::object& to) -> std::tuple<std::string, bool> {
@@ -106,12 +113,12 @@ namespace ms::scenes {
         api.set_function("toggle_aim", [&run, &inventory](const int mount) {
             if (mount >= 1 && run.playing()) (void)inventory.toggleTurretTargetMode(static_cast<std::size_t>(mount - 1));
         });
-        api.set_function("card", [&run, &inventory, &ui](const sol::object& slot, sol::this_state state) -> sol::object {
+        api.set_function("card", [&run, &inventory, &ui, &world](const sol::object& slot, sol::this_state state) -> sol::object {
             const auto address = slotOf(slot);
             const sol::object nothing = sol::make_object(state, sol::lua_nil);
             if (!address) return nothing;
             const auto card = [&]<typename T>(const T& item) -> sol::object {
-                if constexpr (std::is_same_v<T, inventory::Relic>) return relicCard(ui, state, run, inventory, item);
+                if constexpr (std::is_same_v<T, inventory::Relic>) return relicCard(ui, state, run, inventory, world, item);
                 else return ui.itemCardModel(state, items::describe(item));
             };
             return inventory.withItem(*address, card, nothing);
@@ -128,7 +135,7 @@ namespace ms::scenes {
         api.set_function("resume", [&run] { run.requests.menu = MenuAction::Resume; });
         api.set_function("restart", [&run] { run.requests.menu = MenuAction::Restart; });
         api.set_function("main_menu", [&run] { run.requests.menu = MenuAction::MainMenu; });
-        installReactorApi(lua, api, run, inventory, ui);
+        installReactorApi(lua, api, run, inventory, ui, world);
     }
 
     void removeRunApi(sol::state& lua) { lua["run"] = sol::lua_nil; }

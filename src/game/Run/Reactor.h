@@ -8,7 +8,7 @@
 // The board is part of the run (CurrentRun, saved whole by RunSaver). It holds relics by their
 // ids; what the ship has is the inventory's to say, and hold() has the board follow it. One in
 // no socket is in the hold: it works all the same, it just can't be linked. What the board makes
-// of the relics is in their traits' strength (itemTraits).
+// of the relics is in their traits' strength, and what its shapes do are traits too (itemTraits).
 //
 // Spots are on a grid where each has six neighbours. Seen on screen, one step along r is down,
 // and one along q is right and half a step up:
@@ -25,6 +25,7 @@
 #include <string_view>
 #include <vector>
 
+#include "game/Content/ShapePower.h"
 #include "game/Items/Relic/Relic.h"
 
 namespace ms::inventory {
@@ -74,6 +75,7 @@ namespace ms::run {
         static constexpr std::size_t StartSockets = 10;
         static constexpr int Reach = 3;                // the farthest a spot is from the middle
         static constexpr float LinkedStrength = 1.5f;  // of a relic linked to one of its origin
+        static constexpr float MorePower = 0.5f;       // see powersOf
 
         // the first StartSockets are the ship's own: a middle one and three arms
         std::vector<ReactorSocket> sockets = startSockets();
@@ -129,8 +131,23 @@ namespace ms::run {
         [[nodiscard]] std::vector<ReactorShape> shapes(const RelicOrigins& relics) const;
     };
 
-    // What the ship's items do for it (items::traitsIn), each relic as strong as the board makes it.
-    [[nodiscard]] std::vector<ship::NamedTrait> itemTraits(const inventory::Inventory& inventory, const Reactor& reactor);
+    // a power the shapes give the ship, as strong as they make it
+    struct GivenPower {
+        const content::ShapePower* power = nullptr;
+        float strength = 1.f;
+    };
+
+    // What those shapes give of those powers, in their order. A shape gives its origin's powers for
+    // as many corners as it has or fewer. The first to give one gives it whole; every other adds
+    // MorePower to it. So does every corner past the biggest power the shape has, to that power: a
+    // pentagon has the square's, half as strong again.
+    [[nodiscard]] std::vector<GivenPower> powersOf(const std::vector<ReactorShape>& shapes,
+                                                   const std::vector<content::ShapePower>& powers);
+
+    // What the ship's items do for it (items::traitsIn), each relic as strong as the board makes it,
+    // then the powers of the shapes that are closed ("shape:fire_triangle").
+    [[nodiscard]] std::vector<ship::NamedTrait> itemTraits(const inventory::Inventory& inventory, const Reactor& reactor,
+                                                           const std::vector<content::ShapePower>& powers);
 }
 
 #endif //METEORSHIP_REACTOR_H

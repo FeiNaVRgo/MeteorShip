@@ -43,8 +43,9 @@ namespace ms::items {
         // unless the file has a "price" or a "spawn" of its own.
         static RelicDefinition read(const Reader& file, content::ItemDefinition common, const content::LoadContext& context);
         // The stats it changes, by how much, and its abilities: as it is by itself, or as strong as
-        // the reactor makes it. A number in {} in its description grows with it.
-        static inventory::ItemInfo describe(const inventory::Relic& relic, float strength = 1.f);
+        // the reactor makes it, with what its stats grew during the run (ship::GivenTrait). A number
+        // in {} in its description grows with its strength.
+        static inventory::ItemInfo describe(const inventory::Relic& relic, float strength = 1.f, float growth = 0.f);
         static std::string_view lookOf(const inventory::Relic& relic) { return engine::core::enumNameView(relic.getOrigin()); }
         static RelicSave save(const inventory::Relic& relic) { return {.id = relic.getId()}; }
         static void restore(inventory::Relic&, const RelicSave&, const content::Catalog&) {}

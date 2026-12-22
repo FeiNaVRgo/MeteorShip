@@ -13,6 +13,7 @@
 
 #include "game/Content/Definitions.h"
 #include "game/Content/LoadContext.h"
+#include "game/Content/ShapePower.h"
 #include "game/Inventory/ItemKind.h"
 
 namespace ms::content {
@@ -38,6 +39,9 @@ namespace ms::content {
         [[nodiscard]] std::vector<EnemyDefinition> loadEnemies() const;
         // assets/loot/*.json (CUSTOM_ENTITIES.md, Loot tables); ids they name are checked by the Catalog
         [[nodiscard]] std::vector<LootTableDefinition> loadLootTables() const;
+        // assets/reactor/*.json: what the reactor's shapes do (ShapePower.h), origin by origin, the
+        // smallest shape first; one per origin and number of corners
+        [[nodiscard]] std::vector<ShapePower> loadShapePowers() const;
         [[nodiscard]] std::vector<ChunkGeneratorDefinition> loadChunkGenerators() const;
         // Runs every script in scripts/lua/bodies (body kinds, defined with bodies.define;
         // see World/Bodies.h), each once, and returns every kind defined by then, by

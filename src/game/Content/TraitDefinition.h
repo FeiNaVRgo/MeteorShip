@@ -12,6 +12,7 @@
 // item, and hands it out as traitOf (game/Items/ItemType.h).
 
 #include <memory>
+#include <string_view>
 
 namespace ms::engine::files::json {
     class Reader;
@@ -26,6 +27,9 @@ namespace ms::content {
     // nullptr when the file says none of it. A stat, hook or key that doesn't exist, or a
     // function that isn't in the script, fails the file.
     [[nodiscard]] std::shared_ptr<const ship::Trait> readTrait(const engine::files::json::Reader& file, const LoadContext& context);
+
+    // fails the file when its description has something in {} that isn't a number (inventory::textAt)
+    void checkDescription(const engine::files::json::Reader& file, std::string_view description);
 }
 
 #endif //METEORSHIP_TRAITDEFINITION_H

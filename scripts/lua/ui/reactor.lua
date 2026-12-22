@@ -51,6 +51,37 @@ local function fill_shape(g, corners, color)
     end
 end
 
+-- The origins' buttons, each with how many of its shapes are closed, and what the shapes of the
+-- one picked do. Until the player picks one it is the one they have most of; one whose shape was
+-- just closed is picked by itself.
+local function show_shapes(self, model)
+    local had = self.shapes_had
+    self.shapes_had = {}
+    local most
+    for _, origin in ipairs(model.origins) do
+        self.shapes_had[origin.look] = origin.shapes
+        if had and origin.shapes > had[origin.look] then self.picked = origin.look end
+        if not most or origin.shapes > most.shapes or (origin.shapes == most.shapes and origin.relics > most.relics) then most = origin end
+    end
+    local picked = self.picked or most.look
+    for _, origin in ipairs(model.origins) do
+        origin.count = origin.shapes > 0 and tostring(origin.shapes) or ""
+        origin.fill = origin.look .. "-fill"
+        origin.line = origin.look == picked and origin.look or nil
+        origin.state = origin.look == picked and "picked" or ""
+    end
+    local powers = {}
+    for _, power in ipairs(model.powers) do
+        if power.look == picked then
+            power.line, power.fill = power.active and picked or "rule", power.active and picked .. "-fill" or nil
+            power.title_color, power.text_color = power.active and picked or "text-dim", power.active and "text" or "label"
+            powers[#powers + 1] = power
+        end
+    end
+    model.picked, model.picked_text = picked, picked:upper()
+    model.picked_powers, model.no_powers = powers, #powers == 0
+end
+
 ui.controller("reactor", {
     initialize = function(self) self.time = 0 end,
 
@@ -77,19 +108,7 @@ ui.controller("reactor", {
             spot.addable = model.spare_sockets > 0
         end
 
-        -- the shapes that are closed, each once with how many there are
-        local list, seen = {}, {}
-        for _, shape in ipairs(model.shapes) do
-            local entry = seen[shape.name]
-            if entry then entry.count = entry.count + 1
-            else
-                entry = { title = shape.name, look = shape.look, count = 1 }
-                seen[shape.name] = entry
-                list[#list + 1] = entry
-            end
-        end
-        for _, entry in ipairs(list) do entry.name = entry.count > 1 and entry.title .. " x" .. entry.count or entry.title end
-        model.shape_list, model.no_shapes = list, #list == 0
+        show_shapes(self, model)
 
         model.links_text = "LINKS " .. model.spare_links
         model.sockets_text = "SOCKETS " .. model.spare_sockets
@@ -148,6 +167,9 @@ ui.controller("reactor", {
         self.card_is_old = true
         say(self, run.reactor.remove_socket(socket.q, socket.r) and "Took the socket back." or "Other sockets hang on this one.")
     end,
+
+    -- an origin, to see what its shapes do
+    pick = function(self, event) self.picked = event.item.look end,
 
     -- a relic is dragged by its id
     drag = function(self, event)

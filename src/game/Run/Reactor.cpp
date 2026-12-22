@@ -270,12 +270,36 @@ namespace ms::run {
         return shapes;
     }
 
-    std::vector<ship::NamedTrait> itemTraits(const inventory::Inventory& inventory, const Reactor& reactor) {
+    std::vector<GivenPower> powersOf(const std::vector<ReactorShape>& shapes, const std::vector<content::ShapePower>& powers) {
+        // how often each is given
+        std::vector<int> times(powers.size(), 0);
+        for (const auto& shape : shapes) {
+            const int corners = static_cast<int>(shape.corners.size());
+            std::optional<std::size_t> biggest;
+            for (std::size_t i = 0; i < powers.size(); ++i) {
+                if (powers[i].origin != shape.origin || powers[i].corners > corners) continue;
+                ++times[i];
+                if (!biggest || powers[i].corners > powers[*biggest].corners) biggest = i;
+            }
+            if (biggest) times[*biggest] += corners - powers[*biggest].corners;
+        }
+        std::vector<GivenPower> given;
+        for (std::size_t i = 0; i < powers.size(); ++i) {
+            if (times[i] > 0) given.push_back({&powers[i], 1.f + Reactor::MorePower * static_cast<float>(times[i] - 1)});
+        }
+        return given;
+    }
+
+    std::vector<ship::NamedTrait> itemTraits(const inventory::Inventory& inventory, const Reactor& reactor,
+                                             const std::vector<content::ShapePower>& powers) {
         const auto origins = originsOf(inventory);
         auto traits = items::traitsIn(inventory);
         const auto prefix = std::string(inventory::nameOf(inventory::ItemKind::Relic)) + ":"; // as traitsIn names them
         for (auto& trait : traits) {
             if (trait.id.starts_with(prefix)) trait.strength = reactor.strengthOf(std::string_view(trait.id).substr(prefix.size()), origins);
+        }
+        for (const auto& [power, strength] : powersOf(reactor.shapes(origins), powers)) {
+            traits.push_back({"shape:" + power->id, power->trait, strength});
         }
         return traits;
     }

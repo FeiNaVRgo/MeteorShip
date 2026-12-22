@@ -209,6 +209,10 @@
 .reactor-spot:hover { -fx-border-color: better; -fx-background-color: cyan-deep; }
 .reactor-strong { -fx-pref-width: 10; -fx-pref-height: 10; -fx-border-width: 2; -fx-border-color: panel-fill; -fx-background-color: better; } /* on a relic a link makes stronger */
 .reactor-hold.ok { -fx-background-color: cyan-deep; }
+.reactor-origin { -fx-pref-width: 35; -fx-pref-height: 34; -fx-border-width: 2; -fx-border-color: rule; } /* what its shapes do, below */
+.reactor-origin:hover { -fx-border-color: cyan; }
+.reactor-origin.picked { -fx-border-width: 2; }
+.reactor-power { -fx-background-color: transparent; -fx-padding: 6 9 8 9; -fx-border-width: 1; }
 .slot.empty:hover { -fx-border-color: slot-empty; -fx-background-color: transparent; }
 /* while dragging: where it came from, and where it may (or may not) go (the mouse is over
    that one, so these must beat .slot.empty:hover) */

@@ -22,7 +22,8 @@ namespace ms::screens {
 
 namespace ms::scenes {
     // What it is given must outlive it (removeRunApi).
-    void installRunApi(sol::state& lua, run::CurrentRun& run, inventory::Inventory& inventory, screens::Ui& ui);
+    void installRunApi(sol::state& lua, run::CurrentRun& run, inventory::Inventory& inventory, screens::Ui& ui,
+                       engine::World& world);
     void removeRunApi(sol::state& lua);
 }
 

@@ -8,6 +8,7 @@
 #include "engine/Input/Bindings.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "game/Content/LoadContext.h"
+#include "game/Inventory/ItemInfo.h"
 #include "game/Lua/TraitHooks.h"
 #include "game/Ship/Traits.h"
 
@@ -64,5 +65,9 @@ namespace ms::content {
             trait.abilities.push_back(readAbility(file, Reader(ability, file.where()), context));
         }
         return std::make_shared<const ship::Trait>(std::move(trait));
+    }
+
+    void checkDescription(const Reader& file, const std::string_view description) {
+        if (!inventory::textAt(description, 1.f)) file.fail("'description': what is in {} must be a number");
     }
 }

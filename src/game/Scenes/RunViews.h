@@ -25,6 +25,10 @@ namespace ms::engine {
     class World;
 }
 
+namespace ms::content {
+    class Catalog;
+}
+
 namespace ms::inventory {
     class Item;
 }
@@ -47,6 +51,7 @@ namespace ms::scenes {
         engine::World& world;
         const run::CurrentRun& run;
         const inventory::Inventory& inventory;
+        const content::Catalog& catalog;
         const run::Shop& shop;
         const run::WaveDirector& waves;
         const screens::DebugOverlay& debugOverlay;
@@ -73,7 +78,7 @@ namespace ms::scenes {
         // the loadout's model: every mount with its turret and spell slots, the backpack
         void writeLoadout(screens::Ui& ui);
         // the reactor board's: its sockets with their relics, where links and sockets go, the
-        // shapes that are closed, what it costs
+        // shapes that are closed, what every origin's shapes do, what it costs
         void writeReactor(screens::Ui& ui);
         // "Press E to pick up ..." and the item's card, next to the item the ship can reach
         void drawPickupPrompt(screens::Ui& ui);
@@ -81,8 +86,9 @@ namespace ms::scenes {
     public:
         // what it is given must outlive it
         RunViews(Game& game, engine::World& world, const run::CurrentRun& run, const inventory::Inventory& inventory,
-                 const run::Shop& shop, const run::WaveDirector& waves, const screens::DebugOverlay& debugOverlay)
-            : game(game), world(world), run(run), inventory(inventory), shop(shop), waves(waves), debugOverlay(debugOverlay) {}
+                 const content::Catalog& catalog, const run::Shop& shop, const run::WaveDirector& waves,
+                 const screens::DebugOverlay& debugOverlay)
+            : game(game), world(world), run(run), inventory(inventory), catalog(catalog), shop(shop), waves(waves), debugOverlay(debugOverlay) {}
 
         // the run starts: its HUD
         void open();

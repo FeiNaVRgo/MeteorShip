@@ -1,4 +1,4 @@
--- Ash Lung (assets/entities/relics/ash_lung.json): an enemy the ship kills burns those near it.
+-- Ash Lung (assets/entities/relics/ash_lung.json): an enemy the ship kills scorches those near it (at once: it doesn't set them on fire).
 
 local REACH = 130 -- px
 local DAMAGE = 6

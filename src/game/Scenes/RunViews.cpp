@@ -352,17 +352,42 @@ namespace ms::scenes {
             held.resize(count);
             count = 0;
             const auto shapes = out.table("shapes");
-            for (const auto& [origin, corners] : reactor.shapes(origins)) {
-                const auto look = engine::core::enumNameView(origin);
+            const auto closed = reactor.shapes(origins);
+            for (const auto& [origin, corners] : closed) {
                 const auto shape = shapes.item(++count);
-                shape.text("look", look);
-                shape.text("name", upper(std::string(look) + " " + run::shapeName(corners.size())));
+                shape.text("look", engine::core::enumNameView(origin));
                 int corner = 0;
                 const auto list = shape.table("corners");
                 for (const auto spot : corners) writeSpot(list.item(++corner), spot);
                 list.resize(corner);
             }
             shapes.resize(count);
+            // what every origin's shapes do, and which of it the ship has now
+            count = 0;
+            const auto powers = out.table("powers");
+            const auto given = run::powersOf(closed, catalog.getShapePowers());
+            for (const auto& power : catalog.getShapePowers()) {
+                const auto now = std::ranges::find(given, &power, &run::GivenPower::power);
+                const float strength = now == given.end() ? 1.f : now->strength;
+                const auto line = powers.item(++count);
+                line.text("look", engine::core::enumNameView(power.origin));
+                line.text("shape", upper(run::shapeName(static_cast<std::size_t>(power.corners))));
+                line.text("name", power.name);
+                line.text("text", inventory::textAt(power.description, strength).value_or(""));
+                line.boolean("active", now != given.end());
+                line.boolean("stronger", strength > 1.f);
+                line.text("strength", strength > 1.f ? inventory::formatSigned((strength - 1.f) * 100.f) + "%" : "");
+            }
+            powers.resize(count);
+            count = 0;
+            const auto all = out.table("origins");
+            for (const auto origin : engine::core::enumValues<inventory::RelicOrigin>) {
+                const auto one = all.item(++count);
+                one.text("look", engine::core::enumNameView(origin));
+                one.integer("shapes", static_cast<int>(std::ranges::count(closed, origin, &run::ReactorShape::origin)));
+                one.integer("relics", static_cast<int>(std::ranges::count(origins, origin, &run::RelicOrigins::value_type::second)));
+            }
+            all.resize(count);
         });
     }
 

@@ -1,7 +1,8 @@
 <!-- The reactor: the board the ship's relics are on, over the loadout (its REACTOR button). Two
      linked relics of one origin are stronger. Drag a relic onto a socket to move it (swapping),
      into the hold to take it off the board. Click a dot between two sockets for a link, a + for
-     a socket, an empty socket the player added to take it back. The run scene writes the board
+     a socket, an empty socket the player added to take it back. On the right, what the shapes of
+     each origin do (assets/reactor), with how many of them are closed. The run scene writes the board
      into the model every frame (UI_SCREENS.md, A run's views); the controller works out where
      each spot is. Controller: scripts/lua/ui/reactor.lua. -->
 <StackPane fx:controller="reactor">
@@ -14,7 +15,7 @@
       <Button text="CLOSE" styleClass="secondary" onAction="#close" prefWidth="90"/>
     </HBox>
     <Region prefHeight="10"/>
-    <HBox spacing="20">
+    <HBox spacing="20" minHeight="426">
       <Pane fx:id="board" prefWidth="360" prefHeight="408">
         <Canvas prefWidth="360" prefHeight="408" onDraw="#draw_board"/>
         <Repeat items="${spots}">
@@ -42,11 +43,6 @@
           <Label visible="${!card}" wrapText="true" prefWidth="272" font="small" textFill="text-dim"
                  text="Two linked relics of one origin are each 50% stronger. Drag relics to the sockets you want, then click the dots between them to link."/>
         </StackPane>
-        <Label text="SHAPES" styleClass="field-label" prefHeight="14" VBox.margin="0 0 6 0"/>
-        <Label visible="${no_shapes}" text="None closed" font="small" textFill="label"/>
-        <Repeat items="${shape_list}">
-          <Label text="${name}" font="small" textFill="${look}" prefHeight="18"/>
-        </Repeat>
         <Region VBox.vgrow="ALWAYS"/>
         <HBox spacing="8" prefHeight="20" alignment="CENTER_LEFT">
           <Label text="${links_text}" styleClass="field-label" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
@@ -57,6 +53,34 @@
           <Button text="${buy_socket_text}" disable="${socket_blocked}" onAction="#buy_socket" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
         </HBox>
         <Label visible="${!shop_open}" text="More of both while the shop is open." font="small" textFill="label" prefHeight="32"/>
+      </VBox>
+
+      <VBox prefWidth="232">
+        <Label text="SHAPES" styleClass="field-label" prefHeight="14" VBox.margin="0 0 6 0"/>
+        <HBox spacing="4" prefHeight="34">
+          <Repeat items="${origins}">
+            <StackPane styleClass="reactor-origin ${state}" background="${fill}" borderColor="${line}" onMouseClicked="#pick">
+              <Label text="${count}" font="number" textFill="${look}"/>
+            </StackPane>
+          </Repeat>
+        </HBox>
+        <Label text="${picked_text}" font="small" textFill="${picked}" prefHeight="18" VBox.margin="8 0 4 0"/>
+        <Label visible="${no_powers}" wrapText="true" prefWidth="232" font="small" textFill="label"
+               text="These shapes light up, but have no powers yet."/>
+        <Repeat items="${picked_powers}">
+          <VBox styleClass="reactor-power" borderColor="${line}" background="${fill}" VBox.margin="0 0 6 0">
+            <HBox prefHeight="16" alignment="CENTER_LEFT">
+              <Label text="${shape}" styleClass="field-label"/>
+              <Region HBox.hgrow="ALWAYS"/>
+              <Label text="${strength}" font="small" textFill="better"/>
+            </HBox>
+            <Label text="${name}" font="body" textFill="${title_color}" prefHeight="18"/>
+            <Label text="${text}" wrapText="true" prefWidth="212" font="small" textFill="${text_color}"/>
+          </VBox>
+        </Repeat>
+        <Region VBox.vgrow="ALWAYS"/>
+        <Label visible="${!no_powers}" wrapText="true" prefWidth="232" font="small" textFill="label"
+               text="A bigger shape has the smaller ones' powers too. Another shape, or a corner more, makes one stronger."/>
       </VBox>
     </HBox>
 

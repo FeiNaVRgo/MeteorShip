@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "game/Content/Definitions.h"
+#include "game/Content/ShapePower.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/Item.h"
 #include "game/Inventory/ItemKind.h"
@@ -44,6 +45,7 @@ namespace ms::content {
         std::vector<run::ShopItem> shopItems;
         // assets/loot, and the items "any" lines pick from
         run::LootTables loot;
+        std::vector<content::ShapePower> shapePowers;
 
         [[nodiscard]] const Entry* findEntry(inventory::ItemKind kind, std::string_view id) const;
         // what add does for every kind; type: the file's "type", for loot tables that ask for one
@@ -94,6 +96,8 @@ namespace ms::content {
         [[nodiscard]] const std::vector<run::ShopItem>& getShopItems() const { return shopItems; }
         // every loot table, enemies' "loot" lists among them (as "enemy:<id>")
         [[nodiscard]] const run::LootTables& getLoot() const { return loot; }
+        // what the reactor's shapes do, origin by origin, the smallest shape first
+        [[nodiscard]] const std::vector<content::ShapePower>& getShapePowers() const { return shapePowers; }
         // the items the player can have, in file order (the collection's)
         [[nodiscard]] const std::vector<std::string>& getPlayerItems(const inventory::ItemKind kind) const {
             return playerItems[kind];

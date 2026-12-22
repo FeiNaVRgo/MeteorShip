@@ -39,13 +39,23 @@ namespace ms::pilots {
             });
         // what a pilot's or an item's hooks get: world, ship, trait, victim (on_kill; nil
         // otherwise), wave (on_wave_started; 0 otherwise), and event, the table of a game
-        // event's fields (its on_<name>; nil otherwise)
+        // event's fields (its on_<name>; nil otherwise). context:grow(growth) has its stats give
+        // that much more from now on; context:strength_of(id) is another trait's strength, 0 when
+        // the ship hasn't got it ("relic:ash_lung", "shape:fire_square")
         bind_view<ship::TraitContext>(lua, "TraitContext")
             .property("ecs", [](const ship::TraitContext& context) -> engine::ecs::ECS& { return context.world.getECS(); })
             .property("event", [](const ship::TraitContext& context, sol::this_state state) -> sol::object {
                 if (!context.eventType || !context.event) return sol::make_object(state, sol::lua_nil);
                 engine::scripting::push_event_table(state, *context.eventType, context.event);
                 return sol::stack::pop<sol::object>(state);
+            })
+            .method("grow", [](const ship::TraitContext& context, const float growth) {
+                if (context.trait) ship::growTrait(context.world.getECS(), context.ship, context.trait->id, growth);
+            })
+            .method("strength_of", [](const ship::TraitContext& context, const std::string& id) {
+                const auto* traits = context.world.getECS().tryGetComponent<ship::Traits>(context.ship);
+                const auto* given = traits ? traits->find(id) : nullptr;
+                return given ? given->strength : 0.f;
             });
     }
 }

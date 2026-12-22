@@ -40,6 +40,7 @@ namespace ms::content {
             }
         }
         catalog.checkLoot();
+        catalog.shapePowers = loader.loadShapePowers();
         catalog.chunkGenerators = loader.loadChunkGenerators();
         // the body kinds and the pilots are defined in Lua; this runs scripts/lua/bodies
         // and scripts/lua/pilots, once

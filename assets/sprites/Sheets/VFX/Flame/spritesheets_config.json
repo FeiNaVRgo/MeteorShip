@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Flame",
+    "texture": "Flame",
+    "width": 12,
+    "height": 14,
+    "number_of_sprites": 5,
+    "frame_duration": 0.09,
+    "loop": false
+  }
+]

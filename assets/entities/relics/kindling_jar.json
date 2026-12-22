@@ -1,0 +1,10 @@
+{
+  "id": "kindling_jar",
+  "name": "Kindling Jar",
+  "description": "Every 5th shot that hits sets its target on fire for {4} damage a second.",
+  "origin": "fire",
+  "quality": "uncommon",
+  "icon": "Relic-Kindling-Jar",
+  "script": "scripts/lua/relics/kindling_jar.lua",
+  "behavior": { "on_entity_damaged": "count_hit" }
+}

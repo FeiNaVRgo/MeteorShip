@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -18,9 +19,11 @@
 #include "game/Content/DefinitionJson.h"
 #include "game/Content/LoadContext.h"
 #include "game/Content/ShapeJson.h"
+#include "game/Content/TraitDefinition.h"
 #include "engine/ECS/World.h"
 #include "game/Items/ItemTypes.h"
 #include "game/Saves/AchievementRegistry.h"
+#include "game/Ship/Traits.h"
 #include "ui/Lua/UiRegistry.h"
 #include "game/Lua/Hooks.h"
 #include "engine/Scripting/LuaHook.h"
@@ -228,6 +231,22 @@ namespace ms::content {
             });
         }
         return result;
+    }
+
+    std::vector<ShapePower> DefinitionLoader::loadShapePowers() const {
+        std::set<std::pair<inventory::RelicOrigin, int>> known;
+        auto powers = loadAll<ShapePower>(engine::files::dataPath("assets/reactor"), [&](const Reader& definition) {
+            context.loadScript(definition);
+            auto power = readFields<ShapePower>(definition);
+            if (power.corners < 3) definition.fail("'corners' must be 3 or more");
+            checkDescription(definition, power.description);
+            power.trait = readTrait(definition, context);
+            if (!power.trait) power.trait = std::make_shared<const ship::Trait>();
+            if (!known.emplace(power.origin, power.corners).second) definition.fail("there is a power for that shape already");
+            return power;
+        });
+        std::ranges::sort(powers, {}, [](const ShapePower& power) { return std::pair(power.origin, power.corners); });
+        return powers;
     }
 
     std::vector<LootTableDefinition> DefinitionLoader::loadLootTables() const {

@@ -1,0 +1,7 @@
+{
+  "id": "fire_square",
+  "origin": "fire",
+  "corners": 4,
+  "name": "Wildfire",
+  "description": "The blasts set enemies on fire for {6} damage a second."
+}

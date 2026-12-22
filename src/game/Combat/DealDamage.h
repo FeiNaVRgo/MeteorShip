@@ -12,6 +12,7 @@
 
 #include <SFML/System/Vector2.hpp>
 
+#include "engine/Core/Name.h"
 #include "game/Combat/Damage.h"
 #include "game/Combat/Projectile.h"
 #include "engine/ECS/ECS.h"
@@ -37,6 +38,8 @@ namespace ms::combat {
         std::optional<sf::Vector2f> position;
         // a critical hit, which also triggers the "crit" action
         bool critical = false;
+        // the action it triggers on the target: "hit", or "burn" for what a fire does
+        engine::core::Name effects{"hit"};
     };
 
     // The entity credited with damage dealt by `source`: a projectile's owner, or else
@@ -47,7 +50,7 @@ namespace ms::combat {
     }
 
     // Takes damage.amount from the target's Health, credits damage.source and triggers
-    // "hit" (and "crit" for a critical hit), whose effects in actions.json flash the
+    // its effects ("hit", and "crit" for a critical hit), which in actions.json flash the
     // target, make the ship blink and play the hit sound.
     // Returns true when the damage landed. False, with nothing changed, when the target
     // is gone, has no Health, is already dead or invulnerable, or the amount isn't

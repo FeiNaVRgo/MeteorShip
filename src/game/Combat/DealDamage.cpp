@@ -56,7 +56,8 @@ namespace ms::combat {
         // the flash, the blink and the sound are "hit" / "player_hit" effects in actions.json;
         // Lua's on_entity_damaged and C++ listeners hear it after the step
         world.raise(EntityDamaged{.entity = target, .source = source, .projectile = projectile, .amount = amount,
-                                  .critical = damage.critical, .damageType = damage.type, .position = position});
+                                  .critical = damage.critical, .damageType = damage.type, .position = position,
+                                  .action = damage.effects});
         if (damage.critical) world.raise(CriticalHit{.entity = target, .source = source, .amount = amount, .position = position});
         if (nowLow) world.raise(LowHealth{.entity = target, .position = position});
         return true;

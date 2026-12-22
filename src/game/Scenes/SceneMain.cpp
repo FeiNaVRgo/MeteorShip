@@ -33,6 +33,7 @@
 #include "game/Saves/Stats.h"
 #include "game/Ship/Abilities.h"
 #include "game/Enemies/Enemy.h"
+#include "game/Combat/BurningSystem.h"
 #include "game/Combat/Health.h"
 #include "game/Inventory/Pickup.h"
 #include "game/Content/DefinitionLoader.h"
@@ -81,7 +82,7 @@ namespace ms::scenes {
           waves(game, *world, catalog, factory),
           saveFile(run, game.getProfiles(), catalog, game.getScripts().state(), game.getSteam()),
           saver(*world, run, inventory, waves, shop, catalog),
-          views(game, *world, run, inventory, shop, waves.getDirector(), debugOverlay) {
+          views(game, *world, run, inventory, catalog, shop, waves.getDirector(), debugOverlay) {
         registerSystems();
         installMakers();
         shop.setCatalog(catalog.getShopItems());
@@ -116,6 +117,7 @@ namespace ms::scenes {
             game.getCollisionDetector());
         world->registerSystem<combat::HitSystem>();
         world->registerSystem<combat::HitResponseSystem>(game.getEvents());
+        world->registerSystem<combat::BurningSystem>();
         world->registerSystem<combat::HealthSystem>();
         // the UI says when a click was its own (the loadout, the shop), so the turrets hold fire
         world->registerSystem<ship::TurretSystem>(inventory);
@@ -210,7 +212,7 @@ namespace ms::scenes {
         game.startPostEffects();
         simulation.reset();
         views.open();
-        installRunApi(game.getScripts().state(), run, inventory, game.getUi());
+        installRunApi(game.getScripts().state(), run, inventory, game.getUi(), *world);
         run = {}; // nothing of the last run is left
         traitsFor.reset();
 
@@ -321,7 +323,7 @@ namespace ms::scenes {
         if (!runStarts) return; // the saver puts the items back first
         // what it starts with is all there before the first on_start (the pilot's) and on_gain
         (void)run.reactor.hold(run::originsOf(inventory));
-        (void)ship::setItemTraits(world->getECS(), run.player, run::itemTraits(inventory, run.reactor));
+        (void)ship::setItemTraits(world->getECS(), run.player, run::itemTraits(inventory, run.reactor, catalog.getShapePowers()));
         traitsFor = {inventory.getVersion(), run.reactorChanges};
         ship::runTraits(*world, run.player, &ship::Trait::onGain);
     }
@@ -332,7 +334,8 @@ namespace ms::scenes {
         // a relic it just got goes on the board before it counts
         if (!traitsFor || traitsFor->first != now.first) (void)run.reactor.hold(run::originsOf(inventory));
         traitsFor = now;
-        const auto changes = ship::setItemTraits(world->getECS(), run.player, run::itemTraits(inventory, run.reactor));
+        const auto changes = ship::setItemTraits(world->getECS(), run.player,
+                                                 run::itemTraits(inventory, run.reactor, catalog.getShapePowers()));
         ship::runChanges(*world, run.player, changes);
     }
 

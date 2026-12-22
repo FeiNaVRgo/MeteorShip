@@ -179,6 +179,8 @@ if(METEORSHIP_BUILD_TESTS)
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
             ${TEST_ITEM_SOURCES}
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Combat/Burning.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Combat/DealDamage.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/ActionTable.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Catalog.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/DefinitionLoader.cpp"

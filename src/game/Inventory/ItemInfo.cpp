@@ -1,7 +1,10 @@
 #include "game/Inventory/ItemInfo.h"
 
+#include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <format>
+#include <system_error>
 
 namespace ms::inventory {
     const std::string* ItemInfo::stat(const std::string& label) const {
@@ -23,5 +26,25 @@ namespace ms::inventory {
     std::string formatSigned(const float value) {
         const auto text = formatNumber(value);
         return text != "0" && text.front() != '-' ? "+" + text : text;
+    }
+
+    std::optional<std::string> textAt(const std::string_view text, const float strength) {
+        std::string result;
+        for (std::size_t at = 0; at < text.size();) {
+            if (text[at] != '{') {
+                result += text[at++];
+                continue;
+            }
+            const auto end = text.find('}', at);
+            if (end == std::string_view::npos) return std::nullopt;
+            float number = 0.f;
+            const auto* last = text.data() + end;
+            if (const auto [read, error] = std::from_chars(text.data() + at + 1, last, number); error != std::errc{} || read != last) {
+                return std::nullopt;
+            }
+            result += formatNumber(number * strength);
+            at = end + 1;
+        }
+        return result;
     }
 }

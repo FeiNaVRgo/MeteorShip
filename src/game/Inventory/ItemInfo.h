@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sf {
@@ -61,6 +62,9 @@ namespace ms::inventory {
     [[nodiscard]] std::string formatNumber(float value);
     // with a sign: "+12", "-0.05", "0"
     [[nodiscard]] std::string formatSigned(float value);
+    // A description of something of that strength: the numbers it has in {} are multiplied by it.
+    // "repairs {5} hull" at 1.5: "repairs 7.5 hull". nullopt when a {} holds no number.
+    [[nodiscard]] std::optional<std::string> textAt(std::string_view text, float strength);
 }
 
 #endif //METEORSHIP_ITEMINFO_H

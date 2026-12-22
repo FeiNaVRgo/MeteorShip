@@ -331,6 +331,7 @@ is the entity the action happens to:
 |--------------|--------------------------|--------------------------------------------------------|
 | `spawn`      | `enemy_spawned`, `player_spawned`, `body_spawned` | it was just made (good for a `material`) |
 | `hit`        | `entity_damaged`         | took damage: a shot, ramming, or Lua's `ecs:damage`    |
+| `burn`       | `entity_damaged`         | took a hit of the fire it is on, in place of `hit` (`ecs:burn`) |
 | `crit`       | `critical_hit`           | took a critical hit (after `hit`)                      |
 | `low_health` | `low_health`             | a hit took it to 30% of its health or less (once per crossing) |
 | `death`      | `entity_died`            | died (still there while its effects run)               |
