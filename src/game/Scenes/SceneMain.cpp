@@ -85,14 +85,16 @@ namespace ms::scenes {
         registerSystems();
         installMakers();
         shop.setCatalog(catalog.getShopItems());
-        // locked things (in this run's save file) never drop and aren't sold
-        itemAvailable = [this](const inventory::ItemKind kind, const std::string_view id) { return saveFile.isAvailable(kind, id); };
+        // what is locked (in this run's save file) never drops and isn't sold, nor what the ship
+        // has already, of a kind it takes only one of each
+        itemAvailable = [this](const inventory::ItemKind kind, const std::string_view id) {
+            return saveFile.isAvailable(kind, id) && inventory.takesAnother(kind, id);
+        };
         shop.setAvailable(itemAvailable);
         // what the shop offers comes from the "shop" loot table, when there is one
         if (catalog.getLoot().hasTable("shop")) {
             shop.setPicker([this](const std::size_t count) { return pickShopOffers(count); });
         }
-        emptyLoadout = inventory.saveLoadout();
     }
 
     void SceneMain::registerSystems() {
@@ -221,11 +223,9 @@ namespace ms::scenes {
 
         if (resumed) setup.pilot = resumed->pilot;
         run.pilotId = choosePilot();
-        if (resumed) {
-            inventory.restoreLoadout(emptyLoadout); // filled again from the run's parts
-        } else {
-            equipPilot();
-        }
+        // empty at the start of every run, so purchases and pickups don't carry over into it
+        inventory.clear();
+        if (!resumed) equipPilot(); // a carried on run fills it from its parts
         subscribe();
         createPlayer(!resumed);
         if (resumed) {
@@ -283,26 +283,24 @@ namespace ms::scenes {
     }
 
     void SceneMain::equipPilot() {
-        inventory.restoreLoadout(emptyLoadout);
         const auto pilot = pilots::readPilot(game.getScripts().state(), run.pilotId);
-        using inventory::ItemKind;
-        catalog.equip(inventory, pilot && pilot->turrets ? *pilot->turrets : catalog.getStartingItems(ItemKind::Turret),
-                      pilot && pilot->spells ? *pilot->spells : catalog.getStartingItems(ItemKind::Spell));
+        catalog.equip(inventory, pilot && pilot->loadout ? *pilot->loadout : catalog.getStartingItems());
     }
 
     void SceneMain::createPlayer(const bool runStarts) {
         // handling and health come from the ship file, read every run so they can be
         // tuned without rebuilding; then the pilot's stats change them
         const content::DefinitionLoader loader{game.getScripts(), game.getAssetManager()};
+        const auto mounts = inventory.slotCount(inventory::ItemKind::Turret);
         const auto pilot = pilots::readPilot(game.getScripts().state(), run.pilotId);
         const std::string shipId = pilot ? pilot->ship : std::string(pilots::DefaultShip);
         content::ShipDefinition ship;
         try {
-            ship = loader.loadShip(shipPath(shipId), inventory::DefaultTurretMountCount);
+            ship = loader.loadShip(shipPath(shipId), mounts);
         } catch (const std::exception& error) {
             if (shipId == pilots::DefaultShip) throw; // no ship at all: nothing to fly
             engine::log::error("{}; {} flies the {} instead", error.what(), pilot->name, pilots::DefaultShip);
-            ship = loader.loadShip(shipPath(pilots::DefaultShip), inventory::DefaultTurretMountCount);
+            ship = loader.loadShip(shipPath(pilots::DefaultShip), mounts);
         }
         if (pilot) pilots::applyPilotStats(ship, pilot->shipStats);
         run.player = factory.createPlayer(ship, sf::Vector2f(game.getMainWindow().getSize()) / 2.f);
@@ -494,19 +492,6 @@ namespace ms::scenes {
         world::bodyDied(*world, game.getScripts(), event.entity, event.killer);
     }
 
-    namespace {
-        // what the player reads when there is no slot for an item they want to pick up
-        std::string noRoomFor(const inventory::Item& item) {
-            switch (item.kind()) {
-                case inventory::ItemKind::Spell:
-                    return "No free spell slot for " + item.getName() + ". Throw something out to make room.";
-                case inventory::ItemKind::Turret:
-                    return "No free turret mount for " + item.getName() + ". Throw one out to make room.";
-            }
-            return {};
-        }
-    }
-
     bool SceneMain::collectPickup(const inventory::Pickup& pickup) {
         if (pickup.scrap > 0) {
             // the pilot's scrap_gain; what it adds beyond whole pieces is kept for the next one
@@ -521,10 +506,11 @@ namespace ms::scenes {
         // an item: it goes back into the inventory just as it was thrown out
         if (!pickup.item) return false;
         const auto& item = *pickup.item;
-        if (!inventory.store(item)) {
-            game.getUi().showMessage(noRoomFor(item));
+        if (const auto refusal = inventory.whyNot(item)) {
+            game.getUi().showMessage(refusal->message);
             return false;
         }
+        (void)inventory.store(item);
         saveFile.markFound(item);
         saveFile.count(saves::counter::ItemsPickedUp);
         game.getUi().showMessage("Picked up " + item.getName() + ".");
@@ -585,14 +571,6 @@ namespace ms::scenes {
         engine::log::info("Wave {} cleared; shop open with {} scrap", run.shopWave, run.scrap);
     }
 
-    bool SceneMain::deliver(const run::ShopItem& item) {
-        // a turret comes with its usual spells loaded
-        const auto* bought = catalog.find(item.kind, item.id);
-        if (!bought || !inventory.store(*bought)) return false;
-        saveFile.markFound(*bought);
-        return true;
-    }
-
     void SceneMain::runShopAction() {
         if (!run.requests.shop) return;
         const auto action = *std::exchange(run.requests.shop, std::nullopt);
@@ -603,10 +581,15 @@ namespace ms::scenes {
             case Kind::Buy: {
                 if (!shop.canBuy(action.offer, run.scrap)) return;
                 const auto& item = shop.getOffers()[action.offer].item;
-                if (!deliver(item)) {
-                    run.shopMessage = "No room for " + item.name;
+                const auto* bought = catalog.find(item.kind, item.id);
+                if (!bought) return;
+                if (const auto refusal = inventory.whyNot(*bought)) {
+                    run.shopMessage = refusal->message;
                     return;
                 }
+                // a turret comes with its usual spells loaded
+                (void)inventory.store(*bought);
+                saveFile.markFound(*bought);
                 run.shopMessage = "Bought " + item.name;
                 engine::log::info("Bought {} for {} scrap", item.name, item.price);
                 shop.buy(action.offer, run.scrap);

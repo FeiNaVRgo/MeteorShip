@@ -76,10 +76,9 @@ namespace ms::saves {
     }
 
     InventorySave saveInventory(const inventory::Inventory& inventory) {
-        const auto loadout = inventory.saveLoadout();
         InventorySave saved;
         ItemTypes::forEach([&]<typename T>() {
-            for (const auto& slot : loadout.of<T>()) {
+            for (const auto& slot : inventory.slots<T>()) {
                 saved.of<T>().push_back(slot ? std::optional(items::ItemType<T>::save(*slot)) : std::nullopt);
             }
         });
@@ -87,14 +86,12 @@ namespace ms::saves {
     }
 
     void loadInventory(const content::Catalog& catalog, const InventorySave& saved, inventory::Inventory& inventory) {
-        auto loadout = inventory.saveLoadout();
         ItemTypes::forEach([&]<typename T>() {
-            auto& slots = loadout.of<T>();
             const auto& row = saved.of<T>();
-            for (std::size_t slot = 0; slot < slots.size() && slot < row.size(); ++slot) {
-                if (row[slot]) slots[slot] = loadItemAs<T>(catalog, *row[slot]);
+            for (std::size_t slot = 0; slot < row.size(); ++slot) {
+                if (!row[slot]) continue;
+                if (auto item = loadItemAs<T>(catalog, *row[slot])) (void)inventory.put({kindOf<T>, slot}, std::move(*item));
             }
         });
-        inventory.restoreLoadout(loadout);
     }
 }

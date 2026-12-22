@@ -1,126 +1,131 @@
 #include "game/Inventory/Inventory.h"
 
 #include <algorithm>
-#include <stdexcept>
+#include <format>
 #include <utility>
 
+#include "game/Items/ItemType.h"
+
 namespace ms::inventory {
-    Inventory::Inventory(const std::size_t spellSlotCount, const std::size_t turretMountCount)
-        : spells(spellSlotCount), turrets(turretMountCount) {}
-
-    void Inventory::resetDeckFor(const SlotAddress& address) {
-        if (address.collection != SlotCollection::TurretSpell) return;
-        if (auto* turret = turretAt(address.turretIndex)) turret->resetDeck();
-    }
-
-    std::size_t Inventory::turretCapacity(const std::size_t turretIndex) const {
-        const auto* turret = turretAt(turretIndex);
-        return turret ? turret->capacity() : 0;
-    }
-
-    bool Inventory::setSpell(const SlotAddress& address, Spell spell) {
-        auto* slot = spellSlot(address);
-        if (!slot) return false;
-        *slot = std::move(spell);
-        resetDeckFor(address);
-        changed();
-        return true;
-    }
-
-    bool Inventory::setTurret(const std::size_t turretIndex, Turret turret) {
-        if (turretIndex >= turrets.size()) return false;
-        turrets[turretIndex] = std::move(turret);
-        changed();
-        return true;
-    }
-
-    bool Inventory::toggleTurretTargetMode(const std::size_t turretIndex) {
-        auto* turret = turretAt(turretIndex);
-        if (!turret) return false;
-        turret->toggleTargetMode();
-        changed();
-        return true;
-    }
-
     namespace {
-        // puts the item into the first empty slot; its index, or nullopt when all are full
+        PerItemKind<std::size_t> shipSlots() {
+            PerItemKind<std::size_t> counts;
+            for (const auto kind : AllItemKinds) counts[kind] = items::infoOf(kind).slots;
+            return counts;
+        }
+
+        // a kind without slots: the ship holds as many as it gets, one after the other
+        bool isList(const ItemKind kind) { return items::infoOf(kind).slots == 0; }
+
+        // the first empty slot; nullopt when all are full
         template<typename T>
-        std::optional<std::size_t> storeInFirstFree(std::vector<std::optional<T>>& slots, T item) {
+        std::optional<std::size_t> firstFree(const std::vector<std::optional<T>>& slots) {
             const auto free = std::ranges::find_if(slots, [](const auto& slot) { return !slot.has_value(); });
             if (free == slots.end()) return std::nullopt;
-            *free = std::move(item);
             return static_cast<std::size_t>(free - slots.begin());
         }
-
-        // which store a kind of item goes to
-        struct Storing {
-            Inventory& inventory;
-            std::optional<SlotAddress> operator()(Spell&& spell) const { return inventory.storeSpell(std::move(spell)); }
-            std::optional<SlotAddress> operator()(Turret&& turret) const { return inventory.storeTurret(std::move(turret)); }
-        };
     }
 
-    std::optional<SlotAddress> Inventory::store(Item item) { return std::move(item).visit(Storing{*this}); }
+    Inventory::Inventory() : Inventory(shipSlots()) {}
 
-    std::optional<Item> Inventory::take(const SlotAddress& address) {
-        const auto asItem = [](auto taken) { return taken ? std::optional<Item>(std::move(*taken)) : std::nullopt; };
-        return address.holdsSpell() ? asItem(takeSpell(address)) : asItem(takeTurret(address.index));
+    Inventory::Inventory(const PerItemKind<std::size_t>& slotCounts) {
+        ItemTypes::forEach([&]<typename T>() { row<T>().resize(slotCounts[kindOf<T>]); });
     }
 
-    bool Inventory::hasRoomFor(const ItemKind kind) const {
-        const auto anyFree = [](const auto& slots) {
-            return std::ranges::any_of(slots, [](const auto& slot) { return !slot.has_value(); });
-        };
-        switch (kind) {
-            case ItemKind::Spell: return anyFree(spells);
-            case ItemKind::Turret: return anyFree(turrets);
+    void Inventory::resetDeckFor(const SlotAddress& address) {
+        if (!address.mount) return;
+        if (auto* turret = turretAt(*address.mount)) turret->resetDeck();
+    }
+
+    // ---- any kind ----
+
+    std::size_t Inventory::slotCount(const ItemKind kind) const {
+        std::size_t count = 0;
+        ItemTypes::forEach([&]<typename T>() {
+            if (kindOf<T> == kind) count = row<T>().size();
+        });
+        return count;
+    }
+
+    std::optional<SlotAddress> Inventory::store(Item item) {
+        if (whyNot(item)) return std::nullopt;
+        const auto kind = item.kind();
+        return std::move(item).visit([&]<typename T>(T&& held) {
+            auto& slots = row<T>();
+            const auto free = firstFree(slots);
+            const auto index = free.value_or(slots.size());
+            if (free) slots[index] = std::move(held);
+            else slots.emplace_back(std::move(held));
+            changed();
+            return std::optional(SlotAddress{kind, index});
+        });
+    }
+
+    std::optional<Refusal> Inventory::whyNot(const Item& item) const {
+        const auto& name = item.getName();
+        if (!takesAnother(item.kind(), item.getId())) {
+            const auto message = "You already have " + name + ".";
+            return Refusal{.message = message, .prompt = message, .button = "OWNED"};
         }
-        return false;
+        if (isList(item.kind())) return std::nullopt;
+        const bool room = item.visit([this]<typename T>(const T&) { return firstFree(row<T>()).has_value(); });
+        if (room) return std::nullopt;
+        const auto& info = items::infoOf(item.kind());
+        return Refusal{.message = std::vformat(info.noRoom, std::make_format_args(name)),
+                       .prompt = "No room for " + name + " - throw something out",
+                       .button = std::string(info.noRoomButton)};
     }
 
-    std::optional<SlotAddress> Inventory::storeSpell(Spell spell) {
-        const auto index = storeInFirstFree(spells, std::move(spell));
-        if (!index) return std::nullopt;
-        changed();
-        return SlotAddress{SlotCollection::SpellInventory, *index};
+    bool Inventory::has(const ItemKind kind, const std::string_view id) const {
+        bool found = false;
+        ItemTypes::forEach([&]<typename T>() {
+            if (kindOf<T> != kind) return;
+            found = std::ranges::any_of(row<T>(), [id](const auto& slot) { return slot && slot->getId() == id; });
+        });
+        return found;
     }
 
-    std::optional<SlotAddress> Inventory::storeTurret(Turret turret) {
-        const auto index = storeInFirstFree(turrets, std::move(turret));
-        if (!index) return std::nullopt;
-        changed();
-        return SlotAddress{SlotCollection::TurretMount, *index};
+    bool Inventory::takesAnother(const ItemKind kind, const std::string_view id) const {
+        return !items::infoOf(kind).oneOfEach || !has(kind, id);
     }
 
-    std::optional<Spell> Inventory::takeSpell(const SlotAddress& address) {
-        auto* slot = spellSlot(address);
-        if (!slot || !*slot) return std::nullopt;
-        auto removed = std::move(**slot);
-        slot->reset();
-        resetDeckFor(address);
-        changed();
-        return removed;
-    }
-
-    std::optional<Turret> Inventory::takeTurret(const std::size_t turretIndex) {
-        auto* slot = turretSlot({SlotCollection::TurretMount, turretIndex});
-        if (!slot || !*slot) return std::nullopt;
-        auto removed = std::move(**slot);
-        slot->reset();
-        changed();
-        return removed;
-    }
-
-    bool Inventory::clear(const SlotAddress& address) {
-        const auto empty = [](auto* slot) {
-            if (!slot || !*slot) return false;
-            slot->reset();
+    bool Inventory::put(const SlotAddress& address, Item item) {
+        const bool done = std::move(item).visit([&]<typename T>(T&& held) {
+            if (auto* slot = slotAt<T>(address)) {
+                *slot = std::move(held);
+                return true;
+            }
+            if (address.kind != kindOf<T> || address.mount || !isList(address.kind)) return false;
+            row<T>().emplace_back(std::move(held));
             return true;
-        };
-        if (!(address.holdsSpell() ? empty(spellSlot(address)) : empty(turretSlot(address)))) return false;
+        });
+        if (!done) return false;
         resetDeckFor(address);
         changed();
         return true;
+    }
+
+    std::optional<Item> Inventory::take(const SlotAddress& address) {
+        std::optional<Item> taken;
+        ItemTypes::forEach([&]<typename T>() {
+            auto* slot = slotAt<T>(address);
+            if (!slot || !*slot) return;
+            taken = std::move(**slot);
+            slot->reset();
+            if (isList(address.kind)) row<T>().erase(row<T>().begin() + static_cast<std::ptrdiff_t>(address.index));
+        });
+        if (!taken) return std::nullopt;
+        resetDeckFor(address);
+        changed();
+        return taken;
+    }
+
+    void Inventory::clear() {
+        ItemTypes::forEach([&]<typename T>() {
+            if (isList(kindOf<T>)) row<T>().clear();
+            else std::ranges::fill(row<T>(), std::nullopt);
+        });
+        changed();
     }
 
     bool Inventory::hasItem(const SlotAddress& address) const {
@@ -128,7 +133,9 @@ namespace ms::inventory {
     }
 
     bool Inventory::slotExists(const SlotAddress& address) const {
-        return address.holdsSpell() ? spellSlot(address) != nullptr : turretSlot(address) != nullptr;
+        bool exists = false;
+        ItemTypes::forEach([&]<typename T>() { exists = exists || slotAt<T>(address) != nullptr; });
+        return exists;
     }
 
     std::optional<std::string> Inventory::itemName(const SlotAddress& address) const {
@@ -136,54 +143,20 @@ namespace ms::inventory {
                         std::optional<std::string>{});
     }
 
-    const sf::Sprite* Inventory::itemIcon(const SlotAddress& address) const {
-        return withItem(address, [](const auto& item) { return item.getIcon(); }, static_cast<const sf::Sprite*>(nullptr));
-    }
-
-    std::optional<int> Inventory::usesLeft(const SlotAddress& address) const {
-        const auto* slot = spellSlot(address);
-        return slot && *slot ? (*slot)->getStats().uses : std::nullopt;
-    }
-
-    const Spell* Inventory::spellAt(const SlotAddress& address) const {
-        const auto* slot = spellSlot(address);
-        return slot && *slot ? &**slot : nullptr;
-    }
-
-    std::optional<std::size_t> Inventory::firstFreeTurretSpellSlot(const std::size_t turretIndex) const {
-        const auto* turret = turretAt(turretIndex);
-        if (!turret) return std::nullopt;
-        const auto& slots = turret->spellOrder;
-        const auto free = std::ranges::find_if(slots, [](const auto& slot) { return !slot.has_value(); });
-        if (free == slots.end()) return std::nullopt;
-        return static_cast<std::size_t>(free - slots.begin());
-    }
-
-    std::optional<SlotAddress> Inventory::spellDestination(const SlotAddress& destination) const {
-        if (destination.holdsSpell()) {
-            return slotExists(destination) ? std::optional(destination) : std::nullopt;
-        }
-        const auto free = firstFreeTurretSpellSlot(destination.index);
-        if (!free) return std::nullopt;
-        return SlotAddress{SlotCollection::TurretSpell, *free, destination.index};
-    }
-
     std::string Inventory::moveRefusal(const SlotAddress& source, const SlotAddress& destination) const {
         if (!hasItem(source)) return "There is nothing to move.";
         if (!slotExists(destination)) return "That slot is not available.";
         if (source == destination) return "It is already there.";
-        if (!source.holdsSpell()) {
-            return destination.collection == SlotCollection::TurretMount ? "" : "Turrets go on turret mounts.";
+        if (source.kind == destination.kind) return "";
+        if (source.kind != ItemKind::Spell || destination.kind != ItemKind::Turret) {
+            return std::string(items::infoOf(source.kind).wrongSlot);
         }
-        if (destination.collection == SlotCollection::TurretMount) {
-            const auto* turret = turretAt(destination.index);
-            if (!turret) return "There is no turret on that mount.";
-            // onto its own turret: it is already in there
-            if (source.collection == SlotCollection::TurretSpell && source.turretIndex == destination.index) {
-                return "It is already in " + turret->getName() + ".";
-            }
-            if (!firstFreeTurretSpellSlot(destination.index)) return turret->getName() + " has no free spell slot.";
-        }
+        // a spell onto a turret
+        const auto* turret = turretAt(destination.index);
+        if (!turret) return "There is no turret on that mount.";
+        // onto its own turret: it is already in there
+        if (source.mount == destination.index) return "It is already in " + turret->getName() + ".";
+        if (!firstFreeTurretSpellSlot(destination.index)) return turret->getName() + " has no free spell slot.";
         return "";
     }
 
@@ -193,34 +166,44 @@ namespace ms::inventory {
         }
         const auto sourceName = itemName(source).value_or("item");
 
-        if (!source.holdsSpell()) {
-            const auto destinationName = itemName(destination);
-            turretSlot(source)->swap(*turretSlot(destination));
-            changed();
-            if (destinationName) return {MoveAction::Swapped, "Swapped " + sourceName + " and " + *destinationName + "."};
-            return {MoveAction::Moved, "Moved " + sourceName + "."};
-        }
-
         // dropped on a turret: into its first free spell slot
-        const auto target = *spellDestination(destination);
-        const auto destinationName = itemName(target);
-        spellSlot(source)->swap(*spellSlot(target));
+        const bool intoTurret = source.kind != destination.kind;
+        const auto target = intoTurret ? SlotAddress{source.kind, *firstFreeTurretSpellSlot(destination.index), destination.index}
+                                       : destination;
+        const auto targetName = itemName(target);
+        ItemTypes::forEach([&]<typename T>() {
+            if (auto* from = slotAt<T>(source)) from->swap(*slotAt<T>(target));
+        });
         resetDeckFor(source);
         resetDeckFor(target);
         changed();
-        if (destination.collection == SlotCollection::TurretMount) {
-            return {MoveAction::Moved, "Put " + sourceName + " into " + turretAt(destination.index)->getName() + "."};
-        }
-        if (destinationName) return {MoveAction::Swapped, "Swapped " + sourceName + " and " + *destinationName + "."};
+        if (intoTurret) return {MoveAction::Moved, "Put " + sourceName + " into " + turretAt(destination.index)->getName() + "."};
+        if (targetName) return {MoveAction::Swapped, "Swapped " + sourceName + " and " + *targetName + "."};
         return {MoveAction::Moved, "Moved " + sourceName + "."};
     }
 
-    void Inventory::restoreLoadout(const Loadout& loadout) {
-        if (loadout.spells.size() != spells.size() || loadout.turrets.size() != turrets.size()) {
-            throw std::invalid_argument("Inventory::restoreLoadout: the loadout has a different number of slots");
-        }
-        spells = loadout.spells;
-        turrets = loadout.turrets;
+    // ---- turrets and the spells in them ----
+
+    std::size_t Inventory::turretCapacity(const std::size_t mount) const {
+        const auto* turret = turretAt(mount);
+        return turret ? turret->capacity() : 0;
+    }
+
+    bool Inventory::toggleTurretTargetMode(const std::size_t mount) {
+        auto* turret = turretAt(mount);
+        if (!turret) return false;
+        turret->toggleTargetMode();
         changed();
+        return true;
+    }
+
+    std::optional<std::size_t> Inventory::firstFreeTurretSpellSlot(const std::size_t mount) const {
+        const auto* turret = turretAt(mount);
+        return turret ? firstFree(turret->spellOrder) : std::nullopt;
+    }
+
+    std::optional<int> Inventory::usesLeft(const SlotAddress& address) const {
+        const auto* spell = spellAt(address);
+        return spell ? spell->getStats().uses : std::nullopt;
     }
 }

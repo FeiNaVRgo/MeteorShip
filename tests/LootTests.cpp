@@ -4,6 +4,7 @@
 
 #include "TestFramework.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -193,7 +194,7 @@ TEST(shipped_loot_tables_name_what_exists) {
     engine::assets::AssetManager assets;
     const content::DefinitionLoader loader{scripts, assets};
     // the ids straight from the files: without sprites loaded, the loader would skip the
-    // spells and turrets that name an icon
+    // items that name an icon
     const auto playerIds = [](const std::string& folder) {
         std::set<std::string> ids;
         for (const auto& file : std::filesystem::directory_iterator(engine::files::dataPath("assets/entities/" + folder))) {
@@ -203,8 +204,8 @@ TEST(shipped_loot_tables_name_what_exists) {
         }
         return ids;
     };
-    const auto spells = playerIds("spells");
-    const auto turrets = playerIds("turrets");
+    inventory::PerItemKind<std::set<std::string>> items;
+    for (const auto kind : inventory::AllItemKinds) items[kind] = playerIds(inventory::pluralOf(kind));
     std::set<std::string> tables;
     const auto loaded = loader.loadLootTables();
     for (const auto& table : loaded) tables.insert(table.id);
@@ -212,7 +213,7 @@ TEST(shipped_loot_tables_name_what_exists) {
     for (const auto& table : loaded) {
         for (const auto& entry : table.entries) {
             switch (entry.kind) {
-                case LootEntry::Kind::Item: CHECK((entry.item == ItemKind::Spell ? spells : turrets).contains(entry.id)); break;
+                case LootEntry::Kind::Item: CHECK(items[entry.item].contains(entry.id)); break;
                 case LootEntry::Kind::Table: CHECK(tables.contains(entry.id)); break;
                 default: break;
             }
@@ -220,6 +221,6 @@ TEST(shipped_loot_tables_name_what_exists) {
     }
     for (const auto& enemy : loader.loadEnemies()) {
         if (!enemy.lootTable.empty()) CHECK(tables.contains(enemy.lootTable));
-        for (const auto& id : enemy.loot) CHECK(spells.contains(id) || turrets.contains(id));
+        for (const auto& id : enemy.loot) CHECK(std::ranges::any_of(inventory::AllItemKinds, [&](const ItemKind kind) { return items[kind].contains(id); }));
     }
 }

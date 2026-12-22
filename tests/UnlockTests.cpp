@@ -166,11 +166,12 @@ TEST(shipped_locks_each_have_an_unlock_rule) {
     for (const auto& pilot : pilots::listPilots(scripts.state())) {
         if (!pilot.locked.empty()) locked.emplace("pilot", pilot.id);
     }
-    for (const auto& [folder, kind] : {std::pair{"spells", "spell"}, std::pair{"turrets", "turret"}}) {
-        for (const auto& file : std::filesystem::directory_iterator(engine::files::dataPath(std::string("assets/entities/") + folder))) {
+    for (const auto kind : inventory::AllItemKinds) {
+        const auto folder = engine::files::dataPath("assets/entities/" + inventory::pluralOf(kind));
+        for (const auto& file : std::filesystem::directory_iterator(folder)) {
             const auto object = engine::files::json::readObjectFile(file.path(), "definition");
             const engine::files::json::Reader reader(object, file.path().string());
-            if (!reader.get<std::string>("locked", {}).empty()) locked.emplace(kind, reader.required<std::string>("id"));
+            if (!reader.get<std::string>("locked", {}).empty()) locked.emplace(inventory::nameOf(kind), reader.required<std::string>("id"));
             // a kit item can't be locked: kits are given whatever their locks
             if (reader.get("starting", false)) CHECK(reader.get<std::string>("locked", {}).empty());
         }
@@ -179,19 +180,18 @@ TEST(shipped_locks_each_have_an_unlock_rule) {
     CHECK(locked == rules);
 
     // nothing a starting kit holds is locked: a pilot's loadout, and the spells in its turrets
-    std::set<std::string> kitTurrets{"pulse_turret"}; // the "starting" one, for pilots without a loadout
-    std::set<std::string> kitSpells;
+    inventory::Kit kit;
+    kit[inventory::ItemKind::Turret] = {"pulse_turret"}; // the "starting" one, for pilots without a loadout
     for (const auto& pilot : pilots::listPilots(scripts.state())) {
-        for (const auto& id : pilot.turrets.value_or(std::vector<std::string>{})) kitTurrets.insert(id);
-        for (const auto& id : pilot.spells.value_or(std::vector<std::string>{})) kitSpells.insert(id);
+        for (const auto kind : inventory::AllItemKinds) kit[kind].append_range(pilot.loadout.value_or(inventory::Kit{})[kind]);
     }
-    for (const auto& turret : kitTurrets) {
-        CHECK(!locked.contains({"turret", turret}));
+    for (const auto& turret : kit[inventory::ItemKind::Turret]) {
         const auto object = engine::files::json::readObjectFile(
             engine::files::dataPath("assets/entities/turrets/" + turret + ".json"), "turret");
-        for (const auto& spell : engine::files::json::Reader(object, turret).get<std::vector<std::string>>("spells", {})) {
-            kitSpells.insert(spell);
-        }
+        kit[inventory::ItemKind::Spell].append_range(
+            engine::files::json::Reader(object, turret).get<std::vector<std::string>>("spells", {}));
     }
-    for (const auto& spell : kitSpells) CHECK(!locked.contains({"spell", spell}));
+    for (const auto kind : inventory::AllItemKinds) {
+        for (const auto& id : kit[kind]) CHECK(!locked.contains({std::string(inventory::nameOf(kind)), id}));
+    }
 }

@@ -149,7 +149,7 @@ TEST(what_the_player_has_had_is_found_once) {
     CHECK(f.saved().discovered.at("pilot") == Ids{"rook"} && f.saved().discovered.at("turret") == Ids{"cannon"});
     CHECK(f.saved().discovered.at("spell") == Ids{"bolt"});
 
-    inventory::Inventory carried(4, 2);
+    inventory::Inventory carried;
     CHECK(carried.store(*f.catalog.find(ItemKind::Spell, "mend")).has_value());
     f.file.markFound(carried);
     CHECK((f.saved().discovered.at("spell") == Ids{"bolt", "mend"}));

@@ -12,13 +12,21 @@
 
 #include <sol/sol.hpp>
 
+#include "game/Inventory/ItemKind.h"
+
 namespace ms::pilots {
     // Makes the global `pilots` table, unless a script state already has one.
     inline void installPilotRegistry(sol::state_view lua) {
-        lua.script(R"lua(
+        // what a loadout may list: "spells", "turrets"...
+        auto kits = lua.create_table();
+        for (const auto kind : inventory::AllItemKinds) kits.add(inventory::pluralOf(kind));
+        const sol::protected_function install = lua.load(R"lua(
+            local KIT_NAMES = ...
             if pilots then return end
             pilots = { kinds = {}, order = {} }
 
+            local KITS = {}
+            for _, name in ipairs(KIT_NAMES) do KITS[name] = true end
             local STATS = { hull = true, speed = true, handling = true, damage = true, fire_rate = true,
                             mana_recharge = true, scrap_gain = true, pickup_range = true }
             local HOOKS = { "controller", "on_start", "on_kill", "on_wave_started", "on_damage" }
@@ -70,13 +78,13 @@ namespace ms::pilots {
                 end
                 if pilot.loadout ~= nil then
                     if type(pilot.loadout) ~= "table" then wrong("'loadout' must be a table") end
-                    for _, key in ipairs({ "turrets", "spells" }) do
-                        local list = pilot.loadout[key]
-                        if list ~= nil then
-                            if type(list) ~= "table" then wrong("loadout '" .. key .. "' must be a list of ids") end
-                            for _, item in ipairs(list) do
-                                if type(item) ~= "string" then wrong("loadout '" .. key .. "' must be a list of ids") end
-                            end
+                    for key, list in pairs(pilot.loadout) do
+                        if not KITS[key] then
+                            wrong("'loadout' has no '" .. tostring(key) .. "' (" .. table.concat(KIT_NAMES, ", ") .. ")")
+                        end
+                        if type(list) ~= "table" then wrong("loadout '" .. key .. "' must be a list of ids") end
+                        for _, item in ipairs(list) do
+                            if type(item) ~= "string" then wrong("loadout '" .. key .. "' must be a list of ids") end
                         end
                     end
                 end
@@ -86,6 +94,8 @@ namespace ms::pilots {
                 return pilot
             end
         )lua");
+        const auto result = install(kits);
+        if (!result.valid()) throw sol::error(result);
     }
 }
 

@@ -53,15 +53,6 @@ namespace ms::scenes {
             }
             lua_settop(lua, top);
         }
-
-        // what the shop's button says when there is no slot for what it sells
-        std::string_view noRoomButton(const inventory::ItemKind kind) {
-            switch (kind) {
-                case inventory::ItemKind::Spell: return "NO SLOT";
-                case inventory::ItemKind::Turret: return "NO MOUNT";
-            }
-            return {};
-        }
     }
 
     void RunViews::open() { hud = game.getUi().show("hud"); }
@@ -149,7 +140,7 @@ namespace ms::scenes {
                 const auto info = stocked ? items::describe(*stocked) : inventory::ItemInfo{.kind = std::string(inventory::nameOf(item.kind))};
                 std::string blocked;
                 if (sold) blocked = "SOLD";
-                else if (!inventory.hasRoomFor(item.kind)) blocked = noRoomButton(item.kind);
+                else if (const auto refusal = stocked ? inventory.whyNot(*stocked) : std::nullopt) blocked = refusal->button;
                 else if (scrap < item.price) blocked = std::format("NEED {}", item.price);
                 const auto colors = screens::colorsOf(info.look);
                 const auto row = list.item(static_cast<int>(i) + 1);
@@ -176,8 +167,8 @@ namespace ms::scenes {
     }
 
     void RunViews::writeLoadout(screens::Ui& ui) {
+        using inventory::ItemKind;
         using inventory::SlotAddress;
-        using inventory::SlotCollection;
         const auto writeSlot = [&](const ui::graph::TableWriter& slot, const SlotAddress& address) {
             const auto* spell = inventory.spellAt(address);
             slot.boolean("full", spell != nullptr);
@@ -196,7 +187,7 @@ namespace ms::scenes {
         };
         const auto shop = shopView != 0 ? ui.nodeBounds(shopView, "panel") : std::nullopt;
         writeModel(ui.model(loadoutView), [&](const ui::graph::TableWriter& out) {
-            const auto mountCount = inventory.turretMountCount();
+            const auto mountCount = inventory.slotCount(inventory::ItemKind::Turret);
             const auto mounts = out.table("mounts");
             for (std::size_t i = 0; i < mountCount; ++i) {
                 const auto mount = mounts.item(static_cast<int>(i) + 1);
@@ -221,7 +212,7 @@ namespace ms::scenes {
                 const auto capacity = inventory.turretCapacity(i);
                 std::size_t filled = 0;
                 for (std::size_t s = 0; s < capacity; ++s) {
-                    const SlotAddress address{SlotCollection::TurretSpell, s, i};
+                    const SlotAddress address{ItemKind::Spell, s, i};
                     const auto slot = slots.item(static_cast<int>(s) + 1);
                     slot.text("collection", "turret");
                     slot.integer("index", static_cast<long long>(s) + 1);
@@ -241,10 +232,10 @@ namespace ms::scenes {
             mounts.resize(static_cast<int>(mountCount));
 
             const auto backpack = out.table("backpack");
-            const auto count = inventory.spellSlotCount();
+            const auto count = inventory.slotCount(inventory::ItemKind::Spell);
             std::size_t carried = 0;
             for (std::size_t s = 0; s < count; ++s) {
-                const SlotAddress address{SlotCollection::SpellInventory, s};
+                const SlotAddress address{ItemKind::Spell, s};
                 const auto slot = backpack.item(static_cast<int>(s) + 1);
                 slot.text("collection", "backpack");
                 slot.integer("index", static_cast<long long>(s) + 1);
@@ -283,13 +274,16 @@ namespace ms::scenes {
             else model["card"] = sol::lua_nil;
         }
         const auto center = sf::Vector2f(game.getMainWindow().mapCoordsToPixel(transform->getPosition(), world.getCamera()));
-        const bool room = !item || inventory.hasRoomFor(item->kind());
+        const auto refusal = item ? inventory.whyNot(*item) : std::nullopt;
         const auto shop = shopView != 0 ? ui.nodeBounds(shopView, "panel") : std::nullopt;
         writeModel(model, [&](const ui::graph::TableWriter& out) {
             out.number("x", center.x);
             out.number("y", center.y);
             out.text("label", pickup->label.empty() ? std::string_view("it") : std::string_view(pickup->label));
-            out.boolean("room", room);
+            // whether E picks it up, and why not
+            out.boolean("room", !refusal);
+            if (refusal) out.text("refusal", refusal->prompt);
+            else out.clear("refusal");
             // the shop's left edge, for the card to keep clear of
             if (shop) out.number("shop_left", shop->position.x);
             else out.clear("shop_left");

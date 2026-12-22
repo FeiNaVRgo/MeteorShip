@@ -131,8 +131,8 @@ namespace ms::pilots {
 
         if (const sol::object loadout = (*table)["loadout"]; loadout.get_type() == sol::type::table) {
             const sol::table kit = loadout.as<sol::table>();
-            pilot.turrets = ids(kit["turrets"]);
-            pilot.spells = ids(kit["spells"]);
+            auto& listed = pilot.loadout.emplace();
+            for (const auto kind : inventory::AllItemKinds) listed[kind] = ids(kit[inventory::pluralOf(kind)]);
         }
         return pilot;
     }

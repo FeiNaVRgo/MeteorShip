@@ -152,7 +152,7 @@ TEST(a_new_run_starts_over_and_its_parts_follow_it) {
     run.shopMessage = "Bought Mend";
     run.toasts.push_back({.text = "UNLOCKED", .timeLeft = 3.f});
     run.requests = {.menu = run::MenuAction::Restart, .shop = run::ShopAction{.kind = run::ShopAction::Kind::Reroll},
-                    .thrown = {{.source = {inventory::SlotCollection::SpellInventory, 2}, .releasedAt = {1.f, 2.f}}}};
+                    .thrown = {{.source = {inventory::ItemKind::Spell, 2}, .releasedAt = {1.f, 2.f}}}};
     const auto saved = parts.save();
 
     run = {};

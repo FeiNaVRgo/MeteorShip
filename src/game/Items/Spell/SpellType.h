@@ -33,7 +33,12 @@ namespace ms::items {
         using Definition = SpellDefinition;
         using Saved = SpellSave;
         using Types = SpellKind;
-        static constexpr KindInfo info{.price = 25, .color = {140, 190, 255}};
+        static constexpr KindInfo info{.price = 25,
+                                       .color = {140, 190, 255},
+                                       .slots = 12,
+                                       .noRoom = "No free spell slot for {}. Throw something out to make room.",
+                                       .noRoomButton = "NO SLOT",
+                                       .wrongSlot = "Spells go in spell slots."};
 
         static SpellDefinition read(const Reader& file, content::ItemDefinition common, const content::LoadContext& context);
         // Every stat the spell sets. Modifiers and multicasts change the spells after them, so

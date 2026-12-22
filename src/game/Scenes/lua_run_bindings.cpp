@@ -18,7 +18,7 @@ namespace ms::scenes {
     namespace {
         // a slot from Lua: { collection = "backpack" | "mount" | "turret", index, turret } (from 1)
         std::optional<inventory::SlotAddress> slotOf(const sol::object& value) {
-            using inventory::SlotCollection;
+            using inventory::ItemKind;
             if (value.get_type() != sol::type::table) return std::nullopt;
             const auto table = value.as<sol::table>();
             const auto collection = table.get_or<std::string>("collection", "");
@@ -26,10 +26,10 @@ namespace ms::scenes {
             const int turret = table.get_or("turret", 0);
             if (index < 1) return std::nullopt;
             const auto at = static_cast<std::size_t>(index - 1);
-            if (collection == "backpack") return inventory::SlotAddress{SlotCollection::SpellInventory, at};
-            if (collection == "mount") return inventory::SlotAddress{SlotCollection::TurretMount, at};
+            if (collection == "backpack") return inventory::SlotAddress{ItemKind::Spell, at};
+            if (collection == "mount") return inventory::SlotAddress{ItemKind::Turret, at};
             if (collection == "turret" && turret >= 1) {
-                return inventory::SlotAddress{SlotCollection::TurretSpell, at, static_cast<std::size_t>(turret - 1)};
+                return inventory::SlotAddress{ItemKind::Spell, at, static_cast<std::size_t>(turret - 1)};
             }
             return std::nullopt;
         }

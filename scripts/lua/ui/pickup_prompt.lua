@@ -1,7 +1,7 @@
 -- "Pick up ..." (assets/screens/pickup_prompt.xml). The run scene writes into the model every
--- frame: x, y (the item, in window pixels), label, room (a free slot or mount for it),
--- card (the item's, as item_card.xml reads it) and shop_left (the shop's left edge, while
--- it is open).
+-- frame: x, y (the item, in window pixels), label, room (whether the ship takes it), refusal
+-- (why not, when it doesn't), card (the item's, as item_card.xml reads it) and shop_left (the
+-- shop's left edge, while it is open).
 
 local CARD = 272 -- the card's width
 
@@ -18,10 +18,10 @@ ui.controller("pickup_prompt", {
         -- the strip 52 above the item, its middle over it
         model.row_x = math.round(model.x - 1200)
         model.row_y = math.round(model.y - 52)
-        if model.label ~= self.label or model.room ~= self.room then
-            self.label, self.room = model.label, model.room
-            model.line = model.room and ("Pick up " .. model.label) or ("No room for " .. model.label .. " - throw something out")
-            model.line_color = model.room and "text" or "worse"
+        if model.label ~= self.label or model.refusal ~= self.refusal or not model.line then
+            self.label, self.refusal = model.label, model.refusal
+            model.line = model.refusal or ("Pick up " .. model.label)
+            model.line_color = model.refusal and "worse" or "text"
         end
         -- its card to the right, unless that runs off the window or over the shop
         local right_edge = model.x + strip.width / 2 + 8 + CARD

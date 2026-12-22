@@ -17,9 +17,9 @@
 #include "engine/Files/FileIO.h"
 
 using namespace ms;
+using inventory::ItemKind;
 using inventory::MoveAction;
 using inventory::SlotAddress;
-using inventory::SlotCollection;
 
 namespace {
     inventory::Spell bolt(const std::string& name = "Bolt") {
@@ -30,16 +30,22 @@ namespace {
         return inventory::Turret{name, std::nullopt, {.capacity = capacity}};
     }
 
-    SlotAddress spellSlot(const std::size_t index) { return {SlotCollection::SpellInventory, index}; }
-    SlotAddress mount(const std::size_t index) { return {SlotCollection::TurretMount, index}; }
-    SlotAddress turretSpell(const std::size_t turretIndex, const std::size_t index) {
-        return {SlotCollection::TurretSpell, index, turretIndex};
+    SlotAddress spellSlot(const std::size_t index) { return {ItemKind::Spell, index}; }
+    SlotAddress mount(const std::size_t index) { return {ItemKind::Turret, index}; }
+    SlotAddress turretSpell(const std::size_t turretIndex, const std::size_t index) { return {ItemKind::Spell, index, turretIndex}; }
+
+    // an inventory with so many spell slots and turret mounts
+    inventory::Inventory slots(const std::size_t spells, const std::size_t mounts) {
+        inventory::PerItemKind<std::size_t> counts;
+        counts[ItemKind::Spell] = spells;
+        counts[ItemKind::Turret] = mounts;
+        return inventory::Inventory{counts};
     }
 }
 
 TEST(dragging_a_spell_to_an_empty_slot_moves_it) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setSpell(spellSlot(0), bolt());
+    auto inventory = slots(4, 2);
+    inventory.put(spellSlot(0), bolt());
     const auto result = inventory.moveItem(spellSlot(0), spellSlot(2));
     CHECK(result.action == MoveAction::Moved);
     CHECK(!inventory.hasItem(spellSlot(0)));
@@ -47,18 +53,18 @@ TEST(dragging_a_spell_to_an_empty_slot_moves_it) {
 }
 
 TEST(dragging_onto_a_full_slot_swaps_the_items) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setSpell(spellSlot(0), bolt("A"));
-    inventory.setSpell(spellSlot(1), bolt("B"));
+    auto inventory = slots(4, 2);
+    inventory.put(spellSlot(0), bolt("A"));
+    inventory.put(spellSlot(1), bolt("B"));
     CHECK(inventory.moveItem(spellSlot(0), spellSlot(1)).action == MoveAction::Swapped);
     CHECK(inventory.itemName(spellSlot(0)) == std::optional<std::string>("B"));
     CHECK(inventory.itemName(spellSlot(1)) == std::optional<std::string>("A"));
 }
 
 TEST(spells_move_between_the_inventory_and_turrets) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setTurret(0, turret("Gun", 2));
-    inventory.setSpell(spellSlot(0), bolt());
+    auto inventory = slots(4, 2);
+    inventory.put(mount(0), turret("Gun", 2));
+    inventory.put(spellSlot(0), bolt());
     CHECK(inventory.moveItem(spellSlot(0), turretSpell(0, 1)).action == MoveAction::Moved);
     CHECK(inventory.hasItem(turretSpell(0, 1)));
     CHECK(inventory.moveItem(turretSpell(0, 1), spellSlot(3)).action == MoveAction::Moved);
@@ -66,10 +72,10 @@ TEST(spells_move_between_the_inventory_and_turrets) {
 }
 
 TEST(a_spell_dropped_on_a_turret_goes_into_its_first_free_slot) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setTurret(0, turret("Gun", 3));
-    inventory.setSpell(turretSpell(0, 0), bolt("Loaded"));
-    inventory.setSpell(spellSlot(0), bolt("New"));
+    auto inventory = slots(4, 2);
+    inventory.put(mount(0), turret("Gun", 3));
+    inventory.put(turretSpell(0, 0), bolt("Loaded"));
+    inventory.put(spellSlot(0), bolt("New"));
     CHECK(inventory.canMove(spellSlot(0), mount(0)));
     const auto result = inventory.moveItem(spellSlot(0), mount(0));
     CHECK(result.action == MoveAction::Moved);
@@ -79,10 +85,10 @@ TEST(a_spell_dropped_on_a_turret_goes_into_its_first_free_slot) {
 }
 
 TEST(a_full_or_missing_turret_refuses_a_dropped_spell) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setTurret(0, turret("Gun", 1));
-    inventory.setSpell(turretSpell(0, 0), bolt("Loaded"));
-    inventory.setSpell(spellSlot(0), bolt());
+    auto inventory = slots(4, 2);
+    inventory.put(mount(0), turret("Gun", 1));
+    inventory.put(turretSpell(0, 0), bolt("Loaded"));
+    inventory.put(spellSlot(0), bolt());
     CHECK(!inventory.canMove(spellSlot(0), mount(0)));
     CHECK(inventory.moveItem(spellSlot(0), mount(0)).message == "Gun has no free spell slot.");
     CHECK(!inventory.canMove(spellSlot(0), mount(1))); // nothing mounted there
@@ -92,8 +98,8 @@ TEST(a_full_or_missing_turret_refuses_a_dropped_spell) {
 }
 
 TEST(turrets_only_go_on_turret_mounts) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setTurret(0, turret("Gun", 1));
+    auto inventory = slots(4, 2);
+    inventory.put(mount(0), turret("Gun", 1));
     CHECK(!inventory.canMove(mount(0), spellSlot(0)));
     CHECK(inventory.moveItem(mount(0), spellSlot(0)).action == MoveAction::Rejected);
     CHECK(inventory.moveItem(mount(0), mount(1)).action == MoveAction::Moved);
@@ -102,10 +108,10 @@ TEST(turrets_only_go_on_turret_mounts) {
 }
 
 TEST(swapping_turrets_takes_their_spells_along) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setTurret(0, turret("Gun", 1));
-    inventory.setTurret(1, turret("Cannon", 2));
-    inventory.setSpell(turretSpell(0, 0), bolt("GunSpell"));
+    auto inventory = slots(4, 2);
+    inventory.put(mount(0), turret("Gun", 1));
+    inventory.put(mount(1), turret("Cannon", 2));
+    inventory.put(turretSpell(0, 0), bolt("GunSpell"));
     CHECK(inventory.moveItem(mount(0), mount(1)).action == MoveAction::Swapped);
     CHECK(inventory.turretAt(0)->getName() == "Cannon");
     CHECK(inventory.itemName(turretSpell(1, 0)) == std::optional<std::string>("GunSpell"));
@@ -113,8 +119,8 @@ TEST(swapping_turrets_takes_their_spells_along) {
 }
 
 TEST(moving_nothing_or_to_a_missing_slot_is_refused) {
-    inventory::Inventory inventory(4, 2);
-    inventory.setSpell(spellSlot(0), bolt());
+    auto inventory = slots(4, 2);
+    inventory.put(spellSlot(0), bolt());
     CHECK(!inventory.canMove(spellSlot(1), spellSlot(2))); // empty source
     CHECK(!inventory.canMove(spellSlot(0), spellSlot(0)));
     CHECK(!inventory.canMove(spellSlot(0), spellSlot(9)));
@@ -126,19 +132,19 @@ TEST(moving_nothing_or_to_a_missing_slot_is_refused) {
 
 TEST(a_thrown_item_comes_back_as_it_was) {
     // throwing takes the item out whole; picking it up stores that same item again
-    inventory::Inventory inventory(2, 1);
+    auto inventory = slots(2, 1);
     auto gun = turret("Gun", 2);
     gun.setSpell(1, bolt("Inside"));
-    inventory.setTurret(0, std::move(gun));
-    auto thrown = inventory.takeTurret(0);
+    inventory.put(mount(0), std::move(gun));
+    auto thrown = inventory.take(mount(0));
     CHECK(thrown.has_value());
     CHECK(inventory.turretAt(0) == nullptr);
-    CHECK(inventory.storeTurret(*thrown).has_value());
+    CHECK(inventory.store(*thrown).has_value());
     CHECK(inventory.itemName(turretSpell(0, 1)) == std::optional<std::string>("Inside"));
 
-    inventory.setSpell(spellSlot(0), inventory::Spell{"Limited", inventory::Projectile{{.uses = 2, .lifeTime = 1.f}}});
-    auto spell = inventory.takeSpell(spellSlot(0));
-    CHECK(spell && spell->getStats().uses == 2);
+    inventory.put(spellSlot(0), inventory::Spell{"Limited", inventory::Projectile{{.uses = 2, .lifeTime = 1.f}}});
+    auto spell = inventory.take(spellSlot(0));
+    CHECK(spell && spell->spell() && spell->spell()->getStats().uses == 2);
 }
 
 TEST(numbers_on_cards_drop_trailing_zeros) {

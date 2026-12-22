@@ -37,8 +37,8 @@ namespace ms::saves {
         [[nodiscard]] const items::SavedOf<T>* as() const { return std::get_if<items::SavedOf<T>>(&held); }
     };
 
-    // What the ship carries: for every kind the saved items in its slots, in order, nullopt for
-    // an empty one; written as a list under the kind's plural: {"spells": [...], "turrets": [...]}.
+    // What the ship carries: for every kind the saved items in its slots (or its list), in order,
+    // nullopt for an empty one; written as a list under the kind's plural: {"spells": [...], "turrets": [...]}.
     struct InventorySave {
         template<typename... Ts>
         using Rows = std::tuple<std::vector<std::optional<items::SavedOf<Ts>>>...>;
@@ -73,8 +73,9 @@ namespace ms::saves {
 
     // every slot of every kind
     [[nodiscard]] InventorySave saveInventory(const inventory::Inventory& inventory);
-    // Fills the inventory's slots from the saved ones (an empty saved slot leaves it as
-    // it is); what the catalog can't make is left out.
+    // Puts the saved items into the inventory's slots (an empty saved slot leaves its as it is;
+    // a list gets them at its end). What the catalog can't make is left out, and so is what
+    // there is no slot for any more.
     void loadInventory(const content::Catalog& catalog, const InventorySave& saved, inventory::Inventory& inventory);
 }
 

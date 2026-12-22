@@ -32,7 +32,12 @@ namespace ms::items {
     struct ItemType<inventory::Turret> {
         using Definition = TurretDefinition;
         using Saved = TurretSave;
-        static constexpr KindInfo info{.price = 80, .color = {255, 160, 90}};
+        static constexpr KindInfo info{.price = 80,
+                                       .color = {255, 160, 90},
+                                       .slots = 4, // every ship file has that many mounts at least
+                                       .noRoom = "No free turret mount for {}. Throw one out to make room.",
+                                       .noRoomButton = "NO MOUNT",
+                                       .wrongSlot = "Turrets go on turret mounts."};
 
         // One without an "icon" gets a sprite drawn from its stats by draw_turret in
         // scripts/lua/turrets/look.lua.

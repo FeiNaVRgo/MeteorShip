@@ -38,7 +38,7 @@ namespace ms::ship {
             });
         for (const auto player : ships) {
             const auto* layout = ecs.tryGetComponent<TurretMountLayout>(player);
-            const auto mounts = layout ? std::min(layout->topLeftOffsets.size(), inventory.turretMountCount()) : 0;
+            const auto mounts = layout ? std::min(layout->topLeftOffsets.size(), inventory.slotCount(inventory::ItemKind::Turret)) : 0;
             // its pilot's fire rate and mana recharge, read once: aiming may run Lua
             const auto* pilot = ecs.tryGetComponent<pilots::PilotStats>(player);
             const Rates rates{.cooldown = pilot ? std::max(0.f, pilot->fireRate) : 1.f,
@@ -73,7 +73,7 @@ namespace ms::ship {
         };
         // once the player ship is destroyed its turrets go with it
         const bool playerExists = ecs.first<Player>() != engine::ecs::NullEntity;
-        const auto mountCount = playerExists ? inventory.turretMountCount() : 0;
+        const auto mountCount = playerExists ? inventory.slotCount(inventory::ItemKind::Turret) : 0;
         while (turretEntities.size() > mountCount) {
             destroy(turretEntities.back());
             turretEntities.pop_back();

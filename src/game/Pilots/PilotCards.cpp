@@ -5,6 +5,7 @@
 #include <exception>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -98,17 +99,15 @@ namespace ms::pilots {
                                       .detail = std::move(detail)});
         }
 
-        if (!pilot.turrets && !pilot.spells) {
+        if (!pilot.loadout) {
             card.kit = "Standard kit";
         } else {
-            const auto& catalog = game.getCatalog();
-            using inventory::ItemKind;
-            const auto turrets = list(catalog, ItemKind::Turret, pilot.turrets.value_or(std::vector<std::string>{}));
-            const auto spells = list(catalog, ItemKind::Spell, pilot.spells.value_or(std::vector<std::string>{}));
-            card.kit = turrets.empty() && spells.empty() ? "Nothing"
-                     : spells.empty()                    ? turrets
-                     : turrets.empty()                   ? spells
-                                                         : turrets + "; " + spells;
+            // the kinds backwards, which puts the turrets before the spells for them
+            for (const auto kind : inventory::AllItemKinds | std::views::reverse) {
+                const auto names = list(game.getCatalog(), kind, (*pilot.loadout)[kind]);
+                if (!names.empty()) card.kit += (card.kit.empty() ? "" : "; ") + names;
+            }
+            if (card.kit.empty()) card.kit = "Nothing";
         }
         card.pilot = std::move(pilot);
         return card;

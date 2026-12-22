@@ -17,6 +17,7 @@
 
 #include "engine/ECS/Entity.h"
 #include "engine/Input/Bindings.h"
+#include "game/Inventory/ItemKind.h"
 #include "game/Pilots/PilotStats.h"
 
 namespace ms::engine {
@@ -63,10 +64,9 @@ namespace ms::pilots {
         PilotShipStats shipStats;
         PilotStats stats;
         std::vector<PilotAbilityInfo> abilities;
-        // "loadout": turret and spell ids it starts with; nullopt without a loadout, for
-        // the items the definition files mark "starting"
-        std::optional<std::vector<std::string>> turrets;
-        std::optional<std::vector<std::string>> spells;
+        // "loadout": the ids of the items it starts with, by kind; nullopt without a loadout,
+        // for those the definition files mark "starting"
+        std::optional<inventory::Kit> loadout;
     };
 
     // The table pilots.define registered under that id, if any.

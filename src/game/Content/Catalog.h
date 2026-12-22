@@ -37,7 +37,7 @@ namespace ms::content {
         inventory::PerItemKind<std::vector<std::string>> playerItems;
         // what the definition files mark "starting", in file order: the kit of a pilot
         // without a loadout of its own
-        inventory::PerItemKind<std::vector<std::string>> startingItems;
+        inventory::Kit startingItems;
         std::vector<content::EnemyDefinition> enemies;
         std::vector<content::ChunkGeneratorDefinition> chunkGenerators;
         std::vector<content::StructureDefinition> structures;
@@ -67,15 +67,12 @@ namespace ms::content {
             addItem(definition, std::move(definition.item), std::move(type));
         }
 
-        // Puts a starting kit into an empty inventory: the turrets, each with the spells its
-        // file gives it, onto the mounts in order, and the spells into free slots. Ids it
-        // doesn't know, enemy_only items and what doesn't fit are logged and left out.
-        void equip(inventory::Inventory& inventory, const std::vector<std::string>& turrets,
-                   const std::vector<std::string>& spells) const;
+        // Puts a starting kit into an empty inventory: each kind's items into its slots, in order
+        // (the turrets with the spells their files give them). Ids it doesn't know, enemy_only
+        // items and what the ship can't take are logged and left out.
+        void equip(inventory::Inventory& inventory, const inventory::Kit& kit) const;
         // the kit the definition files mark "starting"
-        [[nodiscard]] const std::vector<std::string>& getStartingItems(const inventory::ItemKind kind) const {
-            return startingItems[kind];
-        }
+        [[nodiscard]] const inventory::Kit& getStartingItems() const { return startingItems; }
 
         // the item by its kind and id, or nullptr (enemy_only ones too)
         [[nodiscard]] const inventory::Item* find(inventory::ItemKind kind, std::string_view id) const;

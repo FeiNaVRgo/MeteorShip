@@ -120,9 +120,8 @@ namespace ms::run {
     void RunSaveFile::markFound(const inventory::Item& item) { markFound(items::refsIn(item)); }
 
     void RunSaveFile::markFound(const inventory::Inventory& inventory) {
-        const auto held = inventory.saveLoadout();
         inventory::ItemTypes::forEach([&]<typename T>() {
-            for (const auto& slot : held.of<T>()) {
+            for (const auto& slot : inventory.slots<T>()) {
                 if (slot) markFound(items::refsIn(*slot));
             }
         });

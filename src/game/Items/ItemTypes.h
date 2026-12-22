@@ -40,6 +40,10 @@ namespace ms::items {
         concept Described = requires { sizeof(ItemType<T>); };
         template<typename T>
         concept HasInfo = requires { { ItemType<T>::info } -> std::convertible_to<KindInfo>; };
+        // a kind with slots says what the player reads about them
+        consteval bool saysItsSlots(const KindInfo& info) {
+            return info.slots == 0 || (info.noRoom.contains("{}") && !info.noRoomButton.empty() && !info.wrongSlot.empty());
+        }
         template<typename T>
         concept HasDefinition = std::derived_from<typename ItemType<T>::Definition, content::ItemDefinition> &&
                                 requires(typename ItemType<T>::Definition definition) { { definition.item } -> std::same_as<T&>; };
@@ -61,6 +65,10 @@ namespace ms::items {
             static_assert(Described<T>, "this item class has no ItemType: include its header in game/Items/ItemTypes.h");
             if constexpr (Described<T>) {
                 static_assert(HasInfo<T>, "its ItemType needs: static constexpr KindInfo info");
+                if constexpr (HasInfo<T>) {
+                    static_assert(saysItsSlots(ItemType<T>::info), "its KindInfo has slots, so it needs noRoom (with {} for the item), "
+                                                                   "noRoomButton and wrongSlot");
+                }
                 static_assert(HasDefinition<T>, "its ItemType::Definition must be a content::ItemDefinition with the item as `item`");
                 static_assert(CanRead<T>, "its ItemType needs: static Definition read(const Reader&, content::ItemDefinition, const content::LoadContext&)");
                 static_assert(CanDescribe<T>, "its ItemType needs: static inventory::ItemInfo describe(const T&)");
@@ -86,8 +94,6 @@ namespace ms::items {
             if (inventory::kindOf<T> == kind) f.template operator()<T>();
         });
     }
-
-    [[nodiscard]] const KindInfo& infoOf(ItemKind kind);
 
     // ---- of an item ----
 

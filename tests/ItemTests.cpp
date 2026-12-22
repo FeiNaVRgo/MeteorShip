@@ -28,7 +28,6 @@ using inventory::Item;
 using inventory::ItemKind;
 using inventory::ItemRef;
 using inventory::SlotAddress;
-using inventory::SlotCollection;
 
 namespace {
     inventory::Spell bolt(const std::string& name = "Bolt", const std::optional<int> uses = std::nullopt) {
@@ -39,6 +38,13 @@ namespace {
 
     inventory::Turret gun(const std::string& name = "Gun", const std::size_t capacity = 2) {
         return inventory::Turret{name, std::nullopt, {.capacity = capacity}};
+    }
+
+    inventory::PerItemKind<std::size_t> twoSlotsAndAMount() {
+        inventory::PerItemKind<std::size_t> counts;
+        counts[ItemKind::Spell] = 2;
+        counts[ItemKind::Turret] = 1;
+        return counts;
     }
 
     // two spells the player can have, one only enemies do, and two turrets; "cannon" is locked
@@ -111,34 +117,56 @@ TEST(an_item_is_the_spell_or_turret_it_was_made_from) {
 }
 
 TEST(the_inventory_stores_and_gives_back_either_kind) {
-    inventory::Inventory inventory(2, 1);
-    CHECK(inventory.hasRoomFor(ItemKind::Spell) && inventory.hasRoomFor(ItemKind::Turret));
-    CHECK((inventory.store(bolt("A", 3)) == SlotAddress{SlotCollection::SpellInventory, 0}));
+    inventory::Inventory inventory{twoSlotsAndAMount()};
+    CHECK((inventory.store(bolt("A", 3)) == SlotAddress{ItemKind::Spell, 0}));
     auto loaded = gun();
     CHECK(loaded.setSpell(0, bolt("Inside")));
-    CHECK((inventory.store(std::move(loaded)) == SlotAddress{SlotCollection::TurretMount, 0}));
+    CHECK((inventory.store(std::move(loaded)) == SlotAddress{ItemKind::Turret, 0}));
 
     // the one mount is taken; a spell still fits, and what doesn't changes nothing
-    CHECK(!inventory.hasRoomFor(ItemKind::Turret) && inventory.hasRoomFor(ItemKind::Spell));
+    CHECK(inventory.whyNot(gun("Second")) && !inventory.whyNot(bolt("B")));
     const auto version = inventory.getVersion();
     CHECK(!inventory.store(gun("Second")));
     CHECK(inventory.getVersion() == version && inventory.turretAt(0)->getName() == "Gun");
-    CHECK(inventory.store(bolt("B")).has_value() && !inventory.hasRoomFor(ItemKind::Spell));
-    CHECK(!inventory.store(bolt("C")));
+    CHECK(inventory.store(bolt("B")).has_value() && inventory.whyNot(bolt("C")) && !inventory.store(bolt("C")));
 
     // out again, from each kind of slot, as they were
-    const auto spell = inventory.take({SlotCollection::SpellInventory, 0});
+    const auto spell = inventory.take({ItemKind::Spell, 0});
     CHECK(spell && spell->spell() && spell->getName() == "A" && spell->spell()->getStats().uses == 3);
-    const auto inside = inventory.take({SlotCollection::TurretSpell, 0, 0});
+    const auto inside = inventory.take({ItemKind::Spell, 0, 0});
     CHECK(inside && inside->getName() == "Inside");
-    const auto turret = inventory.take({SlotCollection::TurretMount, 0});
+    const auto turret = inventory.take({ItemKind::Turret, 0});
     CHECK(turret && turret->turret() && !turret->turret()->getSpells()[0]);
-    CHECK(inventory.hasRoomFor(ItemKind::Turret) && inventory.hasRoomFor(ItemKind::Spell));
+    CHECK(!inventory.whyNot(gun()) && !inventory.whyNot(bolt()));
     // nothing there any more, or no such slot
-    CHECK(!inventory.take({SlotCollection::SpellInventory, 0}));
-    CHECK(!inventory.take({SlotCollection::TurretMount, 0}));
-    CHECK(!inventory.take({SlotCollection::TurretSpell, 0, 0}));
-    CHECK(!inventory.take({SlotCollection::SpellInventory, 99}));
+    CHECK(!inventory.take({ItemKind::Spell, 0}));
+    CHECK(!inventory.take({ItemKind::Turret, 0}));
+    CHECK(!inventory.take({ItemKind::Spell, 0, 0}));
+    CHECK(!inventory.take({ItemKind::Spell, 99}));
+}
+
+TEST(an_item_only_goes_into_a_slot_of_its_kind) {
+    inventory::Inventory inventory{twoSlotsAndAMount()};
+    CHECK(!inventory.put({ItemKind::Turret, 0}, bolt()) && !inventory.put({ItemKind::Spell, 0}, gun()));
+    CHECK(!inventory.put({ItemKind::Spell, 2}, bolt()) && !inventory.put({ItemKind::Spell, 0, 0}, bolt())); // no such slot, no turret there
+    CHECK(inventory.getVersion() == 0);
+    CHECK(inventory.put({ItemKind::Turret, 0}, gun()) && inventory.put({ItemKind::Spell, 1, 0}, bolt("Inside")));
+    CHECK(inventory.put({ItemKind::Spell, 1}, bolt("A")) && inventory.put({ItemKind::Spell, 1}, bolt("B"))); // in A's place
+    CHECK(inventory.itemName({ItemKind::Spell, 1}) == "B" && inventory.itemName({ItemKind::Spell, 1, 0}) == "Inside");
+    // what is in a turret isn't what the ship has on it
+    CHECK(inventory.slots<inventory::Spell>().size() == 2 && !inventory.slots<inventory::Spell>()[0]);
+    inventory.clear();
+    CHECK(!inventory.hasItem({ItemKind::Spell, 1}) && !inventory.turretAt(0) && inventory.slotCount(ItemKind::Spell) == 2);
+}
+
+TEST(the_player_reads_why_an_item_isnt_taken) {
+    inventory::Inventory full{inventory::PerItemKind<std::size_t>{}}; // no slots at all
+    const auto spell = full.whyNot(bolt("Arc Lance"));
+    CHECK(spell && spell->message == "No free spell slot for Arc Lance. Throw something out to make room.");
+    CHECK(spell && spell->button == "NO SLOT" && spell->prompt == "No room for Arc Lance - throw something out");
+    const auto turret = full.whyNot(gun("Repeater"));
+    CHECK(turret && turret->message == "No free turret mount for Repeater. Throw one out to make room.");
+    CHECK(turret && turret->button == "NO MOUNT");
 }
 
 TEST(the_catalog_finds_items_by_kind_and_id) {
@@ -156,8 +184,8 @@ TEST(the_catalog_finds_items_by_kind_and_id) {
     using Ids = std::vector<std::string>;
     CHECK(catalog.getPlayerItems(ItemKind::Spell) == Ids({"bolt", "mend"}));
     CHECK(catalog.getPlayerItems(ItemKind::Turret) == Ids({"gun", "cannon"}));
-    CHECK(catalog.getStartingItems(ItemKind::Spell) == Ids({"bolt"}));
-    CHECK(catalog.getStartingItems(ItemKind::Turret) == Ids({"gun"}));
+    CHECK(catalog.getStartingItems()[ItemKind::Spell] == Ids({"bolt"}));
+    CHECK(catalog.getStartingItems()[ItemKind::Turret] == Ids({"gun"}));
     CHECK(catalog.getShopItems().size() == 4 && catalog.getShopItems()[2].kind == ItemKind::Turret);
     CHECK(catalog.getLoot().hasItem(ItemKind::Spell, "mend") && !catalog.getLoot().hasItem(ItemKind::Spell, "claw"));
     CHECK(catalog.lockedHint(ItemKind::Turret, "cannon") == "Reach wave 5.");
@@ -166,11 +194,14 @@ TEST(the_catalog_finds_items_by_kind_and_id) {
 
 TEST(a_starting_kit_leaves_out_what_the_player_cant_have) {
     const auto catalog = smallCatalog();
-    inventory::Inventory inventory(2, 1);
-    catalog.equip(inventory, {"missing", "gun", "cannon"}, {"claw", "mend", "bolt", "bolt"});
+    inventory::Inventory inventory{twoSlotsAndAMount()};
+    inventory::Kit kit;
+    kit[ItemKind::Turret] = {"missing", "gun", "cannon"};
+    kit[ItemKind::Spell] = {"claw", "mend", "bolt", "bolt"};
+    catalog.equip(inventory, kit);
     CHECK(inventory.turretAt(0) && inventory.turretAt(0)->getId() == "gun"); // one mount: the cannon doesn't fit
     const auto idIn = [&](const std::size_t slot) {
-        const auto* spell = inventory.spellAt({SlotCollection::SpellInventory, slot});
+        const auto* spell = inventory.spellAt({ItemKind::Spell, slot});
         return spell ? spell->getId() : std::string();
     };
     CHECK(idIn(0) == "mend" && idIn(1) == "bolt");

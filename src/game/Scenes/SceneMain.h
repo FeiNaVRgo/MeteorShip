@@ -57,13 +57,11 @@ namespace ms::scenes {
         // provided to the world (installMakers), which only the scene's systems and scripts step
         engine::spatial::EntityMakers makers;
         world::LootSpawner lootSpawner;
-        // the inventory with nothing in it, put back at the start of every run before the
-        // pilot's kit goes in, so purchases and pickups don't carry over into the next one
-        inventory::Inventory::Loadout emptyLoadout;
         engine::core::FixedTimestep<run::SimulationStep> simulation;
         run::WaveSpawner waves;
         run::Shop shop;
-        // what loot may drop and the shop may offer: what the save file has unlocked
+        // what loot may drop and the shop may offer: what the save file has unlocked and the ship
+        // would take
         inventory::ItemFilter itemAvailable;
         run::RunSaveFile saveFile; // where the run is kept: counters, what was found, unlocks, records
         run::RunSaver saver;       // the run as its run file holds it
@@ -144,8 +142,6 @@ namespace ms::scenes {
         bool controlPressed(const sf::Event& event);
 
         void openShop();
-        // puts a bought item into the inventory; false when there's no room for it
-        bool deliver(const run::ShopItem& item);
         // what the views asked for since the last update (RunRequests)
         void runShopAction();
         void runPendingAction();

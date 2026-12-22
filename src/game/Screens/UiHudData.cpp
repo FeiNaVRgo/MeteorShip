@@ -88,7 +88,7 @@ namespace ms::screens {
             // one item per mount, mounted or not
             const auto turrets = out.table("turrets");
             const auto& inventory = view.inventory;
-            const auto mounts = inventory.turretMountCount();
+            const auto mounts = inventory.slotCount(inventory::ItemKind::Turret);
             for (std::size_t i = 0; i < mounts; ++i) {
                 const auto item = turrets.item(static_cast<int>(i) + 1);
                 const auto* turret = inventory.turretAt(i);
@@ -108,12 +108,12 @@ namespace ms::screens {
         }
         {
             int carried = 0;
-            for (std::size_t i = 0; i < view.inventory.spellSlotCount(); ++i) {
-                if (view.inventory.hasItem({inventory::SlotCollection::SpellInventory, i})) ++carried;
+            for (std::size_t i = 0; i < view.inventory.slotCount(inventory::ItemKind::Spell); ++i) {
+                if (view.inventory.hasItem({inventory::ItemKind::Spell, i})) ++carried;
             }
             const auto backpack = out.table("backpack");
             backpack.integer("carried", carried);
-            backpack.integer("slots", static_cast<long long>(view.inventory.spellSlotCount()));
+            backpack.integer("slots", static_cast<long long>(view.inventory.slotCount(inventory::ItemKind::Spell)));
         }
         {
             const auto abilities = out.table("abilities");

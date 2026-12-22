@@ -170,9 +170,10 @@ TEST(a_run_saved_as_version_3_still_has_its_state) {
     }
 
     // every item in the slot it was in, as used as it was
-    const auto held = inventory.saveLoadout();
-    CHECK(held.spells[0] && held.spells[0]->getId() == "bolt" && !held.spells[0]->getStats().uses);
-    CHECK(!held.spells[1] && held.spells[2] && held.spells[2]->getId() == "mend" && held.spells[2]->getStats().uses == 3);
+    const auto& spells = inventory.slots<inventory::Spell>();
+    CHECK(spells.size() == 12 && inventory.slotCount(ItemKind::Turret) == 4);
+    CHECK(spells[0] && spells[0]->getId() == "bolt" && !spells[0]->getStats().uses);
+    CHECK(!spells[1] && spells[2] && spells[2]->getId() == "mend" && spells[2]->getStats().uses == 3);
     const auto* gun = inventory.turretAt(0);
     CHECK(gun && gun->getId() == "gun" && gun->getMana() == 37.5f);
     CHECK(gun && gun->getTargetMode() == inventory::TurretTargetMode::Manual);

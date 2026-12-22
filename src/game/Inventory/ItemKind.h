@@ -71,6 +71,9 @@ namespace ms::inventory {
         [[nodiscard]] T& operator[](const ItemKind kind) { return values[static_cast<std::size_t>(kind)]; }
         [[nodiscard]] const T& operator[](const ItemKind kind) const { return values[static_cast<std::size_t>(kind)]; }
     };
+
+    // the ids of the items a run starts with (a pilot's loadout), by kind
+    using Kit = PerItemKind<std::vector<std::string>>;
 }
 
 #endif //METEORSHIP_ITEMKIND_H

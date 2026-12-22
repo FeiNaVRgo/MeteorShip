@@ -200,7 +200,7 @@ TEST(the_catalog_keeps_every_item_kind) {
         CHECK_KIND(kind, item && item->ref() == (ItemRef{kind, openId(kind)}));
         CHECK_KIND(kind, catalog.find(kind, enemyId(kind)));
         CHECK_KIND(kind, catalog.getPlayerItems(kind) == Ids({openId(kind), lockedId(kind)}));
-        CHECK_KIND(kind, catalog.getStartingItems(kind) == Ids({openId(kind)}));
+        CHECK_KIND(kind, catalog.getStartingItems()[kind] == Ids({openId(kind)}));
         CHECK_KIND(kind, catalog.lockedHint(kind, lockedId(kind)) == "Clear wave 5");
         for (const auto other : AllItemKinds) {
             if (other != kind) CHECK_KIND(kind, !catalog.find(other, openId(kind)));
@@ -258,32 +258,50 @@ TEST(every_item_kind_drops_and_is_sold) {
     }
 }
 
-TEST(the_inventory_takes_every_item_kind_until_it_is_full) {
+TEST(the_inventory_takes_every_item_kind_as_its_descriptor_says) {
     const auto catalog = sampleCatalog();
     inventory::Inventory inventory;
-    const auto empty = inventory.saveLoadout();
     for (const auto kind : AllItemKinds) {
         const auto& item = *catalog.find(kind, openId(kind));
-        CHECK_KIND(kind, inventory.hasRoomFor(kind));
+        const auto& other = *catalog.find(kind, lockedId(kind));
+        const auto& info = items::infoOf(kind);
+        CHECK_KIND(kind, inventory.slotCount(kind) == info.slots);
+        CHECK_KIND(kind, !inventory.whyNot(item) && !inventory.has(kind, openId(kind)));
         const auto first = inventory.store(item);
         CHECK_KIND(kind, first && inventory.hasItem(*first) && inventory.itemName(*first) == item.getName());
-        // the kinds don't take each other's room
-        for (int i = 0; i < 100 && inventory.hasRoomFor(kind); ++i) CHECK_KIND(kind, inventory.store(item));
-        CHECK_KIND(kind, !inventory.hasRoomFor(kind));
-        const auto version = inventory.getVersion();
-        CHECK_KIND(kind, !inventory.store(item) && inventory.getVersion() == version);
+        CHECK_KIND(kind, first && first->kind == kind && inventory.has(kind, openId(kind)));
 
-        // out again, as what it was
+        // one of each, or as many as there are
+        CHECK_KIND(kind, inventory.takesAnother(kind, openId(kind)) == !info.oneOfEach && inventory.takesAnother(kind, lockedId(kind)));
+        if (info.oneOfEach) {
+            const auto refusal = inventory.whyNot(item);
+            CHECK_KIND(kind, refusal && refusal->message == "You already have " + item.getName() + ".");
+            CHECK_KIND(kind, !inventory.store(item) && inventory.store(other));
+        } else {
+            // until its slots are full; a list never is. The kinds don't take each other's room
+            const std::size_t most = info.slots > 0 ? info.slots : 50;
+            for (std::size_t held = 1; held < most; ++held) CHECK_KIND(kind, inventory.store(item));
+            CHECK_KIND(kind, inventory.whyNot(other).has_value() == (info.slots > 0));
+        }
+        if (const auto refusal = inventory.whyNot(item)) {
+            CHECK_KIND(kind, refusal->message.contains(item.getName()) && refusal->prompt.contains(item.getName()) && !refusal->button.empty());
+            const auto version = inventory.getVersion();
+            CHECK_KIND(kind, !inventory.store(item) && inventory.getVersion() == version);
+        }
+
+        // out again, as what it was; a list closes up, a slot stays, empty
+        const auto count = inventory.slotCount(kind);
+        const auto version = inventory.getVersion();
         const auto taken = first ? inventory.take(*first) : std::nullopt;
         CHECK_KIND(kind, taken && taken->ref() == item.ref() && inventory.getVersion() != version);
-        CHECK_KIND(kind, inventory.hasRoomFor(kind) && first && !inventory.hasItem(*first));
+        CHECK_KIND(kind, inventory.slotCount(kind) == (info.slots > 0 ? count : count - 1));
+        CHECK_KIND(kind, !inventory.whyNot(item) && inventory.store(item));
     }
-    // put away and taken back whole, and emptied for a new run
-    const auto full = inventory.saveLoadout();
-    inventory.restoreLoadout(empty);
-    for (const auto kind : AllItemKinds) CHECK_KIND(kind, !holds(inventory, openId(kind)));
-    inventory.restoreLoadout(full);
-    for (const auto kind : AllItemKinds) CHECK_KIND(kind, holds(inventory, openId(kind)));
+    // emptied for a new run, with the slots it had
+    inventory.clear();
+    for (const auto kind : AllItemKinds) {
+        CHECK_KIND(kind, !holds(inventory, openId(kind)) && inventory.slotCount(kind) == items::infoOf(kind).slots);
+    }
 }
 
 TEST(every_item_kind_comes_back_from_a_saved_run) {
@@ -350,18 +368,20 @@ TEST(every_item_kind_can_be_in_a_pilots_kit) {
     installRegistries(lua);
     std::string kit;
     for (const auto kind : AllItemKinds) {
-        // a list of ids and nothing else; a kind the registry doesn't know would pass unseen
+        // a list of ids and nothing else; the registry has to know the kind
         CHECK_KIND(kind, !runs(lua, "pilots.define('wrong', { loadout = { " + pluralOf(kind) + " = 3 } })"));
         CHECK_KIND(kind, !runs(lua, "pilots.define('wrong', { loadout = { " + pluralOf(kind) + " = { 3 } } })"));
         kit += pluralOf(kind) + " = { '" + openId(kind) + "' }, ";
     }
     CHECK(runs(lua, "pilots.define('collector', { loadout = { " + kit + "} })"));
     const auto pilot = pilots::readPilot(lua, "collector");
-    CHECK(pilot && pilot->turrets && pilot->spells);
-    if (!pilot || !pilot->turrets || !pilot->spells) return;
+    CHECK(pilot && pilot->loadout);
+    if (!pilot || !pilot->loadout) return;
     inventory::Inventory inventory;
-    catalog.equip(inventory, *pilot->turrets, *pilot->spells);
+    catalog.equip(inventory, *pilot->loadout);
     for (const auto kind : AllItemKinds) CHECK_KIND(kind, holds(inventory, openId(kind)));
+    // a kind there isn't, or one misspelt, is said to be wrong
+    CHECK(!runs(lua, "pilots.define('wrong', { loadout = { no_such_kinds = {} } })"));
 }
 
 TEST(every_item_kind_has_a_card_in_colours_of_its_own) {

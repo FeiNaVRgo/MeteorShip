@@ -555,9 +555,9 @@ with the bust running off the bottom edge: the select screen stands it on the bo
 panel, at the biggest whole-number scale that fits.
 
 Everything but the id is optional, and `pilots.define` raises an error naming the pilot for
-anything it can't use (a stat it doesn't know, an ability without `use`). `locked = "Clear
-wave 5"` keeps the pilot locked in each save file until an unlock rule says otherwise (see
-Unlocks).
+anything it can't use (a stat it doesn't know, a `loadout` list for no kind of item, an ability
+without `use`). `locked = "Clear wave 5"` keeps the pilot locked in each save file until an
+unlock rule says otherwise (see Unlocks).
 
 **stats** multiply the ship's (1 = no change, 1.2 = 20% more):
 

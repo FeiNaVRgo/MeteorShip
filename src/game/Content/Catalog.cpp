@@ -1,6 +1,7 @@
 #include "game/Content/Catalog.h"
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 #include "game/Content/DefinitionLoader.h"
@@ -50,28 +51,26 @@ namespace ms::content {
         return catalog;
     }
 
-    void Catalog::equip(inventory::Inventory& inventory, const std::vector<std::string>& turrets,
-                        const std::vector<std::string>& spells) const {
-        const auto put = [&](const inventory::ItemKind kind, const std::vector<std::string>& ids) {
-            const std::string name(inventory::nameOf(kind));
-            for (const auto& id : ids) {
+    void Catalog::equip(inventory::Inventory& inventory, const inventory::Kit& kit) const {
+        for (const auto kind : inventory::AllItemKinds) {
+            const auto name = inventory::nameOf(kind);
+            const auto warnOnce = [name]<typename... Args>(const std::string_view about, std::format_string<Args...> text, Args&&... args) {
+                engine::log::writeOnce<engine::log::Level::Warn>(std::format("kit {} {}", name, about), text, std::forward<Args>(args)...);
+            };
+            for (const auto& id : kit[kind]) {
                 const auto* entry = findEntry(kind, id);
                 if (!entry) {
-                    engine::log::writeOnce<engine::log::Level::Warn>("kit " + name + " " + id,
-                                                                     "The starting kit names unknown {} '{}'", name, id);
+                    warnOnce(id, "The starting kit names unknown {} '{}'", name, id);
                 } else if (entry->enemyOnly) {
-                    engine::log::writeOnce<engine::log::Level::Warn>(
-                        "kit enemy only " + name + " " + id,
-                        "The {} '{}' is enemy_only; it isn't put in the starting kit", name, id);
+                    warnOnce("enemy only " + id, "The {} '{}' is enemy_only; it isn't put in the starting kit", name, id);
+                } else if (!inventory.takesAnother(kind, id)) {
+                    warnOnce("twice " + id, "The starting kit has {} '{}' twice; the ship takes one", name, id);
                 } else if (!inventory.store(entry->item)) {
-                    engine::log::writeOnce<engine::log::Level::Warn>(
-                        "kit full " + name, "The starting kit has more {}s than fit; '{}' and later are left out", name, id);
+                    warnOnce("full", "The starting kit has more {}s than fit; '{}' and later are left out", name, id);
                     break;
                 }
             }
-        };
-        put(inventory::ItemKind::Turret, turrets);
-        put(inventory::ItemKind::Spell, spells);
+        }
     }
 
     void Catalog::checkLoot() const {

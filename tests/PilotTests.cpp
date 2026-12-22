@@ -20,6 +20,7 @@
 #include "game/Pilots/Pilots.h"
 
 using namespace ms;
+using inventory::ItemKind;
 
 namespace {
     // a bare Lua state with the registry
@@ -77,7 +78,7 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
     CHECK(zed.locked.empty());
     CHECK(zed.shipStats.hull == 1.f && zed.stats.damage == 1.f);
     CHECK(zed.abilities.empty());
-    CHECK(!zed.turrets && !zed.spells); // no loadout: the "starting" items
+    CHECK(!zed.loadout); // no loadout: the "starting" items
 
     const auto& amy = pilots[1];
     CHECK(amy.name == "Amy" && amy.ship == "interceptor" && amy.locked == "Reach wave 8");
@@ -90,8 +91,8 @@ TEST(pilots_read_back_with_defaults_in_the_order_defined) {
     CHECK(amy.abilities[1].cooldown == 3.f && amy.abilities[1].duration == 1.f);
     CHECK(!amy.abilities[2].usable()); // logged; it can't be used
     // a loadout lists the whole kit: no spells means none
-    CHECK((amy.turrets == std::vector<std::string>{"repeater"}));
-    CHECK(amy.spells && amy.spells->empty());
+    CHECK(amy.loadout && (*amy.loadout)[ItemKind::Turret] == std::vector<std::string>{"repeater"});
+    CHECK(amy.loadout && (*amy.loadout)[ItemKind::Spell].empty());
 
     CHECK(!pilots::readPilot(lua, "nobody"));
 }
@@ -137,8 +138,8 @@ TEST(shipped_pilots_load_with_their_ships) {
     for (const auto& pilot : pilots::listPilots(scripts.state())) {
         // the ship it flies loads, with a mount for every turret in its kit
         const auto ship = loader.loadShip(engine::files::dataPath("assets/ships/" + pilot.ship + ".json"),
-                                          inventory::DefaultTurretMountCount);
-        CHECK(ship.turretMounts.size() >= pilot.turrets.value_or(std::vector<std::string>{}).size());
+                                          inventory::Inventory{}.slotCount(ItemKind::Turret));
+        CHECK(ship.turretMounts.size() >= pilot.loadout.value_or(inventory::Kit{})[ItemKind::Turret].size());
         for (const auto& ability : pilot.abilities) CHECK(ability.usable());
     }
 }
