@@ -22,6 +22,7 @@
 #include "engine/Scripting/LuaBind.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "game/Combat/Damage.h"
+#include "game/Combat/DealDamage.h"
 #include "game/Combat/Health.h"
 #include "game/Content/LoadContext.h"
 #include "game/Content/TraitDefinition.h"
@@ -35,6 +36,7 @@
 #include "game/Run/RunEvents.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Player.h"
+#include "game/Ship/TraitSystem.h"
 #include "game/Ship/Traits.h"
 
 using namespace ms;
@@ -289,6 +291,39 @@ TEST(each_on_damage_gets_what_the_one_before_left) {
     ship::runDamageTraits(bare.ecs, context);
     CHECK(context.amount == 0.f && context.trait == nullptr);
     CHECK(ran == "pilot:a relic:b relic:c "); // nothing left for the last
+}
+
+TEST(what_the_ship_deals_goes_through_its_traits_first) {
+    BareWorld bare;
+    const auto ship = bare.makeShip(), enemy = bare.makeShip();
+    std::string ran;
+    const auto notes = [&ran](const char* what, const float more) {
+        return [&ran, what, more](combat::DamageContext& context) {
+            ran += std::string(what) + " ";
+            context.amount += more;
+        };
+    };
+    ship::setPilotTrait(bare.ecs, ship, with("pilot:a", {.onDealDamage = notes("pilot", 1.f), .onDamage = notes("taken", 0.f)}));
+    (void)ship::setItemTraits(bare.ecs, ship, {with("relic:b", {.stats = {.damage = 2.f}, .onDealDamage = notes("relic", 2.f)})});
+    bare.ecs.addComponent<combat::OnDamage>(enemy, combat::OnDamage{notes("armour", -3.f)});
+    CHECK(combat::dealDamage(bare.world, enemy, {.amount = 10.f, .source = ship}));
+    CHECK(ran == "pilot relic armour " && bare.health(enemy).current == 80.f);
+    // what it takes from others isn't what it deals
+    ran.clear();
+    CHECK(combat::dealDamage(bare.world, ship, {.amount = 10.f, .source = enemy}) && ran == "taken ");
+}
+
+TEST(on_update_runs_every_step_until_the_ship_is_lost) {
+    BareWorld bare;
+    bare.world.registerSystem<ship::TraitSystem>();
+    const auto ship = bare.makeShip();
+    float passed = 0.f;
+    (void)ship::setItemTraits(bare.ecs, ship, {with("relic:a", {.onUpdate = [&](ship::TraitContext& context) { passed += context.deltaTime; }})});
+    for (int step = 0; step < 4; ++step) bare.ecs.update(0.25f);
+    CHECK(passed == 1.f);
+    bare.health(ship).dead = true;
+    bare.ecs.update(0.25f);
+    CHECK(passed == 1.f);
 }
 
 TEST(a_ship_comes_back_from_a_save_as_it_was_however_often) {

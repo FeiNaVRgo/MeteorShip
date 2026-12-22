@@ -71,6 +71,8 @@ namespace ms::combat {
     // factor (0 = immune, 0.5 = half, 2 = double). Types not listed do full damage.
     struct Resistances {
         std::unordered_map<DamageType, float> factors;
+        // "slow": how much of what slows it does (Slowed.h); under 1 it can't be frozen
+        float slow = 1.f;
 
         [[nodiscard]] float factorFor(const DamageType type) const {
             const auto found = factors.find(type);

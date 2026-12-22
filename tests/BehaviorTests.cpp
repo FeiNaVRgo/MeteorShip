@@ -120,9 +120,18 @@ TEST(trees_get_the_step_time_and_empty_ones_are_skipped) {
     });
     // what ecs:add_behavior_tree(e) makes from Lua: no tree, no blackboard
     ecs.addComponent<engine::behavior::BehaviorTree>(ecs.createEntity());
-    withTree(ecs, factory, "<ReadTime/>");
+    const auto thinker = withTree(ecs, factory, "<ReadTime/>");
 
     std::vector<engine::behavior::DueTree> due;
     engine::behavior::tickBehaviorTrees(ecs, 0.25f, due);
     CHECK(seen == 0.25f);
+
+    // at its own pace; one that stands still doesn't think
+    ecs.addComponent<engine::ecs::Pace>(thinker, engine::ecs::Pace{0.5f});
+    engine::behavior::tickBehaviorTrees(ecs, 0.25f, due);
+    CHECK(seen == 0.125f);
+    ecs.getComponent<engine::ecs::Pace>(thinker).rate = 0.f;
+    seen = 7.f;
+    engine::behavior::tickBehaviorTrees(ecs, 0.25f, due);
+    CHECK(seen == 7.f);
 }

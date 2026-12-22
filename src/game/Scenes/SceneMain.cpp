@@ -50,8 +50,10 @@
 #include "game/World/GravitySystem.h"
 #include "game/Combat/HitResponseSystem.h"
 #include "game/Combat/HitSystem.h"
+#include "game/Combat/SlowSystem.h"
 #include "game/Inventory/PickupSystem.h"
 #include "game/Ship/AbilitySystem.h"
+#include "game/Ship/TraitSystem.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/PlayerSystem.h"
 #include "game/Ship/Traits.h"
@@ -102,9 +104,11 @@ namespace ms::scenes {
         // first, so the chunks are generated, woken and frozen before anything moves
         world->registerSystem<engine::spatial::ChunkStreamingSystem>(world::chunkHooks(
             *world, game.getScripts(), makers, catalog.getChunkGenerators(), catalog.getStructures()));
+        world->registerSystem<combat::SlowSystem>(); // before anything goes at its pace
         world->registerSystem<ship::PlayerSystem>();
         // the pilot's abilities, right after its flying (a dash adds to this step's speed)
         world->registerSystem<ship::AbilitySystem>();
+        world->registerSystem<ship::TraitSystem>();
         world->registerSystem<combat::ProjectileSystem>();
         // after the ship and the shots have steered, so the pull comes on top
         world->registerSystem<world::GravitySystem>();

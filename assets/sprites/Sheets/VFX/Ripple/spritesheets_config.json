@@ -1,0 +1,11 @@
+[
+  {
+    "name": "Ripple",
+    "texture": "Ripple",
+    "width": 160,
+    "height": 160,
+    "number_of_sprites": 8,
+    "frame_duration": 0.05,
+    "loop": false
+  }
+]

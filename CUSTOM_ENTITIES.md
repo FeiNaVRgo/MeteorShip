@@ -334,7 +334,8 @@ What it does is any of these; a relic with none of them is refused:
 - **`stats`** multiply the ship's, with a pilot's names for them (see Pilots). They add to the
   pilot's and the other relics' by multiplying: 1.2 and 1.5 make 1.8.
 - **`behavior`** names functions in the relic's `script` for its hooks. They are a pilot's
-  (`on_kill`, `on_wave_started`, `on_damage`, `on_<event>` for any game event; see Pilots, Hooks)
+  (`on_kill`, `on_wave_started`, `on_update`, `on_deal_damage`, `on_damage`, `on_<event>` for any
+  game event; see Pilots, Hooks)
   except for `on_start`: a relic's `on_gain` runs once, when the ship gets it (not when a saved
   run is carried on). They run after the pilot's, in the order the ship got the relics.
 - **`abilities`** are a pilot's too, naming functions: `{ "name": "Phase Shell", "cooldown": 20,
@@ -421,6 +422,12 @@ strength. The ship has it, as the trait `shape:fire_triangle`, for as long as su
 | triangle     | Combustion | an enemy the ship kills explodes; what that blast kills doesn't         |
 | square       | Wildfire   | the blasts set enemies on fire                                          |
 | hexagon      | Firestorm  | whatever dies burning explodes, in a blast or not, so one sets off the next |
+
+| Water's shape | power       | what it does                                                          |
+|---------------|-------------|-----------------------------------------------------------------------|
+| triangle      | Undertow    | enemies near the ship are slower                                      |
+| square        | Breaker     | a hit on the ship throws those near it back                           |
+| hexagon       | Deep Freeze | every 12 seconds enemies and their shots on screen freeze for a moment |
 
 The other origins' shapes light up, and do nothing yet.
 
@@ -613,6 +620,13 @@ show the `burn` effects instead of `hit`. Fires don't add up: what burns already
 higher damage, for the longer time. `ecs:has_burning(target)` says whether something is on fire, and
 still does in an `on_kill` for what burnt to death.
 
+To slow something down, use `ecs:slow(target, amount, seconds)`: 0.4 makes it 40% slower, and 1
+freezes it. Everything it does goes at that pace: it moves, turns, thinks and reloads slower, and
+frozen it does nothing at all; a shot flies slower and lives longer. What pushes a frozen enemy
+shows once it can move again. Slows don't add up: the strongest there is counts, and when it ends
+the next one. Anything that moves can be slowed, as far as its `"slow"` resistance lets it (below).
+`ecs:has_slowed(target)` says whether something is, and `ecs:get_slowed(target).amount` by how much.
+
 `ecs:get_health(entity)` reads and changes the numbers directly: `current`, `max`,
 `last_attacker`, `heal(amount)`, `is_depleted()`, and `apply_damage(amount)`, which only
 lowers `current` (no flash, no effects, nobody credited).
@@ -664,6 +678,8 @@ Enemies and the ship (`player_ship.json`) can also resist damage types:
 `"resistances": { "fire": 0.5, "explosion": 0 }` multiplies fire damage by 0.5 and makes it
 immune to explosions; 2 would double it. Types not listed do full damage. Resistances apply
 first, then `on_damage`.
+`"slow"` in it says how much of what slows it does (`ecs:slow`): at 0.4 a freeze only makes it 40%
+slower, as with the dreadnought, and at 0 nothing slows it.
 
 An enemy's health bar shows over it once it is damaged. `"health_bar": false` hides it;
 an object changes it: `{ "width": 80, "height": 6, "above": 48, "always": true,
@@ -899,13 +915,15 @@ for this one use. `ecs:get_abilities(ship)` reaches them during the run, by name
 `cooldown(name)` / `set_cooldown(name, s)` and `active(name)` (seconds until its `on_end`).
 
 **Hooks** react to the run; each gets a `TraitContext` (`world`, `ecs`, `ship`, `trait`, and
-`victim`, `wave` or `event` where they apply):
+`victim`, `wave`, `delta_time` or `event` where they apply):
 
 | hook              | when                                                                     |
 |-------------------|--------------------------------------------------------------------------|
 | `on_start`        | the ship was made, at the start of a run (not when a saved run is carried on) |
 | `on_kill`         | the ship killed an enemy (`victim`, still there to look at)              |
 | `on_wave_started` | a wave began (`wave`)                                                    |
+| `on_update`       | every step (`delta_time`), until the ship is lost: for what is always going on, or happens every so often |
+| `on_deal_damage`  | the ship is about to deal damage, by a shot, a blast, a fire or ramming (a `DamageContext`, whose `entity` is the target and `source` the ship; return the amount to deal), before the target's own `on_damage` |
 | `on_damage`       | like a ship's `on_damage` (a `DamageContext`; return the amount to take), after the ship file's own or the one `ecs:set_on_damage` gave it |
 | `on_<event>`      | any other game event, whoever it is about, after the step it happened in: `on_scrap_picked_up`, `on_shop_opened`... with its fields in `event` (`context.event.amount`). The `events` table lists them |
 | `controller`      | flies the ship in place of the ship file's controller (a `ShipContext`, see Flying the ship) |

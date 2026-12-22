@@ -1,0 +1,10 @@
+{
+  "id": "ice_pick",
+  "name": "Ice Pick",
+  "description": "Slowed and frozen enemies take {25}% more damage from you.",
+  "origin": "water",
+  "quality": "uncommon",
+  "icon": "Relic-Ice-Pick",
+  "script": "scripts/lua/relics/ice_pick.lua",
+  "behavior": { "on_deal_damage": "chip" }
+}

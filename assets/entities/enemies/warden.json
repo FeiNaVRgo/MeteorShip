@@ -26,7 +26,8 @@
     "on_damage": "warden_shield"
   },
   "resistances": {
-    "frost": 0.25
+    "frost": 0.25,
+    "slow": 0.5
   },
   "drop_chance": 0.35,
   "loot": [

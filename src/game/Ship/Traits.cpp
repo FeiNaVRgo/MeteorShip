@@ -286,6 +286,17 @@ namespace ms::ship {
         }
     }
 
+    void updateTraits(engine::World& world, const engine::ecs::Entity ship, const float deltaTime) {
+        const auto* traits = world.getECS().tryGetComponent<Traits>(ship);
+        if (!traits) return;
+        for (const auto& given : traits->all()) {
+            const auto trait = given->trait;
+            if (!trait->onUpdate) continue;
+            TraitContext context{.world = world, .ship = ship, .deltaTime = deltaTime, .trait = given.get()};
+            trait->onUpdate(context);
+        }
+    }
+
     void tellTraits(engine::World& world, const engine::ecs::Entity ship, const engine::EventType& type, const void* event) {
         const auto* traits = world.getECS().tryGetComponent<Traits>(ship);
         if (!traits) return;
@@ -298,16 +309,28 @@ namespace ms::ship {
         }
     }
 
-    void runDamageTraits(engine::ecs::ECS& ecs, combat::DamageContext& context) {
-        const auto* traits = ecs.tryGetComponent<Traits>(context.entity);
-        if (!traits) return;
-        for (const auto& given : traits->all()) {
-            if (!(context.amount > 0.f)) break;
-            const auto trait = given->trait; // kept while its hook runs
-            if (!trait->onDamage) continue;
-            context.trait = given.get();
-            trait->onDamage(context);
+    namespace {
+        // that hook of every trait `ship` has, while there is any damage left
+        void changeDamage(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, std::function<void(combat::DamageContext&)> Trait::* hook,
+                          combat::DamageContext& context) {
+            const auto* traits = ecs.tryGetComponent<Traits>(ship);
+            if (!traits) return;
+            for (const auto& given : traits->all()) {
+                if (!(context.amount > 0.f)) break;
+                const auto trait = given->trait; // kept while its hook runs
+                if (!((*trait).*hook)) continue;
+                context.trait = given.get();
+                ((*trait).*hook)(context);
+            }
+            context.trait = nullptr;
         }
-        context.trait = nullptr;
+    }
+
+    void runDamageTraits(engine::ecs::ECS& ecs, combat::DamageContext& context) {
+        changeDamage(ecs, context.entity, &Trait::onDamage, context);
+    }
+
+    void runDealDamageTraits(engine::ecs::ECS& ecs, combat::DamageContext& context) {
+        changeDamage(ecs, context.source, &Trait::onDealDamage, context);
     }
 }

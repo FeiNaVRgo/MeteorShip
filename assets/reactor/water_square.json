@@ -1,0 +1,9 @@
+{
+  "id": "water_square",
+  "origin": "water",
+  "corners": 4,
+  "name": "Breaker",
+  "description": "A hit on you sends out a wave that throws enemies back.",
+  "script": "scripts/lua/reactor/water.lua",
+  "behavior": { "on_entity_damaged": "breaker" }
+}

@@ -23,6 +23,8 @@ namespace ms::combat {
     engine::ecs::Entity castSpell(engine::World&, engine::ecs::Entity, sf::Vector2f, float, float, const inventory::ShootableSpell&) {
         unavailable("combat::castSpell");
     }
+
+    void releaseProjectilePayload(engine::World&, engine::ecs::Entity) { unavailable("combat::releaseProjectilePayload"); }
 }
 
 namespace ms::drawing {

@@ -22,6 +22,9 @@
 #include "engine/ECS/Transform.h"
 #include "engine/Files/DataPath.h"
 #include "engine/Files/Json.h"
+#include "engine/Physics/MovementSystem.h"
+#include "engine/Physics/Rigidbody.h"
+#include "engine/Scripting/LuaBind.h"
 #include "engine/Scripting/LuaComponents.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Scripting/lua_sfml_bindings.h"
@@ -29,6 +32,9 @@
 #include "game/Combat/BurningSystem.h"
 #include "game/Combat/CombatEvents.h"
 #include "game/Combat/DealDamage.h"
+#include "game/Combat/Projectile.h"
+#include "game/Combat/SlowSystem.h"
+#include "game/Combat/Slowed.h"
 #include "game/Content/Catalog.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Enemies/Enemy.h"
@@ -36,6 +42,7 @@
 #include "game/Items/ItemTraits.h"
 #include "game/Items/ItemTypes.h"
 #include "game/Pilots/lua_pilot_bindings.h"
+#include "game/Ship/TraitSystem.h"
 
 namespace ms::test {
     // (a base of its own, before the world: BareWorld.h)
@@ -69,11 +76,20 @@ namespace ms::test {
                                  const sol::optional<engine::ecs::Entity> source) {
                 return combat::setOnFire(entities, target, perSecond, seconds, source.value_or(engine::ecs::NullEntity));
             };
+            ecsType["slow"] = &combat::slowDown;
             auto types = lua.create_named_table("DamageType");
             types["Fire"] = static_cast<int>(combat::DamageType::Fire);
             types["Explosion"] = static_cast<int>(combat::DamageType::Explosion);
             lua.safe_script("shown = 0 effects = setmetatable({}, { __index = function() return function() shown = shown + 1 end end })");
             ecs.addComponent<engine::ecs::Transform>(ship);
+            // (as far as it is on screen: everything up to 1000 px away)
+            auto worldType = lua.new_usertype<engine::World>("World", sol::no_constructor);
+            worldType["ecs"] = sol::property([](engine::World& of) -> engine::ecs::ECS& { return of.getECS(); });
+            worldType["is_on_screen"] = [](engine::World&, const sf::Vector2f& at) { return at.length() <= 1000.f; };
+            engine::scripting::bind_view<combat::DamageContext>(lua, "DamageContext"); // (the game binds it with the components)
+            world.registerSystem<combat::SlowSystem>();
+            world.registerSystem<ship::TraitSystem>();
+            world.registerSystem<engine::physics::MovementSystem>();
             world.registerSystem<combat::BurningSystem>();
             const content::DefinitionLoader loader{scripts, assets};
             for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath("assets/entities/relics"))) {
@@ -112,7 +128,21 @@ namespace ms::test {
             ecs.addComponent<enemies::Enemy>(enemy);
             ecs.addComponent<combat::Health>(enemy, combat::Health{.current = hull, .max = hull});
             ecs.addComponent<engine::ecs::Transform>(enemy).setPosition({x, 0.f});
+            ecs.addComponent<engine::physics::Rigidbody>(enemy);
             return enemy;
+        }
+        // a shot of someone's, flying
+        engine::ecs::Entity shotAt(const float x, const engine::ecs::Entity owner) {
+            const auto shot = ecs.createEntity();
+            ecs.addComponent<combat::Projectile>(shot, combat::Projectile{.owner = owner});
+            ecs.addComponent<engine::ecs::Transform>(shot).setPosition({x, 0.f});
+            ecs.addComponent<engine::physics::Rigidbody>(shot, engine::physics::Rigidbody{.velocity = {100.f, 0.f}});
+            return shot;
+        }
+        // how much slower it is now: 0.3, 1 for frozen, 0 for not at all
+        [[nodiscard]] float slowOf(const engine::ecs::Entity entity) {
+            const auto* slowed = ecs.tryGetComponent<combat::Slowed>(entity);
+            return slowed ? slowed->amount : 0.f;
         }
         // what of its health is left; 0 once it is gone
         [[nodiscard]] float hullOf(const engine::ecs::Entity enemy) {
@@ -147,8 +177,8 @@ namespace ms::test {
             }
             return count;
         }
-        // that much time goes by for what burns; returns how many it killed (bury)
-        int burnFor(const float seconds) {
+        // that much time goes by; returns how many died in it (bury)
+        int goOn(const float seconds) {
             int count = 0;
             for (float left = seconds; left > 1e-3f; left -= 0.1f) {
                 ecs.update(0.1f);

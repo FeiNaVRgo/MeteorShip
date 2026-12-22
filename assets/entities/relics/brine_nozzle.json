@@ -1,0 +1,10 @@
+{
+  "id": "brine_nozzle",
+  "name": "Brine Nozzle",
+  "description": "Your shots slow what they hit by {20}% for 2 seconds.",
+  "origin": "water",
+  "quality": "common",
+  "icon": "Relic-Brine-Nozzle",
+  "script": "scripts/lua/relics/brine_nozzle.lua",
+  "behavior": { "on_entity_damaged": "slow_down" }
+}

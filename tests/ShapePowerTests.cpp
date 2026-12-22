@@ -131,11 +131,11 @@ TEST(fires_square_sets_what_a_blast_hits_on_fire) {
     const auto first = powers.enemyAt(0.f), tough = powers.enemyAt(80.f, 40.f), beyond = powers.enemyAt(160.f, 40.f);
     powers.shootDown(first);
     CHECK(powers.bury() == 1 && powers.hullOf(tough) == 30.f);
-    CHECK(powers.burnFor(4.f) == 0 && std::abs(powers.hullOf(tough) - 12.f) < 1e-3f && powers.hullOf(beyond) == 40.f); // 6 a second for 3 s
+    CHECK(powers.goOn(4.f) == 0 && std::abs(powers.hullOf(tough) - 12.f) < 1e-3f && powers.hullOf(beyond) == 40.f); // 6 a second for 3 s
     // one that burns to death was killed by the ship, and explodes
     const auto third = powers.enemyAt(1000.f), burns = powers.enemyAt(1080.f, 14.f), last = powers.enemyAt(1160.f, 100.f);
     powers.shootDown(third);
-    CHECK(powers.bury() == 1 && powers.burnFor(1.2f) == 1 && powers.hullOf(burns) == 0.f && powers.hullOf(last) < 100.f);
+    CHECK(powers.bury() == 1 && powers.goOn(1.2f) == 1 && powers.hullOf(burns) == 0.f && powers.hullOf(last) < 100.f);
 }
 
 TEST(fires_hexagon_lets_one_blast_set_off_the_next) {
@@ -159,4 +159,52 @@ TEST(fires_hexagon_lets_one_blast_set_off_the_next) {
     powers.shootDown(cold);
     powers.shootDown(burning);
     CHECK(powers.bury() == 2 && powers.hullOf(near) == 40.f && powers.hullOf(other) == 28.f);
+}
+
+TEST(waters_triangle_slows_those_near_the_ship) {
+    Powers powers;
+    powers.give({{"water_triangle", 1.f}});
+    const auto near = powers.enemyAt(200.f), distant = powers.enemyAt(400.f);
+    (void)powers.goOn(0.5f);
+    CHECK(std::abs(powers.slowOf(near) - 0.3f) < 1e-5f && powers.slowOf(distant) == 0.f);
+    // it goes on for as long as it is near, and no longer
+    (void)powers.goOn(3.f);
+    CHECK(powers.slowOf(near) > 0.f);
+    powers.ecs.getComponent<engine::ecs::Transform>(near).setPosition({500.f, 0.f});
+    (void)powers.goOn(1.f);
+    CHECK(powers.slowOf(near) == 0.f);
+    // however strong, they are never stopped
+    powers.give({{"water_triangle", 5.f}});
+    powers.ecs.getComponent<engine::ecs::Transform>(near).setPosition({200.f, 0.f});
+    (void)powers.goOn(0.5f);
+    CHECK(powers.slowOf(near) == 0.75f);
+}
+
+TEST(waters_square_throws_those_near_back_when_the_ship_is_hit) {
+    Powers powers;
+    powers.give({{"water_square", 1.f}});
+    const auto right = powers.enemyAt(100.f), left = powers.enemyAt(-200.f), distant = powers.enemyAt(400.f), here = powers.enemyAt(0.f);
+    const auto speed = [&](const engine::ecs::Entity enemy) { return powers.ecs.getComponent<engine::physics::Rigidbody>(enemy).velocity.x; };
+    powers.tellOfHit(right, powers.ship, true);
+    CHECK(speed(right) == 0.f);
+    powers.tellOfHit(powers.ship, right, true);
+    CHECK(std::abs(speed(right) - 420.f) < 0.01f && std::abs(speed(left) + 420.f) < 0.01f && speed(distant) == 0.f && speed(here) == 0.f);
+    CHECK(powers.shown() == 1);
+}
+
+TEST(waters_hexagon_freezes_everyone_now_and_then) {
+    Powers powers;
+    powers.give({{"water_hexagon", 1.f}});
+    (void)powers.goOn(20.f); // nobody to freeze: it waits, ready
+    CHECK(powers.shown() == 0);
+    const auto enemy = powers.enemyAt(600.f), away = powers.enemyAt(2000.f);
+    const auto theirs = powers.shotAt(300.f, enemy), ours = powers.shotAt(300.f, powers.ship);
+    (void)powers.goOn(0.2f);
+    CHECK(powers.slowOf(enemy) == 1.f && powers.slowOf(theirs) == 1.f && powers.slowOf(away) == 0.f && powers.slowOf(ours) == 0.f);
+    (void)powers.goOn(1.6f);
+    CHECK(powers.slowOf(enemy) == 0.f);
+    (void)powers.goOn(8.f);
+    CHECK(powers.slowOf(enemy) == 0.f && powers.shown() == 1);
+    (void)powers.goOn(2.6f); // 12 s after the first
+    CHECK(powers.slowOf(enemy) == 1.f && powers.shown() == 2);
 }

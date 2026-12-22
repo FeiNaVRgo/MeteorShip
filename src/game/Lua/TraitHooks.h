@@ -18,6 +18,7 @@
 
 namespace ms::lua {
     inline constexpr std::string_view OnDamage = "on_damage";
+    inline constexpr std::string_view OnDealDamage = "on_deal_damage";
 
     // the game event an "on_<name>" hook hears; nullptr when it names none
     [[nodiscard]] inline const engine::EventType* eventOfHook(const std::string_view key) {
@@ -27,7 +28,7 @@ namespace ms::lua {
 
     // every hook a trait can have, by name, in alphabetical order
     [[nodiscard]] inline std::vector<std::string> traitHookNames() {
-        std::vector<std::string> names{std::string(OnDamage)};
+        std::vector<std::string> names{std::string(OnDamage), std::string(OnDealDamage)};
         for (const auto& [name, slot] : ship::Trait::slots) names.emplace_back(name);
         for (const auto* type : engine::EventRegistry::instance().types()) {
             if (!type->luaName.empty()) names.push_back("on_" + type->luaName);
@@ -44,6 +45,10 @@ namespace ms::lua {
         using engine::scripting::luaHook;
         if (key == OnDamage) {
             trait.onDamage = damageHook(std::move(function), std::move(what));
+            return true;
+        }
+        if (key == OnDealDamage) {
+            trait.onDealDamage = damageHook(std::move(function), std::move(what));
             return true;
         }
         for (const auto& [name, slot] : ship::Trait::slots) {

@@ -12,13 +12,14 @@
 #include "game/Ship/Player.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
+#include "engine/ECS/Pace.h"
 #include "engine/ECS/World.h"
 #include "game/Inventory/InventoryEvents.h"
 #include "game/Combat/Queries.h"
 #include "engine/Core/Math.h"
 
 namespace ms::enemies {
-    // Enemy turrets: counts their cooldowns down, and fires the shots asked for this
+    // Enemy turrets: counts their cooldowns down, at the enemy's own pace, and fires the shots asked for this
     // step (EnemyWeapons::requestShot, from behavior trees and Lua).
     //
     // Auto fire (EnemyWeapons::autoFire, the default) asks for those shots itself:
@@ -43,11 +44,12 @@ namespace ms::enemies {
             ecs.view<Enemy, EnemyWeapons, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
                 [&](const engine::ecs::Entity entity, Enemy&, EnemyWeapons& weapons,
                     const engine::ecs::Transform& transform) {
+                    const float pace = engine::ecs::paceOf(ecs, entity);
                     for (std::size_t i = 0; i < weapons.turrets.size(); ++i) {
-                        if (weapons.turrets[i].updateCooldown(deltaTime)) recharged.emplace_back(entity, i);
+                        if (weapons.turrets[i].updateCooldown(deltaTime * pace)) recharged.emplace_back(entity, i);
                     }
-                    // a destroyed enemy doesn't shoot, whatever its script asked for
-                    if (combat::isDead(ecs, entity)) {
+                    // a destroyed enemy doesn't shoot, nor a frozen one, whatever its script asked for
+                    if (pace <= 0.f || combat::isDead(ecs, entity)) {
                         weapons.requested.clear();
                         return;
                     }

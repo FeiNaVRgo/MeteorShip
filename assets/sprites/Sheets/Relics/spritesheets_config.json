@@ -11,5 +11,8 @@
   {"name": "Relic-Halo-Plate", "texture": "Relic-Halo-Plate", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Kindling-Jar", "texture": "Relic-Kindling-Jar", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Scorched-Mirror", "texture": "Relic-Scorched-Mirror", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
-  {"name": "Relic-Cinder-Seed", "texture": "Relic-Cinder-Seed", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
+  {"name": "Relic-Cinder-Seed", "texture": "Relic-Cinder-Seed", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Brine-Nozzle", "texture": "Relic-Brine-Nozzle", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Ice-Pick", "texture": "Relic-Ice-Pick", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Permafrost-Heart", "texture": "Relic-Permafrost-Heart", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
 ]

@@ -38,7 +38,7 @@ namespace ms::pilots {
                 return combat::forwardOf(context.world.getECS(), context.entity);
             });
         // what a pilot's or an item's hooks get: world, ship, trait, victim (on_kill; nil
-        // otherwise), wave (on_wave_started; 0 otherwise), and event, the table of a game
+        // otherwise), wave (on_wave_started; 0 otherwise), delta_time (on_update), and event, the table of a game
         // event's fields (its on_<name>; nil otherwise). context:grow(growth) has its stats give
         // that much more from now on; context:strength_of(id) is another trait's strength, 0 when
         // the ship hasn't got it ("relic:ash_lung", "shape:fire_square")

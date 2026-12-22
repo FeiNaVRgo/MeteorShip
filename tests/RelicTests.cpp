@@ -241,7 +241,7 @@ TEST(kindling_jar_lights_what_every_fifth_shot_hits) {
     CHECK(!isBurning(enemy));
     relics.tellOfHit(other, relics.ship, true);
     CHECK(isBurning(other) && !isBurning(enemy));
-    (void)relics.burnFor(4.f);
+    (void)relics.goOn(4.f);
     CHECK(std::abs(relics.hullOf(other) - 18.f) < 1e-3f && !isBurning(other)); // 4 a second for 3 s
 }
 
@@ -253,6 +253,52 @@ TEST(scorched_mirror_burns_those_near_when_the_ship_is_hit) {
     CHECK(!relics.ecs.hasComponent<combat::Burning>(near));
     relics.tellOfHit(relics.ship, near, true);
     CHECK(relics.ecs.hasComponent<combat::Burning>(near) && !relics.ecs.hasComponent<combat::Burning>(distant));
-    (void)relics.burnFor(4.f);
+    (void)relics.goOn(4.f);
     CHECK(std::abs(relics.hullOf(near) - 76.f) < 1e-3f && relics.hullOf(distant) == 100.f);
+}
+
+TEST(brine_nozzle_slows_what_the_ships_shots_hit) {
+    Relics relics;
+    relics.take("brine_nozzle");
+    const auto enemy = relics.enemyAt(0.f), other = relics.enemyAt(10.f);
+    relics.tellOfHit(other, relics.ship, false); // by a blast, a fire...
+    relics.tellOfHit(relics.ship, enemy, true);
+    CHECK(relics.slowOf(other) == 0.f && relics.slowOf(relics.ship) == 0.f);
+    relics.tellOfHit(enemy, relics.ship, true);
+    CHECK(std::abs(relics.slowOf(enemy) - 0.2f) < 1e-5f);
+    (void)relics.goOn(2.2f);
+    CHECK(relics.slowOf(enemy) == 0.f);
+}
+
+TEST(ice_pick_hurts_what_is_slowed_more) {
+    Relics relics;
+    relics.take("ice_pick");
+    const auto cold = relics.enemyAt(0.f, 100.f), warm = relics.enemyAt(10.f, 100.f);
+    CHECK(combat::slowDown(relics.ecs, cold, 0.1f, 5.f));
+    for (const auto enemy : {cold, warm}) CHECK(combat::dealDamage(relics.world, enemy, {.amount = 20.f, .source = relics.ship}));
+    CHECK(relics.hullOf(cold) == 75.f && relics.hullOf(warm) == 80.f);
+    // only the ship's
+    CHECK(combat::dealDamage(relics.world, cold, {.amount = 20.f, .source = warm}) && relics.hullOf(cold) == 55.f);
+}
+
+TEST(permafrost_heart_freezes_those_near_once_a_wave) {
+    Relics relics;
+    relics.take("permafrost_heart");
+    const auto near = relics.enemyAt(300.f), distant = relics.enemyAt(500.f);
+    const auto theirs = relics.shotAt(100.f, near), ours = relics.shotAt(100.f, relics.ship);
+    const auto lowHull = [&](const engine::ecs::Entity whose) {
+        const combat::LowHealth event{.entity = whose};
+        ship::tellTraits(relics.world, relics.ship, engine::eventType<combat::LowHealth>(), &event);
+    };
+    lowHull(near); // an enemy's
+    CHECK(relics.slowOf(near) == 0.f);
+    lowHull(relics.ship);
+    CHECK(relics.slowOf(near) == 1.f && relics.slowOf(theirs) == 1.f && relics.slowOf(distant) == 0.f && relics.slowOf(ours) == 0.f);
+    (void)relics.goOn(2.7f);
+    CHECK(relics.slowOf(near) == 0.f);
+    lowHull(relics.ship);
+    CHECK(relics.slowOf(near) == 0.f);
+    ship::runTraits(relics.world, relics.ship, &ship::Trait::onWaveStarted, engine::ecs::NullEntity, 2);
+    lowHull(relics.ship);
+    CHECK(relics.slowOf(near) == 1.f);
 }

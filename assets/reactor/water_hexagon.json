@@ -1,0 +1,9 @@
+{
+  "id": "water_hexagon",
+  "origin": "water",
+  "corners": 6,
+  "name": "Deep Freeze",
+  "description": "Every 12 seconds, enemies and their shots on screen freeze for {1.5} seconds.",
+  "script": "scripts/lua/reactor/water.lua",
+  "behavior": { "on_update": "deep_freeze" }
+}

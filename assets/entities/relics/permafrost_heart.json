@@ -1,0 +1,10 @@
+{
+  "id": "permafrost_heart",
+  "name": "Permafrost Heart",
+  "description": "Once a wave, when your hull falls below 30%, everything near you freezes for {2.5} seconds.",
+  "origin": "water",
+  "quality": "rare",
+  "icon": "Relic-Permafrost-Heart",
+  "script": "scripts/lua/relics/permafrost_heart.lua",
+  "behavior": { "on_low_health": "freeze_near", "on_wave_started": "thaw" }
+}

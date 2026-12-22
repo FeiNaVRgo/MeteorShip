@@ -45,7 +45,8 @@ namespace ms::engine::files::json {
         }
     };
 
-    // "resistances": { "fire": 0.5, "explosion": 0 }: damage multipliers by type
+    // "resistances": { "fire": 0.5, "explosion": 0, "slow": 0.4 }: damage multipliers by type, and
+    // how much of a slow it takes
     template<>
     struct Decoder<combat::Resistances> {
         static combat::Resistances decode(const Value& value, const std::string_view field, const std::string_view where) {
@@ -54,10 +55,10 @@ namespace ms::engine::files::json {
             for (const auto& entry : value.as_object()) {
                 const std::string type(entry.key());
                 const std::string name = std::string(field) + "." + type;
-                const auto damage = as<combat::DamageType>(Value(type), name, where);
                 const auto factor = as<float>(entry.value(), name, where);
                 if (factor < 0.f) fail("'" + name + "' must not be negative", where);
-                resistances.factors[damage] = factor;
+                if (type == "slow") resistances.slow = factor;
+                else resistances.factors[as<combat::DamageType>(Value(type), name, where)] = factor;
             }
             return resistances;
         }

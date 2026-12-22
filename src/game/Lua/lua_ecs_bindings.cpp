@@ -15,6 +15,7 @@
 #include "game/Game.h"
 #include "game/Lua/Hooks.h"
 #include "game/Combat/DealDamage.h"
+#include "game/Combat/Slowed.h"
 
 namespace ms::lua {
     void lua_ecs_bind(sol::state& lua, Game& game) {
@@ -77,7 +78,10 @@ namespace ms::lua {
             "burn", [](engine::ecs::ECS& ecs, const engine::ecs::Entity target, const float perSecond, const float seconds,
                        const sol::optional<engine::ecs::Entity> source) {
                 return combat::setOnFire(ecs, target, perSecond, seconds, source.value_or(engine::ecs::NullEntity));
-            });
+            },
+            // ecs:slow(target, amount, seconds) -> true when it is slowed now, by that share or more
+            // (Combat/Slowed.h; 1 freezes it); ecs:has_slowed(target), get_slowed(target).amount
+            "slow", &combat::slowDown);
         // There is no ecs:update or ecs:render: a hook calling them would run every system
         // again from inside one (ECS audit, ECS7).
         // every marked component (engine/ECS/ComponentMark.h): its type, ecs:get_<name> and

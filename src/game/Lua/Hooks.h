@@ -34,7 +34,7 @@ namespace ms::lua {
     }
 
     // "on_damage" of an enemy, a ship or a pilot, or given to ecs:set_on_damage: it may return
-    // the damage to take instead
+    // the damage to take instead (and a pilot's or an item's "on_deal_damage", that to deal)
     template<typename Function>
     [[nodiscard]] auto damageHook(Function function, std::string what) {
         return engine::scripting::luaHook(

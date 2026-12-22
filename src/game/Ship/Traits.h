@@ -47,6 +47,7 @@ namespace ms::ship {
         engine::ecs::Entity ship{};
         MS_LUA_MAYBE engine::ecs::Entity victim = engine::ecs::NullEntity; // on_kill: what was killed
         int wave = 0;                                                      // on_wave_started: the wave
+        float deltaTime = 0.f;                                             // on_update: s since the last
         const GivenTrait* trait = nullptr; // whose hook this is
         // a game event's hook: the event, which Lua gets as a table (context.event)
         MS_LUA_HIDDEN const engine::EventType* eventType = nullptr;
@@ -66,6 +67,10 @@ namespace ms::ship {
         TraitHook onGain;        // the ship got it (a pilot's on_start: the run began)
         TraitHook onKill;        // the ship killed an enemy
         TraitHook onWaveStarted; // a wave began
+        TraitHook onUpdate;      // every step
+        // The ship is about to deal damage, by a shot, a blast, a fire or anything else it is
+        // credited with: after the target's resistances and before the target's own on_damage.
+        std::function<void(combat::DamageContext&)> onDealDamage;
         // The ship is about to take damage: after its file's own on_damage (or the one Lua set),
         // each on what the one before it left.
         std::function<void(combat::DamageContext&)> onDamage;
@@ -73,10 +78,11 @@ namespace ms::ship {
         std::vector<std::pair<const engine::EventType*, TraitHook>> onEvent;
 
         // the hooks with a name of their own, by that name (Lua/TraitHooks.h reads them all)
-        static constexpr std::array<std::pair<std::string_view, TraitHook Trait::*>, 3> slots{{
+        static constexpr std::array<std::pair<std::string_view, TraitHook Trait::*>, 4> slots{{
             {"on_gain", &Trait::onGain},
             {"on_kill", &Trait::onKill},
             {"on_wave_started", &Trait::onWaveStarted},
+            {"on_update", &Trait::onUpdate},
         }};
     };
 
@@ -181,8 +187,12 @@ namespace ms::ship {
                    engine::ecs::Entity victim = engine::ecs::NullEntity, int wave = 0);
     // on_<event> of those that have one for it
     void tellTraits(engine::World& world, engine::ecs::Entity ship, const engine::EventType& type, const void* event);
-    // on_damage, while there is any left to take
+    // on_update
+    void updateTraits(engine::World& world, engine::ecs::Entity ship, float deltaTime);
+    // on_damage of what is about to take it, while there is any left to take
     void runDamageTraits(engine::ecs::ECS& ecs, combat::DamageContext& context);
+    // on_deal_damage of who is credited with it (context.source)
+    void runDealDamageTraits(engine::ecs::ECS& ecs, combat::DamageContext& context);
 }
 
 #endif //METEORSHIP_TRAITS_H

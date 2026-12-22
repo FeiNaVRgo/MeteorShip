@@ -9,6 +9,7 @@
 
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/Physics/Rigidbody.h"
+#include "engine/ECS/Pace.h"
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/ECS.h"
 #include "engine/ECS/World.h"
@@ -17,12 +18,14 @@ namespace ms::engine::physics {
     class MovementSystem : public ecs::System {
     public:
         void update(float deltaTime) override {
-            getWorld().getECS().view<Rigidbody, ecs::Transform>(ecs::exclude<spatial::Dormant>)
+            auto& ecs = getWorld().getECS();
+            ecs.view<Rigidbody, ecs::Transform>(ecs::exclude<spatial::Dormant>)
                 .each(
-                    [deltaTime](ecs::Entity const&,
+                    [&ecs, stepTime = deltaTime](ecs::Entity const& entity,
                                 Rigidbody& rigidbody,
                                 ecs::Transform& transform)
                     {
+                        const float deltaTime = stepTime * ecs::paceOf(ecs, entity);
                         if (rigidbody.steering && rigidbody.maxAcceleration > 0.f) {
                             auto change = rigidbody.desiredVelocity - rigidbody.velocity;
                             const float maxChange = rigidbody.maxAcceleration * deltaTime;

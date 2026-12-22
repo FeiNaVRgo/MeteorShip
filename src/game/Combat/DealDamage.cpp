@@ -25,12 +25,14 @@ namespace ms::combat {
         if (const auto* resistances = ecs.tryGetComponent<Resistances>(target)) {
             amount *= std::max(0.f, resistances->factorFor(damage.type));
         }
-        // then its own on_damage, which may change the amount (armour, shields, a second life),
-        // and for the ship its pilot's and its items', each on what the one before it left
+        // then the hooks, each on what the one before it left: what the pilot and items of whoever
+        // deals it make of it, then its own on_damage (armour, shields, a second life), and for
+        // the ship its pilot's and its items'
         DamageContext context{.world = world, .entity = target, .amount = amount,
                               .damageType = damage.type, .critical = damage.critical,
                               .source = credited, .health = before->current};
-        if (const auto* onDamage = ecs.tryGetComponent<OnDamage>(target); onDamage && onDamage->hook) {
+        ship::runDealDamageTraits(ecs, context);
+        if (const auto* onDamage = ecs.tryGetComponent<OnDamage>(target); context.amount > 0.f && onDamage && onDamage->hook) {
             const auto hook = onDamage->hook; // a copy: the hook may change the entity's components
             hook(context);
         }

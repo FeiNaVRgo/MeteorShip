@@ -2,6 +2,7 @@
 #define METEORSHIP_DRAWINGSYSTEM_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include <SFML/Graphics/Color.hpp>
@@ -9,12 +10,15 @@
 
 #include "engine/Graphics/DebugDraw.h"
 #include "engine/Graphics/SpriteRenderSystem.h"
+#include "engine/Physics/BoundingBox.h"
 #include "engine/Spatial/ChunkMember.h"
 #include "game/Combat/Health.h"
 #include "game/Combat/HealthBar.h"
 #include "game/Combat/Projectile.h"
 #include "game/Combat/Queries.h"
+#include "game/Combat/Slowed.h"
 #include "game/Drawing/GravityLensDrawing.h"
+#include "game/Drawing/Ice.h"
 #include "game/Drawing/Tint.h"
 #include "game/Enemies/Enemy.h"
 #include "game/Saves/SettingsData.h"
@@ -22,16 +26,26 @@
 namespace ms::drawing {
     // The engine's sprite drawing (engine/Graphics/SpriteRenderSystem.h) with what is
     // MeteorShip's: the gravity lenses bend the starfield before anything is drawn, tints
-    // and blinks (Tint.h) change how sprites look, shaders read health and a shot's life,
-    // and health bars go over damaged enemies.
+    // and blinks (Tint.h) and being slowed change how sprites look, shaders read health and a
+    // shot's life, and ice goes over what is frozen and health bars over damaged enemies.
     class DrawingSystem : public engine::graphics::SpriteRenderSystem {
     protected:
         void beforeEntities(engine::World& world) override { drawGravityLenses(world); }
 
-        // a tint draws the sprite in its colour and makes it glow; a blink dims it in its
-        // dim half (a wreck doesn't blink)
+        // what is slowed is bluer the slower it is, and frozen it glows; a tint draws the sprite in
+        // its colour and makes it glow; a blink dims it in its dim half (a wreck doesn't blink)
         void adjustLook(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::graphics::Drawable&,
                         EntityLook& look) const override {
+            if (const auto* slowed = ecs.tryGetComponent<combat::Slowed>(entity)) {
+                constexpr sf::Color Ice{120, 200, 255};
+                const float blue = slowed->isFrozen() ? 1.f : 0.3f + 0.5f * slowed->amount;
+                const auto towards = [blue](const std::uint8_t from, const std::uint8_t to) {
+                    return static_cast<std::uint8_t>(static_cast<float>(from) + (static_cast<float>(to) - static_cast<float>(from)) * blue);
+                };
+                look.color = sf::Color(towards(look.color.r, Ice.r), towards(look.color.g, Ice.g),
+                                       towards(look.color.b, Ice.b), look.color.a);
+                if (slowed->isFrozen()) look.glow = std::max(look.glow, 0.5f);
+            }
             if (const auto* tint = ecs.tryGetComponent<Tint>(entity)) {
                 look.color = sf::Color(tint->color.r, tint->color.g, tint->color.b, look.color.a);
                 look.glow = std::max(look.glow, tint->glow);
@@ -63,10 +77,32 @@ namespace ms::drawing {
             }
         }
 
+        void overlays(engine::World& world, Batch& objects) override {
+            iceBlocks(world, objects);
+            healthBars(world, objects);
+        }
+
+    private:
+        // around everything that is frozen, as big as it is
+        static void iceBlocks(engine::World& world, Batch& objects) {
+            auto& ecs = world.getECS();
+            sf::VertexArray ice(sf::PrimitiveType::Triangles);
+            ecs.view<combat::Slowed, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, const combat::Slowed& slowed, const engine::ecs::Transform& transform) {
+                    if (!slowed.isFrozen()) return;
+                    const auto* box = ecs.tryGetComponent<engine::physics::BoundingBox>(entity);
+                    const auto size = box ? box->bounds.size.componentWiseMul(transform.getScale()) : sf::Vector2f{};
+                    constexpr float Smallest = 9.f; // px, around a shot
+                    const float radius = std::max(Smallest, std::max(std::abs(size.x), std::abs(size.y)) * 0.58f);
+                    appendIce(ice, transform.getPosition(), radius, entity);
+                });
+            objects.addShape({}, ice, sf::Transform::Identity);
+        }
+
         // Health bars over damaged entities: every enemy (with its HealthBar's look, or the
         // default one), and anything else with a HealthBar; none while the gameplay
         // settings (a service of the world) say so.
-        void overlays(engine::World& world, Batch& objects) override {
+        static void healthBars(engine::World& world, Batch& objects) {
             // none when the player turned them off (Settings -> GAMEPLAY)
             if (const auto* gameplay = world.getServices().find<saves::SettingsData::Gameplay>(); gameplay && !gameplay->health_bars) {
                 return;

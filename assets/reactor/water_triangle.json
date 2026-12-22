@@ -1,0 +1,9 @@
+{
+  "id": "water_triangle",
+  "origin": "water",
+  "corners": 3,
+  "name": "Undertow",
+  "description": "Enemies near you are {30}% slower, 75% at most.",
+  "script": "scripts/lua/reactor/water.lua",
+  "behavior": { "on_update": "undertow" }
+}

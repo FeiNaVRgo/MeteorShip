@@ -8,6 +8,7 @@
 #include "engine/Behavior/BehaviorTree.h"
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/ECS/ECS.h"
+#include "engine/ECS/Pace.h"
 
 namespace ms::engine::behavior {
     // a tree due to tick this step, with a share of it so it outlives its component
@@ -16,8 +17,8 @@ namespace ms::engine::behavior {
         std::shared_ptr<BT::Tree> tree;
     };
 
-    // Ticks every awake entity's behavior tree once, with deltaTime in its context: the
-    // Context kept in its blackboard under ContextKey (the engine's BTContext, or the
+    // Ticks every awake entity's behavior tree once, with deltaTime at its own pace (ECS/Pace.h)
+    // in its context: the Context kept in its blackboard under ContextKey (the engine's BTContext, or the
     // game's own; see BTContext.h).
     //
     // The trees are collected in the view and ticked after it: a tree's Lua nodes may
@@ -37,9 +38,11 @@ namespace ms::engine::behavior {
         for (const auto& [entity, tree] : due) {
             const auto* current = ecs.tryGetComponent<BehaviorTree>(entity);
             if (!current || current->BTTree != tree || ecs.hasComponent<spatial::Dormant>(entity)) continue;
+            const float pace = ecs::paceOf(ecs, entity);
+            if (pace <= 0.f) continue; // it stands still: it doesn't think either
             if (const auto blackboard = current->blackboard) {
                 auto context = blackboard->get<Context>(ContextKey);
-                context.deltaTime = deltaTime;
+                context.deltaTime = deltaTime * pace;
                 blackboard->set(ContextKey, context);
             }
             tree->tickOnce();

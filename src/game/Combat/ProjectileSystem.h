@@ -50,8 +50,9 @@ namespace ms::combat {
             for (const auto& [entity, hooks] : updating) {
                 // an earlier projectile's hook may have ended this one
                 const auto* projectile = ecs.tryGetComponent<Projectile>(entity);
-                if (!projectile || projectile->pendingRemoval) continue;
-                inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime};
+                const float pace = engine::ecs::paceOf(ecs, entity);
+                if (!projectile || projectile->pendingRemoval || pace <= 0.f) continue;
+                inventory::ModifierContext context{.world = world, .projectileEntity = entity, .deltaTime = deltaTime * pace};
                 inventory::invokeHooks(hooks, &inventory::ProjectileModifierHook::onUpdate, context);
             }
             updating.clear();
@@ -60,11 +61,12 @@ namespace ms::combat {
             ecs.view<Projectile>().each([&](const engine::ecs::Entity entity, Projectile& projectile) {
                 if (projectile.pendingRemoval) return;
                 const auto& hooks = projectile.modifierHooks;
-                projectile.age += deltaTime;
-                projectile.lifeTime -= deltaTime;
+                const float passed = deltaTime * engine::ecs::paceOf(ecs, entity); // a slowed shot lives longer
+                projectile.age += passed;
+                projectile.lifeTime -= passed;
                 bool timerElapsed = false;
                 if (projectile.triggerType == inventory::TriggerType::Timer) {
-                    projectile.timer -= deltaTime;
+                    projectile.timer -= passed;
                     timerElapsed = projectile.timer <= 0.f;
                 }
                 if (timerElapsed || projectile.lifeTime <= 0.f) {

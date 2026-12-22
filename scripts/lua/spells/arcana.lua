@@ -78,7 +78,7 @@ function seek_on_update(context)
 end
 
 ------------------------------------------------------------------------------------------
--- Chill (rime_shard): the target loses most of its speed and shows blue for a moment
+-- Chill (rime_shard): the target loses most of its speed, and is slow and shows blue for a moment
 
 function chill_on_collision(context)
     local ecs = context.world.ecs
@@ -87,6 +87,7 @@ function chill_on_collision(context)
     if ecs:has_rigidbody(target) then
         local body = ecs:get_rigidbody(target)
         body.velocity = body.velocity * 0.15
+        ecs:slow(target, 0.3, 0.5)
     end
     if ecs:has_drawable(target) then
         local tint = ecs:add_tint(target)
