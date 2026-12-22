@@ -1,5 +1,6 @@
 #include "game/Inventory/ItemInfo.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -39,10 +40,12 @@ namespace ms::inventory {
             if (end == std::string_view::npos) return std::nullopt;
             float number = 0.f;
             const auto* last = text.data() + end;
-            if (const auto [read, error] = std::from_chars(text.data() + at + 1, last, number); error != std::errc{} || read != last) {
+            const bool divided = text[at + 1] == '/';
+            const auto* first = text.data() + at + (divided ? 2 : 1);
+            if (const auto [read, error] = std::from_chars(first, last, number); error != std::errc{} || read != last) {
                 return std::nullopt;
             }
-            result += formatNumber(number * strength);
+            result += formatNumber(divided ? number / std::max(strength, 0.01f) : number * strength);
             at = end + 1;
         }
         return result;

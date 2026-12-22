@@ -18,6 +18,15 @@ namespace ms::drawing {
         float glow = 1.f;
     };
 
+    // A shield around it to see: for timeLeft seconds a see-through ball in `color`. What it does is
+    // for whoever put it there to say, and to keep it there (Lua: ecs:add_bubble(entity) again and
+    // again, with time_left, color, radius).
+    struct MS_COMPONENT Bubble {
+        float timeLeft = 0.f;
+        sf::Color color{255, 226, 140};
+        float radius = 0.f; // px; 0: as big as what it is around
+    };
+
     // A "blink" (the ship while it can't be hurt, a pickup about to vanish): for timeLeft
     // seconds the sprite switches `rate` times a second between its normal opacity and
     // `alpha` of it. A shape is drawn see-through, without its glow, in the dim half.

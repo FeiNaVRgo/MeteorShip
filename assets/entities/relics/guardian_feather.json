@@ -1,0 +1,10 @@
+{
+  "id": "guardian_feather",
+  "name": "Guardian Feather",
+  "description": "After a hit nothing can hurt you for {0.5} seconds longer.",
+  "origin": "holy",
+  "quality": "uncommon",
+  "icon": "Relic-Guardian-Feather",
+  "script": "scripts/lua/relics/guardian_feather.lua",
+  "behavior": { "on_entity_damaged": "shelter" }
+}

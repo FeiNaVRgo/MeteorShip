@@ -27,7 +27,8 @@ namespace ms::drawing {
     // The engine's sprite drawing (engine/Graphics/SpriteRenderSystem.h) with what is
     // MeteorShip's: the gravity lenses bend the starfield before anything is drawn, tints
     // and blinks (Tint.h) and being slowed change how sprites look, shaders read health and a
-    // shot's life, and ice goes over what is frozen and health bars over damaged enemies.
+    // shot's life, and ice goes over what is frozen, bubbles over what is shielded and health
+    // bars over damaged enemies.
     class DrawingSystem : public engine::graphics::SpriteRenderSystem {
     protected:
         void beforeEntities(engine::World& world) override { drawGravityLenses(world); }
@@ -79,10 +80,31 @@ namespace ms::drawing {
 
         void overlays(engine::World& world, Batch& objects) override {
             iceBlocks(world, objects);
+            bubbles(world, objects);
             healthBars(world, objects);
         }
 
     private:
+        // how far it reaches from its middle, px (0 without a BoundingBox)
+        static float reachOf(engine::ecs::ECS& ecs, const engine::ecs::Entity entity, const engine::ecs::Transform& transform) {
+            const auto* box = ecs.tryGetComponent<engine::physics::BoundingBox>(entity);
+            if (!box) return 0.f;
+            const auto size = box->bounds.size.componentWiseMul(transform.getScale());
+            return std::max(std::abs(size.x), std::abs(size.y)) / 2.f;
+        }
+
+        // a ball around what has a Bubble, brighter towards its edge
+        static void bubbles(engine::World& world, Batch& objects) {
+            auto& ecs = world.getECS();
+            sf::VertexArray balls(sf::PrimitiveType::Triangles);
+            ecs.view<Bubble, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, const Bubble& bubble, const engine::ecs::Transform& transform) {
+                    const float radius = bubble.radius > 0.f ? bubble.radius : reachOf(ecs, entity, transform) * 1.35f;
+                    appendBubble(balls, transform.getPosition(), radius, bubble.color);
+                });
+            objects.addShape({}, balls, sf::Transform::Identity);
+        }
+
         // around everything that is frozen, as big as it is
         static void iceBlocks(engine::World& world, Batch& objects) {
             auto& ecs = world.getECS();
@@ -90,11 +112,8 @@ namespace ms::drawing {
             ecs.view<combat::Slowed, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
                 [&](const engine::ecs::Entity entity, const combat::Slowed& slowed, const engine::ecs::Transform& transform) {
                     if (!slowed.isFrozen()) return;
-                    const auto* box = ecs.tryGetComponent<engine::physics::BoundingBox>(entity);
-                    const auto size = box ? box->bounds.size.componentWiseMul(transform.getScale()) : sf::Vector2f{};
                     constexpr float Smallest = 9.f; // px, around a shot
-                    const float radius = std::max(Smallest, std::max(std::abs(size.x), std::abs(size.y)) * 0.58f);
-                    appendIce(ice, transform.getPosition(), radius, entity);
+                    appendIce(ice, transform.getPosition(), std::max(Smallest, reachOf(ecs, entity, transform) * 1.16f), entity);
                 });
             objects.addShape({}, ice, sf::Transform::Identity);
         }

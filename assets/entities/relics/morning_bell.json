@@ -1,0 +1,10 @@
+{
+  "id": "morning_bell",
+  "name": "Morning Bell",
+  "description": "Repairs {8} hull at the start of every wave.",
+  "origin": "holy",
+  "quality": "common",
+  "icon": "Relic-Morning-Bell",
+  "script": "scripts/lua/relics/morning_bell.lua",
+  "behavior": { "on_wave_started": "ring" }
+}

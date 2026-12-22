@@ -1,0 +1,10 @@
+{
+  "id": "dawn_lantern",
+  "name": "Dawn Lantern",
+  "description": "When your hull is repaired, light hits every enemy near you for {3} times as much.",
+  "origin": "holy",
+  "quality": "epic",
+  "icon": "Relic-Dawn-Lantern",
+  "script": "scripts/lua/relics/dawn_lantern.lua",
+  "behavior": { "on_update": "watch" }
+}

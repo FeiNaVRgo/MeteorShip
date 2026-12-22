@@ -148,7 +148,9 @@ namespace ms::ship {
     boost::json::value Traits::saveState() const {
         boost::json::object states;
         boost::json::object growths;
-        for (const auto& given : all()) try {
+        auto kept = all();
+        kept.append_range(gone);
+        for (const auto& given : kept) try {
             if (given->growth != 0.f) growths[given->id] = given->growth;
             const auto& state = *given->state;
             auto json = state.table.valid() ? engine::scripting::toJson(state.table, given->id + " state") : state.saved;
@@ -180,6 +182,15 @@ namespace ms::ship {
             if (const auto* state = states.if_contains(one->id)) *one->state = {.saved = *state, .table = {}};
             one->growth = 0.f;
             grown[one->id] >> one->growth;
+        }
+        // the rest is of those that were gone
+        gone.clear();
+        for (const auto& [id, state] : states) {
+            if (find(id)) continue;
+            auto one = give({.id = std::string(id), .trait = nullptr});
+            *one->state = {.saved = state, .table = {}};
+            grown[id] >> one->growth;
+            gone.push_back(std::move(one));
         }
     }
 
@@ -214,6 +225,12 @@ namespace ms::ship {
         applyTraits(ecs, ship);
     }
 
+    float strengthOf(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const std::string_view id) {
+        const auto* traits = ecs.tryGetComponent<Traits>(ship);
+        const auto* given = traits ? traits->find(id) : nullptr;
+        return given ? given->strength : 0.f;
+    }
+
     void growTrait(engine::ecs::ECS& ecs, const engine::ecs::Entity ship, const std::string_view id, const float growth) {
         const auto* traits = ecs.tryGetComponent<Traits>(ship);
         auto* given = traits ? traits->find(id) : nullptr;
@@ -239,9 +256,19 @@ namespace ms::ship {
                 (*had)->strength = named.strength;
                 traits->items.push_back(*had);
             } else {
-                traits->items.push_back(give(named));
+                const auto once = std::ranges::find_if(traits->gone, [&](const auto& one) { return one->id == named.id; });
+                auto given = give(named);
+                if (once != traits->gone.end()) {
+                    given->state = (*once)->state;
+                    given->growth = (*once)->growth;
+                    traits->gone.erase(once);
+                }
+                traits->items.push_back(std::move(given));
                 changes.gained.push_back(traits->items.back());
             }
+        }
+        for (auto& one : before) {
+            if (!std::ranges::contains(traits->items, one)) traits->gone.push_back(std::move(one));
         }
         changes.ended = setAbilities(ecs, ship, *traits); // (may add a component: `traits` is done with)
         std::erase_if(changes.ended, [](const Ability& ability) { return ability.active <= 0.f || !ability.end; });

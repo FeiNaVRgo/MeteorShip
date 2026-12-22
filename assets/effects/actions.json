@@ -79,6 +79,27 @@
     { "light": { "color": [150, 215, 255], "radius": 700, "intensity": 1.2 }, "duration": 0.5 },
     { "screen": "shockwave", "duration": 0.7, "stack": true, "uniforms": { "strength": 0.02, "size": 0.9, "thickness": 0.05 } }
   ],
+  "shield_up": [
+    { "light": { "color": [255, 226, 140], "radius": 130, "intensity": 1.1 }, "duration": 0.4 }
+  ],
+  "shield_break": [
+    { "sound": "hit", "volume": 0.7 },
+    { "sprite": "Radiance", "scale": 1, "glow": 0.5 },
+    { "blink": 0.45, "rate": 10 },
+    { "light": { "color": [255, 226, 140], "radius": 220, "intensity": 1.6 }, "duration": 0.35 }
+  ],
+  "last_light": [
+    { "sprite": "Radiance", "scale": 3, "glow": 0.6 },
+    { "light": { "color": [255, 240, 200], "radius": 520, "intensity": 2 }, "duration": 0.9 },
+    { "screen": "shockwave", "duration": 0.8, "stack": true, "uniforms": { "strength": 0.035, "size": 0.6 } }
+  ],
+  "still_safe": [
+    { "blink": 0.35, "rate": 10 }
+  ],
+  "dawn": [
+    { "sprite": "Radiance", "scale": 3.5, "glow": 0.15 },
+    { "light": { "color": [255, 230, 160], "radius": 320, "intensity": 1.2 }, "duration": 0.4 }
+  ],
   "wave_start": [
     { "sound": "wave", "volume": 0.7 },
     { "screen": "chromatic", "duration": 0.5, "uniforms": { "strength": 0.004 } }

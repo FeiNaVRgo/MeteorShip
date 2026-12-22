@@ -1,7 +1,8 @@
 #ifndef METEORSHIP_ICE_H
 #define METEORSHIP_ICE_H
 
-// The block of ice around what is frozen (Combat/Slowed.h), drawn by DrawingSystem.
+// What DrawingSystem draws around things: the block of ice around what is frozen
+// (Combat/Slowed.h) and the ball of a shield (Bubble, Tint.h).
 
 #include <array>
 #include <cmath>
@@ -14,6 +15,32 @@
 #include <SFML/System/Vector2.hpp>
 
 namespace ms::drawing {
+    // A see-through ball with that radius, clear in the middle and bright at its edge, most of all
+    // at the upper left, appended to a Triangles array.
+    inline void appendBubble(sf::VertexArray& triangles, const sf::Vector2f middle, const float radius, const sf::Color color) {
+        constexpr std::size_t Corners = 28;
+        if (!(radius > 0.f)) return;
+        const auto at = [&](const std::size_t corner, const float distance) {
+            const float angle = static_cast<float>(corner % Corners) / static_cast<float>(Corners) * 2.f * std::numbers::pi_v<float>;
+            return middle + sf::Vector2f(std::cos(angle), std::sin(angle)) * distance;
+        };
+        const auto see = [&](const float alpha) { return sf::Color(color.r, color.g, color.b, static_cast<std::uint8_t>(alpha)); };
+        for (std::size_t i = 0; i < Corners; ++i) {
+            // clear in the middle, then a band that gets brighter, then the edge
+            const float inner = radius * 0.7f, edge = radius - 2.f;
+            for (const auto point : {middle, at(i, inner), at(i + 1, inner)}) triangles.append(sf::Vertex{point, see(14.f)});
+            const sf::Vertex from{at(i, inner), see(14.f)}, to{at(i + 1, inner), see(14.f)};
+            const sf::Vertex farFrom{at(i, edge), see(85.f)}, farTo{at(i + 1, edge), see(85.f)};
+            for (const auto& vertex : {from, farFrom, farTo, from, farTo, to}) triangles.append(vertex);
+            const auto outward = at(i, 1.f) - middle;
+            const float lit = 0.5f - 0.35f * (outward.x + outward.y);
+            const auto line = see(130.f + 120.f * lit);
+            for (const auto point : {at(i, edge), at(i, radius), at(i + 1, radius), at(i, edge), at(i + 1, radius), at(i + 1, edge)}) {
+                triangles.append(sf::Vertex{point, line});
+            }
+        }
+    }
+
     // A see-through block with that radius, its facets lit from the upper left, appended to a
     // Triangles array. The same seed always makes the same block.
     inline void appendIce(sf::VertexArray& triangles, const sf::Vector2f middle, const float radius, const std::uint32_t seed) {

@@ -16,6 +16,7 @@
 #include "engine/Saves/SavedEntity.h"
 #include "game/Content/DefinitionJson.h"
 #include "game/Content/LoadContext.h"
+#include "game/Inventory/InventoryEvents.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Pilots/PilotStats.h"
 
@@ -371,4 +372,80 @@ TEST(thunderhead_strikes_everyone_on_screen_every_fifteenth_kill) {
     CHECK(relics.hullOf(near) == 85.f && relics.hullOf(other) == 85.f && relics.hullOf(away) == 100.f);
     relics.kill(15);
     CHECK(relics.hullOf(near) == 70.f);
+}
+
+TEST(morning_bell_repairs_at_the_start_of_every_wave) {
+    Relics relics;
+    relics.take("morning_bell");
+    relics.health(relics.ship).current = 50.f;
+    ship::runTraits(relics.world, relics.ship, &ship::Trait::onWaveStarted, engine::ecs::NullEntity, 1);
+    CHECK(relics.health(relics.ship).current == 58.f);
+}
+
+TEST(unbroken_seal_hurts_more_while_the_hull_is_whole) {
+    Relics relics;
+    relics.take("unbroken_seal");
+    const auto enemy = relics.enemyAt(0.f, 100.f);
+    const auto hit = [&](const float hull) {
+        relics.health(relics.ship).current = hull;
+        const float before = relics.hullOf(enemy);
+        CHECK(combat::dealDamage(relics.world, enemy, {.amount = 10.f, .source = relics.ship}));
+        return before - relics.hullOf(enemy);
+    };
+    CHECK(std::abs(hit(100.f) - 12.f) < 1e-3f && std::abs(hit(90.f) - 12.f) < 1e-3f && hit(89.f) == 10.f);
+}
+
+TEST(guardian_feather_keeps_the_ship_safe_for_longer_after_a_hit) {
+    Relics relics;
+    relics.take("guardian_feather");
+    const auto enemy = relics.enemyAt(0.f);
+    relics.health(relics.ship).invulnerableFor = 0.75f;
+    relics.tellOfHit(enemy, relics.ship, true);
+    CHECK(relics.health(relics.ship).invulnerableFor == 0.75f);
+    relics.tellOfHit(relics.ship, enemy, true);
+    CHECK(relics.health(relics.ship).invulnerableFor == 1.25f);
+}
+
+TEST(alms_bowl_repairs_for_every_ten_scrap) {
+    Relics relics;
+    relics.take("alms_bowl");
+    relics.health(relics.ship).current = 50.f;
+    const auto pickUp = [&](const int amount) {
+        const inventory::ScrapPickedUp event{.entity = relics.ship, .amount = amount};
+        ship::tellTraits(relics.world, relics.ship, engine::eventType<inventory::ScrapPickedUp>(), &event);
+        return relics.health(relics.ship).current;
+    };
+    CHECK(pickUp(7) == 50.f && pickUp(7) == 52.f && pickUp(5) == 52.f && pickUp(1) == 54.f && pickUp(35) == 60.f);
+}
+
+TEST(dawn_lantern_hits_those_near_for_what_the_hull_gains) {
+    Relics relics;
+    relics.take("dawn_lantern");
+    const auto near = relics.enemyAt(200.f, 100.f), distant = relics.enemyAt(400.f, 100.f);
+    auto& health = relics.health(relics.ship);
+    health.current = 50.f;
+    (void)relics.goOn(0.2f);
+    CHECK(relics.hullOf(near) == 100.f); // it was damaged, not repaired
+    relics.health(relics.ship).heal(10.f);
+    (void)relics.goOn(0.2f);
+    CHECK(relics.hullOf(near) == 70.f && relics.hullOf(distant) == 100.f);
+    // little by little counts too, once there is enough of it
+    for (int time = 0; time < 3; ++time) {
+        relics.health(relics.ship).heal(1.f);
+        (void)relics.goOn(0.2f);
+    }
+    CHECK(relics.hullOf(near) == 64.f);
+    // only what the hull really gains, and not a hull that got bigger
+    relics.health(relics.ship).current = 99.f;
+    (void)relics.goOn(0.2f);
+    const float before = relics.hullOf(near);
+    relics.take("halo_plate");
+    (void)relics.goOn(0.2f);
+    CHECK(relics.health(relics.ship).max > 100.f && relics.hullOf(near) == before);
+}
+
+TEST(a_number_in_a_description_can_get_smaller) {
+    CHECK(inventory::textAt("back {/20} seconds after", 1.f) == "back 20 seconds after");
+    CHECK(inventory::textAt("repairs {5} every {/30} s", 1.5f) == "repairs 7.5 every 20 s");
+    CHECK(!inventory::textAt("{/}", 1.f) && !inventory::textAt("{/x}", 1.f));
 }

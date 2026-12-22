@@ -36,6 +36,7 @@
 #include "game/Run/RunEvents.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Player.h"
+#include "game/Ship/TraitState.h"
 #include "game/Ship/TraitSystem.h"
 #include "game/Ship/Traits.h"
 
@@ -428,7 +429,7 @@ TEST(a_script_finds_its_trait_and_keeps_its_state) {
     engine::assets::AssetManager assets;
     auto& lua = scripts.state();
     pilots::lua_pilot_bind(lua);
-    engine::scripting::bind_view<combat::DamageContext>(lua, "DamageContext"); // (the game binds it with the components)
+    lua::bindDamageContext(lua);
     const content::LoadContext context{.scripts = scripts, .assets = assets};
     const auto file = json(R"({ "script": "tests/lua/traits.lua", "stats": { "speed": 1.5 },
         "behavior": { "on_kill": "count", "on_shop_opened": "hear", "on_damage": "soften" },
@@ -524,9 +525,34 @@ TEST(a_trait_can_grow_during_a_run) {
     CHECK(std::abs(hull() - 115.f) < 1e-3f);
     ship::growTrait(bare.ecs, ship, "relic:seed", NAN);
     CHECK(std::abs(hull() - 115.f) < 1e-3f);
-    // gone and come back, it starts over
+    // gone and come back, it is as grown as it was
     ship::growTrait(bare.ecs, ship, "relic:seed", 1.f);
     (void)ship::setItemTraits(bare.ecs, ship, {});
+    CHECK(std::abs(hull() - 100.f) < 1e-3f);
     (void)ship::setItemTraits(bare.ecs, ship, {seed});
-    CHECK(std::abs(hull() - 110.f) < 1e-3f && bare.traits(ship).items[0]->growth == 0.f);
+    CHECK(std::abs(hull() - 120.f) < 1e-3f && bare.traits(ship).items[0]->growth == 1.f);
+}
+
+TEST(a_trait_that_goes_and_comes_back_goes_on_where_it_was) {
+    sol::state lua;
+    BareWorld bare;
+    auto ship = bare.makeShip();
+    const auto power = with("shape:power", {});
+    (void)ship::setItemTraits(bare.ecs, ship, {power});
+    bare.traits(ship).items[0]->state->in(lua)["spent"] = true;
+    bare.traits(ship).items[0]->growth = 0.5f;
+    // a shape of the reactor that is opened, and closed again
+    (void)ship::setItemTraits(bare.ecs, ship, {});
+    CHECK(bare.traits(ship).items.empty() && bare.traits(ship).gone.size() == 1);
+    (void)ship::setItemTraits(bare.ecs, ship, {power});
+    CHECK(bare.traits(ship).items[0]->state->in(lua)["spent"].get_or(false) && bare.traits(ship).gone.empty());
+
+    // open when the run was saved, and closed after it was carried on
+    (void)ship::setItemTraits(bare.ecs, ship, {});
+    const auto saved = engine::saves::saveComponents(bare.ecs, ship);
+    ship = bare.makeShip();
+    engine::saves::loadComponents(bare.ecs, ship, saved);
+    CHECK(engine::saves::saveComponents(bare.ecs, ship) == saved);
+    (void)ship::setItemTraits(bare.ecs, ship, {power});
+    CHECK(bare.traits(ship).items[0]->state->in(lua)["spent"].get_or(false) && bare.traits(ship).items[0]->growth == 0.5f);
 }

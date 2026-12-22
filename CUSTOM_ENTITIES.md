@@ -358,7 +358,8 @@ end
 on the reactor board (below). Its stats and its abilities' `duration` follow it by themselves, but
 never what they make worse; a script multiplies by it what should grow with it. In a
 `description`, a number in `{}` is shown as big as it is now: `"repairs the hull by {5}."` says 7.5
-on a linked relic's card.
+on a linked relic's card. One with a slash gets smaller instead: `"is back {/20} seconds after"`
+says 10 at a strength of 2.
 
 A relic can **grow** during the run: `context:grow(growth)` has its stats give that much more from
 then on, and its card shows it. 0 is as its file says, and 1 twice as much; what they make worse
@@ -408,13 +409,15 @@ The board's screen lists them by themselves:
 
 It does what a relic can: `stats`, `behavior` and `abilities`, and numbers in `{}` grow with its
 strength. The ship has it, as the trait `shape:fire_triangle`, for as long as such a shape is closed.
+Links can be moved at any time, so a power that goes and comes back goes on where it was, with the
+same `context.trait.state`: a shield that was used up is no sooner back.
 
 - A shape has the powers of its origin for **as many corners as it has or fewer**: a fire square
   the triangle's and the square's.
 - Another shape that gives a power makes it **50% stronger**, and so does every corner past the
   biggest power there is for the shape: a pentagon has the square's at 1.5. (`run::powersOf`)
-- A script asks for another trait's strength with `context:strength_of("shape:fire_square")`: 0 when
-  the ship hasn't got it. So a power can be all in another's script, as Wildfire is in what
+- A script asks for another trait's strength with `context:strength_of("shape:fire_square")`, in any
+  hook: 0 when the ship hasn't got it. So a power can be all in another's script, as Wildfire is in what
   Combustion's blasts do, and its file then says no more than its name and its description.
 
 | Fire's shape | power      | what it does                                                            |
@@ -435,7 +438,17 @@ strength. The ship has it, as the trait `shape:fire_triangle`, for as long as su
 | square        | Chain Lightning | it jumps to 5, and hurts more                                     |
 | hexagon       | Thunderstorm    | every 2 seconds lightning strikes an enemy on screen by itself    |
 
-The other origins' shapes light up, and do nothing yet.
+| Holy's shape | power      | what it does                                                             |
+|--------------|------------|--------------------------------------------------------------------------|
+| triangle     | Aegis      | a shield blocks a hit, and is back 20 seconds after                      |
+| square       | Grace      | what the shield blocks repairs the hull                                  |
+| hexagon      | Last Light | once a wave a hit that would destroy the ship leaves it 1 hull, and safe |
+
+(A black hole goes through all three.) The other origins' shapes light up, and do nothing yet.
+
+A shield is drawn around whatever has a bubble: `ecs:add_bubble(entity)`, whose `time_left`, `color`
+and `radius` (0: as big as it is) a script sets, again and again for as long as it is there. What it
+blocks is for the script's `on_damage` to say.
 
 Lightning is in `scripts/lua/common/lightning.lua`, for any script to use with
 `require("common.lightning")`: `strike(context, enemy, from, damage)` from a point,

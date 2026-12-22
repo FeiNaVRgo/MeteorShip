@@ -1,0 +1,10 @@
+{
+  "id": "unbroken_seal",
+  "name": "Unbroken Seal",
+  "description": "You do {20}% more damage while your hull is above 90%.",
+  "origin": "holy",
+  "quality": "uncommon",
+  "icon": "Relic-Unbroken-Seal",
+  "script": "scripts/lua/relics/unbroken_seal.lua",
+  "behavior": { "on_deal_damage": "whole" }
+}

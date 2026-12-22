@@ -10,7 +10,7 @@
 #include "game/Drawing/Tint.h"
 
 namespace ms::drawing {
-    // Runs tints and blinks (Tint.h) out by simulation time, so they stop while the game is
+    // Runs tints, blinks and bubbles (Tint.h) out by simulation time, so they stop while the game is
     // paused, and removes each when its time is up. Keeps going after game over.
     class TintSystem : public engine::ecs::System {
         std::vector<engine::ecs::Entity> ended;
@@ -33,6 +33,7 @@ namespace ms::drawing {
             auto& ecs = getWorld().getECS();
             runOut<Tint>(ecs, deltaTime);
             runOut<Blink>(ecs, deltaTime);
+            runOut<Bubble>(ecs, deltaTime);
         }
 
         void reset() override { ended.clear(); }

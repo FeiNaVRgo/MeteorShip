@@ -252,3 +252,72 @@ TEST(storms_hexagon_strikes_by_itself) {
     (void)powers.goOn(0.5f);
     CHECK(powers.hullOf(enemy) == 52.f && powers.hullOf(away) == 100.f);
 }
+
+TEST(holys_triangle_blocks_a_hit_and_is_back_after_a_while) {
+    Powers powers;
+    powers.give({{"holy_triangle", 1.f}});
+    const auto enemy = powers.enemyAt(50.f);
+    auto hull = [&] { return powers.health(powers.ship).current; };
+    const auto hit = [&](const float amount, const combat::DamageType type = combat::DamageType::Projectile) {
+        powers.health(powers.ship).invulnerableFor = 0.f;
+        return combat::dealDamage(powers.world, powers.ship, {.amount = amount, .source = enemy, .type = type});
+    };
+    // it has to charge first, or closing the shape again would be a shield each time
+    CHECK(!powers.ecs.hasComponent<drawing::Bubble>(powers.ship) && hit(10.f) && hull() == 90.f);
+    (void)powers.goOn(20.2f);
+    CHECK(powers.ecs.hasComponent<drawing::Bubble>(powers.ship));
+    powers.health(powers.ship).invulnerabilityTime = 0.75f;
+    CHECK(!hit(50.f) && hull() == 90.f);
+    CHECK(powers.health(powers.ship).invulnerableFor == 0.75f && !powers.ecs.hasComponent<drawing::Bubble>(powers.ship)); // safe for a moment
+    CHECK(hit(10.f) && hull() == 80.f);
+    // opened and closed again it isn't back any sooner; stronger it is
+    powers.give({});
+    powers.give({{"holy_triangle", 2.f}});
+    (void)powers.goOn(9.f);
+    CHECK(!powers.ecs.hasComponent<drawing::Bubble>(powers.ship));
+    (void)powers.goOn(1.3f);
+    CHECK(powers.ecs.hasComponent<drawing::Bubble>(powers.ship));
+    // a black hole goes through it
+    CHECK(hit(10.f, combat::DamageType::Gravity) && hull() == 70.f && powers.ecs.hasComponent<drawing::Bubble>(powers.ship));
+    // open, there is nothing to see of it
+    powers.give({});
+    (void)powers.goOn(0.3f);
+    CHECK(!powers.ecs.hasComponent<drawing::Bubble>(powers.ship));
+}
+
+TEST(holys_square_repairs_from_what_the_shield_blocks) {
+    Powers powers;
+    powers.give({{"holy_triangle", 1.f}, {"holy_square", 1.5f}});
+    (void)powers.goOn(20.2f);
+    powers.health(powers.ship).current = 50.f;
+    CHECK(!combat::dealDamage(powers.world, powers.ship, {.amount = 30.f}) && powers.health(powers.ship).current == 62.f);
+}
+
+TEST(holys_hexagon_saves_the_ship_once_a_wave) {
+    Powers powers;
+    powers.give({{"holy_hexagon", 1.f}});
+    const auto wave = [&] { ship::runTraits(powers.world, powers.ship, &ship::Trait::onWaveStarted, engine::ecs::NullEntity, 1); };
+    const auto hit = [&](const float amount, const combat::DamageType type = combat::DamageType::Projectile) {
+        powers.health(powers.ship).invulnerableFor = 0.f;
+        (void)combat::dealDamage(powers.world, powers.ship, {.amount = amount, .type = type});
+        return powers.health(powers.ship).current;
+    };
+    wave();
+    CHECK(hit(40.f) == 60.f);  // not a deadly one
+    CHECK(hit(500.f) == 1.f);
+    (void)powers.goOn(0.1f);
+    CHECK(powers.health(powers.ship).invulnerableFor == 2.f);
+    // closing the shape again doesn't bring it back; the next wave does
+    powers.give({});
+    powers.give({{"holy_hexagon", 1.f}});
+    powers.health(powers.ship).current = 50.f;
+    wave();
+    CHECK(hit(50.f) == 1.f); // exactly deadly
+    powers.health(powers.ship).current = 50.f;
+    CHECK(hit(49.f) == 1.f && hit(1.f) == 0.f);
+
+    Powers other;
+    other.give({{"holy_hexagon", 1.f}});
+    CHECK(combat::dealDamage(other.world, other.ship, {.amount = 500.f, .type = combat::DamageType::Gravity}));
+    CHECK(other.health(other.ship).current == 0.f);
+}

@@ -24,7 +24,6 @@
 #include "engine/Files/Json.h"
 #include "engine/Physics/MovementSystem.h"
 #include "engine/Physics/Rigidbody.h"
-#include "engine/Scripting/LuaBind.h"
 #include "engine/Scripting/LuaComponents.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Scripting/lua_sfml_bindings.h"
@@ -37,10 +36,12 @@
 #include "game/Combat/Slowed.h"
 #include "game/Content/Catalog.h"
 #include "game/Content/DefinitionLoader.h"
+#include "game/Drawing/TintSystem.h"
 #include "game/Enemies/Enemy.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Items/ItemTraits.h"
 #include "game/Items/ItemTypes.h"
+#include "game/Lua/TraitHooks.h"
 #include "game/Pilots/lua_pilot_bindings.h"
 #include "game/Ship/TraitSystem.h"
 
@@ -79,6 +80,8 @@ namespace ms::test {
             ecsType["slow"] = &combat::slowDown;
             auto types = lua.create_named_table("DamageType");
             types["Fire"] = static_cast<int>(combat::DamageType::Fire);
+            types["Gravity"] = static_cast<int>(combat::DamageType::Gravity);
+            types["Holy"] = static_cast<int>(combat::DamageType::Holy);
             types["Electric"] = static_cast<int>(combat::DamageType::Electric);
             types["Explosion"] = static_cast<int>(combat::DamageType::Explosion);
             lua.safe_script("shown = 0 effects = setmetatable({}, { __index = function() return function() shown = shown + 1 end end })");
@@ -87,11 +90,12 @@ namespace ms::test {
             auto worldType = lua.new_usertype<engine::World>("World", sol::no_constructor);
             worldType["ecs"] = sol::property([](engine::World& of) -> engine::ecs::ECS& { return of.getECS(); });
             worldType["is_on_screen"] = [](engine::World&, const sf::Vector2f& at) { return at.length() <= 1000.f; };
-            engine::scripting::bind_view<combat::DamageContext>(lua, "DamageContext"); // (the game binds it with the components)
+            lua::bindDamageContext(lua);
             world.registerSystem<combat::SlowSystem>();
             world.registerSystem<ship::TraitSystem>();
             world.registerSystem<engine::physics::MovementSystem>();
             world.registerSystem<combat::BurningSystem>();
+            world.registerSystem<drawing::TintSystem>();
             const content::DefinitionLoader loader{scripts, assets};
             for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath("assets/entities/relics"))) {
                 const auto path = entry.path();

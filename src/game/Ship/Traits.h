@@ -136,6 +136,9 @@ namespace ms::ship {
         ShipValues given; // as the traits last made it
         std::shared_ptr<GivenTrait> pilot; // nullptr for a ship without one
         std::vector<std::shared_ptr<GivenTrait>> items; // in the order the inventory lists them
+        // Those of items it had and hasn't now, for their state and growth: one that comes back goes
+        // on where it was (a shape of the reactor opened and closed again is no new one).
+        std::vector<std::shared_ptr<GivenTrait>> gone;
         ShipStats total; // all their stats together
 
         // the pilot's, then the items'
@@ -163,12 +166,15 @@ namespace ms::ship {
         std::vector<Ability> ended; // still running, of a trait that is gone
     };
     // These are the ship's items' traits now, whatever they were, each as strong as it says: one
-    // with an id it had keeps its state, and its abilities their time left. No script runs (a saved run
+    // with an id it has or once had keeps its state, and one it has its abilities' time left. No script runs (a saved run
     // being loaded wants none); runChanges does that.
     [[nodiscard]] TraitChanges setItemTraits(engine::ecs::ECS& ecs, engine::ecs::Entity ship,
                                              const std::vector<NamedTrait>& items);
     // the end calls of abilities that went while they ran, then on_gain of what is new
     void runChanges(engine::World& world, engine::ecs::Entity ship, const TraitChanges& changes);
+
+    // how strong the ship's trait with that id is; 0 when it hasn't got it
+    [[nodiscard]] float strengthOf(engine::ecs::ECS& ecs, engine::ecs::Entity ship, std::string_view id);
 
     // That trait's stats give this much more from now on (0: as its file says; never less).
     // Nothing happens when the ship hasn't got it. In Lua a hook's context:grow(growth).

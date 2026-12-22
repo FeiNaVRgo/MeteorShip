@@ -1,0 +1,10 @@
+{
+  "id": "alms_bowl",
+  "name": "Alms Bowl",
+  "description": "Every 10 scrap you pick up repairs {2} hull.",
+  "origin": "holy",
+  "quality": "rare",
+  "icon": "Relic-Alms-Bowl",
+  "script": "scripts/lua/relics/alms_bowl.lua",
+  "behavior": { "on_scrap_picked_up": "give" }
+}

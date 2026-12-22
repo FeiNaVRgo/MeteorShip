@@ -6,17 +6,39 @@
 // functions are either kind luaHook takes (engine/Scripting/LuaHook.h).
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <sol/sol.hpp>
+
+#include "engine/ECS/World.h"
 #include "engine/Events/Event.h"
+#include "engine/Scripting/LuaBind.h"
 #include "engine/Scripting/LuaHook.h"
+#include "game/Combat/Damage.h"
 #include "game/Lua/Hooks.h"
 #include "game/Ship/Traits.h"
 
 namespace ms::lua {
+    // DamageContext, what an "on_damage" hook gets (enemies, the ship, ecs:set_on_damage) and an
+    // "on_deal_damage" one: return a number to have that much instead; less than `health` survives
+    // the hit. `trait`: whose hook it is, when a pilot's or an item's (nil otherwise), and
+    // context:strength_of(id) how strong another of that ship's is, as a TraitContext's.
+    inline void bindDamageContext(sol::state& lua) {
+        engine::scripting::bind_view<combat::DamageContext>(lua, "DamageContext")
+            .method("strength_of", [](const combat::DamageContext& context, const std::string& id) {
+                if (!context.trait) return 0.f;
+                auto& ecs = context.world.getECS();
+                // the ship takes it, or else deals it
+                const auto* traits = ecs.tryGetComponent<ship::Traits>(context.entity);
+                const bool takes = traits && std::ranges::contains(traits->all(), context.trait, &std::shared_ptr<ship::GivenTrait>::get);
+                return ship::strengthOf(ecs, takes ? context.entity : context.source, id);
+            });
+    }
+
     inline constexpr std::string_view OnDamage = "on_damage";
     inline constexpr std::string_view OnDealDamage = "on_deal_damage";
 

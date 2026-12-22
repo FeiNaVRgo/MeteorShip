@@ -1,0 +1,7 @@
+{
+  "id": "holy_square",
+  "origin": "holy",
+  "corners": 4,
+  "name": "Grace",
+  "description": "Every hit the shield blocks repairs {8} hull."
+}

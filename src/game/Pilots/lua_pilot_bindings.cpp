@@ -53,9 +53,7 @@ namespace ms::pilots {
                 if (context.trait) ship::growTrait(context.world.getECS(), context.ship, context.trait->id, growth);
             })
             .method("strength_of", [](const ship::TraitContext& context, const std::string& id) {
-                const auto* traits = context.world.getECS().tryGetComponent<ship::Traits>(context.ship);
-                const auto* given = traits ? traits->find(id) : nullptr;
-                return given ? given->strength : 0.f;
+                return ship::strengthOf(context.world.getECS(), context.ship, id);
             });
     }
 }

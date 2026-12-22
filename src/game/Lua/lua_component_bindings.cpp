@@ -7,7 +7,7 @@
 #include <sol/sol.hpp>
 
 #include "engine/Behavior/BehaviorTree.h"
-#include "game/Combat/Damage.h"
+#include "game/Lua/TraitHooks.h"
 #include "game/Enemies/Enemy.h"
 #include "engine/Physics/Hitbox.h"
 #include "game/Inventory/Pickup.h"
@@ -44,10 +44,7 @@ namespace ms::lua {
         bind_view<enemies::EnemyContext>(lua, "EnemyContext");
         // what a world:spawn_pickup on_collect gets
         bind_view<inventory::PickupContext>(lua, "PickupContext");
-        // what an "on_damage" hook gets (enemies, the ship, ecs:set_on_damage): return a
-        // number to take that much instead; less than `health` survives the hit. `trait`: whose
-        // hook it is, when a pilot's or an item's (nil otherwise)
-        bind_view<combat::DamageContext>(lua, "DamageContext");
+        bindDamageContext(lua); // what an "on_damage" hook gets
         // what a ship "controller" function gets every step
         bind_view<ship::ShipContext>(lua, "ShipContext")
             // the built-in W/A/S/D handling, for controllers that add to it rather than replace it

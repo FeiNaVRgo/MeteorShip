@@ -1,0 +1,9 @@
+{
+  "id": "holy_hexagon",
+  "origin": "holy",
+  "corners": 6,
+  "name": "Last Light",
+  "description": "Once a wave, a hit that would destroy you leaves you 1 hull, and you are safe for {2} seconds.",
+  "script": "scripts/lua/reactor/holy.lua",
+  "behavior": { "on_damage": "last_light", "on_update": "last_light_safe", "on_wave_started": "last_light_again" }
+}

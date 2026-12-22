@@ -20,5 +20,10 @@
   {"name": "Relic-Kite-Key", "texture": "Relic-Kite-Key", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Storm-Drum", "texture": "Relic-Storm-Drum", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Spite-Coil", "texture": "Relic-Spite-Coil", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
-  {"name": "Relic-Thunderhead", "texture": "Relic-Thunderhead", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
+  {"name": "Relic-Thunderhead", "texture": "Relic-Thunderhead", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Morning-Bell", "texture": "Relic-Morning-Bell", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Unbroken-Seal", "texture": "Relic-Unbroken-Seal", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Guardian-Feather", "texture": "Relic-Guardian-Feather", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Alms-Bowl", "texture": "Relic-Alms-Bowl", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Dawn-Lantern", "texture": "Relic-Dawn-Lantern", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
 ]

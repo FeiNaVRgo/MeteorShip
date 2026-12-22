@@ -1,0 +1,9 @@
+{
+  "id": "holy_triangle",
+  "origin": "holy",
+  "corners": 3,
+  "name": "Aegis",
+  "description": "A shield blocks a hit, and is back {/20} seconds after.",
+  "script": "scripts/lua/reactor/holy.lua",
+  "behavior": { "on_update": "aegis", "on_damage": "aegis_hit" }
+}

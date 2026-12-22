@@ -62,8 +62,9 @@ namespace ms::inventory {
     [[nodiscard]] std::string formatNumber(float value);
     // with a sign: "+12", "-0.05", "0"
     [[nodiscard]] std::string formatSigned(float value);
-    // A description of something of that strength: the numbers it has in {} are multiplied by it.
-    // "repairs {5} hull" at 1.5: "repairs 7.5 hull". nullopt when a {} holds no number.
+    // A description of something of that strength: the numbers it has in {} are multiplied by it, or
+    // with a slash divided. "repairs {5} hull every {/30} s" at 1.5: "repairs 7.5 hull every 20 s".
+    // nullopt when a {} holds no number.
     [[nodiscard]] std::optional<std::string> textAt(std::string_view text, float strength);
 }
 
