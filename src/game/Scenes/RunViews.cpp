@@ -144,7 +144,12 @@ namespace ms::scenes {
                 const auto row = list.item(static_cast<int>(i) + 1);
                 row.integer("index", static_cast<long long>(i) + 1);
                 row.text("name", item.name);
-                row.text("kind", upper(info.kind));
+                // a relic's quality in place of its kind, which its colour and picture show
+                row.text("kind", upper(info.quality ? info.quality->name : info.kind));
+                const auto pips = row.table("pips");
+                const int rank = info.quality ? info.quality->rank : 0;
+                for (int pip = 1; pip <= rank; ++pip) (void)pips.item(pip);
+                pips.resize(rank);
                 row.text("line", colorText(colors.line));
                 row.text("fill", colorText(colors.fill));
                 row.handle("picture", ui.pictureNumber(info.icon));
@@ -265,10 +270,12 @@ namespace ms::scenes {
                 slots.resize(place);
             });
             lists.resize(rows);
-            // what the colours mean, for the kinds whose items don't all look alike
+            // what the colours mean, for the kinds with slots whose items don't all look alike
+            // (a list's cards say it)
             const auto legend = out.table("legend");
             int looks = 0;
             for (const auto kind : inventory::AllItemKinds) {
+                if (items::infoOf(kind).slots == 0) continue;
                 for (const auto look : items::infoOf(kind).looks) {
                     const auto entry = legend.item(++looks);
                     entry.text("look", look);

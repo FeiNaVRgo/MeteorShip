@@ -302,12 +302,31 @@ each in `assets/entities/relics`:
   "id": "coolant_loop",
   "name": "Coolant Loop",
   "description": "Runs the guns cold and fast.",
-  "price": 110,
+  "origin": "water",
+  "quality": "common",
   "icon": "Relic-Coolant-Loop",
-  "stats": { "fire_rate": 1.15, "hull": 0.9 },
-  "spawn": { "tiers": [0, 1, 2, 3, 4, 5, 6] }
+  "stats": { "fire_rate": 1.15, "hull": 0.9 }
 }
 ```
+
+Every relic says both of these:
+
+- **`origin`** is what it is made of, and its colour everywhere: `fire`, `water`, `storm`, `holy`,
+  `cosmic` or `machine`.
+- **`quality`** is how good it is, and with that what it costs and how often it turns up:
+
+| quality     | price | turns up                                                                    |
+|-------------|-------|-----------------------------------------------------------------------------|
+| `common`    | 60    | from the start, and less as the tiers go up                                 |
+| `uncommon`  | 85    | from the start, and more later                                              |
+| `rare`      | 120   | hardly at first, nearly as often as an uncommon one by the end              |
+| `epic`      | 160   | from tier 1 (wave 3) on                                                     |
+| `legendary` | 220   | from tier 2 (wave 5) on                                                     |
+| `mythic`    | 300   | from tier 3 (wave 7) on, and always the least often                         |
+
+A `price` or a `spawn` in its file goes before its quality's. The numbers are in
+`src/game/Items/Relic/RelicType.cpp`. They are one relic's odds against another's, so a quality
+with more relics in it turns up more.
 
 What it does is any of these; a relic with none of them is refused:
 
@@ -353,11 +372,11 @@ others), named after its `id`:
   "id": "spite_coil",
   "name": "Spite Coil",
   "description": "Whoever hits the ship takes half of it back.",
-  "price": 120,
+  "origin": "storm",
+  "quality": "rare",
   "icon": "Relic-Spite-Coil",
   "script": "scripts/lua/relics/spite_coil.lua",
-  "behavior": { "on_damage": "hit_back" },
-  "spawn": { "tiers": [1, 2, 3, 4, 5, 6] }
+  "behavior": { "on_damage": "hit_back" }
 }
 ```
 
@@ -370,8 +389,8 @@ What every item's file may say:
 | `description` | the line on its card                                                        |
 | `icon`        | a sprite's name (step 3)                                                    |
 | `script`      | the Lua file its functions are in (step 2)                                  |
-| `price`       | scrap in the shop; the kind's usual price without one, `-1` keeps it out of the shop |
-| `spawn`       | at which loot tiers it turns up, and how often (step 4)                     |
+| `price`       | scrap in the shop; without one the kind's usual price, or a relic's quality's. `-1` keeps it out of the shop |
+| `spawn`       | at which loot tiers it turns up, and how often (step 4). A relic's quality says it already |
 | `locked`      | how it is unlocked (step 5)                                                 |
 | `starting`    | `true`: in the kit of a pilot that has no `loadout` (Rook)                  |
 | `enemy_only`  | `true`: only enemies have it                                                |
@@ -402,8 +421,9 @@ A sheet can also go in a new folder under `assets/sprites/Sheets` with a config 
 one is read. A turret without an icon gets one drawn from its stats.
 
 **4. Where it turns up.** The shop, dreadnoughts and gunships give any relic, and most things that
-drop something any spell, so it is in play already, from the `tiers` in its `spawn` on: 0 is the
-first two waves, 1 the next two (see Loot tables). To put it somewhere in particular, name it in
+drop something any spell, so it is in play already. `"spawn": { "tiers": [2, 3, 4] }` says at which
+loot tiers: 0 is the first two waves, 1 the next two (see Loot tables). Without one a spell or
+turret turns up at all of them, and a relic as its quality says. To put it somewhere in particular, name it in
 that loot table, `{ "relic": "spite_coil", "weight": 1 }`, or in a pilot's `loadout`,
 `relics = { "spite_coil" }`.
 
@@ -445,7 +465,8 @@ Decide first:
   has to use it, as `TurretSystem` does turrets.
 
 **1. The folder**, `src/game/Items/Charm`. Relic's three files, with every `Relic`, `relic` and
-`RELIC` in them renamed, are a start that works:
+`RELIC` in them renamed, are a start that works (they bring an origin and a quality; take those
+out if yours has neither):
 
 - `Charm.h`: `class Charm` in `ms::inventory`, with `getId`, `setId`, `getName` and `getIcon`
   (nullptr without one). It is one item, copied around by value; what copies share goes behind a
@@ -693,7 +714,7 @@ end, { magnetic = true })
 Scrap is spent in the shop that opens after each cleared wave: it offers three random items
 (bought turrets come with their usual `spells`), a hull repair and a reroll, and the next wave
 waits until **NEXT WAVE** is pressed. An item costs its `price` in scrap (default 25 for spells,
-80 for turrets, 120 for relics); `"price": -1` keeps it out of the shop. Bought items and pickups
+80 for turrets, by quality for relics); `"price": -1` keeps it out of the shop. Bought items and pickups
 only last for the run: Restart puts the pilot's kit back.
 
 ## Flying the ship

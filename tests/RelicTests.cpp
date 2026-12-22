@@ -17,12 +17,15 @@
 #include "engine/ECS/Transform.h"
 #include "engine/Files/DataPath.h"
 #include "engine/Files/Json.h"
+#include "engine/Files/JsonFields.h"
 #include "engine/Saves/SavedEntity.h"
 #include "engine/Scripting/LuaComponents.h"
 #include "engine/Scripting/ScriptManager.h"
 #include "engine/Scripting/lua_sfml_bindings.h"
 #include "game/Content/Catalog.h"
+#include "game/Content/DefinitionJson.h"
 #include "game/Content/DefinitionLoader.h"
+#include "game/Content/LoadContext.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Items/ItemTraits.h"
@@ -151,6 +154,61 @@ TEST(phase_shell_keeps_the_ship_from_harm_for_a_moment) {
     CHECK(relics.health(relics.ship).invulnerableFor == 5.f);
 }
 
+TEST(a_relic_shows_its_origin_and_quality) {
+    Relics relics;
+    const auto* shell = relics.catalog.find(ItemKind::Relic, "phase_shell");
+    CHECK(shell != nullptr);
+    if (!shell) return;
+    const auto info = items::describe(*shell);
+    CHECK(info.kind == "Relic" && info.label == "Cosmic relic" && info.look == "cosmic");
+    CHECK(info.quality && info.quality->name == "Rare" && info.quality->rank == 3);
+}
+
+TEST(a_relics_quality_says_what_it_costs_and_how_often_it_turns_up) {
+    engine::files::initDataRoot();
+    engine::scripting::ScriptManager scripts;
+    engine::assets::AssetManager assets;
+    const content::LoadContext context{.scripts = scripts, .assets = assets};
+    const auto read = [&](boost::json::object says) {
+        says["id"] = says["name"] = "sample";
+        says["stats"] = boost::json::object{};
+        const engine::files::json::Reader file(says, "sample.json");
+        // (what every item's file says is read before: DefinitionLoader)
+        return items::ItemType<inventory::Relic>::read(file, engine::files::json::readFields<content::ItemDefinition>(file), context);
+    };
+    const auto of = [&](const inventory::RelicQuality quality) {
+        return read({{"origin", "fire"}, {"quality", engine::core::enumName(quality)}});
+    };
+    constexpr auto qualities = engine::core::enumValues<inventory::RelicQuality>;
+    for (std::size_t i = 1; i < qualities.size(); ++i) {
+        const auto plainer = of(qualities[i - 1]);
+        const auto better = of(qualities[i]);
+        CHECK(better.price > plainer.price && plainer.price > 0);
+        // it starts no sooner, and against the plainer one it turns up more and more
+        for (int tier = 0; tier <= content::MaxLootTier; ++tier) {
+            const float before = better.spawn.weightAt(tier), against = plainer.spawn.weightAt(tier);
+            CHECK(before == 0.f || against > 0.f);
+            if (tier == content::MaxLootTier || !(against > 0.f)) continue;
+            CHECK(better.spawn.weightAt(tier + 1) / plainer.spawn.weightAt(tier + 1) >= before / against);
+        }
+    }
+    // the best is the rarest wherever it turns up, and it does in the end
+    const auto mythic = of(inventory::RelicQuality::Mythic).spawn;
+    for (const auto quality : qualities) {
+        for (int tier = 0; tier <= content::MaxLootTier; ++tier) CHECK(mythic.weightAt(tier) <= of(quality).spawn.weightAt(tier));
+    }
+    CHECK(mythic.weightAt(0) == 0.f && mythic.weightAt(content::MaxLootTier) > 0.f);
+
+    // what the file says itself goes first
+    const auto own = read({{"origin", "holy"}, {"quality", "mythic"}, {"price", 5}, {"spawn", {{"tiers", {0}}}}});
+    CHECK(own.price == 5 && own.spawn.weightAt(0) == 1.f && own.spawn.weightAt(6) == 0.f);
+    // and it says both
+    CHECK_THROWS(read({{"quality", "rare"}}));
+    CHECK_THROWS(read({{"origin", "fire"}}));
+    CHECK_THROWS(read({{"origin", "mud"}, {"quality", "rare"}}));
+    CHECK_THROWS(read({{"origin", "fire"}, {"quality", "shiny"}}));
+}
+
 TEST(the_ship_takes_each_relic_once_and_keeps_it) {
     Relics relics;
     for (const char* id : {"phase_shell", "coolant_loop", "salvage_heart"}) relics.take(id);
@@ -164,6 +222,6 @@ TEST(the_ship_takes_each_relic_once_and_keeps_it) {
 TEST(a_relic_that_does_nothing_is_refused) {
     Relics relics;
     const content::DefinitionLoader loader{relics.scripts, relics.assets};
-    const boost::json::object stone{{"id", "stone"}, {"name", "A stone"}};
+    const boost::json::object stone{{"id", "stone"}, {"name", "A stone"}, {"origin", "machine"}, {"quality", "common"}};
     CHECK_THROWS(loader.loadItem(relics.catalog, ItemKind::Relic, engine::files::json::Reader(stone, "stone.json")));
 }

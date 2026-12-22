@@ -21,7 +21,10 @@
         </StackPane>
         <VBox spacing="4" HBox.hgrow="ALWAYS" prefWidth="0">
           <Label text="${name}" font="small" textFill="text"/>
-          <Label text="${kind}" styleClass="field-label"/>
+          <HBox spacing="2" alignment="CENTER_LEFT" fillHeight="false">
+            <Label text="${kind}" styleClass="field-label" HBox.margin="0 2 0 0"/>
+            <Repeat items="${pips}"><Region styleClass="pip narrow" background="${line}"/></Repeat>
+          </HBox>
         </VBox>
         <Button text="${button}" disable="${blocked}" onAction="#buy" prefWidth="120"/>
       </HBox>

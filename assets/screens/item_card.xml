@@ -9,6 +9,10 @@
     <VBox spacing="4">
       <Label text="${card.name}" styleClass="card-name" textFill="${card.title_color}"/>
       <Label text="${card.kind}" styleClass="card-kind"/>
+      <HBox visible="${card.quality}" managed="${card.quality}" spacing="3" alignment="CENTER_LEFT" fillHeight="false">
+        <Repeat items="${card.pips}"><Region styleClass="pip" background="${card.line}"/></Repeat>
+        <Label text="${card.quality}" styleClass="card-kind" HBox.margin="0 0 0 4"/>
+      </HBox>
     </VBox>
   </HBox>
   <Label text="${card.description}" visible="${card.description}" styleClass="card-description" VBox.margin="10 0 0 0"/>

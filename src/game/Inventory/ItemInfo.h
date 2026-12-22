@@ -27,9 +27,17 @@ namespace ms::inventory {
         const sf::Sprite* icon = nullptr; // its picture, as ItemInfo::icon
     };
 
+    // how good an item is among its kind, for a kind that says (relics)
+    struct ItemQuality {
+        std::string name; // "Rare"
+        int rank = 1;     // from 1 for the plainest; shown as that many pips
+    };
+
     struct ItemInfo {
         std::string name;
         std::string kind;        // "Projectile", "Static projectile", "Turret"...
+        std::string label;       // what its card says under its name; empty: its look
+        std::optional<ItemQuality> quality;
         // the look file's name for its colours (assets/screens/look.json): "projectile", with
         // "projectile-fill" behind it
         std::string look;

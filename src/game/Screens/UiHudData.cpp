@@ -35,7 +35,13 @@ namespace ms::screens {
         const auto colors = colorsOf(item.look);
         auto card = lua.create_table();
         card["name"] = item.name;
-        card["kind"] = upper(item.look);
+        card["kind"] = upper(item.label.empty() ? item.look : item.label);
+        if (item.quality) {
+            card["quality"] = upper(item.quality->name);
+            auto pips = lua.create_table();
+            for (int pip = 0; pip < item.quality->rank; ++pip) pips.add(lua.create_table());
+            card["pips"] = pips;
+        }
         card["line"] = colorText(colors.line);
         card["fill"] = colorText(colors.fill);
         card["title_color"] = colorText(item.titleColor.empty() ? colors.line : look.color(item.titleColor));

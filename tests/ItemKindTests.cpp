@@ -80,6 +80,10 @@ namespace {
             says["name"] = "The " + id;
             says["icon"] = "sample";
             says["stats"] = kind == ItemKind::Turret ? boost::json::object{{"capacity", 2}} : boost::json::object{};
+            if (kind == ItemKind::Relic) {
+                says["origin"] = "fire";
+                says["quality"] = "common";
+            }
             loader.loadItem(catalog, kind, engine::files::json::Reader(says, id));
         };
         for (const auto kind : AllItemKinds) {

@@ -165,6 +165,8 @@
 .card-description { -fx-font: small; -fx-text-fill: text-dim; -fx-wrap-text: true; }
 .card-stat { -fx-pref-height: 20; -fx-alignment: center-left; -fx-fill-height: false; }
 .card-kind { -fx-font: label; -fx-text-fill: label; }
+.pip { -fx-pref-width: 6; -fx-pref-height: 6; } /* one for each step of a relic's quality */
+.pip.narrow { -fx-pref-width: 4; } /* so LEGENDARY and its five fit beside a shop button */
 .card-stat-name { -fx-font: label; -fx-text-fill: label; }
 .card-stat-value { -fx-font: number; -fx-text-fill: text; -fx-alignment: center-right; }
 .card-spell { -fx-border-width: 1; -fx-padding: 3; -fx-pref-width: 28; -fx-pref-height: 28; }

@@ -78,8 +78,8 @@ namespace ms::items {
         std::string_view noRoom;       // all are full, {} being the item: "No free spell slot for {}. ..."
         std::string_view noRoomButton; // the same on the shop's button: "NO SLOT"
         std::string_view wrongSlot;    // dropped on another kind's: "Turrets go on turret mounts."
-        // The looks its items can have (ItemInfo::look), for the loadout to say what each colour
-        // means; empty for a kind whose items all look alike.
+        // The looks its items can have (ItemInfo::look); empty for a kind whose items all look
+        // alike. The loadout says what each colour means, for a kind with slots.
         std::span<const std::string_view> looks;
     };
 
