@@ -21,6 +21,17 @@ namespace ms::ui_editor {
             return text;
         }
 
+        void replaceAll(std::string& text, const std::string_view what, const std::string_view with) {
+            std::string out;
+            out.reserve(text.size());
+            std::size_t from = 0;
+            for (auto at = text.find(what); at != std::string::npos; at = text.find(what, from)) {
+                out.append(text, from, at - from).append(with);
+                from = at + what.size();
+            }
+            text = std::move(out.append(text, from));
+        }
+
         void appendUtf8(std::string& out, const std::uint32_t code) {
             if (code < 0x80) {
                 out += static_cast<char>(code);
@@ -484,7 +495,12 @@ namespace ms::ui_editor {
     std::expected<ViewDocument, std::string> ViewDocument::parse(std::string_view text) {
         if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
         ViewDocument document;
-        Reader in(text);
+        // read with its lines ending in \n alone; write puts the \r back
+        const auto firstBreak = text.find('\n');
+        document.crlf = firstBreak != std::string_view::npos && firstBreak > 0 && text[firstBreak - 1] == '\r';
+        std::string lines(text);
+        if (document.crlf) replaceAll(lines, "\r\n", "\n");
+        Reader in(lines);
         if (auto read = readChildren(in, nullptr, document.top, &document.declaration, document.finalNewline); !read) {
             return Error(read.error());
         }
@@ -502,6 +518,7 @@ namespace ms::ui_editor {
         if (!declaration.empty()) writer.put(declaration);
         for (const auto& node : top) writer.node(*node, 0);
         if (finalNewline) writer.put("\n");
+        if (crlf) replaceAll(writer.out, "\n", "\r\n");
         return std::move(writer.out);
     }
 

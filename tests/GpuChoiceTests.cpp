@@ -16,6 +16,9 @@ using namespace ms;
 using engine::graphics::GpuDevice;
 
 namespace {
+    // Not on Windows, where these folders can't be made (it takes no ':' in a name, and MinGW's
+    // library makes no symlinks). The game only reads them on Linux (chooseGpu).
+#if !defined(_WIN32)
     // A small /sys: drm/cardN/device links to a PCI device folder holding vendor, device,
     // boot_vga and a driver link, as the kernel lays it out. Beside it, the name sources:
     // NVIDIA's driver folder and a pci.ids file.
@@ -71,6 +74,7 @@ namespace {
         void addFile(const std::string& relative, const std::string& text) const { write(root / relative, text); }
         void addFolder(const std::string& name) const { std::filesystem::create_directories(root / "drm" / name); }
     };
+#endif
 
     GpuDevice gpu(const std::string& card, const std::uint32_t vendor, const std::string& driver, const bool bootVga,
                   const std::string& address = "0000:01:00.0", const std::uint64_t vram = 0) {
@@ -83,6 +87,7 @@ namespace {
     constexpr std::uint64_t GiB = std::uint64_t{1} << 30;
 }
 
+#if !defined(_WIN32) // FakeSysfs
 TEST(the_kernels_gpus_are_read_named_and_in_card_order) {
     const FakeSysfs sysfs;
     sysfs.addCard("card1", "0000:00:02.0", "0x8086", "0x9bc4", "1", "i915");
@@ -117,6 +122,7 @@ TEST(two_gpus_of_a_kind_are_told_apart) {
     CHECK(gpus.size() == 2 && gpus[0].name == "AMD Radeon RX 6600/6600 XT/6600M (card0)" &&
           gpus[1].name == "AMD Radeon RX 6600/6600 XT/6600M (card1)");
 }
+#endif
 
 TEST(gpus_are_put_fastest_first) {
     // a laptop: Intel starts the system, NVIDIA's card is the fast one

@@ -3,7 +3,8 @@
 
 // A view file (assets/screens/<name>.xml) as the UI editor edits it: its elements,
 // attributes, comments and text, with the file's own formatting kept (blank lines, attributes
-// wrapped onto further lines, comments), so saving an edit changes only what was edited.
+// wrapped onto further lines, comments, how its lines end), so saving an edit changes only what
+// was edited.
 //
 // The preview is made from a copy of the text with each element on a line of its own, so an
 // element's `line` there names it: the stage's nodes carry that line (ui::graph::Node::viewLine),
@@ -99,6 +100,7 @@ namespace ms::ui_editor {
         std::string declaration; // <?xml ... ?>, when the file had one
         std::vector<std::unique_ptr<XmlNode>> top; // comments around the outermost element, and it
         bool finalNewline = true;
+        bool crlf = false; // the file's lines end in \r\n, as git checks them out on Windows
         std::vector<XmlNode*> byLine; // the elements by the line they start on (write)
     };
 

@@ -111,6 +111,29 @@ TEST(ui_editor_edits_keep_the_files_formatting) {
     CHECK(read.write().find("padding=\"8\" alignment=\"CENTER\">\n  <Label>WAVE</Label>\n\n  <Label text=") != std::string::npos);
 }
 
+TEST(ui_editor_keeps_the_files_line_endings) {
+    test::useGameLook();
+    // as git checks a view out on Windows: a comment over two lines, a wrapped attribute, a blank line
+    const std::string text = "<!-- a comment,\r\n     and more of it -->\r\n<VBox spacing=\"4\"\r\n      padding=\"8\">\r\n\r\n"
+                             "  <Label text=\"A\"/>\r\n</VBox>\r\n";
+    auto read = document(text);
+    CHECK(read.write() == text); // else every view would open as changed
+    // an edit changes what was edited, and what it adds ends its lines the same way
+    read.root()->set("spacing", "6");
+    read.root()->elements()[0]->set("tooltip", std::string(120, 'x'));
+    const auto edited = read.write();
+    CHECK(edited.starts_with("<!-- a comment,\r\n     and more of it -->\r\n<VBox spacing=\"6\"\r\n      padding=\"8\">\r\n\r\n"));
+    CHECK(edited.find("<Label text=\"A\"\r\n         tooltip=\"xxx") != std::string::npos);
+    for (std::size_t i = 0; i < edited.size(); ++i) {
+        if (edited[i] == '\n') CHECK(i > 0 && edited[i - 1] == '\r');
+    }
+    // undo reads the text again, and the preview finds an element by its line as ever
+    CHECK(document(edited).write() == edited);
+    const auto preview = read.previewText();
+    CHECK(preview.find('\r') == std::string::npos);
+    CHECK(read.elementAt(read.root()->line) == read.root());
+}
+
 TEST(ui_editor_copies_a_node_as_xml_and_back) {
     test::useGameLook();
     auto read = document("<VBox>\n  <HBox spacing=\"2\">\n    <Label text=\"&lt;x&gt;\"/>\n  </HBox>\n</VBox>\n");
