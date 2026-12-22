@@ -110,6 +110,18 @@ namespace ms::world {
                                                        std::optional<int> tier, float life)> roll;
     };
 
+    // Casts a spell by its id, without a turret (a drone, a relic): the main scene knows them all.
+    struct SpellCaster {
+        // the shot, for `owner`, from that point at `angle` (radians); NullEntity when that spell
+        // makes none or isn't there
+        std::function<engine::ecs::Entity(const std::string& spell, engine::ecs::Entity owner, sf::Vector2f from, float angle)> cast;
+    };
+    inline engine::ecs::Entity castSpellById(engine::World& world, const std::string& spell, const engine::ecs::Entity owner,
+                                             const sf::Vector2f from, const float angle) {
+        const auto* caster = world.getServices().find<SpellCaster>();
+        return caster && caster->cast ? caster->cast(spell, owner, from, angle) : engine::ecs::NullEntity;
+    }
+
     // nothing when the world has no LootSpawner, or the table is unknown
     inline std::vector<engine::ecs::Entity> spawnLoot(engine::World& world, const std::string& table,
                                                       const sf::Vector2f position, const std::optional<int> tier,

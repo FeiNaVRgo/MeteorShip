@@ -1,0 +1,9 @@
+{
+  "id": "machine_square",
+  "origin": "machine",
+  "corners": 4,
+  "name": "Guard Drone",
+  "description": "A drone flies with you, and shoots at enemies for {4} damage.",
+  "script": "scripts/lua/reactor/machine.lua",
+  "behavior": { "on_update": "guard" }
+}

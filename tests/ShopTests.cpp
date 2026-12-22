@@ -94,3 +94,21 @@ TEST(shop_leaves_out_negative_prices) {
     CHECK(shop.getOffers().size() == 1);
     CHECK(shop.getOffers()[0].item.id == "free");
 }
+
+TEST(a_bargain_makes_everything_in_the_shop_cheaper) {
+    std::mt19937_64 random(3);
+    auto shop = shopWith(1); // for 10
+    shop.open(random);
+    shop.setBargain(1.2f);
+    CHECK(shop.asking(100) == 80 && shop.asking(0) == 0 && shop.asking(1) == 1);
+    CHECK(shop.rerollPrice() == 8);
+    CHECK(!shop.canBuy(0, 7) && shop.canBuy(0, 8));
+    int scrap = 20;
+    CHECK(shop.buy(0, scrap) && scrap == 12);
+    CHECK(shop.reroll(scrap, random) && scrap == 4);
+    // never for nothing, however good it is; and a bad one costs more
+    shop.setBargain(9.f);
+    CHECK(shop.asking(100) == 20);
+    shop.setBargain(0.9f);
+    CHECK(shop.asking(100) == 110);
+}

@@ -1,0 +1,9 @@
+{
+  "id": "buffer_cell",
+  "name": "Buffer Cell",
+  "description": "It holds a little back for later.",
+  "origin": "machine",
+  "quality": "common",
+  "icon": "Relic-Buffer-Cell",
+  "stats": { "mana_recharge": 1.1 }
+}

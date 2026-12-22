@@ -1,0 +1,9 @@
+{
+  "id": "riveted_plate",
+  "name": "Riveted Plate",
+  "description": "Not pretty, but it holds.",
+  "origin": "machine",
+  "quality": "common",
+  "icon": "Relic-Riveted-Plate",
+  "stats": { "hull": 1.06, "damage": 1.04 }
+}

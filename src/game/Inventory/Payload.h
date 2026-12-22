@@ -15,6 +15,10 @@
 namespace ms::inventory {
     class Turret;
 
+    // The shot that spell makes when it is cast by itself, without a turret, its costs or other
+    // spells; nullopt for one that makes none (a modifier, a multicast, an Add Trigger).
+    [[nodiscard]] std::optional<ShootableSpell> shotOf(const Spell& spell);
+
     class Payload {
     public:
         // the shots of one cast that leave in one formation

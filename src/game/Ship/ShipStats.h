@@ -23,6 +23,7 @@ namespace ms::ship {
         float fireRate = 1.f;     // how fast its turrets' cast delay and recharge run out
         float manaRecharge = 1.f; // how fast its turrets' mana fills up
         float scrapGain = 1.f;    // scrap it gets for every piece it picks up
+        float bargain = 1.f;      // how much less the shop asks: 10% at 1.1
 
         // both at once: 1.2 and 1.5 make 1.8
         ShipStats& operator*=(const ShipStats& other);
@@ -48,6 +49,7 @@ namespace ms::ship {
         ShipStatInfo{"fire_rate", "FIRE RATE", &ShipStats::fireRate},
         ShipStatInfo{"mana_recharge", "MANA", &ShipStats::manaRecharge},
         ShipStatInfo{"scrap_gain", "SCRAP", &ShipStats::scrapGain},
+        ShipStatInfo{"bargain", "BARGAIN", &ShipStats::bargain},
         ShipStatInfo{"pickup_range", "REACH", &ShipStats::pickupRange},
         ShipStatInfo{"magnet", "MAGNET", &ShipStats::magnet},
     };

@@ -134,12 +134,13 @@ namespace ms::scenes {
             const auto list = out.table("offers");
             for (std::size_t i = 0; i < offers.size(); ++i) {
                 const auto& [item, sold] = offers[i];
+                const int price = shop.asking(item.price);
                 const auto* stocked = catalog.find(item.kind, item.id);
                 const auto info = stocked ? items::describe(*stocked) : inventory::ItemInfo{.kind = std::string(inventory::nameOf(item.kind))};
                 std::string blocked;
                 if (sold) blocked = "SOLD";
                 else if (const auto refusal = stocked ? inventory.whyNot(*stocked) : std::nullopt) blocked = refusal->button;
-                else if (scrap < item.price) blocked = std::format("NEED {}", item.price);
+                else if (scrap < price) blocked = std::format("NEED {}", price);
                 const auto colors = screens::colorsOf(info.look);
                 const auto row = list.item(static_cast<int>(i) + 1);
                 row.integer("index", static_cast<long long>(i) + 1);
@@ -153,15 +154,14 @@ namespace ms::scenes {
                 row.text("line", colorText(colors.line));
                 row.text("fill", colorText(colors.fill));
                 row.handle("picture", ui.pictureNumber(info.icon));
-                row.text("button", blocked.empty() ? std::format("BUY {}", item.price) : blocked);
+                row.text("button", blocked.empty() ? std::format("BUY {}", price) : blocked);
                 row.boolean("blocked", !blocked.empty());
             }
             list.resize(static_cast<int>(offers.size()));
             out.text("repair", std::format("Hull repair +{}%", std::lround(run::Shop::RepairFraction * 100.f)));
-            const std::string repairBlocked = hull.full()                  ? "FULL"
-                                            : scrap < run::Shop::RepairPrice ? std::format("NEED {}", run::Shop::RepairPrice)
-                                                                        : "";
-            out.text("repair_button", repairBlocked.empty() ? std::format("FIX {}", run::Shop::RepairPrice) : repairBlocked);
+            const int repairPrice = shop.asking(run::Shop::RepairPrice);
+            const std::string repairBlocked = hull.full() ? "FULL" : scrap < repairPrice ? std::format("NEED {}", repairPrice) : "";
+            out.text("repair_button", repairBlocked.empty() ? std::format("FIX {}", repairPrice) : repairBlocked);
             out.boolean("repair_blocked", !repairBlocked.empty());
             out.text("reroll_button", std::format("REROLL {}", shop.rerollPrice()));
             out.boolean("reroll_blocked", scrap < shop.rerollPrice());
@@ -315,8 +315,8 @@ namespace ms::scenes {
             out.boolean("shop_open", run.shopOpen);
             out.integer("spare_links", reactor.spareLinks);
             out.integer("spare_sockets", reactor.spareSockets);
-            out.integer("link_price", reactor.linkPrice());
-            out.integer("socket_price", reactor.socketPrice());
+            out.integer("link_price", shop.asking(reactor.linkPrice()));
+            out.integer("socket_price", shop.asking(reactor.socketPrice()));
             int count = 0;
             const auto sockets = out.table("sockets");
             for (const auto& [at, relic] : reactor.sockets) {

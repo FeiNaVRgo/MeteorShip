@@ -1,0 +1,15 @@
+{
+  "id": "drone_bolt",
+  "name": "Drone Bolt",
+  "description": "What a drone shoots.",
+  "type": "projectile",
+  "enemy_only": true,
+  "icon": "Fire-projectile",
+  "projectile_sprite": "Fire-projectile",
+  "light": { "color": [120, 255, 160], "radius": 45, "intensity": 0.6 },
+  "stats": {
+    "damage": 4,
+    "speed": 560,
+    "life_time": 1.2
+  }
+}

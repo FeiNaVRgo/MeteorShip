@@ -41,6 +41,7 @@ namespace ms::run {
         std::vector<ShopItem> catalog;
         std::vector<ShopOffer> offers;
         int rerolls = 0;
+        float bargain = 1.f;
         Picker picker;
         inventory::ItemFilter available;
         [[nodiscard]] bool offerable(const ShopItem& item) const { return !available || available(item.kind, item.id); }
@@ -72,7 +73,12 @@ namespace ms::run {
         // marks the offer sold and takes its price; false (nothing changes) if it can't be bought
         bool buy(std::size_t index, int& scrap);
 
-        [[nodiscard]] int rerollPrice() const { return FirstRerollPrice + rerolls * RerollPriceStep; }
+        // What it asks for something of that price. A ship with a bargain (ShipStats) pays less: 10%
+        // at 1.1, and never less than a fifth.
+        [[nodiscard]] int asking(int price) const;
+        void setBargain(const float value) { bargain = value; }
+
+        [[nodiscard]] int rerollPrice() const { return asking(FirstRerollPrice + rerolls * RerollPriceStep); }
         [[nodiscard]] int getRerolls() const { return rerolls; }
 
         // what a saved run keeps of the visit

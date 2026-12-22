@@ -250,4 +250,14 @@ namespace ms::inventory {
         }
         return toShoot;
     }
+
+    std::optional<ShootableSpell> shotOf(const Spell& spell) {
+        const auto& kind = spell.getProjectileType();
+        const auto* other = std::get_if<Other>(&kind);
+        if ((!spell.isProjectile() && !spell.isUtility()) || (other && other->addsTrigger)) return std::nullopt;
+        std::vector<ProjectileModifierHook> hooks;
+        if (const auto* hook = ownHook(kind); hook && hook->hasAnyHook()) hooks.push_back(*hook);
+        return ShootableSpell{.spell = spell, .finalStats = spell.getStats(), .payloadFormation = {},
+                              .modifierHooks = SharedList<ProjectileModifierHook>(std::move(hooks)), .payload = {}};
+    }
 }

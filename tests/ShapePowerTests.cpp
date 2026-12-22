@@ -372,3 +372,37 @@ TEST(cosmics_hexagon_opens_a_rift_where_the_most_enemies_are) {
     (void)powers.goOn(8.f);
     CHECK(std::abs(powers.hullOf(one) - 36.f) < 1e-3f);
 }
+
+TEST(machines_triangle_gets_more_scrap) {
+    Powers powers;
+    powers.give({{"machine_triangle", 1.f}});
+    CHECK(ship::statsOf(powers.ecs, powers.ship).scrapGain == 1.25f);
+    powers.give({{"machine_triangle", 2.f}});
+    CHECK(ship::statsOf(powers.ecs, powers.ship).scrapGain == 1.5f);
+}
+
+TEST(machines_square_and_hexagon_have_drones_that_shoot) {
+    Powers powers;
+    const auto drones = [&] {
+        int count = 0;
+        powers.ecs.view<ship::Drone>().each([&](const engine::ecs::Entity, const ship::Drone&) { ++count; });
+        return count;
+    };
+    powers.give({{"machine_square", 1.f}});
+    (void)powers.goOn(2.f);
+    CHECK(drones() == 1 && powers.casts().empty()); // nobody to shoot at
+    const auto enemy = powers.enemyAt(700.f, 100.f);
+    (void)powers.goOn(1.f);
+    CHECK(powers.casts().empty()); // too far
+    powers.ecs.getComponent<engine::ecs::Transform>(enemy).setPosition({300.f, 0.f});
+    (void)powers.goOn(1.f);
+    CHECK(powers.casts() == "drone_bolt 4 drone_bolt 4 "); // at once, and 0.6 s later
+
+    powers.give({{"machine_square", 1.5f}, {"machine_hexagon", 1.f}});
+    (void)powers.goOn(0.2f);
+    CHECK(drones() == 3);
+    // opened again, they leave
+    powers.give({});
+    (void)powers.goOn(1.f);
+    CHECK(drones() == 0);
+}

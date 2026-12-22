@@ -1,6 +1,7 @@
 #include "game/Run/Shop.h"
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <utility>
 
@@ -55,13 +56,19 @@ namespace ms::run {
         rerolls = std::max(0, saved.rerolls);
     }
 
+    int Shop::asking(const int price) const {
+        if (price <= 0) return price;
+        const float share = std::clamp(2.f - bargain, 0.2f, 2.f);
+        return std::max(1, static_cast<int>(std::lround(static_cast<float>(price) * share)));
+    }
+
     bool Shop::canBuy(const std::size_t index, const int scrap) const {
-        return index < offers.size() && !offers[index].sold && scrap >= offers[index].item.price;
+        return index < offers.size() && !offers[index].sold && scrap >= asking(offers[index].item.price);
     }
 
     bool Shop::buy(const std::size_t index, int& scrap) {
         if (!canBuy(index, scrap)) return false;
-        scrap -= offers[index].item.price;
+        scrap -= asking(offers[index].item.price);
         offers[index].sold = true;
         return true;
     }

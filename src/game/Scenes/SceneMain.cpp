@@ -54,7 +54,10 @@
 #include "game/Combat/SlowSystem.h"
 #include "game/Inventory/PickupSystem.h"
 #include "game/Ship/AbilitySystem.h"
+#include "game/Ship/DroneSystem.h"
 #include "game/Ship/TraitSystem.h"
+#include "game/Combat/ProjectileSpawner.h"
+#include "game/Inventory/Payload.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/PlayerSystem.h"
 #include "game/Ship/Traits.h"
@@ -110,6 +113,7 @@ namespace ms::scenes {
         // the pilot's abilities, right after its flying (a dash adds to this step's speed)
         world->registerSystem<ship::AbilitySystem>();
         world->registerSystem<ship::TraitSystem>();
+        world->registerSystem<ship::DroneSystem>();
         world->registerSystem<combat::ProjectileSystem>();
         // after the ship and the shots have steered, so the pull comes on top
         world->registerSystem<world::GravitySystem>();
@@ -149,6 +153,17 @@ namespace ms::scenes {
             return factory.spawnLoot(table, position, context, life);
         };
         world->getServices().provide(lootSpawner);
+        // a spell cast from Lua by its id (a drone's shots, a relic's mines)
+        spellCaster.cast = [this](const std::string& id, const engine::ecs::Entity owner, const sf::Vector2f from, const float angle) {
+            const auto* spell = catalog.find<inventory::Spell>(id);
+            const auto shot = spell ? inventory::shotOf(*spell) : std::nullopt;
+            if (!shot) {
+                engine::log::writeOnce<engine::log::Level::Warn>("cast " + id, "world:cast: no spell '{}' that makes a shot by itself", id);
+                return engine::ecs::Entity{engine::ecs::NullEntity};
+            }
+            return combat::castSpell(*world, owner, from, angle, 1.f, *shot);
+        };
+        world->getServices().provide(spellCaster);
     }
 
     void SceneMain::subscribe() {
@@ -450,6 +465,7 @@ namespace ms::scenes {
 
     void SceneMain::step(const float deltaTime) {
         updateItemTraits(); // what was bought, picked up or moved since
+        shop.setBargain(ship::statsOf(world->getECS(), run.player).bargain);
         world->getECS().update(deltaTime);
         debugOverlay.addStep(*world);
         // hits, deaths and removals from this step are handled before the next
@@ -606,6 +622,7 @@ namespace ms::scenes {
             case Kind::Buy: {
                 if (!shop.canBuy(action.offer, run.scrap)) return;
                 const auto& item = shop.getOffers()[action.offer].item;
+                const int price = shop.asking(item.price);
                 const auto* bought = catalog.find(item.kind, item.id);
                 if (!bought) return;
                 if (const auto refusal = inventory.whyNot(*bought)) {
@@ -616,20 +633,21 @@ namespace ms::scenes {
                 (void)inventory.store(*bought);
                 saveFile.markFound(*bought);
                 run.shopMessage = "Bought " + item.name;
-                engine::log::info("Bought {} for {} scrap", item.name, item.price);
+                engine::log::info("Bought {} for {} scrap", item.name, price);
                 shop.buy(action.offer, run.scrap);
                 saveFile.count(saves::counter::ItemsBought);
-                saveFile.count(saves::counter::ScrapSpent, item.price);
-                world->raise(run::ItemBought{.price = item.price});
+                saveFile.count(saves::counter::ScrapSpent, price);
+                world->raise(run::ItemBought{.price = price});
                 break;
             }
             case Kind::Repair: {
                 auto* health = playerHealth();
-                if (!health || run.scrap < run::Shop::RepairPrice || health->dead || health->current >= health->max) return;
+                const int price = shop.asking(run::Shop::RepairPrice);
+                if (!health || run.scrap < price || health->dead || health->current >= health->max) return;
                 health->heal(health->max * run::Shop::RepairFraction);
-                run.scrap -= run::Shop::RepairPrice;
+                run.scrap -= price;
                 saveFile.count(saves::counter::Repairs);
-                saveFile.count(saves::counter::ScrapSpent, run::Shop::RepairPrice);
+                saveFile.count(saves::counter::ScrapSpent, price);
                 run.shopMessage = "Hull repaired";
                 // on the ship, so a repair can glow on it
                 world->raise(run::HullRepaired{.entity = run.player});
@@ -648,7 +666,7 @@ namespace ms::scenes {
             case Kind::Socket: {
                 auto& reactor = run.reactor;
                 const bool link = action.kind == Kind::Link;
-                const int price = link ? reactor.linkPrice() : reactor.socketPrice();
+                const int price = shop.asking(link ? reactor.linkPrice() : reactor.socketPrice());
                 if (run.scrap < price) return;
                 run.scrap -= price;
                 ++(link ? reactor.spareLinks : reactor.spareSockets);

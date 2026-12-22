@@ -1,0 +1,10 @@
+{
+  "id": "mender",
+  "name": "Mender",
+  "description": "A drone flies with you, and in a fight it repairs {1} hull every 2 seconds.",
+  "origin": "machine",
+  "quality": "epic",
+  "icon": "Relic-Mender",
+  "script": "scripts/lua/relics/mender.lua",
+  "behavior": { "on_update": "mend" }
+}

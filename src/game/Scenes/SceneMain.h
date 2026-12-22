@@ -62,6 +62,7 @@ namespace ms::scenes {
         // provided to the world (installMakers), which only the scene's systems and scripts step
         engine::spatial::EntityMakers makers;
         world::LootSpawner lootSpawner;
+        world::SpellCaster spellCaster;
         engine::core::FixedTimestep<run::SimulationStep> simulation;
         run::WaveSpawner waves;
         run::Shop shop;

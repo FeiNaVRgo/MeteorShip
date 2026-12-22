@@ -200,6 +200,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/lua_pilot_bindings.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Drone.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Traits.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/World/GravitySystem.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"

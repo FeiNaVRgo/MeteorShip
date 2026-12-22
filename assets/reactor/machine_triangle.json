@@ -1,0 +1,8 @@
+{
+  "id": "machine_triangle",
+  "origin": "machine",
+  "corners": 3,
+  "name": "Scavenger",
+  "description": "You get {25}% more scrap.",
+  "stats": { "scrap_gain": 1.25 }
+}

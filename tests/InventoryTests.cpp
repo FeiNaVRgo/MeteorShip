@@ -10,6 +10,7 @@
 #include "TestFramework.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
+#include "game/Inventory/Payload.h"
 #include "game/Items/ItemTypes.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
@@ -236,4 +237,18 @@ TEST(shipped_spells_and_turrets_have_card_descriptions) {
         }
         CHECK(files > 0);
     }
+}
+
+TEST(a_spell_can_be_cast_by_itself_if_it_makes_a_shot) {
+    inventory::ProjectileModifierHook hook;
+    hook.onInit = [](inventory::ModifierContext&) {};
+    const inventory::Spell bolt{"Bolt", inventory::Projectile{inventory::ProjectileStats{.damage = 7.f}, hook}, std::nullopt};
+    const auto shot = inventory::shotOf(bolt);
+    CHECK(shot && shot->finalStats.damage == 7.f && shot->modifierHooks.size() == 1 && shot->payload.empty());
+    // a spell without a hook has none to run
+    CHECK(inventory::shotOf(inventory::Spell{"Plain", inventory::Projectile{{}, {}}, std::nullopt})->modifierHooks.empty());
+    // these make nothing without a spell after them
+    CHECK(!inventory::shotOf(inventory::Spell{"Heavy", inventory::ProjectileModifier{}, std::nullopt}));
+    CHECK(!inventory::shotOf(inventory::Spell{"Twin", inventory::Multicast{2}, std::nullopt}));
+    CHECK(!inventory::shotOf(inventory::Spell{"Add Trigger", inventory::Other{{}, inventory::TriggerType::Collision}, std::nullopt}));
 }

@@ -40,10 +40,13 @@
 #include "game/Drawing/TintSystem.h"
 #include "game/Enemies/Enemy.h"
 #include "game/Inventory/Inventory.h"
+#include "game/Inventory/ItemInfo.h"
 #include "game/Items/ItemTraits.h"
 #include "game/Items/ItemTypes.h"
 #include "game/Lua/TraitHooks.h"
 #include "game/Pilots/lua_pilot_bindings.h"
+#include "game/Ship/Drone.h"
+#include "game/Ship/DroneSystem.h"
 #include "game/Ship/TraitSystem.h"
 
 namespace ms::test {
@@ -99,9 +102,33 @@ namespace ms::test {
             };
             lua.safe_script("chunks = { distance_at = function(self, at) return math.abs(at.x) // 1024 end }");
             worldType["chunks"] = sol::property([&lua](engine::World&) { return lua["chunks"].get<sol::table>(); });
+            // the closest one on screen; and what is cast is noted with the damage it was given
+            worldType["nearest_enemy"] = [this](engine::World&, const sf::Vector2f& from) -> std::optional<engine::ecs::Entity> {
+                std::optional<engine::ecs::Entity> nearest;
+                float least = 0.f;
+                ecs.view<enemies::Enemy, engine::ecs::Transform>().each(
+                    [&](const engine::ecs::Entity enemy, const enemies::Enemy&, const engine::ecs::Transform& transform) {
+                        const float distance = (transform.getPosition() - from).length();
+                        if (transform.getPosition().length() > 1000.f || (nearest && distance >= least)) return;
+                        nearest = enemy;
+                        least = distance;
+                    });
+                return nearest;
+            };
+            worldType["keep_drone"] = [](engine::World& of, const engine::ecs::Entity owner, const std::string& name, const std::string& sprite) {
+                return ship::keepDrone(of, owner, name, sprite);
+            };
+            worldType["cast"] = [this](engine::World&, const std::string& spell, const engine::ecs::Entity owner, const sf::Vector2f& from,
+                                       const sf::Vector2f&) {
+                const auto shot = shotAt(from.x, owner);
+                ecs.addComponent<combat::DamageAmount>(shot);
+                castShots.emplace_back(spell, shot);
+                return shot;
+            };
             lua::bindDamageContext(lua);
             world.registerSystem<combat::SlowSystem>();
             world.registerSystem<ship::TraitSystem>();
+            world.registerSystem<ship::DroneSystem>();
             world.registerSystem<engine::physics::MovementSystem>();
             world.registerSystem<combat::BurningSystem>();
             world.registerSystem<drawing::TintSystem>();
@@ -205,6 +232,16 @@ namespace ms::test {
             const auto shot = byShot ? ecs.createEntity() : engine::ecs::NullEntity;
             const combat::EntityDamaged event{.entity = target, .source = source, .projectile = shot, .amount = 1.f};
             ship::tellTraits(world, ship, engine::eventType<combat::EntityDamaged>(), &event);
+        }
+
+        std::vector<std::pair<std::string, engine::ecs::Entity>> castShots;
+        // "drone_bolt 4 drone_bolt 4 "
+        [[nodiscard]] std::string casts() {
+            std::string text;
+            for (const auto& [spell, shot] : castShots) {
+                text += spell + " " + inventory::formatNumber(ecs.getComponent<combat::DamageAmount>(shot).amount) + " ";
+            }
+            return text;
         }
 
         [[nodiscard]] int shown() { return scripts.state()["shown"].get<int>(); }

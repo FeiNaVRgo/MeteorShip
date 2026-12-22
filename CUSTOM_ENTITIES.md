@@ -453,8 +453,24 @@ same `context.trait.state`: a shield that was used up is no sooner back.
 | hexagon        | Rift          | every 15 seconds a small black hole opens where the most enemies are |
 
 The rift is a body (`rift`, in `scripts/lua/bodies/black_holes.lua`) whose gravity has
-`enemies_only`: it pulls nothing but enemies, and has no horizon. Machine's shapes light up, and do
-nothing yet.
+`enemies_only`: it pulls nothing but enemies, and has no horizon.
+
+| Machine's shape | power       | what it does                                             |
+|-----------------|-------------|----------------------------------------------------------|
+| triangle        | Scavenger   | more scrap                                               |
+| square          | Guard Drone | a drone flies with the ship and shoots by itself         |
+| hexagon         | Swarm       | two more                                                 |
+
+**Drones** fly with whoever has them, share the circle around it, and can't be hurt. A script that has
+one keeps it, every step in its `on_update`: `world:keep_drone(owner, name, sprite)` gives the drone
+of that name, making it when there is none, and one that isn't asked for any more leaves half a second
+later. What it does is up to the script (`scripts/lua/reactor/machine.lua`,
+`scripts/lua/relics/mender.lua`).
+
+**A shot without a turret** is `world:cast(spell, owner, from, towards)`: the shot that spell makes by
+itself, the owner's, from that point towards the other, or nil when there is no such spell or it
+makes none (a modifier). It costs nothing, and takes `enemy_only` spells too: a drone's is
+`drone_bolt`, which nobody else can have.
 
 A shield is drawn around whatever has a bubble: `ecs:add_bubble(entity)`, whose `time_left`, `color`
 and `radius` (0: as big as it is) a script sets, again and again for as long as it is there. What it
@@ -923,6 +939,7 @@ file until an unlock rule says otherwise (see Unlocks).
 | `fire_rate`     | how fast its turrets' cast delay and recharge run out                    |
 | `mana_recharge` | how fast its turrets' mana fills up                                      |
 | `scrap_gain`    | scrap per piece picked up (fractions add up over the run)                |
+| `bargain`       | how much less the shop asks, for everything: 10% at 1.1                  |
 
 The first four go into what the ship is made of (`ecs:get_health(ship).max`,
 `ecs:get_player(ship).max_speed`...), always worked out from the ship file's own values. A script

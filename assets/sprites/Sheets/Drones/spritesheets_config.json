@@ -1,0 +1,4 @@
+[
+  {"name": "Drone-Guard", "texture": "Drone-Guard", "width": 12, "height": 12, "number_of_sprites": 1},
+  {"name": "Drone-Mender", "texture": "Drone-Mender", "width": 12, "height": 12, "number_of_sprites": 1}
+]

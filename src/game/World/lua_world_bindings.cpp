@@ -28,6 +28,8 @@
 #include "game/World/ChunkContent.h"
 #include "game/Combat/Queries.h"
 #include "game/Combat/Targeting.h"
+#include "game/Ship/Drone.h"
+#include "engine/Core/Math.h"
 #include "engine/Core/Math.h"
 #include "engine/Core/Random.h"
 
@@ -320,6 +322,17 @@ namespace ms::world {
                              const sol::optional<sol::table> options) {
                 const auto chosen = engine::scripting::read_options<LootOptions>(options, "spawn_loot");
                 return sol::as_table(spawnLoot(world, table, position, chosen.tier, chosen.life));
+            },
+            // world:cast(spell, owner, from, towards) -> the shot that spell makes by itself, or
+            // nil: owner's, from that point towards the other. enemy_only spells too
+            "cast", [](engine::World& world, const std::string& spell, const engine::ecs::Entity owner, const sf::Vector2f& from,
+                       const sf::Vector2f& towards) {
+                return maybe(castSpellById(world, spell, owner, from, engine::core::angleFromDirection(towards - from).asRadians()));
+            },
+            // world:keep_drone(owner, name, sprite) -> the owner's drone of that name, made when it
+            // has none; it leaves half a second after it was last asked for (Ship/Drone.h)
+            "keep_drone", [](engine::World& world, const engine::ecs::Entity owner, const std::string& name, const std::string& sprite) {
+                return maybe(ship::keepDrone(world, owner, name, sprite));
             },
             // world:is_on_screen(position [, margin]): inside the camera's view, grown by
             // margin px on every side (negative shrinks it)

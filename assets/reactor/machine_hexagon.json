@@ -1,0 +1,9 @@
+{
+  "id": "machine_hexagon",
+  "origin": "machine",
+  "corners": 6,
+  "name": "Swarm",
+  "description": "Two more drones fly with you, for {4} damage a shot.",
+  "script": "scripts/lua/reactor/machine.lua",
+  "behavior": { "on_update": "swarm" }
+}

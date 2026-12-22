@@ -1,0 +1,10 @@
+{
+  "id": "mine_layer",
+  "name": "Mine Layer",
+  "description": "In a fight you drop a mine every 8 seconds, for {28} damage.",
+  "origin": "machine",
+  "quality": "rare",
+  "icon": "Relic-Mine-Layer",
+  "script": "scripts/lua/relics/mine_layer.lua",
+  "behavior": { "on_update": "lay" }
+}

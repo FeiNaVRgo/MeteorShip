@@ -19,6 +19,7 @@
 #include "game/Inventory/InventoryEvents.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Pilots/PilotStats.h"
+#include "game/Run/Shop.h"
 #include "game/Ship/ShipEvents.h"
 
 using namespace ms;
@@ -488,4 +489,39 @@ TEST(slow_star_slows_everyone_when_an_ability_is_used) {
     CHECK(relics.slowOf(enemy) == 0.5f && relics.slowOf(away) == 0.f);
     (void)relics.goOn(3.2f);
     CHECK(relics.slowOf(enemy) == 0.f);
+}
+
+TEST(trade_chip_makes_the_shop_cheaper) {
+    Relics relics;
+    CHECK(relics.card("trade_chip") == "BARGAIN +10%");
+    relics.take("trade_chip");
+    run::Shop shop;
+    shop.setBargain(ship::statsOf(relics.ecs, relics.ship).bargain);
+    CHECK(shop.asking(120) == 108 && shop.asking(run::Shop::RepairPrice) == 18);
+}
+
+TEST(mine_layer_drops_a_mine_every_few_seconds_of_a_fight) {
+    Relics relics;
+    relics.take("mine_layer");
+    (void)relics.goOn(20.f);
+    CHECK(relics.casts().empty()); // no fight
+    (void)relics.enemyAt(500.f, 100.f);
+    (void)relics.goOn(0.2f);
+    CHECK(relics.casts() == "drift_mine 28 ");
+    (void)relics.goOn(8.2f);
+    CHECK(relics.casts() == "drift_mine 28 drift_mine 28 ");
+}
+
+TEST(mender_repairs_in_a_fight_and_not_while_waiting) {
+    Relics relics;
+    relics.take("mender");
+    relics.health(relics.ship).current = 50.f;
+    (void)relics.goOn(10.f);
+    CHECK(relics.health(relics.ship).current == 50.f);
+    int drones = 0;
+    relics.ecs.view<ship::Drone>().each([&](const engine::ecs::Entity, const ship::Drone&) { ++drones; });
+    CHECK(drones == 1); // it is there all the same
+    (void)relics.enemyAt(500.f);
+    (void)relics.goOn(6.2f);
+    CHECK(relics.health(relics.ship).current == 54.f); // at once, and every 2 s
 }

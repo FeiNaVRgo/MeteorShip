@@ -1,0 +1,9 @@
+{
+  "id": "trade_chip",
+  "name": "Trade Chip",
+  "description": "Everything in the shop costs {10}% less.",
+  "origin": "machine",
+  "quality": "uncommon",
+  "icon": "Relic-Trade-Chip",
+  "stats": { "bargain": 1.1 }
+}
