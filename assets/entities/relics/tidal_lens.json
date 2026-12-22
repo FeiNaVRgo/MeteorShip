@@ -1,0 +1,9 @@
+{
+  "id": "tidal_lens",
+  "name": "Tidal Lens",
+  "description": "Bends the flow of mana back to the turrets.",
+  "origin": "water",
+  "quality": "uncommon",
+  "icon": "Relic-Tidal-Lens",
+  "stats": { "mana_recharge": 1.2 }
+}

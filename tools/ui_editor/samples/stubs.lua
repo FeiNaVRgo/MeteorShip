@@ -312,6 +312,13 @@ run.move = function(from, to)
     return "Moved (the editor moves nothing).", false
 end
 run.can_move = function() return true end
+run.reactor = {}
+for _, name in ipairs({ "show", "place", "take_out", "link", "add_socket", "remove_socket", "buy_link", "buy_socket" }) do
+    run.reactor[name] = function(...) call("run.reactor." .. name, ...) end
+end
+run.reactor.card = function(relic)
+    return sample_item(relic, "Water", "Relic-Coolant-Loop", "A relic on the board.", { { name = "FIRE RATE", value = "+22.5%", color = "better" } })
+end
 run.card = function(slot)
     return sample_item("Spark", "Projectile", "Fire-projectile", "A quick bolt of light.",
         { { name = "DAMAGE", value = "6" }, { name = "MANA", value = "4" } })

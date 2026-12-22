@@ -4,6 +4,7 @@
 
 #include "TestFramework.h"
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
@@ -26,6 +27,7 @@
 #include "game/Content/DefinitionJson.h"
 #include "game/Content/DefinitionLoader.h"
 #include "game/Content/LoadContext.h"
+#include "game/Enemies/Enemy.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Items/ItemTraits.h"
@@ -52,12 +54,18 @@ namespace {
             auto ecsType = lua.new_usertype<engine::ecs::ECS>("ECS", sol::no_constructor);
             engine::scripting::lua_components_bind(lua, ecsType);
             pilots::lua_pilot_bind(lua);
+            // (the game's own ecs:damage needs a running game: this only takes it off)
+            ecsType["is_entity_alive"] = &engine::ecs::ECS::isEntityAlive;
+            ecsType["damage"] = [](engine::ecs::ECS& ecs, const engine::ecs::Entity target, const float amount) {
+                if (auto* health = ecs.tryGetComponent<combat::Health>(target)) (void)health->applyDamage(amount);
+            };
+            lua.safe_script("DamageType = { Fire = 1 }");
             // effects.<anything>(...) counts, and shows nothing
             lua.safe_script("shown = 0 effects = setmetatable({}, { __index = function() return function() shown = shown + 1 end end })");
             ecs.addComponent<engine::ecs::Transform>(ship);
             const content::DefinitionLoader loader{scripts, assets};
-            for (const char* id : {"coolant_loop", "salvage_heart", "phase_shell"}) {
-                const auto path = engine::files::dataPath("assets/entities/relics/" + std::string(id) + ".json");
+            for (const auto& entry : std::filesystem::directory_iterator(engine::files::dataPath("assets/entities/relics"))) {
+                const auto path = entry.path();
                 const auto file = engine::files::json::readObjectFile(path, "relic");
                 assets.spriteMap.try_emplace(std::string(file.at("icon").as_string()), blank, sf::IntRect({0, 0}, {14, 14}), 1, std::nullopt);
                 loader.loadItem(catalog, ItemKind::Relic, engine::files::json::Reader(file, path.string()));
@@ -80,11 +88,14 @@ namespace {
         [[nodiscard]] int shown() { return scripts.state()["shown"].get<int>(); }
 
         // its card's numbers: "FIRE RATE +15%, HULL -10%"
-        [[nodiscard]] std::string card(const std::string& id) const {
+        [[nodiscard]] std::string card(const std::string& id, const float strength = 1.f) const {
             const auto* relic = catalog.find(ItemKind::Relic, id);
             std::string text;
             if (!relic) return text;
-            for (const auto& [label, value] : items::describe(*relic).stats) text += (text.empty() ? "" : ", ") + label + " " + value;
+            const auto info = items::ItemType<inventory::Relic>::describe(*relic->as<inventory::Relic>(), strength);
+            for (const auto& [label, value, better] : info.stats) {
+                text += (text.empty() ? "" : ", ") + label + " " + value + (better ? "!" : "");
+            }
             return text;
         }
     };
@@ -139,7 +150,7 @@ TEST(phase_shell_keeps_the_ship_from_harm_for_a_moment) {
     CHECK(shell->action == "ability_1"); // this ship has no pilot with abilities of its own
     const auto use = [&] {
         ship::AbilityContext context{.world = relics.world, .entity = relics.ship, .name = shell->name, .cooldown = shell->cooldown,
-                                     .duration = shell->duration, .trait = shell->owner.get()};
+                                     .duration = ship::durationOf(*shell), .trait = shell->owner.get()};
         CHECK(shell->use(context));
         return context.duration;
     };
@@ -209,6 +220,49 @@ TEST(a_relics_quality_says_what_it_costs_and_how_often_it_turns_up) {
     CHECK_THROWS(read({{"origin", "fire"}, {"quality", "shiny"}}));
 }
 
+TEST(ash_lung_burns_those_near_an_enemy_it_kills) {
+    Relics relics;
+    relics.take("ash_lung");
+    const auto enemyAt = [&](const float x) {
+        const auto enemy = relics.ecs.createEntity();
+        relics.ecs.addComponent<enemies::Enemy>(enemy);
+        relics.ecs.addComponent<combat::Health>(enemy, combat::Health{.current = 30.f, .max = 30.f});
+        relics.ecs.addComponent<engine::ecs::Transform>(enemy).setPosition({x, 0.f});
+        return enemy;
+    };
+    const auto victim = enemyAt(0.f), near = enemyAt(100.f), distant = enemyAt(200.f);
+    ship::runTraits(relics.world, relics.ship, &ship::Trait::onKill, victim);
+    CHECK(relics.health(near).current == 24.f && relics.health(distant).current == 30.f && relics.health(victim).current == 30.f);
+    relics.traits(relics.ship).items[0]->strength = 1.5f;
+    ship::runTraits(relics.world, relics.ship, &ship::Trait::onKill, victim);
+    CHECK(relics.health(near).current == 15.f);
+}
+
+TEST(a_linked_relics_card_shows_how_strong_it_is) {
+    Relics relics;
+    CHECK(relics.card("coolant_loop", 1.5f) == "HULL -10%, FIRE RATE +22.5%!, Linked +50%!");
+    CHECK(relics.card("phase_shell", 1.5f) == "Ability Phase Shell, Lasts 2.25 s!, Cooldown 20 s, Linked +50%!");
+    const auto says = [&](const float strength) {
+        const auto* heart = relics.catalog.find(ItemKind::Relic, "salvage_heart");
+        return heart ? items::ItemType<inventory::Relic>::describe(*heart->as<inventory::Relic>(), strength).description : std::string();
+    };
+    CHECK(says(1.f) == "Every 10th kill repairs the hull by 5.");
+    CHECK(says(1.5f) == "Every 10th kill repairs the hull by 7.5.");
+}
+
+TEST(every_shipped_relic_has_an_icon_and_says_something) {
+    Relics relics;
+    CHECK(relics.catalog.getPlayerItems(ItemKind::Relic).size() >= 10);
+    for (const auto& id : relics.catalog.getPlayerItems(ItemKind::Relic)) {
+        const auto* relic = relics.catalog.find(ItemKind::Relic, id);
+        const auto info = relic ? items::describe(*relic) : inventory::ItemInfo{};
+        if (!info.icon || info.description.empty() || info.description.contains('{')) std::printf("  %s\n", id.c_str());
+        CHECK(info.icon && !info.description.empty() && !info.description.contains('{'));
+        // what it does is on its card, as a number or in words
+        CHECK(!info.stats.empty() || info.description.size() > 20);
+    }
+}
+
 TEST(the_ship_takes_each_relic_once_and_keeps_it) {
     Relics relics;
     for (const char* id : {"phase_shell", "coolant_loop", "salvage_heart"}) relics.take(id);
@@ -224,4 +278,11 @@ TEST(a_relic_that_does_nothing_is_refused) {
     const content::DefinitionLoader loader{relics.scripts, relics.assets};
     const boost::json::object stone{{"id", "stone"}, {"name", "A stone"}, {"origin", "machine"}, {"quality", "common"}};
     CHECK_THROWS(loader.loadItem(relics.catalog, ItemKind::Relic, engine::files::json::Reader(stone, "stone.json")));
+    // and one whose description has something in {} that is no number
+    auto typo = stone;
+    typo["stats"] = {{"hull", 1.1}};
+    for (const char* wrong : {"by {five}", "by {5", "by {}", "by {5 }"}) {
+        typo["description"] = wrong;
+        CHECK_THROWS(loader.loadItem(relics.catalog, ItemKind::Relic, engine::files::json::Reader(typo, "typo.json")));
+    }
 }

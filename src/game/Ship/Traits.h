@@ -85,7 +85,7 @@ namespace ms::ship {
     // saved with the run, so it holds only numbers, strings, booleans and tables of them.
     struct GivenTrait {
         std::string id;        // "pilot:vex"; an item's kind and id, "relic:coolant"
-        float strength = 1.f;  // how much of it counts: at 1.5 its stats change half as much again
+        float strength = 1.f;  // how much of the good in it counts: at 1.5 its stats give half as much again
         MS_LUA_HIDDEN std::shared_ptr<const Trait> trait;
         MS_LUA_HIDDEN std::shared_ptr<TraitState> state;
     };
@@ -94,7 +94,12 @@ namespace ms::ship {
     struct NamedTrait {
         std::string id;
         std::shared_ptr<const Trait> trait;
+        float strength = 1.f;
     };
+
+    // How long that ability runs once it is used: its duration, by the strength of the trait that
+    // gave it.
+    [[nodiscard]] float durationOf(const Ability& ability);
 
     // what the stats change of the ship itself
     struct ShipValues {
@@ -142,8 +147,8 @@ namespace ms::ship {
         std::vector<std::shared_ptr<GivenTrait>> gained;
         std::vector<Ability> ended; // still running, of a trait that is gone
     };
-    // These are the ship's items' traits now, whatever they were: one with an id it had keeps
-    // its state and strength, and its abilities their time left. No script runs (a saved run
+    // These are the ship's items' traits now, whatever they were, each as strong as it says: one
+    // with an id it had keeps its state, and its abilities their time left. No script runs (a saved run
     // being loaded wants none); runChanges does that.
     [[nodiscard]] TraitChanges setItemTraits(engine::ecs::ECS& ecs, engine::ecs::Entity ship,
                                              const std::vector<NamedTrait>& items);

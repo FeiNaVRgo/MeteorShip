@@ -18,6 +18,7 @@ namespace ms::inventory {
     struct StatLine {
         std::string label; // "Damage"
         std::string value; // "12", "+0.05 s"
+        bool better = false; // than the item is by itself (a linked relic's): in green
     };
 
     // a slot in an item (a turret's for a spell), and what is in it

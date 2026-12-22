@@ -59,13 +59,14 @@ namespace {
     boost::json::value json(const char* text) { return boost::json::parse(text); }
 }
 
-TEST(stats_multiply_and_grow_with_strength) {
+TEST(stats_multiply_and_the_good_in_them_grows_with_strength) {
     ship::ShipStats stats{.hull = 1.2f, .damage = 0.8f};
     CHECK(stats.at(1.f) == stats);
     CHECK(stats.at(0.f) == ship::ShipStats{});
     const auto stronger = stats.at(1.5f);
-    CHECK(std::abs(stronger.hull - 1.3f) < 1e-5f && std::abs(stronger.damage - 0.7f) < 1e-5f && stronger.speed == 1.f);
-    CHECK(ship::ShipStats{.damage = 0.1f}.at(2.f).damage == 0.f); // never less than nothing
+    CHECK(std::abs(stronger.hull - 1.3f) < 1e-5f && stronger.damage == 0.8f && stronger.speed == 1.f); // what is worse stays
+    const auto weaker = stats.at(0.5f);
+    CHECK(std::abs(weaker.hull - 1.1f) < 1e-5f && std::abs(weaker.damage - 0.9f) < 1e-5f);
 
     ship::ShipStats both{.hull = 2.f, .scrapGain = 3.f};
     both *= {.hull = 1.5f, .speed = 4.f};
@@ -162,13 +163,21 @@ TEST(run_long_stats_are_the_pilots_as_they_are_now_times_the_items) {
 TEST(a_traits_strength_is_how_much_of_it_counts) {
     BareWorld bare;
     const auto ship = bare.makeShip();
-    const auto engine = with("relic:engine", {.stats = {.speed = 1.5f, .damage = 1.5f}});
+    auto engine = with("relic:engine", {.stats = {.speed = 1.5f, .damage = 1.5f}, .abilities = {ability("Boost", 2.f)}});
     (void)ship::setItemTraits(bare.ecs, ship, {engine});
-    bare.traits(ship).items[0]->strength = 2.f;
-    // kept while other items come and go
-    (void)ship::setItemTraits(bare.ecs, ship, {engine, with("relic:other", {})});
-    CHECK(bare.traits(ship).items[0]->strength == 2.f);
+    CHECK(bare.player(ship).maxSpeed == 300.f && ship::durationOf(*bare.abilities(ship).find("Boost")) == 2.f);
+    // stronger, with the same ability and the time it has left
+    bare.abilities(ship).find("Boost")->remaining = 3.f;
+    engine.strength = 2.f;
+    CHECK(ship::setItemTraits(bare.ecs, ship, {engine, with("relic:other", {})}).gained.size() == 1);
+    CHECK(bare.traits(ship).items[0]->strength == 2.f && bare.traits(ship).items[1]->strength == 1.f);
     CHECK(bare.player(ship).maxSpeed == 400.f && ship::statsOf(bare.ecs, ship).damage == 2.f);
+    CHECK(ship::durationOf(*bare.abilities(ship).find("Boost")) == 4.f && bare.abilities(ship).find("Boost")->remaining == 3.f);
+    // and back again
+    engine.strength = 1.f;
+    (void)ship::setItemTraits(bare.ecs, ship, {engine});
+    CHECK(bare.player(ship).maxSpeed == 300.f && ship::statsOf(bare.ecs, ship).damage == 1.5f);
+    CHECK(ship::durationOf(ability("nobody's", 2.f)) == 2.f);
 }
 
 TEST(two_of_one_item_are_two_traits) {
@@ -395,13 +404,12 @@ TEST(a_script_finds_its_trait_and_keeps_its_state) {
     if (!trait || trait->abilities.size() != 1) return;
     CHECK(trait->abilities[0].key && trait->abilities[0].cooldown == 6.f && trait->abilities[0].duration == 1.f);
 
-    const auto wear = [&] {
+    const auto wear = [&](const float strength) {
         const auto ship = bare.makeShip();
-        (void)ship::setItemTraits(bare.ecs, ship, {{"relic:coolant", trait}, {"relic:other", trait}});
+        (void)ship::setItemTraits(bare.ecs, ship, {{"relic:coolant", trait}, {"relic:other", trait, strength}});
         return ship;
     };
-    const auto ship = wear();
-    bare.traits(ship).items[1]->strength = 1.5f;
+    const auto ship = wear(1.5f);
     const auto kill = [&](const engine::ecs::Entity whose) { ship::runTraits(bare.world, whose, &Trait::onKill, bare.ecs.createEntity()); };
     kill(ship);
     kill(ship);
@@ -423,7 +431,7 @@ TEST(a_script_finds_its_trait_and_keeps_its_state) {
 
     // the tables are in the save, and there again for the ship made from it
     const auto saved = json(boost::json::serialize(engine::saves::saveComponents(bare.ecs, ship)).c_str()).as_object();
-    const auto again = wear();
+    const auto again = wear(1.f);
     engine::saves::loadComponents(bare.ecs, again, saved);
     // (saved once more before a script asked for them)
     CHECK(engine::saves::saveComponents(bare.ecs, again).at("Traits") == saved.at("Traits"));

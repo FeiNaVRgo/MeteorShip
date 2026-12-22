@@ -33,6 +33,7 @@ Views so far:
 | `pause` | PAUSED |
 | `pickup_prompt` | "Pick up ..." over the item in reach, with its card |
 | `loadout` | TAB: every slot, drag and drop |
+| `reactor` | the relics' board, over the loadout (its REACTOR button) |
 | `debug` | F1: timings, counts, the chunk tags and the chunk map |
 | `fps` | the frame rate in the corner, over every scene |
 | `run_report` | the run report when the ship is lost |
@@ -403,7 +404,7 @@ Save files and run slots count from 1.
 | `saves.record(i)` | nil, or the save file's record: `name`, `file_number`, `created`, `deaths`, `numbers`, `kills` (every enemy kind, the most killed first; never killed ones with `count` 0), `total_kills`, `causes` (what destroyed the ships), `pilots` (`name`, `picture`, `tint`, `locked`, `runs`, `deaths`, `best_wave`, `time`) and `runs` (the last ones, oldest first: `pilot_name`, `wave`, `score`, `kills`, `time`, `lost_to`, `ended_at`). A number is `name`, `value`, `format` (`plain`, `time`, `distance`) and maybe `note`; a kind or cause is `name`, `count` and `icon` (`shape`: `sprite` with its `image`, `rock`, `hole` or `unknown`; `tint`). |
 | `game.run_setup` | `pilot`, `profile`, `slot`, `resume`: what the next run is. |
 | `pilots.cards([i])` | Every pilot's card, locked or not in save file `i` (none: all unlocked). Its unlock rules run first. A card: `id`, `name`, `description`, `file_number`, `portrait` and `ship` (sprite names, or nil), `ship_tint`, `ship_name`, `ship_numbers` (`name`, `value`), `stats` (`name`, `percent`), `abilities` (`name`, `detail`, `key`), `kit`, `locked`, `locked_hint`. |
-| `collection.list([i])` | `pilots` and a list for each kind of item (`turrets`, `spells`...), and `tabs`, the lists in the order they are shown (`key`, `name`: `TURRETS`). An entry has `name`, `state` (`locked`, `unlocked`, `found`) and `detail` (what unlocks it, or a pilot's description). A pilot also has `picture`, `tint` and `card`; an item `item`, for `item_card.xml`: `name`, `kind`, `line`, `fill`, `title_color`, `description`, `picture`, `stats` (`name`, `value`), a relic's `quality` (`RARE`) and `pips` (an entry for each step of it), and a turret's `spells` (`empty`, `line`, `fill`, `picture`). |
+| `collection.list([i])` | `pilots` and a list for each kind of item (`turrets`, `spells`...), and `tabs`, the lists in the order they are shown (`key`, `name`: `TURRETS`). An entry has `name`, `state` (`locked`, `unlocked`, `found`) and `detail` (what unlocks it, or a pilot's description). A pilot also has `picture`, `tint` and `card`; an item `item`, for `item_card.xml`: `name`, `kind`, `line`, `fill`, `title_color`, `description`, `picture`, `stats` (`name`, `value`, `color` (`better` for one a link made better)), a relic's `quality` (`RARE`) and `pips` (an entry for each step of it), and a turret's `spells` (`empty`, `line`, `fill`, `picture`). |
 
 `require("ui.parts.pilot_parts")` (`scripts/lua/ui/parts/pilot_parts.lua`) makes a card ready
 for the `pilot_*` parts (`prepare`) and draws their two canvases. `require("ui.parts.stats")`
@@ -429,6 +430,12 @@ what their buttons ask, at the start of the next frame:
 | `run.toggle_aim(mount)` | Switches a turret between automatic and manual aim. |
 | `run.card(slot)` | The card of the item in a slot, as `item_card.xml` reads it, or nil. |
 | `run.throw(slot, x, y)` | Throws the item out towards that window point (next frame). |
+| `run.reactor.show(shown)` | Opens the reactor board over the loadout, or closes it. |
+| `run.reactor.place(relic, q, r)`, `take_out(relic)` | Puts a relic, by its id, into the socket there (swapping), or into the hold. These and the next three happen at once, and say whether they did anything. |
+| `run.reactor.link(q, r, q2, r2)` | Puts a spare link between two neighbours, or takes the one there back. |
+| `run.reactor.add_socket(q, r)`, `remove_socket(q, r)` | Puts a spare socket there, or takes back one the player added. |
+| `run.reactor.buy_link()`, `buy_socket()` | Buys one, while the shop is open (next frame). |
+| `run.reactor.card(relic)` | The relic's card, as strong as the board makes it, or nil. |
 
 A slot is `{ collection = "backpack" | "mount" | "turret", index, turret }`, counting from 1;
 `turret` is the mount of a turret's spell slot. An item of a kind the ship has no slots for is in
@@ -441,6 +448,7 @@ What the run scene writes:
 |---|---|
 | `shop` (every frame) | `wave`, `scrap`, `height`, `abilities` (how many the HUD shows above it), `offers` (`index`, `name`, `kind` (a relic's quality), `pips` (as many as that quality is high), `line`, `fill`, `picture`, `button` (`BUY 40` or why not: `SOLD`, `NO SLOT`, `NEED 40`), `blocked`), `repair`, `repair_button`, `repair_blocked`, `reroll_button`, `reroll_blocked`, `message`. |
 | `loadout` (every frame) | `mounts` (each a slot with `collection = "mount"`: `full`, `empty`, `kind`, `picture`, `name`, `count`, `manual`, `aim`, `mana_text`, `mana`, `recharging`, `recharge` and `slots`), `backpack` (slots), `carried`, `lists` (the kinds it holds without slots for them: `title`, `slots`), `legend` (what the colours mean, for the kinds with slots: `look`, `name`), `shop_left`. A slot's `kind` is how its item looks, a colour of the look file with its `-fill` (`projectile`, `turret`...), or `empty`; a spell slot also has `full`, `picture`, `uses` and `used_up`. |
+| `reactor` (every frame) | `scrap`, `shop_open`, `spare_links`, `spare_sockets`, `link_price`, `socket_price`, `sockets` (`q`, `r`, `full`, `relic` (its id), `kind`, `picture`, `strong`, `added` (by the player)), `links` (every place for one: `q`, `r`, `q2`, `r2`, `placed`, `look` (the origin it joins)), `spots` (where a socket could go: `q`, `r`), `hold` (relics in no socket: `relic`, `kind`, `picture`) and `shapes` (`name` (`FIRE TRIANGLE`), `look`, `corners`). Spots are on the board's grid: `src/game/Run/Reactor.h`. |
 | `debug` (every frame) | `frame`, `step` (smoothed seconds), `systems` (the slowest: `name`, `seconds`), `reports` (what systems say of themselves: `label`, `value`), `entities`, `enemies`, `projectiles`, `active_chunks`, `loaded_chunks`, `queued_chunks`, `saved_chunks`, `stored_entities`, `stored_recipes`, `stored_kb`, `chunk_size`, `chunk_groups`, `sectors`, `structures`, `quadtree_nodes`, `errors`, `tags` (the chunks on screen: `x`, `y`, `text`) and `map` (`columns`, `rows`, `cells`: a letter a chunk, row by row, `a`ctive, `l`oaded, `q`ueued, `s`aved or `.`; `view` and `groups`: boxes `x`, `y`, `w`, `h` in cells; `origin`: `x`, `y`). |
 | `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room` (whether the ship takes it), `refusal` (why not: `No room for Repeater - throw something out`), `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |
 | `run_report` (once) | `pilot_name`, `file_number`, `portrait` (a sprite's name), `numbers`, `kills` (the most first) and `lost_to`, written as `saves.record` writes them. |

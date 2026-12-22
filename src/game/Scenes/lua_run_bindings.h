@@ -8,7 +8,9 @@
 //   run.throw(slot, x, y)                                         out of the loadout
 //       are asked for (RunRequests) and carried out at the start of the scene's next update
 //   run.move(from, to), run.can_move(from, to), run.toggle_aim(mount), run.card(slot)
-//       happen at once
+//       happen at once, and so do those of the reactor board but its buy_link() and buy_socket():
+//   run.reactor.place(relic, q, r), take_out(relic), link(q, r, q2, r2), add_socket(q, r),
+//       remove_socket(q, r), card(relic), show(shown)
 
 #include <sol/forward.hpp>
 

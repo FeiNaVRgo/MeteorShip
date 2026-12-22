@@ -198,6 +198,17 @@
 .slot.mount { -fx-pref-width: 48; -fx-pref-height: 48; }
 .slot.empty { -ms-look: dashed; -fx-border-color: slot-empty; -fx-background-color: transparent; }
 .slot:hover { -fx-border-color: cyan; -fx-background-color: cyan-deep; }
+
+/* the reactor board (reactor.xml), its sockets as the loadout's slots: where a link goes between
+   two of them, and where a socket could */
+.reactor-link { -fx-pref-width: 12; -fx-pref-height: 12; -fx-border-width: 3; -fx-border-color: transparent; -fx-background-color: slot-empty; }
+.reactor-link.free { -fx-background-color: slot-border; }
+.reactor-link.placed { -fx-background-color: transparent; } /* the link itself is drawn there */
+.reactor-link:hover { -fx-border-width: 2; -fx-border-color: cyan; }
+.reactor-spot { -ms-look: dashed; -fx-pref-width: 22; -fx-pref-height: 22; -fx-border-width: 1; -fx-border-color: slot-border; }
+.reactor-spot:hover { -fx-border-color: better; -fx-background-color: cyan-deep; }
+.reactor-strong { -fx-pref-width: 10; -fx-pref-height: 10; -fx-border-width: 2; -fx-border-color: panel-fill; -fx-background-color: better; } /* on a relic a link makes stronger */
+.reactor-hold.ok { -fx-background-color: cyan-deep; }
 .slot.empty:hover { -fx-border-color: slot-empty; -fx-background-color: transparent; }
 /* while dragging: where it came from, and where it may (or may not) go (the mouse is over
    that one, so these must beat .slot.empty:hover) */

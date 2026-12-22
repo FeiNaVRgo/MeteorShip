@@ -1,0 +1,9 @@
+{
+  "id": "star_chart",
+  "name": "Star Chart",
+  "description": "Shows where things will drift, so they are easier to catch.",
+  "origin": "cosmic",
+  "quality": "common",
+  "icon": "Relic-Star-Chart",
+  "stats": { "pickup_range": 1.25 }
+}

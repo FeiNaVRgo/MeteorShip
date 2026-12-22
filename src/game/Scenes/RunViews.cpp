@@ -54,7 +54,7 @@ namespace ms::scenes {
     void RunViews::open() { hud = game.getUi().show("hud"); }
 
     void RunViews::close() {
-        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView, &debugView}) {
+        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView, &reactorView, &debugView}) {
             game.getUi().hide(*view);
             *view = 0;
         }
@@ -289,6 +289,83 @@ namespace ms::scenes {
         });
     }
 
+    void RunViews::writeReactor(screens::Ui& ui) {
+        const auto& reactor = run.reactor;
+        const auto origins = run::originsOf(inventory);
+        const auto relicOf = [&](const std::string_view id) -> const inventory::Relic* {
+            for (const auto& relic : inventory.slots<inventory::Relic>()) {
+                if (relic && relic->getId() == id) return &*relic;
+            }
+            return nullptr;
+        };
+        const auto writeSpot = [](const ui::graph::TableWriter& out, const run::ReactorSpot spot) {
+            out.integer("q", spot.q);
+            out.integer("r", spot.r);
+        };
+        const auto writeRelic = [&](const ui::graph::TableWriter& out, const std::string& id) {
+            const auto* relic = relicOf(id);
+            out.boolean("full", relic != nullptr);
+            out.text("relic", id);
+            out.text("kind", relic ? items::lookOf(*relic) : "empty");
+            if (relic) out.handle("picture", ui.pictureNumber(relic->getIcon()));
+            else out.clear("picture");
+        };
+        writeModel(ui.model(reactorView), [&](const ui::graph::TableWriter& out) {
+            out.integer("scrap", run.scrap);
+            out.boolean("shop_open", run.shopOpen);
+            out.integer("spare_links", reactor.spareLinks);
+            out.integer("spare_sockets", reactor.spareSockets);
+            out.integer("link_price", reactor.linkPrice());
+            out.integer("socket_price", reactor.socketPrice());
+            int count = 0;
+            const auto sockets = out.table("sockets");
+            for (const auto& [at, relic] : reactor.sockets) {
+                const auto socket = sockets.item(++count);
+                writeSpot(socket, at);
+                writeRelic(socket, relic);
+                socket.boolean("strong", reactor.isStrengthened(relic, origins));
+                socket.boolean("added", reactor.isAdded(at));
+            }
+            sockets.resize(count);
+            count = 0;
+            const auto links = out.table("links");
+            for (const auto& place : reactor.linkPlaces()) {
+                const auto link = links.item(++count);
+                writeSpot(link, place.a);
+                link.integer("q2", place.b.q);
+                link.integer("r2", place.b.r);
+                const bool placed = reactor.linked(place.a, place.b);
+                link.boolean("placed", placed);
+                // the origin it joins, whose colour it has
+                const auto origin = placed ? reactor.joins(place, origins) : std::nullopt;
+                if (origin) link.text("look", engine::core::enumNameView(*origin));
+                else link.clear("look");
+            }
+            links.resize(count);
+            count = 0;
+            const auto spots = out.table("spots");
+            for (const auto spot : reactor.freeSpots()) writeSpot(spots.item(++count), spot);
+            spots.resize(count);
+            count = 0;
+            const auto held = out.table("hold");
+            for (const auto& relic : reactor.inHold) writeRelic(held.item(++count), relic);
+            held.resize(count);
+            count = 0;
+            const auto shapes = out.table("shapes");
+            for (const auto& [origin, corners] : reactor.shapes(origins)) {
+                const auto look = engine::core::enumNameView(origin);
+                const auto shape = shapes.item(++count);
+                shape.text("look", look);
+                shape.text("name", upper(std::string(look) + " " + run::shapeName(corners.size())));
+                int corner = 0;
+                const auto list = shape.table("corners");
+                for (const auto spot : corners) writeSpot(list.item(++corner), spot);
+                list.resize(corner);
+            }
+            shapes.resize(count);
+        });
+    }
+
     void RunViews::drawPickupPrompt(screens::Ui& ui) {
         const inventory::Pickup* pickup = nullptr;
         const engine::ecs::Transform* transform = nullptr;
@@ -339,6 +416,8 @@ namespace ms::scenes {
 
         // TAB: every slot, drag and drop (its controller moves and throws through `run`)
         if (keepShown(ui, loadoutView, "loadout", run.loadoutOpen && run.playing())) writeLoadout(ui);
+        // its REACTOR button: the relics' board, over it
+        if (keepShown(ui, reactorView, "reactor", run.reactorOpen && run.loadoutOpen && run.playing())) writeReactor(ui);
 
         // F1: the numbers, the chunk tags and the chunk map
         if (keepShown(ui, debugView, "debug", world.debugDraw)) debugOverlay.write(ui.model(debugView), world, game.getMainWindow());

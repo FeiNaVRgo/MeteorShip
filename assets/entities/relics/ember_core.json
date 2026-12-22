@@ -1,0 +1,9 @@
+{
+  "id": "ember_core",
+  "name": "Ember Core",
+  "description": "Something in it never stopped burning.",
+  "origin": "fire",
+  "quality": "common",
+  "icon": "Relic-Ember-Core",
+  "stats": { "damage": 1.08 }
+}

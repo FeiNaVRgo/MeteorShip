@@ -118,6 +118,9 @@ ui.controller("loadout", {
         run.throw(event.payload, x, y)
     end,
 
+    -- the relics' board, over this one (scripts/lua/ui/reactor.lua)
+    reactor = function() run.reactor.show(true) end,
+
     toggle_aim = function(self, event)
         run.toggle_aim(event.item.index)
         self.card_of = nil -- its card says how it aims

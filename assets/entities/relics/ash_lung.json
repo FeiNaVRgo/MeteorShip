@@ -1,0 +1,10 @@
+{
+  "id": "ash_lung",
+  "name": "Ash Lung",
+  "description": "An enemy you kill burns those near it for {6} damage.",
+  "origin": "fire",
+  "quality": "rare",
+  "icon": "Relic-Ash-Lung",
+  "script": "scripts/lua/relics/ash_lung.lua",
+  "behavior": { "on_kill": "burn_near" }
+}

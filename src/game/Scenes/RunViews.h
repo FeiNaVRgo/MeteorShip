@@ -57,6 +57,7 @@ namespace ms::scenes {
         ViewId reportView = 0;
         ViewId promptView = 0;
         ViewId loadoutView = 0; // TAB
+        ViewId reactorView = 0; // over it, from its REACTOR button
         ViewId debugView = 0;   // F1
         RunReport report;       // once the ship is lost
         const inventory::Item* promptItem = nullptr; // the item whose card the prompt's model has
@@ -71,6 +72,9 @@ namespace ms::scenes {
         void writeShop(screens::Ui& ui, const screens::HullReading& hull);
         // the loadout's model: every mount with its turret and spell slots, the backpack
         void writeLoadout(screens::Ui& ui);
+        // the reactor board's: its sockets with their relics, where links and sockets go, the
+        // shapes that are closed, what it costs
+        void writeReactor(screens::Ui& ui);
         // "Press E to pick up ..." and the item's card, next to the item the ship can reach
         void drawPickupPrompt(screens::Ui& ui);
 

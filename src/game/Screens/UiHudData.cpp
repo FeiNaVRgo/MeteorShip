@@ -48,7 +48,12 @@ namespace ms::screens {
         if (!item.description.empty()) card["description"] = item.description;
         if (item.icon) card["picture"] = pictureNumber(item.icon);
         auto stats = lua.create_table();
-        for (const auto& [name, value] : item.stats) stats.add(lua.create_table_with("name", upper(name), "value", value));
+        for (const auto& [name, value, better] : item.stats) {
+            auto line = lua.create_table_with("name", upper(name), "value", value);
+            if (better) line["color"] = "better";
+            else line["color"] = false; // the stylesheet's
+            stats.add(line);
+        }
         card["stats"] = stats;
         if (!item.slots) return card;
         auto spells = lua.create_table();

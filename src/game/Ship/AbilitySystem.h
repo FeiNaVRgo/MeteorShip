@@ -12,6 +12,7 @@
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/ShipEvents.h"
+#include "game/Ship/Traits.h"
 #include "game/Combat/Queries.h"
 
 namespace ms::ship {
@@ -62,7 +63,7 @@ namespace ms::ship {
                 const auto& ability = abilities->list[index];
                 const auto owner = ability.owner; // kept while the call runs
                 AbilityContext context{.world = world, .entity = ship, .name = ability.name,
-                                                   .cooldown = ability.cooldown, .duration = ability.duration, .trait = owner.get()};
+                                                   .cooldown = ability.cooldown, .duration = durationOf(ability), .trait = owner.get()};
                 if (end) {
                     const auto call = ability.end; // a copy: it may change the ship's components
                     call(context);

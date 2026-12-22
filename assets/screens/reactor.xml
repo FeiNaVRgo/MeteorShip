@@ -1,0 +1,77 @@
+<!-- The reactor: the board the ship's relics are on, over the loadout (its REACTOR button). Two
+     linked relics of one origin are stronger. Drag a relic onto a socket to move it (swapping),
+     into the hold to take it off the board. Click a dot between two sockets for a link, a + for
+     a socket, an empty socket the player added to take it back. The run scene writes the board
+     into the model every frame (UI_SCREENS.md, A run's views); the controller works out where
+     each spot is. Controller: scripts/lua/ui/reactor.lua. -->
+<StackPane fx:controller="reactor">
+  <VBox fx:id="panel" styleClass="panel" maxWidth="USE_PREF_SIZE" maxHeight="USE_PREF_SIZE">
+    <HBox prefHeight="26" spacing="8" alignment="CENTER_LEFT" fillHeight="false">
+      <Label text="REACTOR" font="number-large" textFill="cyan" halo="true"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <Label text="SCRAP" styleClass="field-label"/>
+      <Label text="${scrap}" font="number" textFill="cyan" HBox.margin="0 12 0 0"/>
+      <Button text="CLOSE" styleClass="secondary" onAction="#close" prefWidth="90"/>
+    </HBox>
+    <Region prefHeight="10"/>
+    <HBox spacing="20">
+      <Pane fx:id="board" prefWidth="360" prefHeight="408">
+        <Canvas prefWidth="360" prefHeight="408" onDraw="#draw_board"/>
+        <Repeat items="${spots}">
+          <StackPane visible="${addable}" styleClass="reactor-spot" layoutX="${x}" layoutY="${y}" onMouseClicked="#add_socket">
+            <Label text="+" font="number" textFill="better"/>
+          </StackPane>
+        </Repeat>
+        <Repeat items="${links}">
+          <Region styleClass="reactor-link ${state}" layoutX="${x}" layoutY="${y}" onMouseClicked="#link"
+                  onMouseEntered="#link_enter" onMouseExited="#link_leave"/>
+        </Repeat>
+        <Repeat items="${sockets}">
+          <StackPane styleClass="slot ${state}" borderColor="${line}" background="${fill}" layoutX="${x}" layoutY="${y}"
+                     onMouseEntered="#enter" onMouseExited="#leave" onMouseClicked="#socket" onDragDetected="#drag"
+                     onDragDone="#drag_done" onDragOver="#drag_over" onDragExited="#drag_exit" onDragDropped="#drop">
+            <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+            <Region visible="${strong}" styleClass="reactor-strong" StackPane.alignment="TOP_RIGHT" StackPane.margin="-6 -6 0 0"/>
+          </StackPane>
+        </Repeat>
+      </Pane>
+
+      <VBox prefWidth="272">
+        <StackPane prefHeight="250" alignment="TOP_LEFT">
+          <Include source="item_card" visible="${card}" mouseTransparent="true"/>
+          <Label visible="${!card}" wrapText="true" prefWidth="272" font="small" textFill="text-dim"
+                 text="Two linked relics of one origin are each 50% stronger. Drag relics to the sockets you want, then click the dots between them to link."/>
+        </StackPane>
+        <Label text="SHAPES" styleClass="field-label" prefHeight="14" VBox.margin="0 0 6 0"/>
+        <Label visible="${no_shapes}" text="None closed" font="small" textFill="label"/>
+        <Repeat items="${shape_list}">
+          <Label text="${name}" font="small" textFill="${look}" prefHeight="18"/>
+        </Repeat>
+        <Region VBox.vgrow="ALWAYS"/>
+        <HBox spacing="8" prefHeight="20" alignment="CENTER_LEFT">
+          <Label text="${links_text}" styleClass="field-label" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+          <Label text="${sockets_text}" styleClass="field-label" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+        </HBox>
+        <HBox visible="${shop_open}" spacing="8" prefHeight="32">
+          <Button text="${buy_link_text}" disable="${link_blocked}" onAction="#buy_link" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+          <Button text="${buy_socket_text}" disable="${socket_blocked}" onAction="#buy_socket" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+        </HBox>
+        <Label visible="${!shop_open}" text="More of both while the shop is open." font="small" textFill="label" prefHeight="32"/>
+      </VBox>
+    </HBox>
+
+    <Region styleClass="rule" VBox.margin="10 0 0 0"/>
+    <VBox styleClass="reactor-hold ${hold_state}" onDragOver="#hold_over" onDragExited="#hold_exit" onDragDropped="#hold_drop">
+      <Label text="HOLD - WORKING, BUT NOT LINKED" styleClass="field-label" prefHeight="14" VBox.margin="8 0 6 0"/>
+      <TilePane prefTileWidth="36" prefTileHeight="36" hgap="4" vgap="4" prefColumns="16" minHeight="36">
+        <Repeat items="${hold}">
+          <StackPane styleClass="slot ${state}" borderColor="${line}" background="${fill}" onMouseEntered="#enter" onMouseExited="#leave"
+                     onDragDetected="#drag" onDragDone="#drag_done">
+            <ImageView image="${picture}" maxWidth="Infinity" maxHeight="Infinity"/>
+          </StackPane>
+        </Repeat>
+      </TilePane>
+    </VBox>
+    <Label text="${status}" font="small" textFill="${status_color}" prefHeight="16" VBox.margin="8 0 0 0"/>
+  </VBox>
+</StackPane>

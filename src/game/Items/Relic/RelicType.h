@@ -42,8 +42,9 @@ namespace ms::items {
         // What it costs and at which loot tiers it turns up, and how often, come from its quality
         // unless the file has a "price" or a "spawn" of its own.
         static RelicDefinition read(const Reader& file, content::ItemDefinition common, const content::LoadContext& context);
-        // the stats it changes, by how much, and its abilities
-        static inventory::ItemInfo describe(const inventory::Relic& relic);
+        // The stats it changes, by how much, and its abilities: as it is by itself, or as strong as
+        // the reactor makes it. A number in {} in its description grows with it.
+        static inventory::ItemInfo describe(const inventory::Relic& relic, float strength = 1.f);
         static std::string_view lookOf(const inventory::Relic& relic) { return engine::core::enumNameView(relic.getOrigin()); }
         static RelicSave save(const inventory::Relic& relic) { return {.id = relic.getId()}; }
         static void restore(inventory::Relic&, const RelicSave&, const content::Catalog&) {}

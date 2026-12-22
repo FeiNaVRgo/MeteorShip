@@ -352,11 +352,29 @@ function count_kill(context)
 end
 ```
 
-`context.trait.strength` is how much of the relic counts, normally 1. Its stats follow it by
-themselves; a script multiplies by it what should grow with it.
+`context.trait.strength` is how much of the good in the relic counts: 1, and 1.5 while it is linked
+on the reactor board (below). Its stats and its abilities' `duration` follow it by themselves, but
+never what they make worse; a script multiplies by it what should grow with it. In a
+`description`, a number in `{}` is shown as big as it is now: `"repairs the hull by {5}."` says 7.5
+on a linked relic's card.
 
 Icons are 14x14 pixels, which doubled fills a slot. They are in `assets/sprites/Sheets/Relics`, and
 listed in the `spritesheets_config.json` there.
+
+**The reactor** (REACTOR in the loadout) is the board the relics are on: ten sockets, a middle one
+and three arms. A relic the ship gets goes in a free one, next to one of its origin if it can; those
+there is no room for are in the hold, and work all the same. Relics can be moved at any time.
+
+- A **link** between two neighbouring sockets makes both their relics 50% stronger, if they are of
+  one origin. Being linked to more than one makes a relic no stronger still.
+- Links and more **sockets** are bought on the board while the shop is open, each dearer than the
+  last. A socket goes anywhere that touches the board, up to three spots from the middle. What
+  isn't where it should be can be taken back and placed again for nothing.
+- Links that close a loop around an area make a **shape** of it, by its corners: a triangle, a
+  square, a hexagon. A link across a square makes two triangles of it. (They light up; they don't do
+  anything yet.)
+
+The rules and the prices are in `src/game/Run/Reactor.h`, and a saved run keeps the board.
 
 ## Adding an item
 
@@ -882,7 +900,8 @@ or body a script made with `world:` and never made a member is saved too, with t
 in (and is that chunk's member once the run is carried on). Then the ship (where it was, its
 hull, how it flies, its pilot's `pilot_stats`, its abilities' cooldowns and its traits'
 `state`), the inventory (spells with the uses they had left, turrets with their slots, aim and
-mana), the score, scrap and counters, the waves, the shop's offers and the run's random stream.
+mana), the reactor board, the score, scrap and counters, the waves, the shop's offers and the
+run's random stream.
 Things a recipe can't hold start over: a behavior tree halfway through, `ecs:state` tables, what a
 script changed on a body after `make` (a body kind with `keep_whole` is made again from its kind
 and seed), shots in flight, and pickups a script made with its own `on_collect`.

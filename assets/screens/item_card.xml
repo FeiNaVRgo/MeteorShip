@@ -20,7 +20,7 @@
   <Repeat items="${card.stats}">
     <HBox styleClass="card-stat">
       <Label text="${name}" styleClass="card-stat-name" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
-      <Label text="${value}" styleClass="card-stat-value"/>
+      <Label text="${value}" styleClass="card-stat-value" textFill="${color}"/>
     </HBox>
   </Repeat>
   <Label text="FIRES IN THIS ORDER" visible="${card.spells}" styleClass="card-kind" VBox.margin="10 0 4 0"/>

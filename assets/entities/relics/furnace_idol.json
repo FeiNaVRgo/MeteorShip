@@ -1,0 +1,9 @@
+{
+  "id": "furnace_idol",
+  "name": "Furnace Idol",
+  "description": "It feeds every shot, and weighs the ship down.",
+  "origin": "fire",
+  "quality": "epic",
+  "icon": "Relic-Furnace-Idol",
+  "stats": { "damage": 1.18, "speed": 0.92 }
+}

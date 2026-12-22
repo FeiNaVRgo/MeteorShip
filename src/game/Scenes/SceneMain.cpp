@@ -50,7 +50,6 @@
 #include "game/Combat/HitResponseSystem.h"
 #include "game/Combat/HitSystem.h"
 #include "game/Inventory/PickupSystem.h"
-#include "game/Items/ItemTraits.h"
 #include "game/Ship/AbilitySystem.h"
 #include "game/Ship/Controls.h"
 #include "game/Ship/PlayerSystem.h"
@@ -193,7 +192,10 @@ namespace ms::scenes {
         const bool interact = controls.pressedBy("interact", event);
         if (!run.playing()) return loadout || interact;
         // the loadout: every slot, drag and drop; the game keeps running
-        if (loadout) run.loadoutOpen = !run.loadoutOpen;
+        if (loadout) {
+            run.loadoutOpen = !run.loadoutOpen;
+            run.reactorOpen = false; // it is over the loadout, and goes with it
+        }
         // picks up the item the prompt names (on the next step)
         if (interact) {
             if (auto* reach = playerReach()) reach->interactRequested = true;
@@ -210,7 +212,7 @@ namespace ms::scenes {
         views.open();
         installRunApi(game.getScripts().state(), run, inventory, game.getUi());
         run = {}; // nothing of the last run is left
-        traitsForVersion.reset();
+        traitsFor.reset();
 
         // the save file and slot the menus chose; a saved run to carry on with, if asked
         auto& setup = game.getRunSetup();
@@ -318,15 +320,19 @@ namespace ms::scenes {
         }
         if (!runStarts) return; // the saver puts the items back first
         // what it starts with is all there before the first on_start (the pilot's) and on_gain
-        (void)ship::setItemTraits(world->getECS(), run.player, items::traitsIn(inventory));
-        traitsForVersion = inventory.getVersion();
+        (void)run.reactor.hold(run::originsOf(inventory));
+        (void)ship::setItemTraits(world->getECS(), run.player, run::itemTraits(inventory, run.reactor));
+        traitsFor = {inventory.getVersion(), run.reactorChanges};
         ship::runTraits(*world, run.player, &ship::Trait::onGain);
     }
 
     void SceneMain::updateItemTraits() {
-        if (traitsForVersion == inventory.getVersion()) return;
-        traitsForVersion = inventory.getVersion();
-        const auto changes = ship::setItemTraits(world->getECS(), run.player, items::traitsIn(inventory));
+        const std::pair now{inventory.getVersion(), run.reactorChanges};
+        if (traitsFor == now) return;
+        // a relic it just got goes on the board before it counts
+        if (!traitsFor || traitsFor->first != now.first) (void)run.reactor.hold(run::originsOf(inventory));
+        traitsFor = now;
+        const auto changes = ship::setItemTraits(world->getECS(), run.player, run::itemTraits(inventory, run.reactor));
         ship::runChanges(*world, run.player, changes);
     }
 
@@ -627,6 +633,20 @@ namespace ms::scenes {
                     saveFile.count(saves::counter::Rerolls);
                     saveFile.count(saves::counter::ScrapSpent, price);
                 }
+                break;
+            }
+            case Kind::Link:
+            case Kind::Socket: {
+                auto& reactor = run.reactor;
+                const bool link = action.kind == Kind::Link;
+                const int price = link ? reactor.linkPrice() : reactor.socketPrice();
+                if (run.scrap < price) return;
+                run.scrap -= price;
+                ++(link ? reactor.spareLinks : reactor.spareSockets);
+                ++(link ? reactor.linksBought : reactor.socketsBought);
+                run.shopMessage = link ? "Bought a link for the reactor" : "Bought a socket for the reactor";
+                saveFile.count(saves::counter::ScrapSpent, price);
+                world->raise(run::ItemBought{.price = price});
                 break;
             }
             case Kind::Close:

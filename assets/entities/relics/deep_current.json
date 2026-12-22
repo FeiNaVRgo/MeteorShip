@@ -1,0 +1,9 @@
+{
+  "id": "deep_current",
+  "name": "Deep Current",
+  "description": "The ship runs as if something were pulling it along.",
+  "origin": "water",
+  "quality": "epic",
+  "icon": "Relic-Deep-Current",
+  "stats": { "speed": 1.12, "mana_recharge": 1.12 }
+}

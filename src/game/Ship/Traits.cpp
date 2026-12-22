@@ -57,7 +57,7 @@ namespace ms::ship {
 
         std::shared_ptr<GivenTrait> give(const NamedTrait& named) {
             return std::make_shared<GivenTrait>(
-                GivenTrait{.id = named.id, .trait = named.trait, .state = std::make_shared<TraitState>()});
+                GivenTrait{.id = named.id, .strength = named.strength, .trait = named.trait, .state = std::make_shared<TraitState>()});
         }
 
         // the first of the player's controls none of these abilities uses; empty when all are taken
@@ -117,6 +117,8 @@ namespace ms::ship {
             applyTraits(ecs, ship);
         }
     }
+
+    float durationOf(const Ability& ability) { return ability.duration * (ability.owner ? ability.owner->strength : 1.f); }
 
     ShipValues valuesWith(const ShipValues& base, const ShipStats& stats) {
         auto values = base;
@@ -211,6 +213,7 @@ namespace ms::ship {
             const auto had = std::ranges::find_if(before, [&](const auto& one) { return one->id == named.id; });
             if (had != before.end()) {
                 (*had)->trait = named.trait;
+                (*had)->strength = named.strength;
                 traits->items.push_back(*had);
             } else {
                 traits->items.push_back(give(named));
@@ -227,7 +230,7 @@ namespace ms::ship {
         // what its use did is undone, though it is gone
         for (const auto& ability : changes.ended) {
             AbilityContext context{.world = world, .entity = ship, .name = ability.name, .cooldown = ability.cooldown,
-                                   .duration = ability.duration, .trait = ability.owner.get()};
+                                   .duration = durationOf(ability), .trait = ability.owner.get()};
             ability.end(context);
         }
         for (const auto& given : changes.gained) {

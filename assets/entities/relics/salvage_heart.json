@@ -1,7 +1,7 @@
 {
   "id": "salvage_heart",
   "name": "Salvage Heart",
-  "description": "Every 10th kill repairs the hull by 5.",
+  "description": "Every 10th kill repairs the hull by {5}.",
   "origin": "machine",
   "quality": "uncommon",
   "icon": "Relic-Salvage-Heart",

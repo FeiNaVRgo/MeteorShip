@@ -25,7 +25,8 @@ namespace ms::ship {
 
         // both at once: 1.2 and 1.5 make 1.8
         ShipStats& operator*=(const ShipStats& other);
-        // This much of the change they make: at 1.5, +20% is +30% and -20% is -30%. Never below 0.
+        // This much of the good they do: at 1.5, +20% is +30%. What they make worse only gets less,
+        // with a strength under 1: at 1.5, -20% stays -20%.
         [[nodiscard]] ShipStats at(float strength) const;
 
         friend bool operator==(const ShipStats&, const ShipStats&) = default;
@@ -65,7 +66,8 @@ namespace ms::ship {
         if (strength == 1.f) return *this; // to the last digit
         ShipStats changed;
         for (const auto& stat : ShipStatList) {
-            changed.*stat.value = std::max(0.f, 1.f + (this->*stat.value - 1.f) * strength);
+            const float change = this->*stat.value - 1.f;
+            changed.*stat.value = std::max(0.f, 1.f + change * (change > 0.f ? strength : std::min(strength, 1.f)));
         }
         return changed;
     }

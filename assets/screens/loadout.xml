@@ -3,13 +3,15 @@
      slots for it; what the colours mean.
      Drag an item onto a slot to move it (swapping), onto a turret to put it in its first
      free slot, out of the panel to throw it away. The card of what is dragged, else of what
-     the mouse is over, shows beside the panel. The run scene writes the slots into the model
+     the mouse is over, shows beside the panel. REACTOR opens the relics' board over it
+     (reactor.xml). The run scene writes the slots into the model
      every frame (UI_SCREENS.md, A run's views). Controller: scripts/lua/ui/loadout.lua. -->
 <Pane fx:controller="loadout">
   <VBox fx:id="panel" styleClass="panel" spacing="0" layoutX="16" layoutY="16">
     <HBox prefHeight="26" spacing="8" alignment="CENTER_LEFT" fillHeight="false">
       <Label text="LOADOUT" font="number-large" textFill="cyan" halo="true"/>
       <Region HBox.hgrow="ALWAYS"/>
+      <Button text="REACTOR" styleClass="secondary" onAction="#reactor" prefWidth="110" prefHeight="26" HBox.margin="0 10 0 0"/>
       <KeyCap fx:id="close_key" text="TAB"/>
       <Label text="CLOSE" styleClass="field-label"/>
     </HBox>

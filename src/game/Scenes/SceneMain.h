@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
@@ -52,7 +53,9 @@ namespace ms::scenes {
         int bestScore = 0; // the save file's, or this session's for a run that isn't saved
 
         inventory::Inventory inventory;
-        std::optional<std::uint64_t> traitsForVersion; // of the inventory: the ship has those items' traits
+        // the ship has the traits of the items it had at that version of the inventory, as strong as
+        // the reactor made them after that many changes
+        std::optional<std::pair<std::uint64_t, std::uint64_t>> traitsFor;
         const content::Catalog& catalog; // the game's
         content::EntityFactory factory;
         // how the world makes enemies, scrap, bodies and items, by recipe, and rolls loot;
@@ -125,7 +128,8 @@ namespace ms::scenes {
         [[nodiscard]] run::LootContext lootContext(sf::Vector2f position, bool inSpace) const;
         // the shop's offers: the "shop" loot table at the wave's tier, different items
         [[nodiscard]] std::vector<inventory::ItemRef> pickShopOffers(std::size_t count) const;
-        // when the inventory changed: the ship gets what its items do for it now (Ship/Traits.h)
+        // when the inventory or the reactor changed: the ship gets what its items do for it now
+        // (Ship/Traits.h)
         void updateItemTraits();
         // moves the world camera towards the ship; snap jumps straight there
         void updateCamera(float elapsedTime, bool snap);

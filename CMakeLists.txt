@@ -192,6 +192,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Turret.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Waves.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Shop.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Reactor.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/lua_pilot_bindings.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"

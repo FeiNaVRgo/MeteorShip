@@ -18,6 +18,7 @@
 
 #include "engine/ECS/Entity.h"
 #include "game/Inventory/Inventory.h"
+#include "game/Run/Reactor.h"
 #include "game/Run/RunCounts.h"
 #include "game/Run/RunStats.h"
 
@@ -25,7 +26,7 @@ namespace ms::run {
     enum class MenuAction { None, Resume, Restart, MainMenu };
 
     struct ShopAction {
-        enum class Kind { Buy, Repair, Reroll, Close } kind;
+        enum class Kind { Buy, Repair, Reroll, Link, Socket, Close } kind; // Link, Socket: for the reactor
         std::size_t offer = 0; // Buy: which, from 0
     };
 
@@ -70,6 +71,8 @@ namespace ms::run {
         RunCounts counts;
         int scrap = 0;             // dropped by enemies, spent in the shop
         WholePieces scrapFraction; // what the pilot's scrap_gain adds beyond whole pieces
+        Reactor reactor;           // its relics on the board, and how they are linked
+        std::uint64_t reactorChanges = 0; // goes up with every change to it, for what follows from it
 
         // ---- the shop between waves: it opens when a wave is cleared and holds the next
         //      wave back until it is closed ----
@@ -79,6 +82,7 @@ namespace ms::run {
 
         // ---- on screen ----
         bool loadoutOpen = false;      // TAB: every slot, drag and drop (the game keeps running)
+        bool reactorOpen = false;      // the reactor board over it, from its REACTOR button
         bool overlayWasOpen = false;   // the Steam overlay, last frame (it pauses the run when it opens)
         std::vector<Toast> toasts;     // newest last
         RunRequests requests;

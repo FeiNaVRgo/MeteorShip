@@ -1,0 +1,9 @@
+{
+  "id": "halo_plate",
+  "name": "Halo Plate",
+  "description": "A piece of armour that was blessed once, and held.",
+  "origin": "holy",
+  "quality": "common",
+  "icon": "Relic-Halo-Plate",
+  "stats": { "hull": 1.1 }
+}

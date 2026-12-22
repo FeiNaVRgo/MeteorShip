@@ -9,7 +9,6 @@
 #include "engine/ECS/World.h"
 #include "engine/Saves/SavedEntity.h"
 #include "game/Content/Catalog.h"
-#include "game/Items/ItemTraits.h"
 #include "game/Run/Shop.h"
 #include "game/Run/WaveSpawner.h"
 #include "game/Saves/Profiles.h"
@@ -36,6 +35,7 @@ namespace ms::run {
             .add("shop", [this] { return shop.state(); }, [this](const Shop::State& saved) { shop.restore(saved); })
             .add("shop_open", run.shopOpen)
             .add("shop_wave", run.shopWave)
+            .add("reactor", run.reactor)
             .add("inventory", [this] { return saves::saveInventory(inventory); },
                  [this](const saves::InventorySave& saved) { saves::loadInventory(catalog, saved, inventory); })
             // as std::mt19937_64 writes it
@@ -79,9 +79,11 @@ namespace ms::run {
         world.getChunks().importChunks(saved.seed, saved.origin, saved.chunks);
         parts.load(saved.parts);
         // the items are back on the ship before what was saved of it: the time left on an
-        // ability goes to one that is there. Nothing is gained, so no on_gain
+        // ability goes to one that is there. Nothing is gained, so no on_gain. (The board of a
+        // run from before there was one is a fresh one, with the relics on it.)
         auto& ecs = world.getECS();
-        (void)ship::setItemTraits(ecs, run.player, items::traitsIn(inventory));
+        (void)run.reactor.hold(originsOf(inventory));
+        (void)ship::setItemTraits(ecs, run.player, itemTraits(inventory, run.reactor));
         engine::saves::loadComponents(ecs, run.player, saved.ship);
         ship::applyTraits(ecs, run.player);
         // what follows from the parts
