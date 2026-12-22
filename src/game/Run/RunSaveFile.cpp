@@ -10,6 +10,7 @@
 #include "game/Content/Catalog.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/Item.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Pilots/Pilots.h"
 #include "game/Saves/Achievements.h"
 #include "game/Saves/Profiles.h"
@@ -110,31 +111,21 @@ namespace ms::run {
         if (auto* saveFile = data(); saveFile && !id.empty()) (void)saves::markFound(*saveFile, kind, id);
     }
 
+    void RunSaveFile::markFound(const std::vector<inventory::ItemRef>& items) {
+        for (const auto& [kind, id] : items) markFound(inventory::nameOf(kind), id);
+    }
+
     void RunSaveFile::markPilotFound() { markFound(saves::PilotKind, run.pilotId); }
 
-    void RunSaveFile::markFound(const inventory::Spell& spell) {
-        markFound(inventory::nameOf(inventory::ItemKind::Spell), spell.getId());
-    }
-
-    void RunSaveFile::markFound(const inventory::Turret& turret) {
-        markFound(inventory::nameOf(inventory::ItemKind::Turret), turret.getId());
-        for (const auto& spell : turret.getSpells()) {
-            if (spell) markFound(*spell);
-        }
-    }
-
-    void RunSaveFile::markFound(const inventory::Item& item) {
-        item.visit([this](const auto& held) { markFound(held); });
-    }
+    void RunSaveFile::markFound(const inventory::Item& item) { markFound(items::refsIn(item)); }
 
     void RunSaveFile::markFound(const inventory::Inventory& inventory) {
         const auto held = inventory.saveLoadout();
-        for (const auto& spell : held.spells) {
-            if (spell) markFound(*spell);
-        }
-        for (const auto& turret : held.turrets) {
-            if (turret) markFound(*turret);
-        }
+        inventory::ItemTypes::forEach([&]<typename T>() {
+            for (const auto& slot : held.of<T>()) {
+                if (slot) markFound(items::refsIn(*slot));
+            }
+        });
     }
 
     void RunSaveFile::checkUnlocks() {

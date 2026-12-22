@@ -95,6 +95,17 @@ namespace ms::inventory {
         struct Loadout {
             std::vector<std::optional<Spell>> spells;
             std::vector<std::optional<Turret>> turrets;
+
+            // the slots of the kind whose items are Ts
+            template<ItemClass T, typename Self>
+            [[nodiscard]] auto& of(this Self& self) {
+                if constexpr (std::is_same_v<T, Spell>) {
+                    return self.spells;
+                } else {
+                    static_assert(std::is_same_v<T, Turret>, "the inventory has no slots for this kind of item");
+                    return self.turrets;
+                }
+            }
         };
 
         explicit Inventory(std::size_t spellSlotCount = DefaultSpellSlotCount,

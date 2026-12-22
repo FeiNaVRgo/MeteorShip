@@ -24,6 +24,8 @@ namespace ms::saves {
         return kind == PilotKind || inventory::itemKindNamed(kind).has_value();
     }
 
+    std::string knownKinds() { return "\"" + std::string(PilotKind) + "\", " + inventory::itemKindList("\""); }
+
     bool hasUnlocked(const ProfileData& profile, const std::string_view kind, const std::string_view id) {
         return listed(profile.unlocked, kind, id);
     }

@@ -15,6 +15,7 @@
 #include "game/Content/Catalog.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/Item.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Pilots/PilotRegistry.h"
 #include "game/Run/RunSaveFile.h"
 #include "game/Saves/Profiles.h"
@@ -49,9 +50,9 @@ namespace {
     // two spells, and a turret that comes with one of them; "cannon" is locked
     content::Catalog smallCatalog() {
         content::Catalog catalog;
-        catalog.add(content::SpellDefinition{{.id = "bolt"}, "projectile", spell("Bolt")});
-        catalog.add(content::SpellDefinition{{.id = "mend"}, "utility", spell("Mend")});
-        catalog.add(content::TurretDefinition{
+        catalog.add(items::SpellDefinition{{.id = "bolt"}, "projectile", spell("Bolt")});
+        catalog.add(items::SpellDefinition{{.id = "mend"}, "utility", spell("Mend")});
+        catalog.add(items::TurretDefinition{
             {.id = "cannon", .locked = "Clear wave 5"}, inventory::Turret{"Cannon", std::nullopt, {.capacity = 2}}, {"bolt"}});
         return catalog;
     }

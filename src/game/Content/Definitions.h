@@ -26,8 +26,6 @@
 #include "game/Ship/Player.h"
 #include "game/Content/ActionTable.h"
 #include "game/Inventory/ItemKind.h"
-#include "game/Inventory/Spell.h"
-#include "game/Inventory/Turret.h"
 
 namespace ms::content {
     // the largest score, scrap or price a file may give, so sums can't overflow
@@ -36,8 +34,8 @@ namespace ms::content {
     // Loot tiers go from 0 (the first waves, near the start) to this; see LootTables.
     inline constexpr int MaxLootTier = 6;
 
-    // "spawn": { "tiers": [0, 1, 2], "weights": [1, 1, 0.5] } on a spell or turret: the loot
-    // tiers it turns up at when a table picks "any" spell or turret (and in the shop), and
+    // "spawn": { "tiers": [0, 1, 2], "weights": [1, 1, 0.5] } on an item: the loot tiers it
+    // turns up at when a table picks "any" of its kind (and in the shop), and
     // how often against the others there (Noita's spawn levels). Without "spawn": every
     // tier, weight 1. "spawn": false: never picked that way (a table can still name it).
     struct SpawnTiers {
@@ -56,7 +54,8 @@ namespace ms::content {
         }
     };
 
-    // What the file of any item says about getting it, whatever kind it is.
+    // What the file of any item says about getting it, whatever kind it is. Each kind's definition
+    // adds the item itself and what its files name (game/Items: SpellDefinition...).
     struct ItemDefinition {
         MS_JSON_REQUIRED std::string id;
         bool enemyOnly = false; // the player never has it
@@ -68,25 +67,13 @@ namespace ms::content {
         std::string locked;
     };
 
-    struct SpellDefinition : ItemDefinition {
-        static constexpr int DefaultPrice = 25; // without a "price"
-        std::string type = "projectile"; // "type": projectile, modifier, multicast...; loot tables can ask for one
-        inventory::Spell spell;
-    };
-
-    struct TurretDefinition : ItemDefinition {
-        static constexpr int DefaultPrice = 80;
-        inventory::Turret turret;
-        std::vector<std::string> spells; // "spells": spell ids, one per slot
-    };
-
     // One line of a loot table: what it gives when it is picked, and how often against the
     // table's other lines ("weight").
     struct LootEntry {
         enum class Kind {
-            Item,    // "spell" or "turret": that one (`item` and `id`)
+            Item,    // "spell", "turret"...: that one (`item` and `id`)
             ItemId,  // an item by its id alone, whichever kind has it (an enemy's old "loot" list)
-            Any,     // "any": "spell" (optionally of one "type") or "turret": by their spawn tiers
+            Any,     // "any": "spell" (optionally of one "type"), "turret"...: by their spawn tiers
             Scrap,   // "scrap": [least, most] (or one number)
             Nothing, // "nothing": true
             Table,   // "table": what another table gives
@@ -94,7 +81,7 @@ namespace ms::content {
         Kind kind = Kind::Nothing;
         inventory::ItemKind item = inventory::ItemKind::Spell; // Item, Any
         std::string id;        // Item, ItemId, Table
-        std::string type;      // Any: the spells' "type"; empty for any
+        std::string type;      // Any: of this "type" (a spell's); empty for any
         int scrapLeast = 0;
         int scrapMost = 0;
         float weight = 1.f;

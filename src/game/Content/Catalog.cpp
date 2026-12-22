@@ -18,33 +18,13 @@ namespace ms::content {
             // only the starter kit is in the inventory from the start; the rest is found or bought
             if (definition.starting) startingItems[kind].push_back(definition.id);
         }
-        items[kind].insert_or_assign(
+        entries[kind].insert_or_assign(
             definition.id, Entry{.item = std::move(item), .enemyOnly = definition.enemyOnly, .locked = definition.locked});
-    }
-
-    void Catalog::add(content::SpellDefinition definition) {
-        addItem(definition, std::move(definition.spell), std::move(definition.type));
-    }
-
-    void Catalog::add(content::TurretDefinition definition) {
-        // every turret, loaded with its spells, can be handed to enemies, bought or mounted
-        auto& turret = definition.turret;
-        for (std::size_t slot = 0; slot < definition.spells.size(); ++slot) {
-            const auto* spell = findSpell(definition.spells[slot]);
-            if (!spell) {
-                engine::log::warn("Turret '{}' references unknown spell '{}'", definition.id, definition.spells[slot]);
-            } else if (!turret.setSpell(slot, *spell)) {
-                engine::log::warn("Turret '{}' does not have enough spell slots for its deck", definition.id);
-                break;
-            }
-        }
-        addItem(definition, std::move(turret));
     }
 
     Catalog Catalog::load(const content::DefinitionLoader& loader) {
         Catalog catalog;
-        for (auto& definition : loader.loadSpells()) catalog.add(std::move(definition));
-        for (auto& definition : loader.loadTurrets()) catalog.add(std::move(definition));
+        loader.loadItems(catalog);
         for (auto& table : loader.loadLootTables()) catalog.loot.addTable(std::move(table));
         catalog.enemies = loader.loadEnemies();
         for (auto& enemy : catalog.enemies) {
@@ -107,7 +87,7 @@ namespace ms::content {
                         const auto anyKind = [](const auto& has) { return std::ranges::any_of(inventory::AllItemKinds, has); };
                         if (anyKind([&](const auto kind) { return loot.hasItem(kind, entry.id); })) return "";
                         return anyKind([&](const auto kind) { return find(kind, entry.id) != nullptr; }) ? "is enemy_only"
-                                                                                                         : "is no spell or turret";
+                                                                                                         : "is no " + inventory::itemKindList();
                     }
                     case Kind::Table: return loot.hasTable(entry.id) ? "" : "is no loot table";
                     default: return "";
@@ -123,8 +103,8 @@ namespace ms::content {
     }
 
     const Catalog::Entry* Catalog::findEntry(const inventory::ItemKind kind, const std::string_view id) const {
-        const auto found = items[kind].find(id);
-        return found == items[kind].end() ? nullptr : &found->second;
+        const auto found = entries[kind].find(id);
+        return found == entries[kind].end() ? nullptr : &found->second;
     }
 
     std::string_view Catalog::lockedHint(const inventory::ItemKind kind, const std::string_view id) const {
@@ -135,16 +115,6 @@ namespace ms::content {
     const inventory::Item* Catalog::find(const inventory::ItemKind kind, const std::string_view id) const {
         const auto* entry = findEntry(kind, id);
         return entry ? &entry->item : nullptr;
-    }
-
-    const inventory::Spell* Catalog::findSpell(const std::string_view id) const {
-        const auto* item = find(inventory::ItemKind::Spell, id);
-        return item ? item->spell() : nullptr;
-    }
-
-    const inventory::Turret* Catalog::findTurret(const std::string_view id) const {
-        const auto* item = find(inventory::ItemKind::Turret, id);
-        return item ? item->turret() : nullptr;
     }
 
     const content::EnemyDefinition* Catalog::findEnemy(const std::string_view id) const {

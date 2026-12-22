@@ -62,7 +62,7 @@ namespace ms::saves {
         std::map<std::string, int> counters;
         // the last runs that ended, oldest first (at most HistoryLength, Stats.h)
         std::vector<RunRecord> history;
-        // pilots, turrets and spells this save has unlocked, and seen, by kind
+        // the pilots and items this save has unlocked, and seen, by kind
         std::map<std::string, std::vector<std::string>> unlocked;
         std::map<std::string, std::vector<std::string>> discovered;
         // one per run slot; nullopt for an empty one
@@ -70,30 +70,6 @@ namespace ms::saves {
     };
 
     // ---- a run in progress ----
-
-    struct SpellSave {
-        std::string id;
-        std::optional<int> uses; // casts left, for a spell with limited uses
-    };
-
-    struct TurretSave {
-        std::string id;
-        std::vector<std::optional<SpellSave>> spells; // its slots, in deck order
-        bool manual = false;                          // aims at the mouse instead of by itself
-        std::optional<float> mana;
-    };
-
-    // a spell or a turret, lying in space or in a slot
-    struct ItemSave {
-        std::optional<SpellSave> spell;
-        std::optional<TurretSave> turret;
-    };
-
-    // the ship's spell slots and turret mounts, in order
-    struct InventorySave {
-        std::vector<std::optional<SpellSave>> spells;
-        std::vector<std::optional<TurretSave>> turrets;
-    };
 
     // A run in progress. What it is made from comes first, read before the rest: who
     // flies, the seed and the chunk it started in. The ship and the world go on top of

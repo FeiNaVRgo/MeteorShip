@@ -33,6 +33,7 @@
 #include "game/Inventory/Item.h"
 #include "game/Inventory/ItemKind.h"
 #include "game/Inventory/Pickup.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Pilots/PilotStats.h"
 #include "game/Run/RunStats.h"
 #include "game/Run/Shop.h"
@@ -72,11 +73,11 @@ namespace {
     // what the saved runs name, but for "retired_spell", which no file defines any more
     content::Catalog smallCatalog() {
         content::Catalog catalog;
-        catalog.add(content::SpellDefinition{{.id = "bolt", .price = 25}, "projectile", spell("Bolt")});
-        catalog.add(content::SpellDefinition{{.id = "mend", .price = 50}, "utility", spell("Mend", 5)});
-        catalog.add(content::TurretDefinition{
+        catalog.add(items::SpellDefinition{{.id = "bolt", .price = 25}, "projectile", spell("Bolt")});
+        catalog.add(items::SpellDefinition{{.id = "mend", .price = 50}, "utility", spell("Mend", 5)});
+        catalog.add(items::TurretDefinition{
             {.id = "gun", .price = 80}, inventory::Turret{"Gun", std::nullopt, {.manaMax = 100.f, .capacity = 3}}, {"bolt"}});
-        catalog.add(content::TurretDefinition{
+        catalog.add(items::TurretDefinition{
             {.id = "cannon", .price = 90}, inventory::Turret{"Cannon", std::nullopt, {.manaMax = 100.f, .capacity = 2}}, {}});
         return catalog;
     }

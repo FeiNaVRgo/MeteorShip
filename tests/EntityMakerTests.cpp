@@ -24,7 +24,7 @@
 #include "engine/Spatial/ChunkMember.h"
 #include "engine/Spatial/EntityMakers.h"
 #include "game/Inventory/Pickup.h"
-#include "game/Saves/SaveData.h"
+#include "game/Saves/RunState.h"
 #include "game/World/Spawners.h"
 
 using namespace ms;
@@ -205,17 +205,24 @@ TEST(the_games_recipes_say_what_to_make) {
 }
 
 TEST(a_held_item_goes_through_a_recipe_unchanged) {
-    const saves::ItemSave spell{.spell = saves::SpellSave{.id = "mend", .uses = 3}, .turret = {}};
+    const saves::ItemSave spell{items::SpellSave{.id = "mend", .uses = 3}};
     const auto spellBack = engine::saves::decode<saves::ItemSave>(engine::saves::encode(spell));
-    CHECK(spellBack.spell && spellBack.spell->id == "mend" && spellBack.spell->uses == 3 && !spellBack.turret);
+    const auto* mend = spellBack.as<inventory::Spell>();
+    CHECK(mend && mend->id == "mend" && mend->uses == 3 && !spellBack.as<inventory::Turret>());
 
-    saves::TurretSave held{.id = "repeater", .spells = {}, .manual = true, .mana = 41.3f};
-    held.spells = {saves::SpellSave{.id = "pulse_bolt", .uses = {}}, std::nullopt};
-    const auto turretBack = engine::saves::decode<saves::ItemSave>(
-        engine::saves::encode(saves::ItemSave{.spell = {}, .turret = held})).turret;
-    CHECK(turretBack.has_value());
-    if (!turretBack) return;
-    CHECK(turretBack->id == "repeater" && turretBack->manual && turretBack->mana == 41.3f);
-    CHECK(turretBack->spells.size() == 2 && turretBack->spells[0] && turretBack->spells[0]->id == "pulse_bolt" &&
-          !turretBack->spells[0]->uses && !turretBack->spells[1]);
+    items::TurretSave held{.id = "repeater", .spells = {}, .manual = true, .mana = 41.3f};
+    held.spells = {items::SpellSave{.id = "pulse_bolt", .uses = {}}, std::nullopt};
+    const auto json = engine::saves::encode(saves::ItemSave{held});
+    const auto turretBack = engine::saves::decode<saves::ItemSave>(json);
+    const auto* repeater = turretBack.as<inventory::Turret>();
+    CHECK(repeater != nullptr);
+    if (!repeater) return;
+    CHECK(repeater->id == "repeater" && repeater->manual && repeater->mana == 41.3f);
+    CHECK(repeater->spells.size() == 2 && repeater->spells[0] && repeater->spells[0]->id == "pulse_bolt" &&
+          !repeater->spells[0]->uses && !repeater->spells[1]);
+
+    // only its own kind is written; older files have the others too, as null
+    CHECK(json.as_object().size() == 1 && json.as_object().contains("turret"));
+    const auto older = engine::saves::decode<saves::ItemSave>(boost::json::parse(R"({"spell": {"id": "mend"}, "turret": null})"));
+    CHECK(older.as<inventory::Spell>() && older.as<inventory::Spell>()->id == "mend" && !older.as<inventory::Turret>());
 }

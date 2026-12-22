@@ -3,14 +3,13 @@
 // unlocked, pilots' kits, its card and the collection. A new kind that one of them forgot fails
 // here by name, since most of them say nothing by themselves.
 //
-// A new kind needs its two cases below (addSample and loadShipped; the build stops without
-// them) and nothing else in this file. What is special about one kind is tested elsewhere
+// A new kind needs nothing here: its samples are read as its files are (sampleCatalog), from the
+// little every item's file says. What is special about one kind is tested elsewhere
 // (ItemTests.cpp, InventoryTests.cpp).
 
 #include "TestFramework.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -41,6 +40,7 @@
 #include "game/Inventory/Item.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/ItemKind.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Pilots/PilotRegistry.h"
 #include "game/Pilots/Pilots.h"
 #include "game/Run/Loot.h"
@@ -51,7 +51,6 @@
 #include "game/Saves/UnlockRegistry.h"
 #include "game/Saves/UnlockRules.h"
 #include "game/Saves/Unlocks.h"
-#include "game/Screens/ItemLook.h"
 #include "ui/Graph/Theme.h"
 #include "ui/Lua/UiRegistry.h"
 
@@ -59,53 +58,34 @@ using namespace ms;
 using inventory::AllItemKinds;
 using inventory::ItemKind;
 using inventory::ItemRef;
+using inventory::pluralOf;
 
 namespace {
-    // ---- what a new kind adds ----
-
-    // the simplest item of the kind there can be, into the catalog
-    void addSample(content::Catalog& catalog, const ItemKind kind, const content::ItemDefinition& definition) {
-        const auto name = "The " + definition.id;
-        switch (kind) {
-            case ItemKind::Spell:
-                catalog.add(content::SpellDefinition{definition, "projectile", inventory::Spell{name, inventory::Projectile{}}});
-                return;
-            case ItemKind::Turret:
-                catalog.add(content::TurretDefinition{definition, inventory::Turret{name, std::nullopt, {.capacity = 2}}, {}});
-                return;
-        }
-    }
-
-    // the ids of the kind's shipped definitions that load
-    std::vector<std::string> loadShipped(const content::DefinitionLoader& loader, const ItemKind kind) {
-        const auto idsOf = [](const auto& definitions) {
-            std::vector<std::string> ids;
-            for (const auto& definition : definitions) ids.push_back(definition.id);
-            return ids;
-        };
-        switch (kind) {
-            case ItemKind::Spell: return idsOf(loader.loadSpells());
-            case ItemKind::Turret: return idsOf(loader.loadTurrets());
-        }
-        return {};
-    }
-
-    // ---- the same for every kind ----
-
     std::string kindName(const ItemKind kind) { return std::string(inventory::nameOf(kind)); }
-    // its folder, its list in a pilot's kit and in the collection
-    std::string pluralOf(const ItemKind kind) { return kindName(kind) + "s"; }
     // the sample ones: open from the start, locked, and one only enemies have
     std::string openId(const ItemKind kind) { return "open_" + kindName(kind); }
     std::string lockedId(const ItemKind kind) { return "locked_" + kindName(kind); }
     std::string enemyId(const ItemKind kind) { return "enemy_" + kindName(kind); }
 
+    // three items of each kind, from files that say no more than they have to
     content::Catalog sampleCatalog() {
+        engine::scripting::ScriptManager scripts;
+        engine::assets::AssetManager assets;
+        static const sf::Texture blank; // the items keep pointing at it
+        assets.spriteMap.try_emplace("sample", blank, sf::IntRect({0, 0}, {8, 8}), 1, std::nullopt);
+        const content::DefinitionLoader loader{scripts, assets};
         content::Catalog catalog;
+        const auto add = [&](const ItemKind kind, const std::string& id, boost::json::object says) {
+            says["id"] = id;
+            says["name"] = "The " + id;
+            says["icon"] = "sample";
+            says["stats"] = boost::json::object{{"capacity", 2}};
+            loader.loadItem(catalog, kind, engine::files::json::Reader(says, id));
+        };
         for (const auto kind : AllItemKinds) {
-            addSample(catalog, kind, {.id = openId(kind), .starting = true, .price = 30});
-            addSample(catalog, kind, {.id = lockedId(kind), .price = 60, .locked = "Clear wave 5"});
-            addSample(catalog, kind, {.id = enemyId(kind), .enemyOnly = true});
+            add(kind, openId(kind), {{"starting", true}, {"price", 30}});
+            add(kind, lockedId(kind), {{"price", 60}, {"locked", "Clear wave 5"}});
+            add(kind, enemyId(kind), {{"enemy_only", true}});
         }
         return catalog;
     }
@@ -196,14 +176,18 @@ TEST(every_item_kind_has_shipped_definitions_that_all_load) {
             }
         }
     }
-    const content::DefinitionLoader loader{scripts, assets};
+    content::Catalog catalog;
+    content::DefinitionLoader{scripts, assets}.loadItems(catalog);
     for (const auto kind : AllItemKinds) {
-        std::set<std::string> written;
-        for (const auto& file : filesIn(pluralOf(kind))) written.emplace(file.at("id").as_string());
-        CHECK_KIND(kind, !written.empty());
-        // a file that is skipped is only logged
-        const auto loaded = loadShipped(loader, kind);
-        CHECK_KIND(kind, std::set<std::string>(loaded.begin(), loaded.end()) == written);
+        const auto files = filesIn(pluralOf(kind));
+        CHECK_KIND(kind, !files.empty());
+        for (const auto& file : files) {
+            // a file that is skipped is only logged
+            const std::string id(file.at("id").as_string());
+            if (!catalog.find(kind, id)) std::printf("  %s wasn't loaded\n", id.c_str());
+            CHECK_KIND(kind, catalog.find(kind, id));
+        }
+        CHECK_KIND(kind, !catalog.getPlayerItems(kind).empty());
     }
 }
 
@@ -386,14 +370,12 @@ TEST(every_item_kind_has_a_card_in_colours_of_its_own) {
     std::set<std::string> cards;
     for (const auto kind : AllItemKinds) {
         const auto& item = *catalog.find(kind, openId(kind));
-        const auto info = inventory::describe(item);
+        const auto info = items::describe(item);
         CHECK_KIND(kind, info.name == item.getName() && !info.kind.empty());
-        // a kind the card doesn't know is shown as a projectile, which a spell already is
-        std::string look = screens::nameOf(screens::kindOf(info.kind));
-        CHECK_KIND(kind, cards.insert(look).second);
+        CHECK_KIND(kind, info.icon == item.getIcon()); // its own picture, not a copy's
         // its line and its fill, in look.json; without them it gets a plain slot's
-        std::ranges::transform(look, look.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        CHECK_KIND(kind, ui::graph::theme().find(look) && ui::graph::theme().find(look + "-fill"));
+        CHECK_KIND(kind, !info.look.empty() && cards.insert(info.look).second);
+        CHECK_KIND(kind, ui::graph::theme().find(info.look) && ui::graph::theme().find(info.look + "-fill"));
     }
 }
 

@@ -1,41 +1,40 @@
 #ifndef METEORSHIP_DEFINITION_LOADER_H
 #define METEORSHIP_DEFINITION_LOADER_H
 
-// Reads the spell, turret and enemy definitions from assets/entities/<kind>/*.json, the
-// loot tables from assets/loot/*.json, the
-// chunk generators from assets/chunks/*.json, the structures from assets/structures/*.json
-// and the ship files, and runs the body kinds' and pilots' scripts. A broken definition is
-// logged and skipped; the rest load. A turret without an "icon" gets a sprite drawn from
-// its stats by draw_turret in scripts/lua/turrets/look.lua.
+// Reads the items' and the enemies' definitions from assets/entities/<kind>/*.json, the loot
+// tables from assets/loot/*.json, the chunk generators from assets/chunks/*.json, the
+// structures from assets/structures/*.json and the ship files, and runs the body kinds' and
+// pilots' scripts. A broken definition is logged and skipped; the rest load. What an item's file
+// says beyond what every item's does is read by its kind's descriptor (game/Items).
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
 #include "game/Content/Definitions.h"
+#include "game/Content/LoadContext.h"
+#include "game/Inventory/ItemKind.h"
 
-namespace ms::engine::scripting {
-    class ScriptManager;
-}
-namespace ms::engine::assets {
-    class AssetManager;
-}
 namespace ms::content {
+    class Catalog;
+
     // What a ship's file says, without its Lua parts (no script runs): for showing the ship.
     // Throws as DefinitionLoader::loadShip does.
     [[nodiscard]] ShipDefinition readShip(const std::filesystem::path& path);
 
     class DefinitionLoader {
-        engine::scripting::ScriptManager& scripts;
-        // not const: turrets add the sprites drawn for them
-        engine::assets::AssetManager& assets;
+        LoadContext context;
 
     public:
         DefinitionLoader(engine::scripting::ScriptManager& scripts, engine::assets::AssetManager& assets)
-            : scripts(scripts), assets(assets) {}
+            : context{.scripts = scripts, .assets = assets} {}
 
-        [[nodiscard]] std::vector<SpellDefinition> loadSpells() const;
-        [[nodiscard]] std::vector<TurretDefinition> loadTurrets() const;
+        // Adds every item there is to the catalog, kind by kind (inventory::ItemTypes), from
+        // assets/entities/spells, turrets...
+        void loadItems(Catalog& catalog) const;
+        // Adds one, from what a file of that kind would say. Throws std::runtime_error naming the
+        // file and field when something in it is wrong.
+        void loadItem(Catalog& catalog, inventory::ItemKind kind, const engine::files::json::Reader& file) const;
         [[nodiscard]] std::vector<EnemyDefinition> loadEnemies() const;
         // assets/loot/*.json (CUSTOM_ENTITIES.md, Loot tables); ids they name are checked by the Catalog
         [[nodiscard]] std::vector<LootTableDefinition> loadLootTables() const;

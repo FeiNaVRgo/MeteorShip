@@ -8,9 +8,8 @@
 #include <lua.hpp>
 #include <sol/sol.hpp>
 
-#include "game/Inventory/Item.h"
+#include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
-#include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 #include "game/Screens/ItemLook.h"
 #include "ui/Draw.h"
@@ -38,47 +37,33 @@ namespace ms::screens {
         return stage->bounds(view, id);
     }
 
-    sol::table Ui::cardModel(sol::state_view lua, const inventory::ItemInfo& info, const sf::Sprite* icon) {
-        const auto kind = kindOf(info.kind);
-        const auto colors = colorsOf(kind);
+    sol::table Ui::itemCardModel(sol::state_view lua, const inventory::ItemInfo& item) {
+        const auto colors = colorsOf(item.look);
         auto card = lua.create_table();
-        card["name"] = info.name;
-        card["kind"] = std::string(nameOf(kind));
+        card["name"] = item.name;
+        card["kind"] = upper(item.look);
         card["line"] = colorText(colors.line);
         card["fill"] = colorText(colors.fill);
-        card["title_color"] = colorText(kind == CardKind::Turret ? look.color("cyan") : colors.line);
-        if (!info.description.empty()) card["description"] = info.description;
-        if (icon) card["picture"] = pictureNumber(icon);
+        card["title_color"] = colorText(item.titleColor.empty() ? colors.line : look.color(item.titleColor));
+        if (!item.description.empty()) card["description"] = item.description;
+        if (item.icon) card["picture"] = pictureNumber(item.icon);
         auto stats = lua.create_table();
-        for (const auto& [name, value] : info.stats) stats.add(lua.create_table_with("name", upper(name), "value", value));
+        for (const auto& [name, value] : item.stats) stats.add(lua.create_table_with("name", upper(name), "value", value));
         card["stats"] = stats;
-        return card;
-    }
-
-    sol::table Ui::itemCardModel(sol::state_view lua, const inventory::Spell& spell) {
-        return cardModel(lua, inventory::describe(spell), spell.getIcon());
-    }
-
-    sol::table Ui::itemCardModel(sol::state_view lua, const inventory::Turret& turret) {
-        auto card = cardModel(lua, inventory::describe(turret), turret.getIcon());
-        // its slots in the order it fires them
+        if (!item.slots) return card;
         auto spells = lua.create_table();
-        for (const auto& slot : turret.getSpells()) {
-            if (!slot) {
+        for (const auto& slot : *item.slots) {
+            if (!slot.full) {
                 spells.add(lua.create_table_with("empty", true, "slot_style", "empty"));
                 continue;
             }
-            const auto spellColors = colorsOf(kindOf(inventory::describe(*slot).kind));
-            auto entry = lua.create_table_with("empty", false, "slot_style", "", "line", colorText(spellColors.line), "fill", colorText(spellColors.fill));
-            if (const auto* spellIcon = slot->getIcon()) entry["picture"] = pictureNumber(spellIcon);
+            const auto inside = colorsOf(slot.look);
+            auto entry = lua.create_table_with("empty", false, "slot_style", "", "line", colorText(inside.line), "fill", colorText(inside.fill));
+            if (slot.icon) entry["picture"] = pictureNumber(slot.icon);
             spells.add(entry);
         }
         card["spells"] = spells;
         return card;
-    }
-
-    sol::table Ui::itemCardModel(sol::state_view lua, const inventory::Item& item) {
-        return item.visit([&](const auto& held) { return itemCardModel(lua, held); });
     }
 
     void Ui::hudData(const CombatHudView& view, const sol::table& data) {

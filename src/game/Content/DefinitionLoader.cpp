@@ -1,10 +1,7 @@
 #include "game/Content/DefinitionLoader.h"
 
 #include <algorithm>
-#include <charconv>
-#include <cmath>
 #include <concepts>
-#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -15,12 +12,14 @@
 #include <utility>
 
 #include <sol/sol.hpp>
-#include <SFML/Graphics/Image.hpp>
 
 #include "game/Content/ActionTable.h"
+#include "game/Content/Catalog.h"
 #include "game/Content/DefinitionJson.h"
+#include "game/Content/LoadContext.h"
 #include "game/Content/ShapeJson.h"
 #include "engine/ECS/World.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Saves/AchievementRegistry.h"
 #include "ui/Lua/UiRegistry.h"
 #include "game/Lua/Hooks.h"
@@ -37,55 +36,6 @@ namespace ms::content {
         using engine::files::json::Reader;
         using engine::scripting::LuaAnswer;
         using engine::scripting::luaHook;
-
-        // The colour of a sprite's bright pixels at full brightness, for a projectile's
-        // automatic light (so a blue bolt lights things blue).
-        sf::Color brightColor(const sf::Sprite& sprite) {
-            const auto image = sprite.getTexture().copyToImage();
-            const auto rect = sprite.getTextureRect();
-            double red = 0.0, green = 0.0, blue = 0.0, weight = 0.0;
-            for (int y = rect.position.y; y < rect.position.y + rect.size.y; ++y) {
-                for (int x = rect.position.x; x < rect.position.x + rect.size.x; ++x) {
-                    if (x < 0 || y < 0 || x >= static_cast<int>(image.getSize().x) ||
-                        y >= static_cast<int>(image.getSize().y)) {
-                        continue;
-                    }
-                    const sf::Color pixel = image.getPixel({static_cast<unsigned>(x), static_cast<unsigned>(y)});
-                    const double peak = std::max({pixel.r, pixel.g, pixel.b}) / 255.0;
-                    const double w = pixel.a / 255.0 * peak * peak; // bright pixels decide
-                    red += pixel.r * w;
-                    green += pixel.g * w;
-                    blue += pixel.b * w;
-                    weight += w;
-                }
-            }
-            if (weight <= 0.0) return sf::Color(255, 220, 170);
-            const double top = std::max({red, green, blue});
-            const auto channel = [top](const double value) { return static_cast<std::uint8_t>(value / top * 255.0); };
-            return {channel(red), channel(green), channel(blue)};
-        }
-
-        // "light": an object, false, or (missing) a soft light in the sprite's colour
-        std::optional<engine::graphics::Light> projectileLight(const Reader& definition, const inventory::Spell& spell) {
-            if (auto light = definition.optional<engine::graphics::Light>("light")) {
-                if (light->radius <= 0.f) return std::nullopt;
-                return light;
-            }
-            const sf::Sprite* sprite = spell.getProjectileSprite() ? &spell.getProjectileSprite()->sprite
-                                                                  : spell.getIcon();
-            if (!sprite) return std::nullopt;
-            return engine::graphics::Light{.color = brightColor(*sprite), .intensity = 0.8f, .radius = 80.f};
-        }
-
-        // "effects": its "lua" entries look in the definition's "script" unless they name another
-        std::shared_ptr<const ActionTable> optionalEffects(engine::scripting::ScriptManager& scripts, const Reader& definition) {
-            if (!definition.has("effects")) return nullptr;
-            return parseActionTable(definition.child("effects"),
-                                    {.manager = &scripts, .defaultScript = definition.get<std::string>("script", {})});
-        }
-
-        // "type" in a spell file
-        enum class SpellKind { Projectile, StaticProjectile, Modifier, Material, Other, Multicast, Utility };
 
         // assets/entities/<category>, where the entity definitions are
         std::filesystem::path entityFolder(const std::string_view category) {
@@ -131,107 +81,15 @@ namespace ms::content {
             return item;
         }
 
-        const engine::graphics::AnimatedSprite& spriteAsset(const engine::assets::AssetManager& assets, const Reader& definition,
-                                                   const std::string_view key) {
-            const auto name = definition.required<std::string>(key);
-            if (const auto* sprite = assets.findSprite(name)) return *sprite;
-            definition.fail("unknown sprite asset '" + name + "' in '" + std::string(key) + "'");
-        }
-
-        std::optional<sf::Sprite> optionalIcon(const engine::assets::AssetManager& assets, const Reader& definition) {
-            if (!definition.has("icon")) return std::nullopt;
-            return spriteAsset(assets, definition, "icon").sprite;
-        }
-
-        // draws a sprite from a turret's stats for turrets without an "icon"
-        constexpr std::string_view TurretLookScript = "scripts/lua/turrets/look.lua";
-
-        // a float stat as the number its JSON wrote: 0.45f would reach Lua as 0.4499999881,
-        // and a look's "under 0.45" would then go the other way
-        double asWritten(const float value) {
-            char text[32];
-            const auto written = std::to_chars(text, text + sizeof text, value);
-            double result = value;
-            (void)std::from_chars(text, written.ptr, result);
-            return result;
-        }
-
-        // The sprite the look script's draw_turret(id, stats) returns for this turret, added
-        // as "Turret-<id>". nullopt (and logged) when the script is missing or fails; the
-        // turret then has no icon. Each turret is tried, so one bad one doesn't stop the rest.
-        std::optional<sf::Sprite> drawnTurretIcon(engine::scripting::ScriptManager& scripts,
-                                                  engine::assets::AssetManager& assets, const std::string& id,
-                                                  const inventory::TurretStats& stats) {
-            const std::string what = "draw_turret for turret '" + id + "'";
-            try {
-                const auto draw = scripts.function(std::string(TurretLookScript), "draw_turret");
-                auto* function = draw.get();
-                if (function == nullptr) {
-                    engine::log::writeOnce<engine::log::Level::Error>(
-                        "draw_turret missing", "{} does not define draw_turret; turrets without an icon have none",
-                        TurretLookScript);
-                    return std::nullopt;
-                }
-                const sol::table table = scripts.state().create_table_with(
-                    "shuffle", stats.shuffle,
-                    "spells_per_cast", stats.spellsPerCast,
-                    "cast_delay", asWritten(stats.castDelay),
-                    "recharge_time", asWritten(stats.rechargeTime),
-                    "mana_max", asWritten(stats.manaMax),
-                    "mana_charge_speed", asWritten(stats.manaChargeSpeed),
-                    "capacity", stats.capacity,
-                    "spread", asWritten(stats.spread),
-                    "speed_multiplier", asWritten(stats.speedMultiplier));
-                const auto answer = engine::scripting::callLua(*function, what, id, table);
-                if (!answer.ran()) return std::nullopt;
-                const auto image = answer.as<sf::Image>();
-                if (!image) {
-                    engine::log::error("Lua {} must return an sf.Image", what);
-                    return std::nullopt;
-                }
-                return assets.addSprite("Turret-" + id, *image).sprite;
-            } catch (const std::exception& error) {
-                engine::log::writeOnce<engine::log::Level::Error>(
-                    "turret look " + id, "Lua {} failed: {}", what, error.what());
-                return std::nullopt;
-            }
-        }
-
-        // runs the definition's "script" (if any) so its functions can be found
-        void loadScript(engine::scripting::ScriptManager& scripts, const Reader& definition) {
-            if (const auto script = definition.optional<std::string>("script")) (void)scripts.load(*script);
-        }
-
-        // a function from the definition's "script" (or the shared globals without one);
-        // throws if it isn't defined, so the definition is skipped with a clear message
-        engine::scripting::LuaFunctionRef scriptFunction(engine::scripting::ScriptManager& scripts, const Reader& definition,
-                                                 const std::string& name, const std::string_view kind) {
-            const auto script = definition.get<std::string>("script", {});
-            auto function = scripts.function(script, name);
-            if (!function.defined()) {
-                definition.fail("Lua " + std::string(kind) + " function '" + name + "' is not defined" +
-                                (script.empty() ? std::string() : " in " + function.scriptPath()));
-            }
-            return function;
-        }
-
-        inventory::ProjectileModifierHook spellHooks(engine::scripting::ScriptManager& scripts, const Reader& definition) {
-            inventory::ProjectileModifierHook hooks;
-            if (!definition.has("behavior")) return hooks;
-            const auto behavior = definition.child("behavior");
-            for (const auto& [key, slot] : inventory::ProjectileModifierHook::slots) {
-                const auto name = behavior.optional<std::string>(key);
-                if (!name) continue;
-                // a hook that fails is switched off until F5, for every projectile of this spell
-                hooks.*slot = lua::spellHook(slot, scriptFunction(scripts, definition, *name, "spell behavior"),
-                                             "spell hook " + std::string(key) + " (" + definition.where() + ")");
-            }
-            return hooks;
+        // one item's file, whatever its kind
+        template<inventory::ItemClass T>
+        items::DefinitionOf<T> itemOfKind(const Reader& file, const LoadContext& context) {
+            context.loadScript(file);
+            return items::ItemType<T>::read(file, itemDefinition(file, items::ItemType<T>::info.price), context);
         }
 
         // an enemy's "behavior": on_spawn / on_death / on_contact from its "script"; null without any
-        std::shared_ptr<const enemies::EnemyHooks> enemyHooks(engine::scripting::ScriptManager& scripts,
-                                                                  const Reader& definition) {
+        std::shared_ptr<const enemies::EnemyHooks> enemyHooks(const LoadContext& context, const Reader& definition) {
             if (!definition.has("behavior")) return nullptr;
             const auto behavior = definition.child("behavior");
             auto hooks = std::make_shared<enemies::EnemyHooks>();
@@ -239,7 +97,7 @@ namespace ms::content {
                 const auto name = behavior.optional<std::string>(key);
                 if (!name) continue;
                 // a hook that fails is switched off until F5, for every enemy of this kind
-                (*hooks).*slot = luaHook(scriptFunction(scripts, definition, *name, "enemy behavior"),
+                (*hooks).*slot = luaHook(context.function(definition, *name, "enemy behavior"),
                                          "enemy hook " + std::string(key) + " (" + definition.where() + ")");
             }
             return hooks;
@@ -247,25 +105,12 @@ namespace ms::content {
 
         // "behavior": { "on_damage": name } of an enemy or the ship, as an OnDamage hook:
         // the function may return the damage to take instead. Empty without one.
-        std::function<void(combat::DamageContext&)> damageHook(engine::scripting::ScriptManager& scripts,
-                                                                  const Reader& definition) {
+        std::function<void(combat::DamageContext&)> damageHook(const LoadContext& context, const Reader& definition) {
             if (!definition.has("behavior")) return {};
             const auto name = definition.child("behavior").optional<std::string>("on_damage");
             if (!name) return {};
-            return lua::damageHook(scriptFunction(scripts, definition, *name, "on_damage"),
+            return lua::damageHook(context.function(definition, *name, "on_damage"),
                                    "on_damage '" + *name + "' (" + definition.where() + ")");
-        }
-
-        // What a turret's "target" function returned: an entity (aim at it), an
-        // sf.Vector2f (aim there) or nil (no target: hold fire). Anything else is logged
-        // once and counts as no answer, as a failed call does: the nearest enemy is used.
-        std::optional<inventory::TurretTarget> turretTargetAnswer(const LuaAnswer& answer) {
-            if (!answer.ran()) return std::nullopt;
-            if (answer.nothing()) return inventory::TurretTarget{};
-            if (const auto entity = answer.as<engine::ecs::Entity>()) return inventory::TurretTarget{.entity = *entity};
-            if (const auto point = answer.as<sf::Vector2f>()) return inventory::TurretTarget{.point = *point};
-            answer.mustReturn("an entity, an sf.Vector2f or nil");
-            return std::nullopt;
         }
 
         // A ship's or an enemy's file: its fields, and the outline every craft has.
@@ -289,182 +134,45 @@ namespace ms::content {
             }
             return picked;
         }
-
-        // What a "formation" function returned: a list of `count` angles in radians. Anything
-        // else is logged once and counts as no answer, as a failed call does.
-        std::optional<std::vector<float>> formationAnswer(const LuaAnswer& answer, const std::size_t count) {
-            if (!answer.ran()) return std::nullopt;
-            if (answer.type() == sol::type::table) {
-                std::vector<float> angles;
-                const auto list = answer.as<sol::table>().value();
-                for (std::size_t index = 1; index <= list.size(); ++index) {
-                    const sol::optional<double> angle = list[index];
-                    if (!angle || !std::isfinite(*angle)) break;
-                    angles.push_back(static_cast<float>(*angle));
-                }
-                if (angles.size() == count) return angles;
-            }
-            answer.mustReturn("a list of " + std::to_string(count) + " angles (radians)");
-            return std::nullopt;
-        }
-
-        // A multicast's "formation" naming a Lua function: (count, base_angle) -> the angles.
-        // Without a usable answer the shots go straight; an error switches it off until F5.
-        inventory::SpellFormation luaFormation(engine::scripting::ScriptManager& scripts, const Reader& definition,
-                                               const std::string& name) {
-            return inventory::SpellFormation{luaHook(
-                scriptFunction(scripts, definition, name, "formation"), "formation '" + name + "' (" + definition.where() + ")",
-                [](const LuaAnswer& answer, const std::size_t count, float) { return formationAnswer(answer, count); })};
-        }
-
-        inventory::ProjectileStats spellStats(const Reader& definition, const bool makesProjectile) {
-            // a projectile always has a speed, so a speed modifier adds to it (B9)
-            auto stats = readFields(definition, inventory::ProjectileStats{
-                .speed = makesProjectile ? std::optional(inventory::DefaultProjectileSpeed) : std::nullopt,
-                .lifeTime = makesProjectile ? 5.f : 0.f});
-            // "crit_change_bonus" is the old spelling, still read so older files keep working
-            if (!stats.critChanceBonus) stats.critChanceBonus = definition.optional<float>("crit_change_bonus");
-            return stats;
-        }
-
-        inventory::ProjectileType spellKind(engine::scripting::ScriptManager& scripts, const Reader& definition,
-                                            const SpellKind kind, inventory::ProjectileStats stats) {
-            switch (kind) {
-                case SpellKind::Projectile:
-                    return inventory::Projectile{std::move(stats), spellHooks(scripts, definition)};
-                case SpellKind::StaticProjectile:
-                    return inventory::StaticProjectile{std::move(stats), spellHooks(scripts, definition)};
-                case SpellKind::Modifier:
-                    return inventory::ProjectileModifier{spellHooks(scripts, definition), std::move(stats)};
-                case SpellKind::Material:
-                    return inventory::Material{std::move(stats)};
-                case SpellKind::Other: {
-                    // "adds_trigger": Add Trigger and its kin (Payload::addTrigger)
-                    const auto addsTrigger = definition.optional<inventory::TriggerType>("adds_trigger");
-                    if (addsTrigger == inventory::TriggerType::None) definition.fail("'adds_trigger' can't be none");
-                    if (addsTrigger == inventory::TriggerType::Timer && !stats.timerLifeTime) {
-                        definition.fail("'adds_trigger': \"timer\" needs a 'timer_life_time' stat");
-                    }
-                    return inventory::Other{std::move(stats), addsTrigger};
-                }
-                case SpellKind::Multicast: {
-                    const int draw = definition.nonNegative("draw", 2);
-                    std::optional<inventory::SpellFormation> formation;
-                    if (const auto name = definition.optional<std::string>("formation")) {
-                        // a built-in layout ("spread", "hexagonal"...), or else a Lua function
-                        // from the spell's script (B5)
-                        if (const auto type = engine::core::enumFromName<inventory::FormationType>(*name)) {
-                            formation.emplace(*type, definition.get("spread_angle_degrees", 0.f));
-                        } else {
-                            formation.emplace(luaFormation(scripts, definition, *name));
-                        }
-                    }
-                    return inventory::Multicast{draw, formation, std::move(stats)};
-                }
-                case SpellKind::Utility: {
-                    // runs on every cast with a CastContext (world, owner, origin, aim_angle);
-                    // switched off after its first error until F5, like spell hooks
-                    const auto name = definition.required<std::string>("function");
-                    return inventory::Utility{luaHook(scriptFunction(scripts, definition, name, "utility spell"),
-                                                      "utility spell '" + name + "' (" + definition.where() + ")"),
-                                              std::move(stats)};
-                }
-            }
-            definition.fail("unknown spell kind");
-        }
     }
 
-    std::vector<SpellDefinition> DefinitionLoader::loadSpells() const {
-        return loadAll<SpellDefinition>(entityFolder("spells"), [this](const Reader& definition) {
-            loadScript(scripts, definition);
-            const auto kind = definition.get("type", SpellKind::Projectile);
-            // an "other" that adds a trigger fires the next spell's projectile, not its own
-            const bool makesProjectile = kind == SpellKind::Projectile || kind == SpellKind::StaticProjectile ||
-                                         kind == SpellKind::Material ||
-                                         (kind == SpellKind::Other && !definition.has("adds_trigger"));
-            auto stats = spellStats(definition.child("stats"), makesProjectile);
-
-            inventory::Spell spell{definition.required<std::string>("name"),
-                                   spellKind(scripts, definition, kind, std::move(stats)),
-                                   optionalIcon(assets, definition)};
-            if (definition.has("projectile_sprite")) {
-                spell.setProjectileSprite(spriteAsset(assets, definition, "projectile_sprite"));
-            }
-            spell.setDescription(definition.get<std::string>("description", {}));
-            spell.setProjectileGlow(std::max(0.f, definition.get("glow", 3.5f)));
-            if (const auto size = definition.optional<sf::Vector2f>("hitbox")) {
-                if (!(size->x > 0.f) || !(size->y > 0.f)) definition.fail("'hitbox' must be [width, height] above 0");
-                spell.setProjectileSize(*size);
-            }
-            if (makesProjectile) spell.setProjectileLight(projectileLight(definition, spell));
-            spell.setEffects(optionalEffects(scripts, definition));
-            return SpellDefinition{itemDefinition(definition, SpellDefinition::DefaultPrice), engine::core::enumName(kind),
-                                   std::move(spell)};
+    void DefinitionLoader::loadItems(Catalog& catalog) const {
+        inventory::ItemTypes::forEach([&]<typename T>() {
+            auto definitions = loadAll<items::DefinitionOf<T>>(
+                entityFolder(inventory::pluralOf(inventory::kindOf<T>)),
+                [this](const Reader& file) { return itemOfKind<T>(file, context); });
+            for (auto& definition : definitions) catalog.add(std::move(definition));
         });
     }
 
-    std::vector<TurretDefinition> DefinitionLoader::loadTurrets() const {
-        return loadAll<TurretDefinition>(entityFolder("turrets"), [this](const Reader& definition) {
-            loadScript(scripts, definition);
-            if (definition.has("spell_slots")) definition.fail("'spell_slots' was removed; set 'stats.capacity' instead");
-            const auto stats = readFields<inventory::TurretStats>(definition.child("stats"));
-            const auto id = definition.required<std::string>("id");
-            auto icon = definition.has("icon") ? optionalIcon(assets, definition)
-                                               : drawnTurretIcon(scripts, assets, id, stats);
-            inventory::Turret turret{definition.required<std::string>("name"), std::move(icon), stats};
-            turret.setDescription(definition.get<std::string>("description", {}));
-            turret.setTargetMode(definition.get("target_mode", inventory::TurretTargetMode::Automatic));
-            turret.setEffects(optionalEffects(scripts, definition));
-            turret.setFireSound(definition.get<std::string>("fire_sound", "shoot"),
-                                std::clamp(definition.get("fire_volume", 0.4f), 0.f, 1.f));
-
-            if (const auto name = definition.optional<std::string>("on_fire")) {
-                // the turret fires only when the function returns true; on error it doesn't
-                turret.setOnFireHook(luaHook(scriptFunction(scripts, definition, *name, "turret on_fire"),
-                                             "turret on_fire '" + *name + "'", &LuaAnswer::isTrue));
-            }
-            if (const auto name = definition.optional<std::string>("spread_function")) {
-                // where each shot goes (radians) instead of a random angle within the spread
-                turret.setSpreadFunction(luaHook(scriptFunction(scripts, definition, *name, "turret spread"),
-                                                 "turret spread_function '" + *name + "' (" + definition.where() + ")",
-                                                 &LuaAnswer::number));
-            }
-            if (const auto name = definition.optional<std::string>("target")) {
-                // what it aims at in automatic mode; on error the nearest enemy, and the
-                // function is switched off until F5
-                turret.setTargetPicker(luaHook(scriptFunction(scripts, definition, *name, "turret target"),
-                                               "turret target '" + *name + "' (" + definition.where() + ")",
-                                               turretTargetAnswer));
-            }
-            return TurretDefinition{itemDefinition(definition, TurretDefinition::DefaultPrice), std::move(turret),
-                                    definition.get<std::vector<std::string>>("spells", {})};
-        });
+    void DefinitionLoader::loadItem(Catalog& catalog, const inventory::ItemKind kind, const Reader& file) const {
+        items::forKind(kind, [&]<typename T>() { catalog.add(itemOfKind<T>(file, context)); });
     }
 
     std::vector<EnemyDefinition> DefinitionLoader::loadEnemies() const {
         return loadAll<EnemyDefinition>(entityFolder("enemies"), [this](const Reader& definition) {
-            loadScript(scripts, definition);
+            context.loadScript(definition);
             auto enemy = craftDefinition<EnemyDefinition>(definition);
             (void)definition.requiredValue("sprite");
             if (!std::filesystem::is_regular_file(engine::files::modDataPath(enemy.behaviorTree))) {
                 definition.fail("behavior tree XML does not exist: " + enemy.behaviorTree);
             }
-            if (!assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
-            // "loot": a table's id, or a list of spell and turret ids
+            if (!context.assets.findSprite(enemy.sprite)) definition.fail("unknown enemy sprite asset '" + enemy.sprite + "'");
+            // "loot": a table's id, or a list of items' ids
             if (const auto* loot = definition.find("loot"); loot && loot->is_string()) {
                 enemy.lootTable = definition.required<std::string>("loot");
             } else if (loot) {
                 enemy.loot = definition.required<std::vector<std::string>>("loot");
             }
-            enemy.effects = optionalEffects(scripts, definition);
+            enemy.effects = context.effects(definition);
             // the death sound moved into the "death" effects (actions.json, or the enemy's own)
             if (definition.has("death_sound")) {
                 engine::log::warn("{}: 'death_sound' is no longer read; put {{ \"sound\": \"...\" }} in its "
                               "\"effects\": {{ \"death\": [...] }} instead (see SHADERS.md)",
                               definition.where());
             }
-            enemy.hooks = enemyHooks(scripts, definition);
-            enemy.onDamage = damageHook(scripts, definition);
+            enemy.hooks = enemyHooks(context, definition);
+            enemy.onDamage = damageHook(context, definition);
             if (const auto whenFar = definition.optional<std::string>("when_far")) {
                 if (*whenFar != "return" && *whenFar != "remove") {
                     definition.fail("'when_far' must be \"return\" or \"remove\"");
@@ -508,14 +216,14 @@ namespace ms::content {
                 engine::log::error("{}; the ship goes without its {}", error.what(), what);
             }
         };
-        luaPart("script", [&] { loadScript(scripts, ship); });
-        luaPart("effects", [&] { result.effects = optionalEffects(scripts, ship); });
-        luaPart("on_damage", [&] { result.onDamage = damageHook(scripts, ship); });
+        luaPart("script", [&] { context.loadScript(ship); });
+        luaPart("effects", [&] { result.effects = context.effects(ship); });
+        luaPart("on_damage", [&] { result.onDamage = damageHook(context, ship); });
         if (const auto name = ship.optional<std::string>("controller")) {
             luaPart("controller", [&] {
                 // a call that fails leaves the flying to the built-in handling
                 result.handling.controller =
-                    luaHook(scriptFunction(scripts, ship, *name, "ship controller"),
+                    luaHook(context.function(ship, *name, "ship controller"),
                             "ship controller '" + *name + "' (" + ship.where() + ")", &LuaAnswer::ran);
             });
         }
@@ -551,13 +259,20 @@ namespace ms::content {
                 if (line.has("any")) {
                     ++kinds;
                     const auto item = inventory::itemKindNamed(line.required<std::string>("any"));
-                    if (!item) line.fail("'any' must be \"spell\" or \"turret\"");
+                    if (!item) line.fail("'any' must be " + inventory::itemKindList("\""));
                     entry.kind = LootEntry::Kind::Any;
                     entry.item = *item;
-                    if (*item == inventory::ItemKind::Spell) entry.type = line.get<std::string>("type", {});
-                    if (!entry.type.empty() && !engine::core::enumFromName<SpellKind>(entry.type)) {
-                        line.fail("unknown spell type '" + entry.type + "' (" + engine::core::enumNameList<SpellKind>() + ")");
-                    }
+                    // "type", of a kind whose files have one (a spell's)
+                    items::forKind(*item, [&]<typename T>() {
+                        if constexpr (items::HasTypes<T>) {
+                            using Types = typename items::ItemType<T>::Types;
+                            entry.type = line.get<std::string>("type", {});
+                            if (!entry.type.empty() && !engine::core::enumFromName<Types>(entry.type)) {
+                                line.fail("unknown " + std::string(inventory::nameOf(*item)) + " type '" + entry.type + "' (" +
+                                          engine::core::enumNameList<Types>() + ")");
+                            }
+                        }
+                    });
                 }
                 if (line.has("scrap")) {
                     ++kinds;
@@ -586,7 +301,7 @@ namespace ms::content {
                     if (entry.id == table.id) line.fail("a table can't name itself");
                 }
                 if (kinds != 1) {
-                    line.fail("each entry is exactly one of \"spell\", \"turret\", \"any\", \"scrap\", \"nothing\" or \"table\"");
+                    line.fail("each entry is exactly one of " + inventory::itemKindList("\"", ", ") + ", \"any\", \"scrap\", \"nothing\" or \"table\"");
                 }
                 table.entries.push_back(std::move(entry));
             }
@@ -597,9 +312,9 @@ namespace ms::content {
 
     std::vector<ChunkGeneratorDefinition> DefinitionLoader::loadChunkGenerators() const {
         return loadAll<ChunkGeneratorDefinition>(engine::files::dataPath("assets/chunks"), [this](const Reader& definition) {
-            loadScript(scripts, definition);
+            context.loadScript(definition);
             auto generator = pickedByDistance<ChunkGeneratorDefinition>(definition);
-            if (!generator.generate.empty()) (void)scriptFunction(scripts, definition, generator.generate, "chunk generator");
+            if (!generator.generate.empty()) (void)context.function(definition, generator.generate, "chunk generator");
             return generator;
         });
     }
@@ -628,9 +343,9 @@ namespace ms::content {
     }
 
     std::vector<std::string> DefinitionLoader::loadPilots() const {
-        runScriptFolder(scripts, "scripts/lua/pilots");
+        runScriptFolder(context.scripts, "scripts/lua/pilots");
         std::vector<std::string> ids;
-        const sol::optional<sol::table> order = scripts.state()["pilots"]["order"];
+        const sol::optional<sol::table> order = context.scripts.state()["pilots"]["order"];
         if (order) {
             for (std::size_t index = 1; index <= order->size(); ++index) {
                 const sol::object id = (*order)[index];
@@ -640,22 +355,22 @@ namespace ms::content {
         return ids;
     }
 
-    void DefinitionLoader::loadUnlockRules() const { runScriptFolder(scripts, "scripts/lua/unlocks"); }
+    void DefinitionLoader::loadUnlockRules() const { runScriptFolder(context.scripts, "scripts/lua/unlocks"); }
 
     void DefinitionLoader::loadAchievements() const {
-        saves::installAchievementRegistry(scripts.state());
-        runScriptFolder(scripts, "scripts/lua/achievements");
+        saves::installAchievementRegistry(context.scripts.state());
+        runScriptFolder(context.scripts, "scripts/lua/achievements");
     }
 
     void DefinitionLoader::loadScreens() const {
-        ui::lua::installUiRegistry(scripts.state());
-        runScriptFolder(scripts, "scripts/lua/ui");
+        ui::lua::installUiRegistry(context.scripts.state());
+        runScriptFolder(context.scripts, "scripts/lua/ui");
     }
 
     std::vector<std::string> DefinitionLoader::loadBodies() const {
-        runScriptFolder(scripts, "scripts/lua/bodies");
+        runScriptFolder(context.scripts, "scripts/lua/bodies");
         std::vector<std::string> ids;
-        const sol::optional<sol::table> kinds = scripts.state()["bodies"]["kinds"];
+        const sol::optional<sol::table> kinds = context.scripts.state()["bodies"]["kinds"];
         if (kinds) {
             for (const auto& [id, kind] : *kinds) {
                 if (id.get_type() == sol::type::string) ids.push_back(id.as<std::string>());
@@ -667,9 +382,9 @@ namespace ms::content {
 
     std::vector<StructureDefinition> DefinitionLoader::loadStructures() const {
         return loadAll<StructureDefinition>(engine::files::dataPath("assets/structures"), [this](const Reader& definition) {
-            loadScript(scripts, definition);
+            context.loadScript(definition);
             auto structure = pickedByDistance<StructureDefinition>(definition);
-            if (!structure.plan.empty()) (void)scriptFunction(scripts, definition, structure.plan, "structure plan");
+            if (!structure.plan.empty()) (void)context.function(definition, structure.plan, "structure plan");
             return structure;
         });
     }

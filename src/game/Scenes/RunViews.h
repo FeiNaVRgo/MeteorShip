@@ -7,10 +7,8 @@
 // what each one shows into its model, every frame. What the player does in them comes back
 // through Lua's `run` (lua_run_bindings.h).
 
-#include <cstdint>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -61,10 +59,6 @@ namespace ms::scenes {
         ViewId loadoutView = 0; // TAB
         ViewId debugView = 0;   // F1
         RunReport report;       // once the ship is lost
-        // the spells' kinds for the loadout's slots ("projectile"...), worked out once per
-        // inventory version
-        std::uint64_t kindsVersion = ~std::uint64_t{0};
-        std::unordered_map<const inventory::Spell*, std::string> spellKinds;
         const inventory::Item* promptItem = nullptr; // the item whose card the prompt's model has
         std::vector<screens::AbilityReading> abilityReadings; // reused every frame
 

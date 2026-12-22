@@ -18,6 +18,7 @@
 #include "game/Inventory/Item.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/ItemKind.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Run/Shop.h"
 #include "game/Saves/RunState.h"
 #include "game/Saves/Unlocks.h"
@@ -43,11 +44,11 @@ namespace {
     // two spells the player can have, one only enemies do, and two turrets; "cannon" is locked
     content::Catalog smallCatalog() {
         content::Catalog catalog;
-        catalog.add(content::SpellDefinition{{.id = "bolt", .starting = true, .price = 25}, "projectile", bolt()});
-        catalog.add(content::SpellDefinition{{.id = "mend", .price = 50}, "utility", bolt("Mend", 5)});
-        catalog.add(content::SpellDefinition{{.id = "claw", .enemyOnly = true, .starting = true}, "projectile", bolt("Claw")});
-        catalog.add(content::TurretDefinition{{.id = "gun", .starting = true, .price = 80}, gun(), {"bolt"}});
-        catalog.add(content::TurretDefinition{{.id = "cannon", .price = 90, .locked = "Reach wave 5."}, gun("Cannon", 3), {}});
+        catalog.add(items::SpellDefinition{{.id = "bolt", .starting = true, .price = 25}, "projectile", bolt()});
+        catalog.add(items::SpellDefinition{{.id = "mend", .price = 50}, "utility", bolt("Mend", 5)});
+        catalog.add(items::SpellDefinition{{.id = "claw", .enemyOnly = true, .starting = true}, "projectile", bolt("Claw")});
+        catalog.add(items::TurretDefinition{{.id = "gun", .starting = true, .price = 80}, gun(), {"bolt"}});
+        catalog.add(items::TurretDefinition{{.id = "cannon", .price = 90, .locked = "Reach wave 5."}, gun("Cannon", 3), {}});
         return catalog;
     }
 }
@@ -101,8 +102,8 @@ TEST(an_item_is_the_spell_or_turret_it_was_made_from) {
     CHECK((turret.ref() == ItemRef{ItemKind::Turret, "repeater"}));
     CHECK(turret.turret() && turret.turret()->getSpells()[1] && !turret.spell());
     // its card is the turret's own
-    CHECK(inventory::describe(turret).kind == "Turret" && inventory::describe(turret).name == "Repeater");
-    CHECK(inventory::describe(spell).kind == inventory::describe(mend).kind);
+    CHECK(items::describe(turret).kind == "Turret" && items::describe(turret).name == "Repeater");
+    CHECK(items::describe(spell).kind == items::describe(mend).kind);
 
     // visit hands out the real thing, and from a moved item it can be taken
     const auto name = std::move(turret).visit([](auto held) { return held.getName(); });
@@ -145,10 +146,10 @@ TEST(the_catalog_finds_items_by_kind_and_id) {
     CHECK(catalog.find(ItemKind::Spell, "bolt") && catalog.find(ItemRef{ItemKind::Turret, "gun"}));
     CHECK(!catalog.find(ItemKind::Turret, "bolt") && !catalog.find(ItemKind::Spell, "gun")); // the other kind's id
     CHECK(!catalog.find(ItemKind::Spell, "missing"));
-    CHECK(catalog.findSpell("mend") && catalog.findSpell("mend")->getId() == "mend"); // it knows what it is
-    CHECK(catalog.findSpell("claw") != nullptr); // enemies use it
+    CHECK(catalog.find<inventory::Spell>("mend") && catalog.find<inventory::Spell>("mend")->getId() == "mend"); // it knows what it is
+    CHECK(catalog.find<inventory::Spell>("claw") != nullptr); // enemies use it
     // a turret comes with its usual spells
-    const auto* turret = catalog.findTurret("gun");
+    const auto* turret = catalog.find<inventory::Turret>("gun");
     CHECK(turret && turret->getSpells()[0] && turret->getSpells()[0]->getId() == "bolt");
 
     // what the player can have: never an enemy_only one
@@ -177,22 +178,22 @@ TEST(a_starting_kit_leaves_out_what_the_player_cant_have) {
 
 TEST(a_saved_item_comes_back_as_it_was) {
     const auto catalog = smallCatalog();
-    inventory::Spell mend = *catalog.findSpell("mend");
+    inventory::Spell mend = *catalog.find<inventory::Spell>("mend");
     mend.getStats().uses = 2;
     const auto savedSpell = saves::saveItem(mend);
-    CHECK(savedSpell.spell && savedSpell.spell->id == "mend" && !savedSpell.turret);
+    CHECK(savedSpell.as<inventory::Spell>() && savedSpell.as<inventory::Spell>()->id == "mend" && !savedSpell.as<inventory::Turret>());
     const auto spell = saves::loadItem(catalog, savedSpell);
     CHECK(spell && spell->spell() && spell->spell()->getStats().uses == 2);
 
-    inventory::Turret cannon = *catalog.findTurret("cannon");
+    inventory::Turret cannon = *catalog.find<inventory::Turret>("cannon");
     CHECK(cannon.setSpell(2, mend));
     const auto savedTurret = saves::saveItem(cannon);
-    CHECK(savedTurret.turret && savedTurret.turret->id == "cannon" && !savedTurret.spell);
+    CHECK(savedTurret.as<inventory::Turret>() && savedTurret.as<inventory::Turret>()->id == "cannon" && !savedTurret.as<inventory::Spell>());
     const auto turret = saves::loadItem(catalog, savedTurret);
     CHECK(turret && turret->turret() && turret->turret()->getSpells()[2]);
     CHECK(turret && turret->turret()->getSpells()[2]->getStats().uses == 2 && !turret->turret()->getSpells()[0]);
 
     // nothing in it, and a definition that was removed
     CHECK(!saves::loadItem(catalog, {}));
-    CHECK(!saves::loadItem(catalog, {.spell = saves::SpellSave{.id = "gone"}, .turret = {}}));
+    CHECK(!saves::loadItem(catalog, {items::SpellSave{.id = "gone"}}));
 }

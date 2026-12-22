@@ -230,10 +230,10 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
 
     // the run's parts as a scene lists them: live values, and state behind functions
     run::RunStats stats{.score = 900, .kills = 12, .timeSurvived = 321.5f};
-    saves::InventorySave inventory{
-        .spells = {saves::SpellSave{.id = "mend", .uses = 3}, std::nullopt},
-        .turrets = {saves::TurretSave{.id = "repeater", .spells = {std::nullopt, saves::SpellSave{.id = "ember_dart"}},
-                                      .manual = true, .mana = 40.f}}};
+    saves::InventorySave inventory;
+    inventory.of<inventory::Spell>() = {items::SpellSave{.id = "mend", .uses = 3}, std::nullopt};
+    inventory.of<inventory::Turret>() = {items::TurretSave{.id = "repeater", .spells = {std::nullopt, items::SpellSave{.id = "ember_dart"}},
+                                                           .manual = true, .mana = 40.f}};
     run::Shop::State shop{.offers = {{.item = {.kind = inventory::ItemKind::Turret, .id = "repeater"}, .sold = true}}, .rerolls = 2};
     engine::saves::Parts parts;
     parts.add("stats", stats)
@@ -272,9 +272,11 @@ TEST(a_run_goes_into_its_slot_and_comes_back_the_same) {
         CHECK(stats.score == 900 && stats.kills == 12 && stats.timeSurvived == 321.5f);
         CHECK(shop.rerolls == 2 && shop.offers.size() == 1 && shop.offers[0].sold);
         CHECK(shop.offers[0].item.kind == inventory::ItemKind::Turret && shop.offers[0].item.id == "repeater");
-        CHECK(inventory.spells.size() == 2 && inventory.spells[0] && inventory.spells[0]->uses == 3 && !inventory.spells[1]);
-        CHECK(inventory.turrets.size() == 1 && inventory.turrets[0]->manual && inventory.turrets[0]->mana == 40.f);
-        CHECK(inventory.turrets[0]->spells.size() == 2 && !inventory.turrets[0]->spells[0]);
+        const auto& spells = inventory.of<inventory::Spell>();
+        const auto& turrets = inventory.of<inventory::Turret>();
+        CHECK(spells.size() == 2 && spells[0] && spells[0]->uses == 3 && !spells[1]);
+        CHECK(turrets.size() == 1 && turrets[0]->manual && turrets[0]->mana == 40.f);
+        CHECK(turrets[0]->spells.size() == 2 && !turrets[0]->spells[0]);
         CHECK(back->chunks.size() == 1 && back->chunks[0].coord.x == -2 && back->chunks[0].generator == "open_space");
         const auto& scrap = back->chunks[0].entities.at(0);
         CHECK(scrap.recipe.kind == "scrap" && scrap.recipe.seed == 0xffff'ffff'ffff'fff0ULL);

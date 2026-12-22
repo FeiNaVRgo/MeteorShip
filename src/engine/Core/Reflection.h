@@ -65,6 +65,24 @@ namespace ms::engine::core {
         return toSnakeCase(enumIdentifier(value));
     }
 
+    // enumName without making a string: its text lives as long as the program
+    template<ReflectableEnum E>
+    constexpr std::string_view enumNameView(const E value) {
+        template for (constexpr auto enumerator : detail::enumerators<E>) {
+            if (value == [:enumerator:]) return std::define_static_string(toSnakeCase(std::meta::identifier_of(enumerator)));
+        }
+        return {};
+    }
+
+    // every enumerator, in the order they are written
+    template<ReflectableEnum E>
+    inline constexpr auto enumValues = [] {
+        std::array<E, detail::enumerators<E>.size()> values{};
+        std::size_t next = 0;
+        template for (constexpr auto enumerator : detail::enumerators<E>) values[next++] = [:enumerator:];
+        return values;
+    }();
+
     // the enumerator called `name`, in snake_case or as written in the source
     template<ReflectableEnum E>
     std::optional<E> enumFromName(const std::string_view name) {
@@ -100,6 +118,12 @@ namespace ms::engine::core {
 
     template<ReflectableEnum E>
     std::string enumName(E) { return {}; }
+
+    template<ReflectableEnum E>
+    constexpr std::string_view enumNameView(E) { return {}; }
+
+    template<ReflectableEnum E>
+    inline constexpr std::array<E, 1> enumValues{};
 
     template<ReflectableEnum E>
     std::optional<E> enumFromName(std::string_view) { return std::nullopt; }

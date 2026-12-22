@@ -16,6 +16,14 @@ namespace ms::engine::core {
         template<typename T>
         static constexpr bool contains = (std::is_same_v<T, Ts> || ...);
 
+        // T's place in the list, from 0; `size` when it isn't in it
+        template<typename T>
+        static constexpr std::size_t indexOf = [] {
+            std::size_t index = 0;
+            (void)((std::is_same_v<T, Ts> || (++index, false)) || ...);
+            return index;
+        }();
+
         // calls f.template operator()<T>() for every T in order
         template<typename F>
         static constexpr void forEach(F&& f) {

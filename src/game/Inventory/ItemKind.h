@@ -5,11 +5,12 @@
 // without having it: its kind and its definition's id. The shop, loot tables, unlocks and
 // save files all go by these; the thing itself is an Item (game/Inventory/Item.h).
 //
-// A new kind: add it to ItemKind and AllItemKinds (at the end: saved runs hold the number)
-// and give it a name here, then a type in Item's variant. The build stops at every switch and
-// visit that has to say something about it (-Werror=switch, CMakeLists.txt). What else it
-// needs, tests/ItemKindTests.cpp names when it is missing: files, loot, a card, colours, a
-// tab in the collection, a place in pilots' kits and in Lua's unlocks.rule.
+// A new kind: add it to ItemKind (at the end: saved runs hold the number), its class to
+// ItemTypes (Item.h), and a folder in game/Items with its descriptor: how it is read from its
+// files, shown and saved (game/Items/ItemType.h says what goes in it). The build stops at what
+// is missing (-Werror=switch, CMakeLists.txt; ItemTypes.h), and what else it needs,
+// tests/ItemKindTests.cpp names: files, loot, colours, a tab in the collection, a place in
+// pilots' kits.
 
 #include <array>
 #include <cstddef>
@@ -18,25 +19,36 @@
 #include <string>
 #include <string_view>
 
+#include "engine/Core/Reflection.h"
+
 namespace ms::inventory {
     enum class ItemKind { Spell, Turret };
 
-    inline constexpr std::array AllItemKinds{ItemKind::Spell, ItemKind::Turret};
+    // in ItemKind's order
+    inline constexpr auto AllItemKinds = engine::core::enumValues<ItemKind>;
 
     // "spell", "turret": as JSON files, Lua and save files (unlocked, discovered) write it
-    [[nodiscard]] constexpr std::string_view nameOf(const ItemKind kind) {
-        switch (kind) {
-            case ItemKind::Spell: return "spell";
-            case ItemKind::Turret: return "turret";
-        }
-        return {};
-    }
+    [[nodiscard]] constexpr std::string_view nameOf(const ItemKind kind) { return engine::core::enumNameView(kind); }
+
+    // "spells", "turrets": the kind's folder in assets/entities, and its list in a saved run, in
+    // a pilot's loadout and in the collection
+    [[nodiscard]] inline std::string pluralOf(const ItemKind kind) { return std::string(nameOf(kind)) + "s"; }
 
     [[nodiscard]] constexpr std::optional<ItemKind> itemKindNamed(const std::string_view name) {
         for (const auto kind : AllItemKinds) {
             if (nameOf(kind) == name) return kind;
         }
         return std::nullopt;
+    }
+
+    // every kind, for a message: "spell or turret"; with quote "\"", "\"spell\" or \"turret\""
+    [[nodiscard]] inline std::string itemKindList(const std::string_view quote = {}, const std::string_view last = " or ") {
+        std::string list;
+        for (const auto kind : AllItemKinds) {
+            if (!list.empty()) list += kind == AllItemKinds.back() ? last : std::string_view(", ");
+            list.append(quote).append(nameOf(kind)).append(quote);
+        }
+        return list;
     }
 
     // an item by its definition

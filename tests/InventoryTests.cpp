@@ -1,5 +1,5 @@
 // The inventory's drag and drop rules (Inventory::moveItem), and what an item's card
-// says about it (inventory::describe).
+// says about it (items::describe).
 
 #include <filesystem>
 #include <optional>
@@ -10,6 +10,7 @@
 #include "TestFramework.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Inventory/Spell.h"
 #include "game/Inventory/Turret.h"
 #include "engine/Files/DataPath.h"
@@ -154,7 +155,7 @@ TEST(a_projectile_card_shows_its_own_numbers) {
     const inventory::Spell spell{"Spark", inventory::Projectile{inventory::ProjectileStats{
         .uses = 5, .manaDrain = 10.f, .castDelay = 0.05f, .speed = 500.f, .damage = 3.f,
         .damageType = combat::DamageType::Fire, .lifeTime = 1.5f, .Piercing = true}}};
-    const auto info = inventory::describe(spell);
+    const auto info = items::describe(spell);
     CHECK(info.name == "Spark");
     CHECK(info.kind == "Projectile");
     CHECK(!info.description.empty());
@@ -173,7 +174,7 @@ TEST(a_modifier_card_shows_changes) {
     inventory::Spell spell{"Heavy", inventory::ProjectileModifier{{}, inventory::ProjectileStats{
         .speed = -100.f, .damage = 10.f}}};
     spell.setDescription("Slower, harder hits.");
-    const auto info = inventory::describe(spell);
+    const auto info = items::describe(spell);
     CHECK(info.kind == "Modifier");
     CHECK(info.description == "Slower, harder hits.");
     CHECK(info.stat("Damage") && *info.stat("Damage") == "+10");
@@ -183,13 +184,13 @@ TEST(a_modifier_card_shows_changes) {
 TEST(multicast_and_trigger_cards_say_what_they_do) {
     const inventory::Spell multicast{"Triple", inventory::Multicast{
         3, inventory::SpellFormation{inventory::FormationType::Spread, 30.f}}};
-    const auto multi = inventory::describe(multicast);
+    const auto multi = items::describe(multicast);
     CHECK(multi.kind == "Multicast");
     CHECK(multi.stat("Draws") && *multi.stat("Draws") == "3");
     CHECK(multi.stat("Formation") && multi.stat("Formation")->starts_with("Spread 30"));
 
     const inventory::Spell trigger{"Add Timer", inventory::Other{{}, inventory::TriggerType::Timer}};
-    const auto info = inventory::describe(trigger);
+    const auto info = items::describe(trigger);
     CHECK(info.kind == "Trigger");
     CHECK(info.stat("Adds trigger") && *info.stat("Adds trigger") == "On timer");
 }
@@ -198,7 +199,7 @@ TEST(a_turret_card_shows_every_stat_and_its_mana) {
     inventory::Turret gun{"Repeater", std::nullopt,
                           {.shuffle = true, .spellsPerCast = 2, .castDelay = 0.04f, .rechargeTime = 0.5f,
                            .manaMax = 80.f, .manaChargeSpeed = 25.f, .capacity = 4, .spread = 4.f}};
-    const auto info = inventory::describe(gun);
+    const auto info = items::describe(gun);
     CHECK(info.kind == "Turret");
     CHECK(info.stat("Shuffle") && *info.stat("Shuffle") == "Yes");
     CHECK(info.stat("Spells/cast") && *info.stat("Spells/cast") == "2");

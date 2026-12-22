@@ -1,98 +1,100 @@
 #include "game/Saves/RunState.h"
 
 #include <algorithm>
+#include <string>
 #include <utility>
 
+#include <boost/json.hpp>
+
 #include "engine/Core/Log.h"
+#include "engine/Saves/Archive.h"
 #include "game/Content/Catalog.h"
 
 namespace ms::saves {
-    SpellSave saveSpell(const inventory::Spell& spell) {
-        return {.id = spell.getId(), .uses = spell.getStats().uses};
+    using engine::saves::from_json_tag;
+    using engine::saves::to_json_tag;
+    using inventory::ItemTypes;
+    using inventory::kindOf;
+
+    // ---- as JSON ----
+
+    boost::json::value tag_invoke(to_json_tag, const ItemSave& save) {
+        engine::saves::Writer out;
+        ItemTypes::forEach([&]<typename T>() {
+            if (const auto* held = save.as<T>()) out[nameOf(kindOf<T>)] << *held;
+        });
+        return std::move(out).json();
     }
 
-    TurretSave saveTurret(const inventory::Turret& turret) {
-        TurretSave saved{.id = turret.getId(),
-                         .spells = {},
-                         .manual = turret.getTargetMode() == inventory::TurretTargetMode::Manual,
-                         .mana = turret.getMana()};
-        for (const auto& slot : turret.getSpells()) {
-            saved.spells.push_back(slot ? std::optional(saveSpell(*slot)) : std::nullopt);
-        }
-        return saved;
+    ItemSave tag_invoke(from_json_tag, std::type_identity<ItemSave>, const boost::json::value& json) {
+        const engine::saves::Reader in(json);
+        ItemSave save;
+        ItemTypes::forEach([&]<typename T>() {
+            // (older files name every kind, null for those it isn't)
+            std::optional<items::SavedOf<T>> held;
+            in[nameOf(kindOf<T>)] >> held;
+            if (held && std::holds_alternative<std::monostate>(save.held)) save.held = std::move(*held);
+        });
+        return save;
     }
 
-    std::optional<inventory::Spell> loadSpell(const content::Catalog& catalog, const SpellSave& saved) {
-        const auto* known = catalog.findSpell(saved.id);
-        if (!known) {
-            engine::log::writeOnce<engine::log::Level::Warn>(
-                "saved spell " + saved.id, "The saved run has spell '{}', which no definition has any more; it is left out",
-                saved.id);
-            return std::nullopt;
-        }
-        inventory::Spell spell = *known;
-        // casts it had left; a spell with unlimited uses stays unlimited
-        if (saved.uses && spell.getStats().uses) spell.getStats().uses = std::max(0, *saved.uses);
-        return spell;
+    boost::json::value tag_invoke(to_json_tag, const InventorySave& save) {
+        engine::saves::Writer out;
+        ItemTypes::forEach([&]<typename T>() { out[pluralOf(kindOf<T>)] << save.of<T>(); });
+        return std::move(out).json();
     }
 
-    std::optional<inventory::Turret> loadTurret(const content::Catalog& catalog, const TurretSave& saved) {
-        const auto* known = catalog.findTurret(saved.id);
-        if (!known) {
-            engine::log::writeOnce<engine::log::Level::Warn>(
-                "saved turret " + saved.id, "The saved run has turret '{}', which no definition has any more; it is left out",
-                saved.id);
-            return std::nullopt;
-        }
-        inventory::Turret turret = *known;
-        // the slots as they were, not as the file loads it
-        for (std::size_t slot = 0; slot < turret.capacity(); ++slot) {
-            const auto* entry = slot < saved.spells.size() && saved.spells[slot] ? &*saved.spells[slot] : nullptr;
-            if (const auto spell = entry ? loadSpell(catalog, *entry) : std::nullopt) {
-                (void)turret.setSpell(slot, *spell);
-            } else {
-                (void)turret.clearSpell(slot);
-            }
-        }
-        turret.setTargetMode(saved.manual ? inventory::TurretTargetMode::Manual : inventory::TurretTargetMode::Automatic);
-        if (saved.mana) turret.setMana(*saved.mana);
-        return turret;
+    InventorySave tag_invoke(from_json_tag, std::type_identity<InventorySave>, const boost::json::value& json) {
+        const engine::saves::Reader in(json);
+        InventorySave save;
+        ItemTypes::forEach([&]<typename T>() { in[pluralOf(kindOf<T>)] >> save.of<T>(); });
+        return save;
     }
 
-    namespace {
-        // which of an ItemSave's fields a kind of item goes in
-        struct Saving {
-            ItemSave operator()(const inventory::Spell& spell) const { return {.spell = saveSpell(spell), .turret = {}}; }
-            ItemSave operator()(const inventory::Turret& turret) const { return {.spell = {}, .turret = saveTurret(turret)}; }
-        };
-    }
+    // ---- items ----
 
-    ItemSave saveItem(const inventory::Item& item) { return item.visit(Saving{}); }
+    ItemSave saveItem(const inventory::Item& item) {
+        return item.visit([]<typename T>(const T& held) { return ItemSave{items::ItemType<T>::save(held)}; });
+    }
 
     std::optional<inventory::Item> loadItem(const content::Catalog& catalog, const ItemSave& saved) {
-        if (saved.spell) return loadSpell(catalog, *saved.spell);
-        if (saved.turret) return loadTurret(catalog, *saved.turret);
-        return std::nullopt;
+        std::optional<inventory::Item> item;
+        ItemTypes::forEach([&]<typename T>() {
+            if (const auto* held = saved.as<T>()) item = loadItemAs<T>(catalog, *held);
+        });
+        return item;
+    }
+
+    const inventory::Item* findSaved(const content::Catalog& catalog, const inventory::ItemKind kind, const std::string_view id) {
+        const auto* known = catalog.find(kind, id);
+        if (!known) {
+            engine::log::writeOnce<engine::log::Level::Warn>(
+                "saved " + std::string(nameOf(kind)) + " " + std::string(id),
+                "The saved run has {} '{}', which no definition has any more; it is left out", nameOf(kind), id);
+        }
+        return known;
     }
 
     InventorySave saveInventory(const inventory::Inventory& inventory) {
         const auto loadout = inventory.saveLoadout();
         InventorySave saved;
-        for (const auto& slot : loadout.spells) saved.spells.push_back(slot ? std::optional(saveSpell(*slot)) : std::nullopt);
-        for (const auto& mount : loadout.turrets) {
-            saved.turrets.push_back(mount ? std::optional(saveTurret(*mount)) : std::nullopt);
-        }
+        ItemTypes::forEach([&]<typename T>() {
+            for (const auto& slot : loadout.of<T>()) {
+                saved.of<T>().push_back(slot ? std::optional(items::ItemType<T>::save(*slot)) : std::nullopt);
+            }
+        });
         return saved;
     }
 
     void loadInventory(const content::Catalog& catalog, const InventorySave& saved, inventory::Inventory& inventory) {
         auto loadout = inventory.saveLoadout();
-        for (std::size_t slot = 0; slot < loadout.spells.size() && slot < saved.spells.size(); ++slot) {
-            if (saved.spells[slot]) loadout.spells[slot] = loadSpell(catalog, *saved.spells[slot]);
-        }
-        for (std::size_t mount = 0; mount < loadout.turrets.size() && mount < saved.turrets.size(); ++mount) {
-            if (saved.turrets[mount]) loadout.turrets[mount] = loadTurret(catalog, *saved.turrets[mount]);
-        }
+        ItemTypes::forEach([&]<typename T>() {
+            auto& slots = loadout.of<T>();
+            const auto& row = saved.of<T>();
+            for (std::size_t slot = 0; slot < slots.size() && slot < row.size(); ++slot) {
+                if (row[slot]) slots[slot] = loadItemAs<T>(catalog, *row[slot]);
+            }
+        });
         inventory.restoreLoadout(loadout);
     }
 }

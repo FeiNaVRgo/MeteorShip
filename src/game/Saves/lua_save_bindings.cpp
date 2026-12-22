@@ -17,8 +17,7 @@ namespace ms::saves {
     namespace {
         void checkKind(const std::string& kind, const char* what) {
             if (!saves::isKnownKind(kind)) {
-                throw std::runtime_error(std::string(what) + ": the kind must be \"pilot\", \"turret\" or \"spell\", not \"" +
-                                         kind + "\"");
+                throw std::runtime_error(std::string(what) + ": the kind must be " + saves::knownKinds() + ", not \"" + kind + "\"");
             }
         }
     }

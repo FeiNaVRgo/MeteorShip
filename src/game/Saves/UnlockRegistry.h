@@ -10,19 +10,24 @@
 // unlocked yet whenever something happens that a rule might be waiting for (Saves/UnlockRules.h).
 // Kept apart so the tests can set it up.
 
+#include <string>
+
 #include <sol/sol.hpp>
+
+#include "game/Saves/Unlocks.h"
 
 namespace ms::saves {
     // Makes the global `unlocks` table, unless a script state already has one.
     inline void installUnlockRegistry(sol::state_view lua) {
-        lua.script(R"lua(
+        // what can be unlocked: isKnownKind, and all of them for the message
+        const sol::protected_function install = lua.load(R"lua(
+            local is_known_kind, known_kinds = ...
             if unlocks then return end
             unlocks = { rules = {} }
-            local KINDS = { pilot = true, turret = true, spell = true }
             -- unlocks.rule(kind, id, check): check(save) returns true once it is earned
             function unlocks.rule(kind, id, check)
-                if not KINDS[kind] then
-                    error("unlocks.rule: the kind must be \"pilot\", \"turret\" or \"spell\", not " .. tostring(kind), 2)
+                if type(kind) ~= "string" or not is_known_kind(kind) then
+                    error("unlocks.rule: the kind must be " .. known_kinds .. ", not " .. tostring(kind), 2)
                 end
                 if type(id) ~= "string" or id == "" then error("unlocks.rule: the second argument must be an id", 2) end
                 if type(check) ~= "function" then
@@ -31,6 +36,8 @@ namespace ms::saves {
                 unlocks.rules[kind .. ":" .. id] = { kind = kind, id = id, check = check }
             end
         )lua");
+        const auto result = install([](const std::string& kind) { return isKnownKind(kind); }, knownKinds());
+        if (!result.valid()) throw sol::error(result);
     }
 }
 

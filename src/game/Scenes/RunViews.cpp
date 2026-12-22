@@ -18,6 +18,7 @@
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
 #include "game/Inventory/Pickup.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Run/Shop.h"
 #include "game/Run/Waves.h"
 #include "game/Screens/DebugOverlay.h"
@@ -51,18 +52,6 @@ namespace ms::scenes {
                 fill(out);
             }
             lua_settop(lua, top);
-        }
-
-        std::string_view kindName(const screens::CardKind kind) {
-            switch (kind) {
-                case screens::CardKind::Projectile: return "projectile";
-                case screens::CardKind::Modifier: return "modifier";
-                case screens::CardKind::Multicast: return "multicast";
-                case screens::CardKind::Trigger: return "trigger";
-                case screens::CardKind::Utility: return "utility";
-                case screens::CardKind::Turret: break;
-            }
-            return "turret";
         }
 
         // what the shop's button says when there is no slot for what it sells
@@ -157,20 +146,19 @@ namespace ms::scenes {
             for (std::size_t i = 0; i < offers.size(); ++i) {
                 const auto& [item, sold] = offers[i];
                 const auto* stocked = catalog.find(item.kind, item.id);
-                const std::string kind = stocked ? inventory::describe(*stocked).kind : std::string(inventory::nameOf(item.kind));
-                const sf::Sprite* icon = stocked ? stocked->getIcon() : nullptr;
+                const auto info = stocked ? items::describe(*stocked) : inventory::ItemInfo{.kind = std::string(inventory::nameOf(item.kind))};
                 std::string blocked;
                 if (sold) blocked = "SOLD";
                 else if (!inventory.hasRoomFor(item.kind)) blocked = noRoomButton(item.kind);
                 else if (scrap < item.price) blocked = std::format("NEED {}", item.price);
-                const auto colors = screens::colorsOf(screens::kindOf(kind));
+                const auto colors = screens::colorsOf(info.look);
                 const auto row = list.item(static_cast<int>(i) + 1);
                 row.integer("index", static_cast<long long>(i) + 1);
                 row.text("name", item.name);
-                row.text("kind", upper(kind));
+                row.text("kind", upper(info.kind));
                 row.text("line", colorText(colors.line));
                 row.text("fill", colorText(colors.fill));
-                row.handle("picture", ui.pictureNumber(icon));
+                row.handle("picture", ui.pictureNumber(info.icon));
                 row.text("button", blocked.empty() ? std::format("BUY {}", item.price) : blocked);
                 row.boolean("blocked", !blocked.empty());
             }
@@ -190,25 +178,13 @@ namespace ms::scenes {
     void RunViews::writeLoadout(screens::Ui& ui) {
         using inventory::SlotAddress;
         using inventory::SlotCollection;
-        if (inventory.getVersion() != kindsVersion) {
-            kindsVersion = inventory.getVersion();
-            spellKinds.clear();
-        }
         const auto writeSlot = [&](const ui::graph::TableWriter& slot, const SlotAddress& address) {
             const auto* spell = inventory.spellAt(address);
             slot.boolean("full", spell != nullptr);
             // false, not nil: a nil would be looked up in the mount around the slot (its picture)
             if (const int picture = spell ? ui.pictureNumber(spell->getIcon()) : 0; picture > 0) slot.integer("picture", picture);
             else slot.boolean("picture", false);
-            if (spell) {
-                auto found = spellKinds.find(spell);
-                if (found == spellKinds.end()) {
-                    found = spellKinds.emplace(spell, std::string(kindName(screens::kindOf(inventory::describe(*spell).kind)))).first;
-                }
-                slot.text("kind", found->second);
-            } else {
-                slot.text("kind", "empty");
-            }
+            slot.text("kind", spell ? items::ItemType<inventory::Spell>::lookOf(*spell) : "empty");
             // uses left, in the corner; red once used up
             if (const auto uses = inventory.usesLeft(address)) {
                 slot.text("uses", std::to_string(std::max(0, *uses)));
@@ -303,7 +279,7 @@ namespace ms::scenes {
         const auto* item = pickup->item.get();
         if (item != promptItem) {
             promptItem = item;
-            if (item) model["card"] = ui.itemCardModel(sol::state_view(model.lua_state()), *item);
+            if (item) model["card"] = ui.itemCardModel(sol::state_view(model.lua_state()), items::describe(*item));
             else model["card"] = sol::lua_nil;
         }
         const auto center = sf::Vector2f(game.getMainWindow().mapCoordsToPixel(transform->getPosition(), world.getCamera()));

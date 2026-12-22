@@ -9,7 +9,7 @@
 #include <sol/sol.hpp>
 
 #include "game/Game.h"
-#include "game/Inventory/Item.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Content/Catalog.h"
 #include "game/Pilots/PilotCards.h"
 #include "game/Saves/Profiles.h"
@@ -157,20 +157,20 @@ namespace ms::screens {
             }
             result["pilots"] = pilots;
 
-            // the items, a list for each kind: "turrets", "spells"
+            // the items, a list for each kind: "spells", "turrets"
             const auto& catalog = game.getCatalog();
             for (const auto kind : inventory::AllItemKinds) {
-                auto items = view.create_table();
+                auto list = view.create_table();
                 for (const auto& id : catalog.getPlayerItems(kind)) {
                     const auto* item = catalog.find(kind, id);
                     if (!item) continue;
                     const auto hint = catalog.lockedHint(kind, id);
                     auto entry = view.create_table_with("name", item->getName(), "state", stateOf(inventory::nameOf(kind), id, hint),
                                                         "detail", std::string(hint));
-                    entry["item"] = ui.itemCardModel(view, *item);
-                    items.add(entry);
+                    entry["item"] = ui.itemCardModel(view, items::describe(*item));
+                    list.add(entry);
                 }
-                result[std::string(inventory::nameOf(kind)) + "s"] = items;
+                result[inventory::pluralOf(kind)] = list;
             }
             return result;
         });

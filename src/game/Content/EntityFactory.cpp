@@ -43,6 +43,7 @@
 #include "engine/ECS/World.h"
 #include "game/Game.h"
 #include "game/Content/Catalog.h"
+#include "game/Items/ItemTypes.h"
 #include "engine/Core/Log.h"
 #include "engine/Core/Math.h"
 #include "engine/Core/Random.h"
@@ -102,15 +103,6 @@ namespace ms::content {
             if (craft.color) body.drawable.sprite->sprite.setColor(*craft.color);
             return body;
         }
-
-        // what an item without an icon is drawn in
-        sf::Color diamondColor(const inventory::ItemKind kind) {
-            switch (kind) {
-                case inventory::ItemKind::Spell: return {140, 190, 255};
-                case inventory::ItemKind::Turret: return {255, 160, 90};
-            }
-            return sf::Color::White;
-        }
     }
 
     engine::ecs::Entity EntityFactory::createPlayer(const content::ShipDefinition& ship, const sf::Vector2f position) {
@@ -145,7 +137,7 @@ namespace ms::content {
                 enemies::EnemyWeapons weapons{
                     .turrets = {}, .range = definition.fireRange, .autoFire = definition.autoFire};
                 for (const auto& id : definition.turrets) {
-                    if (const auto* turret = catalog.findTurret(id)) {
+                    if (const auto* turret = catalog.find<inventory::Turret>(id)) {
                         weapons.turrets.push_back(*turret);
                     } else {
                         engine::log::writeOnce<engine::log::Level::Warn>("enemy turret " + id, "Enemy '{}' uses unknown turret '{}'",
@@ -230,7 +222,7 @@ namespace ms::content {
                 return world::scrapData({.value = pickup ? pickup->scrap : 0,
                                          .life = pickup ? pickup->lifeLeft : inventory::Pickup::Forever});
             }});
-        // a spell or turret with the uses, slots and mana it had; its saved Pickup and
+        // an item with the uses, slots and mana it had; its saved Pickup and
         // Transform are put back on it after
         makers.add(std::string(world::recipe_kind::Item), {
             .make = [this](const EntityRecipe& recipe) {
@@ -301,7 +293,7 @@ namespace ms::content {
         } else {
             // no icon: a small coloured diamond, so it can still be found
             constexpr float radius = 8.f;
-            const auto color = diamondColor(item.kind());
+            const auto color = items::infoOf(item.kind()).color;
             sf::VertexArray diamond(sf::PrimitiveType::TriangleFan, 4);
             const sf::Vector2f corners[] = {{0.f, -radius}, {radius, 0.f}, {0.f, radius}, {-radius, 0.f}};
             for (std::size_t i = 0; i < 4; ++i) diamond[i] = sf::Vertex{corners[i], color};

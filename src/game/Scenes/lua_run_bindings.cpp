@@ -8,6 +8,7 @@
 #include <sol/sol.hpp>
 
 #include "game/Inventory/Inventory.h"
+#include "game/Items/ItemTypes.h"
 #include "game/Screens/Ui.h"
 
 namespace ms::scenes {
@@ -57,7 +58,7 @@ namespace ms::scenes {
             const auto address = slotOf(slot);
             const sol::object nothing = sol::make_object(state, sol::lua_nil);
             if (!address) return nothing;
-            const auto card = [&](const auto& item) -> sol::object { return ui.itemCardModel(state, item); };
+            const auto card = [&](const auto& item) -> sol::object { return ui.itemCardModel(state, items::describe(item)); };
             return inventory.withItem(*address, card, nothing);
         });
         api.set_function("throw", [&run, &inventory](const sol::object& slot, const float x, const float y) {

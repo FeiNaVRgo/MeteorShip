@@ -46,6 +46,7 @@ namespace ms::run {
         engine::platform::Steam& steam;
 
         void markFound(std::string_view kind, std::string_view id);
+        void markFound(const std::vector<inventory::ItemRef>& items);
 
     public:
         // what it is given must outlive it
@@ -87,15 +88,13 @@ namespace ms::run {
         [[nodiscard]] bool isAvailable(inventory::ItemKind kind, std::string_view id) const;
         // notes that the player had it (the collection shows it as found)
         void markPilotFound();
-        void markFound(const inventory::Spell& spell);
-        void markFound(const inventory::Turret& turret); // and the spells in it
-        void markFound(const inventory::Item& item);
+        void markFound(const inventory::Item& item); // and what is in it (a turret's spells)
         void markFound(const inventory::Inventory& inventory); // everything it holds
         // Runs the unlock rules, and Steam's achievement rules by the same save file; what they
         // unlock is news.
         void checkUnlocks();
         struct News {
-            std::string kind; // "pilot", "turret", "spell"
+            std::string kind; // "pilot", or an item's ("spell", "turret")
             std::string id;
             std::string name; // what the player knows it as
         };

@@ -39,7 +39,8 @@ find_package(tinyxml2 CONFIG REQUIRED)
 #             drawn with Nuklear in the look a look file gives (UI_SCREENS.md), and the F12
 #             console. Namespace ms::ui. It uses the engine, never src/game.
 # src/game:   MeteorShip itself, a folder per feature: Content (definitions, the entity
-#             factory), Ship, Combat, Enemies, Inventory, World, Drawing, Run (waves, loot, the
+#             factory), Ship, Combat, Enemies, Inventory, Items (a folder for each kind of
+#             item: how it is read, shown and saved), World, Drawing, Run (waves, loot, the
 #             shop), Saves, Pilots, Scenes, Screens and Lua (the core of the API scripts use).
 #             A feature's components, systems and Lua bindings sit with it. The Game class
 #             (derived from engine::app::App) is at the top. Namespace ms; it names the others as engine::... and ui::...
@@ -170,14 +171,18 @@ option(METEORSHIP_BUILD_TESTS "Build the unit tests" ON)
 if(METEORSHIP_BUILD_TESTS)
     enable_testing()
     file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/tests/*.cpp")
+    # every kind of item, with its descriptor
+    file(GLOB_RECURSE TEST_ITEM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/game/Items/*.cpp")
     # The engine (already compiled) and the game code under test. Game code that needs a
     # running Game (a window, a World) stays out; tests/EngineStubs.cpp stands in for the
     # few calls into game systems that these files make.
     add_executable(MeteorShipTests
             ${TEST_SOURCES}
+            ${TEST_ITEM_SOURCES}
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/ActionTable.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Catalog.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/DefinitionLoader.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/LoadContext.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Look.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Inventory.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/ItemInfo.cpp"
@@ -188,7 +193,6 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/src/game/Screens/ItemLook.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Profiles.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/Migrations.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Saves/RunState.cpp"
