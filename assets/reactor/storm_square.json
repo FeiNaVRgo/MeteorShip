@@ -1,0 +1,7 @@
+{
+  "id": "storm_square",
+  "origin": "storm",
+  "corners": 4,
+  "name": "Chain Lightning",
+  "description": "Arc jumps to 5 enemies, and does {4} more damage."
+}

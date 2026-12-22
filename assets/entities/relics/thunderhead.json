@@ -1,0 +1,10 @@
+{
+  "id": "thunderhead",
+  "name": "Thunderhead",
+  "description": "Every 15th kill, lightning strikes every enemy on screen for {15} damage.",
+  "origin": "storm",
+  "quality": "epic",
+  "icon": "Relic-Thunderhead",
+  "script": "scripts/lua/relics/thunderhead.lua",
+  "behavior": { "on_kill": "count_kill" }
+}

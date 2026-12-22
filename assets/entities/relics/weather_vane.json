@@ -1,0 +1,9 @@
+{
+  "id": "weather_vane",
+  "name": "Weather Vane",
+  "description": "It turns with any wind.",
+  "origin": "storm",
+  "quality": "common",
+  "icon": "Relic-Weather-Vane",
+  "stats": { "handling": 1.15 }
+}

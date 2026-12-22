@@ -1,0 +1,9 @@
+{
+  "id": "storm_hexagon",
+  "origin": "storm",
+  "corners": 6,
+  "name": "Thunderstorm",
+  "description": "Every 2 seconds, lightning strikes an enemy on screen for {24} damage.",
+  "script": "scripts/lua/reactor/storm.lua",
+  "behavior": { "on_update": "thunderstorm" }
+}

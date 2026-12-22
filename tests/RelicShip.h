@@ -79,6 +79,7 @@ namespace ms::test {
             ecsType["slow"] = &combat::slowDown;
             auto types = lua.create_named_table("DamageType");
             types["Fire"] = static_cast<int>(combat::DamageType::Fire);
+            types["Electric"] = static_cast<int>(combat::DamageType::Electric);
             types["Explosion"] = static_cast<int>(combat::DamageType::Explosion);
             lua.safe_script("shown = 0 effects = setmetatable({}, { __index = function() return function() shown = shown + 1 end end })");
             ecs.addComponent<engine::ecs::Transform>(ship);

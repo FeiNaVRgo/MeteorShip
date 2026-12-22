@@ -17,6 +17,7 @@
 #include "game/Content/DefinitionJson.h"
 #include "game/Content/LoadContext.h"
 #include "game/Inventory/ItemInfo.h"
+#include "game/Pilots/PilotStats.h"
 
 using namespace ms;
 using inventory::ItemKind;
@@ -301,4 +302,73 @@ TEST(permafrost_heart_freezes_those_near_once_a_wave) {
     ship::runTraits(relics.world, relics.ship, &ship::Trait::onWaveStarted, engine::ecs::NullEntity, 2);
     lowHull(relics.ship);
     CHECK(relics.slowOf(near) == 1.f);
+}
+
+TEST(kite_key_makes_speed_into_damage) {
+    Relics relics;
+    relics.take("kite_key");
+    auto& body = relics.ecs.addComponent<engine::physics::Rigidbody>(relics.ship);
+    const auto enemy = relics.enemyAt(0.f, 100.f);
+    const auto hit = [&](const float speed) {
+        relics.ecs.getComponent<engine::physics::Rigidbody>(relics.ship).velocity = {0.f, speed};
+        const float before = relics.hullOf(enemy);
+        CHECK(combat::dealDamage(relics.world, enemy, {.amount = 10.f, .source = relics.ship}));
+        return before - relics.hullOf(enemy);
+    };
+    body.velocity = {};
+    CHECK(hit(0.f) == 10.f);
+    CHECK(std::abs(hit(100.f) - 11.f) < 1e-3f && std::abs(hit(200.f) - 12.f) < 1e-3f); // its top speed is 200
+    CHECK(std::abs(hit(900.f) - 12.f) < 1e-3f); // thrown faster than it can fly
+}
+
+TEST(storm_drum_speeds_up_the_start_of_every_wave) {
+    Relics relics;
+    relics.ecs.addComponent<pilots::PilotStats>(relics.ship);
+    relics.take("storm_drum");
+    const auto rate = [&] { return ship::statsOf(relics.ecs, relics.ship).fireRate; };
+    const auto wave = [&](const int number) {
+        ship::runTraits(relics.world, relics.ship, &ship::Trait::onWaveStarted, engine::ecs::NullEntity, number);
+    };
+    CHECK(rate() == 1.f);
+    wave(1);
+    CHECK(std::abs(rate() - 1.4f) < 1e-5f);
+    (void)relics.goOn(6.f);
+    wave(2); // it starts over, and doesn't add up
+    CHECK(std::abs(rate() - 1.4f) < 1e-5f);
+    (void)relics.goOn(8.f);
+    CHECK(std::abs(rate() - 1.4f) < 1e-5f);
+
+    // saved in the middle of it and carried on, it ends as it would have
+    const auto saved = engine::saves::saveComponents(relics.ecs, relics.ship);
+    relics.ship = relics.makeShip();
+    relics.ecs.addComponent<engine::ecs::Transform>(relics.ship);
+    relics.ecs.addComponent<pilots::PilotStats>(relics.ship);
+    relics.wear(relics.ship);
+    engine::saves::loadComponents(relics.ecs, relics.ship, saved);
+    CHECK(std::abs(rate() - 1.4f) < 1e-5f);
+    (void)relics.goOn(2.3f);
+    CHECK(std::abs(rate() - 1.f) < 1e-5f);
+}
+
+TEST(spite_coil_gives_half_of_a_hit_back) {
+    Relics relics;
+    relics.take("spite_coil");
+    const auto enemy = relics.enemyAt(50.f, 100.f);
+    CHECK(combat::dealDamage(relics.world, relics.ship, {.amount = 20.f, .source = enemy}));
+    CHECK(relics.health(relics.ship).current == 80.f && relics.hullOf(enemy) == 90.f);
+    // nobody's, or its own
+    CHECK(combat::dealDamage(relics.world, relics.ship, {.amount = 20.f}) && combat::dealDamage(relics.world, relics.ship, {.amount = 20.f, .source = relics.ship}));
+    CHECK(relics.health(relics.ship).current == 40.f);
+}
+
+TEST(thunderhead_strikes_everyone_on_screen_every_fifteenth_kill) {
+    Relics relics;
+    relics.take("thunderhead");
+    const auto near = relics.enemyAt(300.f, 100.f), other = relics.enemyAt(-900.f, 100.f), away = relics.enemyAt(1500.f, 100.f);
+    relics.kill(14);
+    CHECK(relics.hullOf(near) == 100.f);
+    relics.kill(1);
+    CHECK(relics.hullOf(near) == 85.f && relics.hullOf(other) == 85.f && relics.hullOf(away) == 100.f);
+    relics.kill(15);
+    CHECK(relics.hullOf(near) == 70.f);
 }

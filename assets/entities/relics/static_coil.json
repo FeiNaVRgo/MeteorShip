@@ -1,0 +1,9 @@
+{
+  "id": "static_coil",
+  "name": "Static Coil",
+  "description": "It crackles before every shot.",
+  "origin": "storm",
+  "quality": "common",
+  "icon": "Relic-Static-Coil",
+  "stats": { "fire_rate": 1.08 }
+}

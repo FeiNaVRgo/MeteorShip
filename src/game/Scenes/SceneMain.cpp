@@ -20,6 +20,7 @@
 #include "engine/Behavior/BehaviorSystem.h"
 #include "game/Enemies/Behavior/EnemyContext.h"
 #include "engine/Graphics/AnimationSystem.h"
+#include "game/Drawing/BoltSystem.h"
 #include "game/Drawing/TintSystem.h"
 #include "engine/Graphics/LightingSystem.h"
 #include "engine/Physics/CollisionSystem.h"
@@ -130,6 +131,7 @@ namespace ms::scenes {
         // presentation: these keep going after game over (see update)
         world->registerSystem<engine::graphics::AnimationSystem>();
         world->registerSystem<drawing::TintSystem>();
+        world->registerSystem<drawing::BoltSystem>();
         world->registerSystem<drawing::ShaderEffectSystem>();
         world->registerSystem<engine::graphics::LightingSystem>();
         world->registerSystem<drawing::DrawingSystem>();

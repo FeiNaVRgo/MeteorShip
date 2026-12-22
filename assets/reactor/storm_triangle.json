@@ -1,0 +1,9 @@
+{
+  "id": "storm_triangle",
+  "origin": "storm",
+  "corners": 3,
+  "name": "Arc",
+  "description": "Every 8th hit jumps to 2 more enemies, for {8} damage each.",
+  "script": "scripts/lua/reactor/storm.lua",
+  "behavior": { "on_entity_damaged": "arc" }
+}

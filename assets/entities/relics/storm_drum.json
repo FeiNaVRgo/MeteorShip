@@ -1,0 +1,10 @@
+{
+  "id": "storm_drum",
+  "name": "Storm Drum",
+  "description": "Every wave starts with {10} seconds of 40% faster fire.",
+  "origin": "storm",
+  "quality": "uncommon",
+  "icon": "Relic-Storm-Drum",
+  "script": "scripts/lua/relics/storm_drum.lua",
+  "behavior": { "on_wave_started": "roll", "on_update": "fade" }
+}

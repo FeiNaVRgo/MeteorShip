@@ -1,0 +1,10 @@
+{
+  "id": "kite_key",
+  "name": "Kite Key",
+  "description": "The faster you fly the more damage you do, up to {20}% more at full speed.",
+  "origin": "storm",
+  "quality": "uncommon",
+  "icon": "Relic-Kite-Key",
+  "script": "scripts/lua/relics/kite_key.lua",
+  "behavior": { "on_deal_damage": "charge" }
+}

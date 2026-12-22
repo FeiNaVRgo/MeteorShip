@@ -14,5 +14,11 @@
   {"name": "Relic-Cinder-Seed", "texture": "Relic-Cinder-Seed", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Brine-Nozzle", "texture": "Relic-Brine-Nozzle", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
   {"name": "Relic-Ice-Pick", "texture": "Relic-Ice-Pick", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
-  {"name": "Relic-Permafrost-Heart", "texture": "Relic-Permafrost-Heart", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
+  {"name": "Relic-Permafrost-Heart", "texture": "Relic-Permafrost-Heart", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Static-Coil", "texture": "Relic-Static-Coil", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Weather-Vane", "texture": "Relic-Weather-Vane", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Kite-Key", "texture": "Relic-Kite-Key", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Storm-Drum", "texture": "Relic-Storm-Drum", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Spite-Coil", "texture": "Relic-Spite-Coil", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false},
+  {"name": "Relic-Thunderhead", "texture": "Relic-Thunderhead", "width": 14, "height": 14, "number_of_sprites": 1, "normal_map": false}
 ]

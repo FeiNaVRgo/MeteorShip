@@ -1,0 +1,10 @@
+{
+  "id": "spite_coil",
+  "name": "Spite Coil",
+  "description": "Whoever hits the ship takes {50}% of it back.",
+  "origin": "storm",
+  "quality": "rare",
+  "icon": "Relic-Spite-Coil",
+  "script": "scripts/lua/relics/spite_coil.lua",
+  "behavior": { "on_damage": "hit_back" }
+}

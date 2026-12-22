@@ -188,6 +188,7 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/LoadContext.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/Look.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Content/TraitDefinition.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Drawing/Bolt.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Inventory.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/ItemInfo.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Inventory/Payload.cpp"

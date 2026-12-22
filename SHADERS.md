@@ -479,6 +479,7 @@ effects.stop_screen(id)
 effects.flash(x, y, { color = Color(120, 255, 170), radius = 200, intensity = 2, duration = 0.4, fade = "linear" })
 effects.screen("shockwave", { follow = boss, duration = 2 })  -- centred on `boss` as it moves
 effects.sprite("Explosion", x, y, { scale = 2, glow = 1 })   -- a one-shot animation
+effects.bolt(x, y, to_x, to_y, { color = Color(255, 216, 74), width = 5, duration = 0.2 }) -- lightning, and a flash where it hits
 effects.sound("explosion", 0.6)                                -- a sound from assets/sounds
 
 -- reacting to what happens: listeners run after the step, with the event's fields

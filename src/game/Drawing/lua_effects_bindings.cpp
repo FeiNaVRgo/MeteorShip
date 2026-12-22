@@ -14,6 +14,7 @@
 #include "engine/ECS/World.h"
 #include "game/Game.h"
 #include "game/Drawing/Actions.h"
+#include "game/Drawing/Bolt.h"
 #include "game/Drawing/Effects.h"
 #include "game/Drawing/ScriptAction.h"
 #include "engine/Core/Reflection.h"
@@ -209,6 +210,12 @@ namespace ms::drawing {
         effects["sprite"] = [&game](const std::string& name, const float x, const float y, const sol::optional<sol::table> options) {
             const auto chosen = engine::scripting::read_options<SpriteOptions>(options, "effects.sprite");
             drawing::spawnEffect(detail::currentWorld(game), name, {x, y}, chosen.scale, chosen.glow);
+        };
+
+        // effects.bolt(x, y, to_x, to_y [, {color, width, duration}]): lightning between the two
+        effects["bolt"] = [&game](const float x, const float y, const float toX, const float toY, const sol::optional<sol::table> options) {
+            const auto look = engine::scripting::read_options<drawing::BoltLook>(options, "effects.bolt");
+            return drawing::spawnBolt(detail::currentWorld(game), {x, y}, {toX, toY}, look);
         };
 
         effects["sound"] = [&game](const std::string& name, sol::optional<float> volume) {

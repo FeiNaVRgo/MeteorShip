@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "RelicShip.h"
@@ -207,4 +208,47 @@ TEST(waters_hexagon_freezes_everyone_now_and_then) {
     CHECK(powers.slowOf(enemy) == 0.f && powers.shown() == 1);
     (void)powers.goOn(2.6f); // 12 s after the first
     CHECK(powers.slowOf(enemy) == 1.f && powers.shown() == 2);
+}
+
+TEST(storms_triangle_has_every_eighth_hit_jump_on) {
+    Powers powers;
+    powers.give({{"storm_triangle", 1.f}});
+    const auto hit = powers.enemyAt(0.f, 100.f), second = powers.enemyAt(200.f, 100.f), third = powers.enemyAt(400.f, 100.f),
+               fourth = powers.enemyAt(600.f, 100.f), apart = powers.enemyAt(-300.f, 100.f);
+    for (int time = 0; time < 7; ++time) powers.tellOfHit(hit, powers.ship, true);
+    powers.tellOfHit(hit, powers.ship, false); // a blast, a fire, or lightning
+    powers.tellOfHit(powers.ship, hit, true);
+    CHECK(powers.hullOf(second) == 100.f);
+    powers.tellOfHit(hit, powers.ship, true);
+    // to the nearest, and from there to the next; not back, and not to one out of reach
+    CHECK(powers.hullOf(second) == 92.f && powers.hullOf(third) == 92.f && powers.hullOf(fourth) == 100.f);
+    CHECK(powers.hullOf(hit) == 100.f && powers.hullOf(apart) == 100.f);
+}
+
+TEST(storms_square_has_it_jump_further_and_hit_harder) {
+    Powers powers;
+    powers.give({{"storm_triangle", 1.f}, {"storm_square", 1.5f}});
+    std::vector<engine::ecs::Entity> row;
+    for (int i = 0; i < 8; ++i) row.push_back(powers.enemyAt(static_cast<float>(i) * 200.f, 100.f));
+    for (int time = 0; time < 8; ++time) powers.tellOfHit(row[0], powers.ship, true);
+    for (int i = 0; i < 8; ++i) CHECK(powers.hullOf(row[static_cast<std::size_t>(i)]) == (i >= 1 && i <= 5 ? 86.f : 100.f)); // 8, and 4 half as strong again
+    // with fewer around, it stops where there is nobody left
+    Powers few;
+    few.give({{"storm_triangle", 1.f}, {"storm_square", 1.f}});
+    const auto one = few.enemyAt(0.f, 100.f), other = few.enemyAt(100.f, 100.f);
+    for (int time = 0; time < 8; ++time) few.tellOfHit(one, few.ship, true);
+    CHECK(few.hullOf(one) == 100.f && few.hullOf(other) == 88.f);
+}
+
+TEST(storms_hexagon_strikes_by_itself) {
+    Powers powers;
+    powers.give({{"storm_hexagon", 1.f}});
+    (void)powers.goOn(5.f); // nobody to strike: it waits, ready
+    const auto enemy = powers.enemyAt(500.f, 100.f), away = powers.enemyAt(2000.f, 100.f);
+    (void)powers.goOn(0.2f);
+    CHECK(powers.hullOf(enemy) == 76.f);
+    (void)powers.goOn(1.6f);
+    CHECK(powers.hullOf(enemy) == 76.f);
+    (void)powers.goOn(0.5f);
+    CHECK(powers.hullOf(enemy) == 52.f && powers.hullOf(away) == 100.f);
 }

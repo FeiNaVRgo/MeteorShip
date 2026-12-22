@@ -429,13 +429,25 @@ strength. The ship has it, as the trait `shape:fire_triangle`, for as long as su
 | square        | Breaker     | a hit on the ship throws those near it back                           |
 | hexagon       | Deep Freeze | every 12 seconds enemies and their shots on screen freeze for a moment |
 
+| Storm's shape | power           | what it does                                                      |
+|---------------|-----------------|-------------------------------------------------------------------|
+| triangle      | Arc             | every 8th hit of the ship's shots jumps to 2 more enemies         |
+| square        | Chain Lightning | it jumps to 5, and hurts more                                     |
+| hexagon       | Thunderstorm    | every 2 seconds lightning strikes an enemy on screen by itself    |
+
 The other origins' shapes light up, and do nothing yet.
+
+Lightning is in `scripts/lua/common/lightning.lua`, for any script to use with
+`require("common.lightning")`: `strike(context, enemy, from, damage)` from a point,
+`from_above(context, enemy, damage)`, and `jump(context, enemy, times, damage)` from one enemy to the
+nearest, and on to the next. Its damage is `DamageType.Electric`, which goes through a warden's
+shield. `effects.bolt` draws it (SHADERS.md).
 
 ## Adding an item
 
 A new spell, turret or relic is one JSON file, and a script and a picture if it needs them. No
 C++, and nothing to register: the shop, loot, the collection, cards and saves find it by itself.
-The example is a relic that hurts whoever hurts the ship.
+The example is a relic the game has, which hurts whoever hurts the ship.
 
 **1. Its file**, `assets/entities/relics/spite_coil.json` (`spells/` and `turrets/` for the
 others), named after its `id`:
@@ -444,7 +456,7 @@ others), named after its `id`:
 {
   "id": "spite_coil",
   "name": "Spite Coil",
-  "description": "Whoever hits the ship takes half of it back.",
+  "description": "Whoever hits the ship takes {50}% of it back.",
   "origin": "storm",
   "quality": "rare",
   "icon": "Relic-Spite-Coil",
@@ -477,10 +489,13 @@ The rest is its kind's own: see Spells, Turrets and Relics.
 function hit_back(context)
     local ecs = context.world.ecs
     if context.source and ecs:is_entity_alive(context.source) then
-        ecs:damage(context.source, context.amount / 2 * context.trait.strength, context.entity)
+        ecs:damage(context.source, context.amount / 2 * context.trait.strength, context.entity, DamageType.Electric)
     end
 end
 ```
+
+(The game's own does the same through `scripts/lua/common/lightning.lua`, which draws the lightning
+too.)
 
 **3. Its icon.** Any sprite's name will do, one of a projectile for instance. To draw one, save it
 as a PNG next to the others of its kind and add it to the `spritesheets_config.json` there. For a
