@@ -48,6 +48,10 @@ settings = {
     window = { width = 1280, height = 720, fullscreen = false, borderless = false, vsync = false, frame_limit = 0 },
     audio = { master_volume = 0.8, mute_unfocused = false },
     gameplay = { seed = 0, pause_unfocused = false, health_bars = true, offscreen_markers = true },
+    map = { minimap = true, corner = "bottom_right", offset_x = 16, offset_y = 24, size = 220, shape = "square", zoom = 4,
+            turn = false, opacity = 0.8, compass = true, readout = true, theme = "holo", mark_size = 1.0, grid = true,
+            regions = true, enemies = true, rocks = true, loot = true, pull = true, landmarks = true, names = true,
+            waypoints = true, beacons = true, distances = true, pause = true },
     display = { show_fps = true },
     gpus = function() return { "NVIDIA GeForce RTX 3060 Laptop GPU", "Intel UHD Graphics" } end,
     collision_gpus = function() return { "NVIDIA GeForce RTX 3060 Laptop GPU" } end,
@@ -65,13 +69,14 @@ settings = {
 
 -- the player's controls (game/Ship/Controls.h), on their defaults
 local control_list = { "thrust", "reverse", "turn_left", "turn_right", "fire", "interact", "loadout",
-                       "ability_1", "ability_2", "ability_3", "ability_4" }
+                       "map", "minimap", "map_zoom_in", "map_zoom_out", "waypoint", "ability_1", "ability_2", "ability_3", "ability_4" }
 local DEFAULT_INPUTS = { thrust = "W", reverse = "S", turn_left = "A", turn_right = "D", fire = "MouseLeft",
-                         interact = "E", loadout = "Tab", ability_1 = "LShift", ability_2 = "Space",
+                         interact = "E", loadout = "Tab", map = "M", minimap = "N", map_zoom_in = "Equal",
+                         map_zoom_out = "Hyphen", waypoint = "B", ability_1 = "LShift", ability_2 = "Space",
                          ability_3 = "Q", ability_4 = "R" }
 local inputs = {}
 for action, input in pairs(DEFAULT_INPUTS) do inputs[action] = input end
-local SHORT = { LShift = "SHIFT", RShift = "SHIFT", LControl = "CTRL", LAlt = "ALT", Escape = "ESC",
+local SHORT = { Equal = "=", Hyphen = "-", LShift = "SHIFT", RShift = "SHIFT", LControl = "CTRL", LAlt = "ALT", Escape = "ESC",
                 MouseLeft = "MOUSE L", MouseRight = "MOUSE R", MouseMiddle = "MOUSE M" }
 
 controls = {
@@ -318,6 +323,19 @@ for _, name in ipairs({ "show", "place", "take_out", "link", "add_socket", "remo
 end
 run.reactor.card = function(relic)
     return sample_item(relic, "Water", "Relic-Coolant-Loop", "A relic on the board.", { { name = "FIRE RATE", value = "+22.5%", color = "better" } })
+end
+run.map = { colors = { "#ffb347", "#7ff3ff", "#6fdc7f", "#ff5f7a", "#b48cff", "#ffd84a", "#4fa8ff", "#f6f1e4" } }
+for _, name in ipairs({ "show", "set", "remove" }) do
+    run.map[name] = function(...) call("run.map." .. name, ...) end
+end
+run.map.add = function() note("run.map.add") return nil end
+run.map.seen = function() return true end
+-- the game draws the explored ground and what lies there; here a box around the middle stands in
+run.map.draw = function(g, view, style)
+    local w, h = 6000 * view.scale, 4000 * view.scale
+    local x, y = view.x + view.w / 2 - view.center_x * view.scale - w / 2, view.y + view.h / 2 - view.center_y * view.scale - h / 2
+    local left, top = math.max(view.x, x), math.max(view.y, y)
+    g:rect(left, top, math.min(x + w, view.x + view.w) - left, math.min(y + h, view.y + view.h) - top, style.seen)
 end
 run.card = function(slot)
     return sample_item("Spark", "Projectile", "Fire-projectile", "A quick bolt of light.",

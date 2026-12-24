@@ -11,8 +11,10 @@
 
 #include "engine/ECS/Transform.h"
 #include "engine/ECS/World.h"
+#include "engine/Spatial/ChunkMember.h"
 #include "game/Combat/Health.h"
 #include "game/Content/Catalog.h"
+#include "game/Enemies/Enemy.h"
 #include "game/Game.h"
 #include "game/Inventory/Inventory.h"
 #include "game/Inventory/ItemInfo.h"
@@ -20,12 +22,14 @@
 #include "game/Items/ItemTypes.h"
 #include "game/Run/Shop.h"
 #include "game/Run/Waves.h"
+#include "game/Scenes/StatIcons.h"
 #include "game/Screens/DebugOverlay.h"
 #include "game/Screens/ItemLook.h"
 #include "game/Screens/Ui.h"
 #include "game/Ship/Abilities.h"
 #include "game/Ship/Controls.h"
 #include "ui/Console.h"
+#include "ui/Draw.h"
 #include "ui/Graph/Model.h"
 #include "ui/Graph/Node.h"
 #include "ui/Nuklear/nuklear_config.h"
@@ -51,10 +55,13 @@ namespace ms::scenes {
         }
     }
 
-    void RunViews::open() { hud = game.getUi().show("hud"); }
+    void RunViews::open() {
+        hud = game.getUi().show("hud");
+        minimapView = game.getUi().show("minimap");
+    }
 
     void RunViews::close() {
-        for (auto* view : {&hud, &shopView, &pauseView, &reportView, &promptView, &loadoutView, &reactorView, &debugView}) {
+        for (auto* view : {&hud, &minimapView, &mapView, &shopView, &pauseView, &reportView, &promptView, &loadoutView, &reactorView, &debugView}) {
             game.getUi().hide(*view);
             *view = 0;
         }
@@ -391,10 +398,81 @@ namespace ms::scenes {
         });
     }
 
+    void RunViews::writeMap(screens::Ui& ui, const ViewId view) {
+        const auto shop = shopView != 0 ? ui.nodeBounds(shopView, "panel") : std::nullopt;
+        const auto loadout = loadoutView != 0 ? ui.nodeBounds(loadoutView, "panel") : std::nullopt;
+        writeModel(ui.model(view), [&](const ui::graph::TableWriter& out) {
+            const auto writePlace = [](const ui::graph::TableWriter& place, const sf::Vector2f at) {
+                place.number("x", at.x);
+                place.number("y", at.y);
+            };
+            auto& ecs = world.getECS();
+            const auto* ship = ecs.tryGetComponent<engine::ecs::Transform>(run.player);
+            {
+                const auto place = out.table("ship");
+                place.boolean("present", ship != nullptr);
+                if (ship) {
+                    writePlace(place, ship->getPosition());
+                    // 0 is nose up, turning clockwise
+                    place.number("turn", ship->getRotation().asDegrees());
+                }
+            }
+            writePlace(out.table("camera"), world.getCamera().getCenter());
+            writePlace(out.table("start"), run.map.start);
+            out.number("chunk_size", world.getChunks().getGrid().size());
+            out.integer("explored", std::ranges::count_if(run.map.getChunks(), [](const auto& chunk) { return chunk.second.seen != 0; }));
+            // the minimap makes way for what is open
+            out.boolean("covered", run.mapOpen || run.over());
+            if (shop) out.number("shop_left", shop->position.x);
+            else out.clear("shop_left");
+            if (loadout) out.number("loadout_right", loadout->position.x + loadout->size.x);
+            else out.clear("loadout_right");
+
+            int count = 0;
+            const auto enemies = out.table("enemies");
+            // not the frozen ones out in loaded chunks
+            ecs.view<enemies::Enemy, engine::ecs::Transform>(engine::ecs::exclude<engine::spatial::Dormant>).each(
+                [&](const engine::ecs::Entity entity, const enemies::Enemy&, const engine::ecs::Transform& transform) {
+                    const auto* health = ecs.tryGetComponent<combat::Health>(entity);
+                    if (health && health->dead) return;
+                    const auto enemy = enemies.item(++count);
+                    writePlace(enemy, transform.getPosition());
+                    enemy.number("hull", health ? health->max : 0.f);
+                });
+            enemies.resize(count);
+
+            count = 0;
+            const auto landmarks = out.table("landmarks");
+            for (const auto& [id, at, min, max] : run.map.getLandmarks()) {
+                const auto landmark = landmarks.item(++count);
+                writePlace(landmark, at);
+                const auto* structure = catalog.findStructure(id);
+                landmark.text("name", structureName(catalog, id));
+                landmark.text("icon", structure ? structure->mapIcon : std::string());
+                if (structure && structure->mapColor) landmark.text("color", colorText(ui::draw::rgba(*structure->mapColor)));
+                else landmark.clear("color");
+                landmark.text("id", id);
+            }
+            landmarks.resize(count);
+
+            count = 0;
+            const auto waypoints = out.table("waypoints");
+            for (const auto& waypoint : run.map.getWaypoints()) {
+                const auto place = waypoints.item(++count);
+                place.integer("index", count);
+                writePlace(place, waypoint.at);
+                place.text("name", waypoint.name);
+                place.text("color", waypoint.color);
+                place.boolean("shown", waypoint.shown);
+            }
+            waypoints.resize(count);
+        });
+    }
+
     void RunViews::drawPickupPrompt(screens::Ui& ui) {
         const inventory::Pickup* pickup = nullptr;
         const engine::ecs::Transform* transform = nullptr;
-        if (run.playing() && !ui::Console::isOpen()) {
+        if (run.playing() && !run.mapOpen && !ui::Console::isOpen()) {
             auto& ecs = world.getECS();
             if (const auto* reach = ecs.tryGetComponent<inventory::PickupReach>(run.player); reach && reach->inReach) {
                 pickup = ecs.tryGetComponent<inventory::Pickup>(*reach->inReach);
@@ -435,9 +513,11 @@ namespace ms::scenes {
         auto& ui = game.getUi();
         const auto reading = hull();
         writeHud(ui, reading, bestScore);
+        writeMap(ui, minimapView);
 
-        // the shop between waves (its controller asks for what is bought through `run`)
-        if (keepShown(ui, shopView, "shop", run.shopOpen && run.playing())) writeShop(ui, reading);
+        // the shop between waves (its controller asks for what is bought through `run`); it
+        // waits for the map to close
+        if (keepShown(ui, shopView, "shop", run.shopOpen && run.playing() && !run.mapOpen)) writeShop(ui, reading);
 
         // TAB: every slot, drag and drop (its controller moves and throws through `run`)
         if (keepShown(ui, loadoutView, "loadout", run.loadoutOpen && run.playing())) writeLoadout(ui);
@@ -448,6 +528,9 @@ namespace ms::scenes {
         if (keepShown(ui, debugView, "debug", world.debugDraw)) debugOverlay.write(ui.model(debugView), world, game.getMainWindow());
         // "Press E to pick up ..." over the item the ship is next to
         drawPickupPrompt(ui);
+
+        // M: the map screen
+        if (keepShown(ui, mapView, "map", run.mapOpen && run.playing())) writeMap(ui, mapView);
 
         (void)keepShown(ui, pauseView, "pause", run.state == run::CurrentRun::State::Paused);
         // the ship was lost: the report, played out by its controller (it sounds its own

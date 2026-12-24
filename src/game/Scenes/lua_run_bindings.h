@@ -12,6 +12,9 @@
 //   run.reactor.place(relic, q, r), take_out(relic), link(q, r, q2, r2), add_socket(q, r),
 //       remove_socket(q, r), card(relic), show(shown)
 
+//   run.map.show(shown), add(waypoint), set(index, waypoint), remove(index), colors, seen(x, y),
+//       draw(g, view, style)   the map (lua_map_bindings.h)
+
 #include <sol/forward.hpp>
 
 #include "game/Run/CurrentRun.h"

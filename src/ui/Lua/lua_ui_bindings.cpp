@@ -21,19 +21,6 @@ namespace ms::ui::lua {
     namespace {
         using namespace graph;
 
-        // a colour from Lua: 0xRRGGBBAA, a palette name or #rrggbb[aa]
-        nk_color colorArg(const sol::object& value, const nk_color fallback) {
-            if (value.get_type() == sol::type::number) {
-                const auto packed = static_cast<std::uint32_t>(value.as<double>());
-                return nk_color{static_cast<nk_byte>(packed >> 24u), static_cast<nk_byte>(packed >> 16u), static_cast<nk_byte>(packed >> 8u),
-                                static_cast<nk_byte>(packed)};
-            }
-            if (value.get_type() == sol::type::string) {
-                if (const auto color = parseColor(value.as<std::string>())) return *color;
-                throw std::runtime_error(std::format("\"{}\" is not a colour", value.as<std::string>()));
-            }
-            return fallback;
-        }
 
         double packed(const nk_color color) {
             return static_cast<double>((static_cast<std::uint32_t>(color.r) << 24u) | (static_cast<std::uint32_t>(color.g) << 16u) |
@@ -168,6 +155,19 @@ namespace ms::ui::lua {
         }
     }
 
+    nk_color colorArg(const sol::object& value, const nk_color fallback) {
+        if (value.get_type() == sol::type::number) {
+            const auto packed = static_cast<std::uint32_t>(value.as<double>());
+            return nk_color{static_cast<nk_byte>(packed >> 24u), static_cast<nk_byte>(packed >> 16u), static_cast<nk_byte>(packed >> 8u),
+                            static_cast<nk_byte>(packed)};
+        }
+        if (value.get_type() == sol::type::string) {
+            if (const auto color = parseColor(value.as<std::string>())) return *color;
+            throw std::runtime_error(std::format("\"{}\" is not a colour", value.as<std::string>()));
+        }
+        return fallback;
+    }
+
     void lua_ui_bind(sol::state& lua) {
         // a Canvas's onDraw(self, g, width, height): g draws in the canvas's own pixels
         lua.new_usertype<GraphicsContext>("UiGraphics", sol::no_constructor,
@@ -189,6 +189,19 @@ namespace ms::ui::lua {
             },
             "line", [](const GraphicsContext* g, const float x0, const float y0, const float x1, const float y1, const float thickness,
                        const sol::object& color) { drawing(g).line(x0, y0, x1, y1, thickness, colorArg(color, theme().text)); },
+            // round shapes and triangles, in rows of `pixel` px (2 unless given)
+            "disc", [](const GraphicsContext* g, const float x, const float y, const float radius, const sol::object& color,
+                       const sol::optional<float> pixel) {
+                drawing(g).disc(x, y, radius, colorArg(color, theme().text), std::max(1.f, pixel.value_or(2.f)));
+            },
+            "ring", [](const GraphicsContext* g, const float x, const float y, const float radius, const sol::object& color,
+                       const sol::optional<float> thickness, const sol::optional<float> pixel) {
+                drawing(g).ring(x, y, radius, colorArg(color, theme().text), thickness.value_or(2.f), std::max(1.f, pixel.value_or(2.f)));
+            },
+            "triangle", [](const GraphicsContext* g, const float x0, const float y0, const float x1, const float y1, const float x2,
+                           const float y2, const sol::object& color) {
+                drawing(g).triangle(x0, y0, x1, y1, x2, y2, colorArg(color, theme().text));
+            },
             "text", [](const GraphicsContext* g, const float x, const float baseline, const std::string& words, const sol::object& font,
                        const sol::object& color, const sol::optional<bool> halo) {
                 drawing(g).text(x, baseline, words, fontArg(font), colorArg(color, theme().text), halo.value_or(false));

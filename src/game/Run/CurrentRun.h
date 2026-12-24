@@ -21,6 +21,7 @@
 #include "game/Run/Reactor.h"
 #include "game/Run/RunCounts.h"
 #include "game/Run/RunStats.h"
+#include "game/Run/StarMap.h"
 
 namespace ms::run {
     enum class MenuAction { None, Resume, Restart, MainMenu };
@@ -74,6 +75,10 @@ namespace ms::run {
         Reactor reactor;           // its relics on the board, and how they are linked
         std::uint64_t reactorChanges = 0; // goes up with every change to it, for what follows from it
 
+        // ---- where it has been: the minimap and the map screen (Run/StarMap.h) ----
+        StarMap map;
+        float surveyIn = 0.f; // seconds until the ship looks around for it again
+
         // ---- the shop between waves: it opens when a wave is cleared and holds the next
         //      wave back until it is closed ----
         bool shopOpen = false;
@@ -83,6 +88,7 @@ namespace ms::run {
         // ---- on screen ----
         bool loadoutOpen = false;      // TAB: every slot, drag and drop (the game keeps running)
         bool reactorOpen = false;      // the reactor board over it, from its REACTOR button
+        bool mapOpen = false;          // the map screen, over everything else of the run
         bool overlayWasOpen = false;   // the Steam overlay, last frame (it pauses the run when it opens)
         std::vector<Toast> toasts;     // newest last
         RunRequests requests;

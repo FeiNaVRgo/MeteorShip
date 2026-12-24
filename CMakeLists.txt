@@ -88,6 +88,7 @@ if(METEORSHIP_OPTIMIZE_LUA_GLUE)
             "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Css.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Node.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/ui/Graph/Theme.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/ui/Draw.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Screens/UiHudData.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Screens/StarMapDrawing.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/ui/Nuklear/nuklear_impl.cpp"
             APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-Og>")
 endif()
@@ -197,6 +198,9 @@ if(METEORSHIP_BUILD_TESTS)
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Waves.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Shop.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/Reactor.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/StarMap.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Run/MapSurvey.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/src/game/Screens/StarMapDrawing.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/Pilots.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Pilots/lua_pilot_bindings.cpp"
             "${CMAKE_CURRENT_LIST_DIR}/src/game/Ship/Controls.cpp"

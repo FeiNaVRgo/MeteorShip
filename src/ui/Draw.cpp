@@ -68,6 +68,51 @@ namespace ms::ui::draw {
     }
 
     namespace {
+        // A circle's rows, top to bottom, those as wide as each other as one:
+        // row(top, height, half) with half its width, in whole pixels of that size. `edge` is
+        // how far in from the radius the rows are measured too, for a ring: row(..., half, hole),
+        // `hole` half the width of what is left open in the middle.
+        template<typename F>
+        void forEachRow(const float radius, const float edge, const float pixel, F&& row) {
+            if (radius <= 0.f || pixel <= 0.f) return;
+            const auto halfAt = [pixel](const float r, const float height) {
+                const float square = r * r - height * height;
+                return r > 0.f && square > 0.f ? std::round(std::sqrt(square) / pixel) * pixel : 0.f;
+            };
+            const float reach = std::ceil(radius / pixel) * pixel;
+            float top = -reach, half = -1.f, hole = -1.f;
+            for (float y = -reach; y < reach; y += pixel) {
+                const float middle = y + pixel / 2.f;
+                const float wide = halfAt(radius, middle), open = halfAt(radius - edge, middle);
+                if (wide == half && open == hole) continue;
+                if (half > 0.f) row(top, y - top, half, hole);
+                top = y;
+                half = wide;
+                hole = open;
+            }
+            if (half > 0.f) row(top, reach - top, half, hole);
+        }
+    }
+
+    void disc(nk_command_buffer* canvas, const float x, const float y, const float radius, const nk_color color, const float pixel) {
+        forEachRow(radius, radius, pixel, [&](const float top, const float height, const float half, float) {
+            rect(canvas, nk_rect(x - half, y + top, 2.f * half, height), color);
+        });
+    }
+
+    void ring(nk_command_buffer* canvas, const float x, const float y, const float radius, const nk_color color, const float thickness,
+              const float pixel) {
+        forEachRow(radius, thickness, pixel, [&](const float top, const float height, const float half, const float hole) {
+            if (hole <= 0.f) {
+                rect(canvas, nk_rect(x - half, y + top, 2.f * half, height), color);
+                return;
+            }
+            rect(canvas, nk_rect(x - half, y + top, half - hole, height), color);
+            rect(canvas, nk_rect(x + hole, y + top, half - hole, height), color);
+        });
+    }
+
+    namespace {
         // the stepped box as five bands, top to bottom (Nuklear only fills convex shapes)
         template<typename F>
         void forEachBand(const struct nk_rect area, const float step, F&& band) {

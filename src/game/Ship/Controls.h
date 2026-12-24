@@ -12,6 +12,10 @@
 //   fire                                     the left mouse button (TurretSystem)
 //   interact                                 E: picks up the item in reach
 //   loadout                                  Tab: the loadout
+//   map                                      M: the map screen
+//   minimap                                  N: the minimap shown or not
+//   map_zoom_in, map_zoom_out                = and -: how much of space the minimap shows
+//   waypoint                                 B: a waypoint where the ship is
 //   ability_1 ... ability_4                  LShift, Space, Q, R: a pilot's abilities, by
 //                                            their place in its list (unless it names a key)
 //

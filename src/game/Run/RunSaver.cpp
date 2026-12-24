@@ -36,6 +36,7 @@ namespace ms::run {
             .add("shop_open", run.shopOpen)
             .add("shop_wave", run.shopWave)
             .add("reactor", run.reactor)
+            .add("map", [this] { return run.map.save(); }, [this](const SavedStarMap& saved) { run.map.restore(saved); })
             .add("inventory", [this] { return saves::saveInventory(inventory); },
                  [this](const saves::InventorySave& saved) { saves::loadInventory(catalog, saved, inventory); })
             // as std::mt19937_64 writes it

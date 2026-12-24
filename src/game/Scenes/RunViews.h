@@ -57,6 +57,8 @@ namespace ms::scenes {
         const screens::DebugOverlay& debugOverlay;
 
         ViewId hud = 0;
+        ViewId minimapView = 0; // over the HUD and under everything else
+        ViewId mapView = 0;     // M: the map screen, over everything else
         ViewId shopView = 0;
         ViewId pauseView = 0;
         ViewId reportView = 0;
@@ -80,6 +82,9 @@ namespace ms::scenes {
         // the reactor board's: its sockets with their relics, where links and sockets go, the
         // shapes that are closed, what every origin's shapes do, what it costs
         void writeReactor(screens::Ui& ui);
+        // the minimap's or the map screen's: the ship, the enemies, what is on the map by name.
+        // (The ground and what lies there Lua draws through run.map.draw.)
+        void writeMap(screens::Ui& ui, ViewId view);
         // "Press E to pick up ..." and the item's card, next to the item the ship can reach
         void drawPickupPrompt(screens::Ui& ui);
 

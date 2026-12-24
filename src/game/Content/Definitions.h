@@ -193,6 +193,11 @@ namespace ms::content {
     // structure's centre; one without "plan" leaves the sector empty.
     struct StructureDefinition : PickedByDistance {
         std::string plan; // the Lua function that lays it out
+        std::string name; // what the map calls it once it is found; its id, prettified, without one
+        // how the map draws it: an icon scripts/lua/ui/parts/map_parts.lua has ("rock", "hole";
+        // a plain mark for any other), in this colour, which also tints the ground it covers
+        std::string mapIcon;
+        std::optional<sf::Color> mapColor;
     };
 }
 

@@ -42,6 +42,11 @@ namespace ms::scenes {
         return text;
     }
 
+    std::string structureName(const content::Catalog& catalog, const std::string_view id) {
+        const auto* structure = catalog.findStructure(id);
+        return structure && !structure->name.empty() ? structure->name : prettyName(id);
+    }
+
     StatTally StatIcons::tally(const std::string_view id, const int count) const {
         const auto hasSprite = [this](const std::string_view name) {
             return !name.empty() && game.getAssetManager().findSprite(name) != nullptr;

@@ -1382,16 +1382,16 @@ The keyboard and the mouse go through layers, top first, and a layer that takes 
 it from the ones under it: the F12 console, then the views (a press on a node that takes the
 mouse, a key a controller's `key(self, name)` returns `true` for, everything while a text field
 is typed into), then layers scripts add, then the main scene's own keys (Escape, F1-F3, the
-loadout and interact controls). What none of them takes goes to the `on_key_pressed`... listeners.
+loadout, interact and map controls). What none of them takes goes to the `on_key_pressed`... listeners.
 Under all of them is the world: the ship's controls and `input.is_down` read only what is held
 for it, so a click on a button never fires the turrets, even while it is held, and nothing
 counts while the console is open or the window is behind.
 
 ```lua
--- M for a map, before the main scene's keys hear it
+-- K for a log of your own, before the main scene's keys hear it
 local layer = input.add_layer(function(name, event)
-    if name == "key_pressed" and event.code == sf.Keyboard.Key.M then
-        toggle_map()
+    if name == "key_pressed" and event.code == sf.Keyboard.Key.K then
+        toggle_log()
         return true -- taken
     end
 end)
@@ -1599,7 +1599,10 @@ many sectors stay empty.
   "weight": 2,
   "min_distance": 2,
   "script": "scripts/lua/structures/asteroids.lua",
-  "plan": "asteroid_field"
+  "plan": "asteroid_field",
+  "name": "Asteroid field",
+  "map_icon": "rock",
+  "map_color": [168, 152, 132]
 }
 ```
 
@@ -1609,6 +1612,8 @@ many sectors stay empty.
 | `weight` | how often it is picked against the others that fit (default 1; 0 never) |
 | `min_distance`, `max_distance` | chunks from the start to its centre, as for chunk generators |
 | `script`, `plan` | the Lua function that lays it out, given the plan |
+| `name` | what the map calls it once the ship has come across it (its id, prettified, without one) |
+| `map_icon`, `map_color` | how the map draws it: `"rock"`, `"hole"` or another icon in `ICONS` (`scripts/lua/ui/parts/map_parts.lua`; a plain diamond for any other), in `[r, g, b]`, which also tints the ground it covers |
 
 The plan function only says where the pieces go; nothing is made yet:
 
@@ -1682,7 +1687,7 @@ bodies.define("beacon", {
 | `effects` | its own effects by action, as an enemy's JSON `"effects"` but written as Lua tables; they replace `actions.json`'s for it |
 | `keep_whole` | stored whole with its chunk, every component, instead of as a recipe made again from its kind (for a body scripts change, such as a black hole that grows); a saved run on disk still makes it again from its kind and seed (see Save files) |
 | `name` | what the stats screens call it (its id, prettified, without one) |
-| `icon`, `icon_color` | how the stats screens draw it: `"rock"`, `"hole"` or a sprite's name, in `{r, g, b}` (a dashed `?` without) |
+| `icon`, `icon_color` | how the stats screens draw it: `"rock"`, `"hole"` or a sprite's name, in `{r, g, b}` (a dashed `?` without). The map shows a `"hole"` as a dark ring and any other body as a rock, in the same colour |
 
 Anything else in the table is the kind's own (the shipped black holes keep `gravity(scale)` and
 `resize(ecs, entity, radius)` there). `bodies.kinds[id]` is the kind, `kind.id` its name.

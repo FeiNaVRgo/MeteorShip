@@ -3,5 +3,8 @@
   "weight": 2,
   "min_distance": 2,
   "script": "scripts/lua/structures/asteroids.lua",
-  "plan": "asteroid_field"
+  "plan": "asteroid_field",
+  "name": "Asteroid field",
+  "map_icon": "rock",
+  "map_color": [168, 152, 132]
 }

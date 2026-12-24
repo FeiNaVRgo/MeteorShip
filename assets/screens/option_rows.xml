@@ -1,0 +1,22 @@
+<!-- A list of options, one row each: a heading, or a name with its control (a switch, a slider,
+     a list, a key, a text field) and what it is set to. SETTINGS and the map screen include it;
+     ui/parts/option_rows.lua makes `rows`, and says what else the view that includes it has. -->
+<VBox spacing="6" padding="0 10 0 0">
+  <Repeat items="${rows}">
+    <Label text="${label}" styleClass="column-title" visible="${heading}" managed="${heading}" padding="10 0 2 0"/>
+    <HBox styleClass="row" visible="${control}" managed="${control}" disable="${off}" tooltip="${tip}">
+      <Label text="${label}" styleClass="field-label" prefWidth="${label_width}"/>
+      <CheckBox visible="${toggle}" managed="${toggle}" selected="${on}" onAction="#set"/>
+      <Region visible="${toggle}" managed="${toggle}" HBox.hgrow="ALWAYS"/>
+      <Slider visible="${slider}" managed="${slider}" value="${value}" min="${min}" max="${max}" blockIncrement="${step}"
+              onAction="#set" HBox.hgrow="ALWAYS" prefWidth="0"/>
+      <ComboBox visible="${choice}" managed="${choice}" items="${options}" value="${picked}" onAction="#set"
+                HBox.hgrow="ALWAYS" prefWidth="0"/>
+      <Button visible="${key}" managed="${key}" text="${key_text}" styleClass="${key_style}" onAction="#listen"
+              prefHeight="30" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <TextField visible="${field}" managed="${field}" text="${text}" maxLength="18" onAction="#set"
+                 prefHeight="30" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Label text="${shown}" font="number" alignment="CENTER_RIGHT" prefWidth="${shown_width}"/>
+    </HBox>
+  </Repeat>
+</VBox>

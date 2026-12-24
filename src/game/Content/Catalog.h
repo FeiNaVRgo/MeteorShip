@@ -90,6 +90,8 @@ namespace ms::content {
 
         [[nodiscard]] const std::vector<content::EnemyDefinition>& getEnemies() const { return enemies; }
         [[nodiscard]] const std::vector<content::StructureDefinition>& getStructures() const { return structures; }
+        // nullptr when there is none with that id
+        [[nodiscard]] const content::StructureDefinition* findStructure(std::string_view id) const;
         [[nodiscard]] const std::vector<content::ChunkGeneratorDefinition>& getChunkGenerators() const {
             return chunkGenerators;
         }

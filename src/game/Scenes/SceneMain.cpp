@@ -1,6 +1,8 @@
 #include "game/Scenes/SceneMain.h"
 #include "game/Scenes/lua_run_bindings.h"
+#include "game/Run/MapSurvey.h"
 #include "game/Run/RunEvents.h"
+#include "game/Scenes/StatIcons.h"
 #include "game/Inventory/InventoryEvents.h"
 
 #include <algorithm>
@@ -213,17 +215,36 @@ namespace ms::scenes {
         const auto& controls = game.getControls();
         const bool loadout = controls.pressedBy("loadout", event);
         const bool interact = controls.pressedBy("interact", event);
-        if (!run.playing()) return loadout || interact;
+        const bool map = controls.pressedBy("map", event);
+        const bool minimap = controls.pressedBy("minimap", event);
+        const bool zoomIn = controls.pressedBy("map_zoom_in", event), zoomOut = controls.pressedBy("map_zoom_out", event);
+        const bool waypoint = controls.pressedBy("waypoint", event);
+        const bool any = loadout || interact || map || minimap || zoomIn || zoomOut || waypoint;
+        if (!run.playing()) return any;
         // the loadout: every slot, drag and drop; the game keeps running
         if (loadout) {
             run.loadoutOpen = !run.loadoutOpen;
             run.reactorOpen = false; // it is over the loadout, and goes with it
+            run.mapOpen = false;
+        }
+        // the map screen, over everything else
+        if (map) {
+            run.mapOpen = !run.mapOpen;
+            run.loadoutOpen = run.reactorOpen = false;
+        }
+        auto& mapSettings = game.getSettings()->map;
+        if (minimap) mapSettings.minimap = !mapSettings.minimap;
+        if (zoomIn || zoomOut) mapSettings.zoom = std::clamp(mapSettings.zoom + (zoomIn ? 1 : -1), 1, 8);
+        if (const auto position = waypoint ? playerPosition() : std::nullopt) {
+            game.getUi().showMessage(run.map.addWaypoint({.name = {}, .color = {}, .at = *position})
+                                         ? run.map.getWaypoints().back().name + " is on the map."
+                                         : "The map has no room for more waypoints.");
         }
         // picks up the item the prompt names (on the next step)
         if (interact) {
             if (auto* reach = playerReach()) reach->interactRequested = true;
         }
-        return loadout || interact;
+        return any;
     }
 
     void SceneMain::init() {
@@ -260,11 +281,14 @@ namespace ms::scenes {
         subscribe();
         createPlayer(!resumed);
         if (resumed) {
+            // (a run from before there was a map has none of it: it starts in the middle of its first chunk)
+            run.map.start = world->getChunks().getGrid().boundsOf(resumed->origin).getCenter();
             saver.restore(*resumed);
         } else {
             // the chunks are seeded from the run seed and counted from where the ship starts
             auto& chunks = world->getChunks();
-            chunks.reset(run.seed, chunks.getGrid().coordOf(playerPosition().value_or(sf::Vector2f{})));
+            run.map.start = playerPosition().value_or(sf::Vector2f{});
+            chunks.reset(run.seed, chunks.getGrid().coordOf(run.map.start));
             waves.start();
         }
         // start centred on the ship so enemies spawn around it and the first frame
@@ -443,7 +467,9 @@ namespace ms::scenes {
         std::erase_if(run.toasts, [](const run::Toast& toast) { return toast.timeLeft <= 0.f; });
         debugOverlay.addFrame(elapsedTime);
 
-        if (run.playing()) {
+        if (run.playing() && run.mapOpen && game.getSettings()->map.pause) {
+            simulation.reset(); // it stands still, and doesn't make up for that afterwards
+        } else if (run.playing()) {
             simulation.run(elapsedTime, [this](const float deltaTime) {
                 step(deltaTime);
                 // the ship died (or Escape was pressed) during this step: stop here
@@ -479,6 +505,7 @@ namespace ms::scenes {
 
         run.stats.timeSurvived += deltaTime;
         if (const auto position = playerPosition()) run.counts.flewTo(saveFile.data(), *position);
+        lookAround(deltaTime);
         // a cleared wave opens the shop; the next wave waits until it is closed
         const auto& director = waves.getDirector();
         if (!run.shopOpen && !shop.empty() && director.betweenWaves() && director.waveNumber() > run.shopWave) openShop();
@@ -490,6 +517,15 @@ namespace ms::scenes {
             saveRun();
         }
         waves.update(deltaTime, run.shopOpen, run.player);
+    }
+
+    void SceneMain::lookAround(const float deltaTime) {
+        run.surveyIn -= deltaTime;
+        if (run.surveyIn > 0.f) return;
+        run.surveyIn = run::SurveyEvery;
+        for (const auto& id : run::survey(*world, run.map, engine::core::visibleArea(world->getCamera()))) {
+            game.getUi().showMessage(structureName(catalog, id) + " found. It is on the map now.");
+        }
     }
 
     void SceneMain::onEntityDied(const combat::EntityDied& event) {

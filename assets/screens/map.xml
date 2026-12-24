@@ -1,0 +1,70 @@
+<!-- The map screen (the MAP control, M; again or Escape to close it), over everything else of a
+     run: the map itself behind, and on the left its waypoints (the one picked can be renamed,
+     coloured and taken off) or its options, with the minimap shown as they make it. Right-click
+     the map for a waypoint. The run scene writes what is on it into the model every frame
+     (UI_SCREENS.md, A run's views). Controller: scripts/lua/ui/map.lua. -->
+<AnchorPane fx:controller="map">
+  <Canvas fx:id="canvas" onDraw="#draw" onMousePressed="#press" onMouseMoved="#move" onMouseReleased="#release" onScroll="#wheel"
+          onMouseEntered="#enter" onMouseExited="#leave"
+          AnchorPane.topAnchor="0" AnchorPane.leftAnchor="0" AnchorPane.rightAnchor="0" AnchorPane.bottomAnchor="0"/>
+
+  <VBox fx:id="panel" styleClass="panel" prefWidth="400" AnchorPane.leftAnchor="16" AnchorPane.topAnchor="16" AnchorPane.bottomAnchor="16">
+    <HBox prefHeight="26" spacing="8" alignment="CENTER_LEFT" fillHeight="false">
+      <Label text="MAP" font="number-large" textFill="cyan" halo="true"/>
+      <Region HBox.hgrow="ALWAYS"/>
+      <KeyCap fx:id="close_key" text="M"/>
+      <Button text="CLOSE" styleClass="secondary" onAction="#close" prefWidth="90" prefHeight="26"/>
+    </HBox>
+    <HBox prefHeight="20" alignment="CENTER_LEFT" fillHeight="false">
+      <Label text="${mouse_place}" font="number" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+      <Label text="EXPLORED" styleClass="field-label" HBox.margin="0 8 0 0"/>
+      <Label text="${explored_text}" font="number" textFill="cyan"/>
+    </HBox>
+    <HBox spacing="8">
+      <Button text="WAYPOINTS" styleClass="${waypoints_style}" onAction="#show_waypoints" prefHeight="32" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      <Button text="OPTIONS" styleClass="${options_style}" onAction="#show_options" prefHeight="32" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+    </HBox>
+    <Region styleClass="rule"/>
+
+    <!-- the waypoints, and the one that is picked -->
+    <StackPane visible="${waypoints_tab}" managed="${waypoints_tab}" VBox.vgrow="ALWAYS" prefHeight="0" alignment="TOP_LEFT">
+      <Label visible="${no_waypoints}" text="None yet. Right-click the map to put one down." styleClass="note" wrapText="true"/>
+      <ScrollPane maxWidth="Infinity" maxHeight="Infinity">
+        <VBox spacing="4" padding="0 10 0 0">
+          <Repeat items="${waypoints}">
+            <HBox styleClass="waypoint ${state}" onMouseClicked="#go_to">
+              <Region styleClass="waypoint-color" background="${color}"/>
+              <Label text="${name}" textFill="${name_color}" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefWidth="0"/>
+              <Label text="${distance}" font="number" textFill="text-dim"/>
+              <CheckBox selected="${shown}" onAction="#show_one" tooltip="Shown on the minimap and in space"/>
+            </HBox>
+          </Repeat>
+        </VBox>
+      </ScrollPane>
+    </StackPane>
+    <VBox visible="${editing}" managed="${editing}" styleClass="waypoint-edit">
+      <TextField fx:id="name_field" maxLength="24" onAction="#rename" prefHeight="30" maxWidth="Infinity"/>
+      <HBox spacing="6" alignment="CENTER_LEFT" fillHeight="false" prefHeight="26">
+        <Repeat items="${colors}"><Region styleClass="waypoint-swatch ${state}" background="${color}" onMouseClicked="#pick_color"/></Repeat>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Label text="${edit_place}" font="number" textFill="text-dim"/>
+      </HBox>
+      <HBox spacing="8">
+        <Button text="REMOVE" styleClass="danger narrow" onAction="#remove" prefHeight="30" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+        <Button text="DONE" styleClass="narrow" onAction="#done" prefHeight="30" HBox.hgrow="ALWAYS" prefWidth="0" maxWidth="Infinity"/>
+      </HBox>
+    </VBox>
+    <Button visible="${waypoints_tab}" managed="${waypoints_tab}" text="ADD AT THE SHIP" styleClass="secondary narrow" onAction="#add_here"
+            prefHeight="32" maxWidth="Infinity"/>
+
+    <!-- the options: SETTINGS, MAP has the same ones -->
+    <ScrollPane visible="${options_tab}" managed="${options_tab}" VBox.vgrow="ALWAYS" prefHeight="0">
+      <Include source="option_rows"/>
+    </ScrollPane>
+    <Button visible="${options_tab}" managed="${options_tab}" text="DEFAULTS" styleClass="secondary narrow" onAction="#defaults"
+            prefHeight="32" maxWidth="Infinity"/>
+
+    <Button text="CENTRE ON THE SHIP" disable="${followed}" styleClass="secondary narrow" onAction="#follow_ship" prefHeight="32" maxWidth="Infinity"/>
+    <Label text="${help}" styleClass="note"/>
+  </VBox>
+</AnchorPane>

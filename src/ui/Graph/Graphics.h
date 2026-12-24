@@ -27,6 +27,10 @@ namespace ms::ui::graph {
         // a box's edge only
         void outline(float x, float y, float width, float height, nk_color color, float thickness) const;
         void line(float x0, float y0, float x1, float y1, float thickness, nk_color color) const;
+        // round shapes in rows `pixel` tall: a filled circle, and its edge only
+        void disc(float x, float y, float radius, nk_color color, float pixel) const;
+        void ring(float x, float y, float radius, nk_color color, float thickness, float pixel) const;
+        void triangle(float x0, float y0, float x1, float y1, float x2, float y2, nk_color color) const;
         // left end at x, sitting on `baseline`
         void text(float x, float baseline, std::string_view words, FontId font, nk_color color, bool halo) const;
         [[nodiscard]] float textWidth(std::string_view words, FontId font) const;

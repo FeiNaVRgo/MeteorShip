@@ -11,8 +11,10 @@
 namespace ms::ui {
     namespace {
         // Nuklear's vertex and index buffers for one frame of UI
-        constexpr int maxVertexBuffer = 512 * 1024;
-        constexpr int maxElementBuffer = 128 * 1024;
+        // (the map screen can have thousands of boxes; the indices are 16 bits, so more than
+        // 65,536 vertices of 20 bytes would never be drawn)
+        constexpr int maxVertexBuffer = 1024 * 1024;
+        constexpr int maxElementBuffer = 256 * 1024;
     }
 
     nuklear::NuklearUi::NuklearUi(sf::RenderWindow& target, const FontSetup& addFonts) : window(target) {

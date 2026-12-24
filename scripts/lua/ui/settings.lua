@@ -1,18 +1,12 @@
 -- SETTINGS (assets/screens/settings.xml): a tab for each part of the settings, each a list
 -- of rows. Every change shows at once; BACK (or Escape) writes settings.json.
 --
--- A tab is a list of rows, top to bottom. A row is one of:
---   { heading = "EFFECTS" }
---   { toggle = "BLOOM", get = function() return true end, set = function(on) end }
---   { slider = "GLOW", min = 0, max = 2, step = 0.05, get = ..., set = ..., shown = function(v) return "100%" end }
---   { choice = "MODE", options = function() return { "A", "B" } end, get = function() return 1 end, set = function(i) end }
---   { key = "THRUST", action = "thrust" }                       -- a control (game/Ship/Controls.h)
---   { field = "RUN SEED", get = function() return "" end, set = function(text) return true end }
--- Any row may also have `tip` (its tooltip, a text or a function), `off` (a function: true
--- greys it out) and `shown` (what it is set to, at the row's right end).
+-- A tab is a list of rows, top to bottom; ui/parts/option_rows.lua says what a row can be.
 --
 -- To add a setting: its field in src/game/Saves/SettingsData.h (it is then saved, and
 -- readable here as settings.<part>.<field>), what reads it in the game, and a row below.
+
+local option_rows = require("ui.parts.option_rows")
 
 local function percent(v) return string.format("%d%%", math.round(v * 100)) end
 local function signed_percent(v)
@@ -222,6 +216,12 @@ local KEYBINDS = {
     { heading = "THE RUN" },
     { key = "PICK UP", action = "interact", tip = "Picks up the item in reach" },
     { key = "LOADOUT", action = "loadout", tip = "Opens every slot, to move items around" },
+    { heading = "THE MAP" },
+    { key = "MAP", action = "map", tip = "Opens the map screen" },
+    { key = "MINIMAP", action = "minimap", tip = "Shows the minimap, or hides it" },
+    { key = "ZOOM IN", action = "map_zoom_in", tip = "The minimap shows less of space, bigger" },
+    { key = "ZOOM OUT", action = "map_zoom_out", tip = "The minimap shows more of space, smaller" },
+    { key = "WAYPOINT", action = "waypoint", tip = "Puts a waypoint on the map where the ship is" },
 }
 
 -- keys that are always the game's own: Escape (pause, back), F1-F3 (debug), F5 (reload), F12 (console)
@@ -276,47 +276,15 @@ local TABS = {
     { name = "KEYBINDS", rows = KEYBINDS, reset = { "controls" },
       note = function() return "Click a control, then press a key or mouse button (Escape cancels). Escape, F1-F3, F5 and F12 stay the game's own." end },
     { name = "GAMEPLAY", rows = GAMEPLAY, reset = { "gameplay" } },
+    { name = "MAP", rows = require("ui.parts.map_options"), reset = { "map" },
+      note = function() return "The map screen has these too, and shows the minimap as they change it" end },
 }
 -- the tab shown last, kept for the next visit
 local last_tab = 1
 
-local KINDS = { "heading", "toggle", "slider", "choice", "key", "field" }
-
-local function value_of(x) if type(x) == "function" then return x() end return x end
-
--- the view's row for a row of the tab, with every kind's switch set (false, not nil, so
--- the bindings don't look in the model)
-local function view_row(self, index, row)
-    local item = { index = index, control = row.heading == nil, off = row.off ~= nil and row.off() or false,
-                   tip = value_of(row.tip) }
-    for _, kind in ipairs(KINDS) do
-        item[kind] = row[kind] ~= nil
-        if row[kind] then item.label = row[kind] end
-    end
-    if row.toggle then
-        item.on = row.get() == true
-    elseif row.slider then
-        local value = row.get()
-        item.value, item.min, item.max, item.step = value, row.min or 0, row.max or 1, row.step or 0.05
-        if row.shown then item.shown = row.shown(value) end
-    elseif row.choice then
-        item.options = row.options()
-        item.picked = row.get()
-    elseif row.key then
-        local listening = self.listening == row.action
-        local input = controls.input(row.action)
-        item.key_text = listening and "PRESS A KEY OR BUTTON..." or (input and controls.label(input) or "-")
-        item.key_style = listening and "" or "secondary"
-        item.action = row.action
-    elseif row.field then
-        item.text = row.get()
-    end
-    if row.shown and not row.slider then item.shown = row.shown() end
-    return item
-end
-
 local function refresh(self)
     local model = self.model
+    model.label_width, model.shown_width = 250, 84
     local tabs = {}
     for i, tab in ipairs(TABS) do
         tabs[i] = { index = i, label = tab.name, style = i == self.tab_index and "tab-active" or "tab" }
@@ -324,9 +292,7 @@ local function refresh(self)
     model.tabs = tabs
 
     local tab = TABS[self.tab_index]
-    local rows = {}
-    for i, row in ipairs(tab.rows) do rows[i] = view_row(self, i, row) end
-    model.rows = rows
+    model.rows = option_rows.view(tab.rows, self.listening)
 
     -- a message from the last change, else what the tab says
     local note, color = self.message, self.message_color

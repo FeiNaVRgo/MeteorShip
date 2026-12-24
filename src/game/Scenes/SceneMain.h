@@ -148,6 +148,9 @@ namespace ms::scenes {
         // true when it is one of them (taken, even when it does nothing now)
         bool controlPressed(const sf::Event& event);
 
+        // what is in sight now goes on the run's map (Run/MapSurvey.h), every so often
+        void lookAround(float deltaTime);
+
         void openShop();
         // what the views asked for since the last update (RunRequests)
         void runShopAction();

@@ -121,4 +121,9 @@ namespace ms::content {
         const auto it = std::ranges::find(enemies, id, &content::EnemyDefinition::id);
         return it == enemies.end() ? nullptr : &*it;
     }
+
+    const content::StructureDefinition* Catalog::findStructure(const std::string_view id) const {
+        const auto it = std::ranges::find(structures, id, &content::StructureDefinition::id);
+        return it == structures.end() ? nullptr : &*it;
+    }
 }

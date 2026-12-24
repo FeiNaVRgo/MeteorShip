@@ -22,13 +22,15 @@ Views so far:
 | View | What it is |
 |---|---|
 | `main_menu` | the title screen |
-| `settings` | SETTINGS: tabs for GRAPHICS, WINDOW, AUDIO, KEYBINDS and GAMEPLAY |
+| `settings` | SETTINGS: tabs for GRAPHICS, WINDOW, AUDIO, KEYBINDS, GAMEPLAY and MAP |
 | `save_files` | SAVE FILES |
 | `run_slots` | a save file's run slots, and its name |
 | `pilot_select` | choosing who flies |
 | `collection` | COLLECTION, with a pilot's file over it |
 | `record` | a save file's RECORD |
 | `hud` | the HUD over a run |
+| `minimap` | the minimap over the HUD, and the markers of waypoints in space |
+| `map` | M: the map screen, with its waypoints and options (see The map) |
 | `shop` | the shop between waves |
 | `pause` | PAUSED |
 | `pickup_prompt` | "Pick up ..." over the item in reach, with its card |
@@ -39,8 +41,8 @@ Views so far:
 | `run_report` | the run report when the ship is lost |
 
 Parts that views include (`<Include source="...">`): `pilot_portrait`, `pilot_ship`,
-`pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection) and
-`item_card`.
+`pilot_record`, `pilot_stats` (a pilot's file, on the pilot screen and in the collection),
+`item_card` and `option_rows` (a list of options, in SETTINGS and on the map screen).
 
 Every screen is a view. Only the F12 console is still drawn in C++ (`src/ui/Console`): it is
 a tool of the UI library, there before any view file can be read.
@@ -298,6 +300,9 @@ fifth argument: `draw_kind = function(self, g, w, h, card)`.
 | `g:dashed(x, y, w, h, color [, thickness])` | A dashed outline. |
 | `g:outline(x, y, w, h, color [, thickness])` | A box's edge. |
 | `g:line(x0, y0, x1, y1, thickness, color)` | A line. |
+| `g:disc(x, y, radius, color [, pixel])` | A filled circle around (x, y), in rows `pixel` tall (2 unless given), so it stays pixel art. |
+| `g:ring(x, y, radius, color [, thickness [, pixel]])` | A circle's edge, `thickness` wide inwards from `radius`. |
+| `g:triangle(x0, y0, x1, y1, x2, y2, color)` | A filled triangle. |
 | `g:text(x, baseline, text, font, color [, halo])` | Text standing on `baseline`. `g:text_width(text, font)` and `g:cap(font)` measure. |
 | `g:sprite(image, x, y, w, h, tint [, most [, bottom]])` | A picture (its number or a sprite's name) as big as fits at a whole-number scale, no bigger than `most`, standing on the box's bottom if `bottom`. |
 | `g:push_clip(x, y, w, h)` / `g:pop_clip(old)` | Cuts what follows to a box; `push_clip` returns what `pop_clip` puts back. |
@@ -436,6 +441,13 @@ what their buttons ask, at the start of the next frame:
 | `run.reactor.add_socket(q, r)`, `remove_socket(q, r)` | Puts a spare socket there, or takes back one the player added. |
 | `run.reactor.buy_link()`, `buy_socket()` | Buys one, while the shop is open (next frame). |
 | `run.reactor.card(relic)` | The relic's card, as strong as the board makes it, or nil. |
+| `run.map.show(shown)` | Opens the map screen, or closes it. |
+| `run.map.add({ x, y, name, color })` | Puts a waypoint there; its index, or nil when the map has no room for more (64). Without a name it is `Waypoint 3`, without a colour it gets the next one. |
+| `run.map.set(index, { name, color, x, y, shown })` | Changes what is given of a waypoint. `shown`: on the minimap and in space. |
+| `run.map.remove(index)` | Takes it off the map. |
+| `run.map.colors` | The colours a waypoint can have (`"#rrggbb"`). |
+| `run.map.seen(x, y)` | Whether that place was in sight yet. |
+| `run.map.draw(g, view, style)` | Draws the ground, the grid and what lies in space onto a canvas (see The map). |
 
 A slot is `{ collection = "backpack" | "mount" | "turret", index, turret }`, counting from 1;
 `turret` is the mount of a turret's spell slot. An item of a kind the ship has no slots for is in
@@ -453,13 +465,46 @@ What the run scene writes:
 | `pickup_prompt` (every frame) | `x`, `y` (the item, in window pixels), `label`, `room` (whether the ship takes it), `refusal` (why not: `No room for Repeater - throw something out`), `card` (as `item_card.xml` reads it), `shop_left` (while the shop is open). |
 | `run_report` (once) | `pilot_name`, `file_number`, `portrait` (a sprite's name), `numbers`, `kills` (the most first) and `lost_to`, written as `saves.record` writes them. |
 
+| `minimap`, `map` (every frame) | `ship` (`present`, `x`, `y`, `turn` in degrees, 0 nose up), `camera` and `start` (where the run started: `x`, `y`), `chunk_size`, `explored` (chunks seen), `enemies` (those awake: `x`, `y`, `hull`), `landmarks` (the structures found: `x`, `y`, `id`, `name`, `icon`, `color`), `waypoints` (`index`, `x`, `y`, `name`, `color`, `shown`), `covered` (the map screen is open, or the run over), `shop_left`, `loadout_right` (while they are open). Places are in world pixels. |
+
 The run report's controller plays it out itself, and sounds its ticks and stamp with
 `effects.trigger("report_tick")` and `effects.trigger("report_stamp")`.
 
+## The map
+
+A run keeps a map of where its ship has been (`src/game/Run/StarMap.h`), saved with it: which
+parts of space were in sight, what was last seen lying there (rocks, scrap, items, black holes),
+the structures it came across, and the player's waypoints. A few times a second the run looks
+around for it (`src/game/Run/MapSurvey.h`). What moves too fast to be found again where it was,
+such as rocks circling a black hole, is on it only while it is in sight.
+
+The `minimap` view and the `map` screen show the same map. `scripts/lua/ui/parts/map_parts.lua`
+draws both, and is the place to change how they look:
+- **Colours:** each entry of `THEMES` is a set of colours to pick in the options. Add one, and it
+  is in the list.
+- **Icons:** `ICONS` has a function for each landmark icon, named by a structure's `map_icon`
+  (CUSTOM_ENTITIES.md, Structures).
+- **Zoom:** `RANGES` is how much of space each of the minimap's zoom steps shows.
+
+What is shown, how big and where is in `settings.map`. `scripts/lua/ui/parts/map_options.lua`
+has a row for each option; SETTINGS -> MAP and the map screen's OPTIONS both list them, so a new
+option is a field in `SettingsData::Map`, what reads it, and a row there.
+
+`run.map.draw(g, view, style)` draws what would be too much for Lua piece by piece:
+- `view`: the box on the canvas (`x`, `y`, `w`, `h`), the place in its middle (`center_x`,
+  `center_y`), `scale` (pixels a world pixel takes), `turn` (degrees; what is up, 0 for north),
+  `round` (only the circle inside the box) and `pixel` (how big the steps of a round or turned
+  map are).
+- `style`: `seen` (the explored ground), `regions` (the ground a structure covers, by its id),
+  `marks` (by a body's kind, `scrap` or `item`: `shape` (`dot`, `diamond`, `disc` or `hole`),
+  `color` and `least`, its smallest radius; a kind left out isn't drawn), `pull` (how far black
+  holes reach), `grid` and `sectors` (lines), and `mark_size`. Leave a colour out to leave out
+  what it is for.
+
 ## What the settings screen uses
 
-The settings screen (`scripts/lua/ui/settings.lua`) is a list of rows per tab; its header
-says how to add one. Each part of the settings is readable and writable from Lua by its names
+The settings screen (`scripts/lua/ui/settings.lua`) is a list of rows per tab;
+`scripts/lua/ui/parts/option_rows.lua` says what a row can be, and `option_rows.xml` draws them. Each part of the settings is readable and writable from Lua by its names
 in `settings.json`, and shown with that part's apply:
 
 | Lua | What it is |
@@ -469,13 +514,14 @@ in `settings.json`, and shown with that part's apply:
 | `settings:window_sizes()` | Sizes the window can have, the biggest first: `{ width, height }`. |
 | `settings.audio.<key>` | `master_volume`, `mute_unfocused`; then `settings:apply_audio()`. `settings.volume` sets the volume and applies it at once. |
 | `settings.gameplay.<key>` | `seed` (0 = random), `pause_unfocused`, `health_bars`, `offscreen_markers`. Read when used: nothing to apply. |
+| `settings.map.<key>` | The minimap and the map screen: `minimap`, `corner`, `offset_x`, `offset_y`, `size`, `shape`, `zoom`, `turn`, `opacity`, `compass`, `readout`, `theme`, `mark_size`, `grid`, `regions`, `enemies`, `rocks`, `loot`, `pull`, `landmarks`, `names`, `waypoints`, `beacons`, `distances`, `pause` (`src/game/Saves/SettingsData.h` says what each is). Read when used: nothing to apply. |
 | `settings.display.show_fps` | The frame rate in the corner; then `settings:apply_display()`. |
-| `settings:reset(part)` | `"graphics"` (the drawing GPU stays), `"window"`, `"audio"`, `"gameplay"`, `"display"` or `"controls"` back to its defaults, applied. |
+| `settings:reset(part)` | `"graphics"` (the drawing GPU stays), `"window"`, `"audio"`, `"gameplay"`, `"map"`, `"display"` or `"controls"` back to its defaults, applied. |
 | `settings:save()` | Writes `settings.json` now (it is written when the game closes too). |
 | `settings:gpus()`, `settings.gpu` | The GPUs that can draw, fastest first, and which of them draws from the next start (1 = the fastest). |
 | `settings.renderer`, `settings.restart_needed` | The GPU drawing now, and whether `settings.gpu` needs a restart. |
 | `settings.opencl`, `settings:collision_gpus()`, `settings.collision` | Whether this build can run collision on a GPU, which GPUs it can, and which one it does (0 = the CPU). |
-| `controls.list()`, `controls.input(action)` | The player's actions (`thrust`, `reverse`, `turn_left`, `turn_right`, `fire`, `interact`, `loadout`, `ability_1` to `ability_4`; `src/game/Ship/Controls.h`) and the key or button each is on (`"W"`, `"MouseLeft"`). |
+| `controls.list()`, `controls.input(action)` | The player's actions (`thrust`, `reverse`, `turn_left`, `turn_right`, `fire`, `interact`, `loadout`, `map`, `minimap`, `map_zoom_in`, `map_zoom_out`, `waypoint`, `ability_1` to `ability_4`; `src/game/Ship/Controls.h`) and the key or button each is on (`"W"`, `"MouseLeft"`). |
 | `controls.label(name)` | That name as the HUD shows it (`"SHIFT"`, `"MOUSE L"`). |
 | `controls.bind(action, name)` | Puts the action on that key or button. Returns `true` and the action that had it, which takes the old one in exchange (or nil); `false` if the name is no key or button. `controls.is_input(name)` checks a name first. |
 | `controls.reset()`, `controls.is_down(action)` | Every action back on its default; whether an action's key is held now (for ship controllers). |

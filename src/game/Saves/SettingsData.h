@@ -67,6 +67,45 @@ namespace ms::saves {
             bool offscreen_markers = true;
         } gameplay;
 
+        // the minimap and the map screen (scripts/lua/ui/parts/map_parts.lua draws both;
+        // map_options.lua, next to it, has a row for each of these)
+        struct Map {
+            // ---- the minimap in the HUD ----
+            bool minimap = true;
+            // which corner of the window it keeps to, and how far from it (px): "top_left",
+            // "top_right", "bottom_left" or "bottom_right"
+            std::string corner = "bottom_right";
+            int offset_x = 16;
+            int offset_y = 24;
+            int size = 220;               // px across
+            std::string shape = "square"; // or "round"
+            int zoom = 4;                 // 1, the furthest out, to 8
+            bool turn = false;            // turned with the ship, its nose up; else north is up
+            double opacity = 0.8;         // what is behind the marks: 0 = see-through
+            bool compass = true;          // N, E, S and W on its edge
+            bool readout = true;          // the ship's place and the map's key under it
+
+            // ---- what both show ----
+            std::string theme = "holo";   // a set of colours (map_parts.lua lists them)
+            double mark_size = 1.0;       // times the usual
+            bool grid = true;             // lines between the chunks
+            bool regions = true;          // the ground under a structure in its colour
+            bool enemies = true;
+            bool rocks = true;
+            bool loot = true;             // scrap and items
+            bool pull = true;             // how far black holes reach
+            bool landmarks = true;        // the structures found so far, and the start
+            bool names = true;            // next to landmarks and waypoints, on the map screen
+            bool waypoints = true;
+
+            // ---- waypoints in space, over the run ----
+            bool beacons = true;          // markers on them, or at the window's edge towards them
+            bool distances = true;        // how far, next to each
+
+            // the run stands still while the map screen is open
+            bool pause = true;
+        } map;
+
         struct Display {
             // the frame rate in the corner, over every scene
             bool show_fps = true;

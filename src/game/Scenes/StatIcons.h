@@ -14,9 +14,15 @@ namespace ms {
     class Game;
 }
 
+namespace ms::content {
+    class Catalog;
+}
+
 namespace ms::scenes {
     // "black_hole" -> "Black Hole"
     [[nodiscard]] std::string prettyName(std::string_view id);
+    // what a structure is called: its "name", else its id made pretty
+    [[nodiscard]] std::string structureName(const content::Catalog& catalog, std::string_view id);
 
     // what stands for an enemy kind or a cause of death
     struct StatIcon {

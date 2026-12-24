@@ -229,6 +229,18 @@
 .bar.recharge { -ms-bar-style: fill; -ms-mark-color: text; -ms-off-color: transparent; }
 .legend { -fx-pref-width: 10; -fx-pref-height: 10; }
 
+/* ---- the map screen (map.xml): its list of waypoints, and the one being changed ---- */
+
+.waypoint { -fx-pref-height: 30; -fx-padding: 0 8; -fx-spacing: 8; -fx-alignment: center-left; -fx-fill-height: false;
+            -fx-background-color: slot-fill; -fx-border-color: rule; -fx-border-width: 2; }
+.waypoint:hover { -fx-border-color: cyan-mid; }
+.waypoint.picked { -fx-border-color: cyan; -fx-background-color: cyan-deep; }
+.waypoint-color { -fx-pref-width: 10; -fx-pref-height: 10; }
+.waypoint-edit { -fx-background-color: slot-fill; -fx-border-color: cyan-mid; -fx-border-width: 2; -fx-padding: 10; -fx-spacing: 8; }
+.waypoint-swatch { -fx-pref-width: 18; -fx-pref-height: 18; -fx-border-width: 2; -fx-border-color: slot-fill; }
+.waypoint-swatch:hover { -fx-border-color: cyan-mid; }
+.waypoint-swatch.picked { -fx-border-color: white; }
+
 /* ---- F1 ---- */
 
 .debug-box { -fx-background-color: #03080cdc; -fx-border-color: panel-border; -fx-border-width: 2; -ms-corner-step: 2; -fx-padding: 10 12; }

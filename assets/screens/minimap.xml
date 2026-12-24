@@ -1,0 +1,6 @@
+<!-- The minimap (Settings, MAP: where it is, how big, what it shows) and the markers over the
+     waypoints in space, over the HUD and under everything else of a run. It never takes the
+     mouse. Controller: scripts/lua/ui/minimap.lua. -->
+<AnchorPane mouseTransparent="true">
+  <Canvas onDraw="#draw" AnchorPane.topAnchor="0" AnchorPane.leftAnchor="0" AnchorPane.rightAnchor="0" AnchorPane.bottomAnchor="0"/>
+</AnchorPane>

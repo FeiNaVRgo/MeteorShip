@@ -47,6 +47,23 @@ namespace ms::ui::graph {
         nk_stroke_line(canvas, area.x + x0, area.y + y0, area.x + x1, area.y + y1, thickness, fade(color, opacity));
     }
 
+    void GraphicsContext::disc(const float x, const float y, const float radius, const nk_color color, const float pixel) const {
+        if (!live) return;
+        draw::disc(canvas, area.x + x, area.y + y, radius, fade(color, opacity), pixel);
+    }
+
+    void GraphicsContext::ring(const float x, const float y, const float radius, const nk_color color, const float thickness,
+                               const float pixel) const {
+        if (!live) return;
+        draw::ring(canvas, area.x + x, area.y + y, radius, fade(color, opacity), thickness, pixel);
+    }
+
+    void GraphicsContext::triangle(const float x0, const float y0, const float x1, const float y1, const float x2, const float y2,
+                                   const nk_color color) const {
+        if (!live) return;
+        nk_fill_triangle(canvas, area.x + x0, area.y + y0, area.x + x1, area.y + y1, area.x + x2, area.y + y2, fade(color, opacity));
+    }
+
     void GraphicsContext::sprite(const std::variant<int, std::string>& image, const float x, const float y, const float width,
                                  const float height, const nk_color tint, const float most, const bool bottom) const {
         if (!live) return;

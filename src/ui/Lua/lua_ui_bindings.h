@@ -13,8 +13,14 @@
 
 #include <sol/forward.hpp>
 
+#include "ui/Nuklear/nuklear_config.h"
+
 namespace ms::ui::lua {
     void lua_ui_bind(sol::state& lua);
+
+    // a colour from Lua: 0xRRGGBBAA, a colour's name or "#rrggbb[aa]"; `fallback` for nothing.
+    // Throws for a text that is no colour.
+    [[nodiscard]] nk_color colorArg(const sol::object& value, nk_color fallback);
 }
 
 #endif //METEORSHIP_LUA_UI_BINDINGS_H

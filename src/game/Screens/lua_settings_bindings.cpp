@@ -50,6 +50,8 @@ namespace ms::screens {
                 game.applyAudioSettings();
             } else if (part == "gameplay") {
                 data.gameplay = Data::Gameplay{};
+            } else if (part == "map") {
+                data.map = Data::Map{};
             } else if (part == "display") {
                 data.display = Data::Display{};
                 game.applyDisplaySettings();
@@ -69,6 +71,7 @@ namespace ms::screens {
         bind_struct<engine::app::WindowSettings>(lua, "WindowSettings", {}, sol::no_constructor);
         bind_struct<Data::Audio>(lua, "AudioSettings", {}, sol::no_constructor);
         bind_struct<Data::Gameplay>(lua, "GameplaySettings", {}, sol::no_constructor);
+        bind_struct<Data::Map>(lua, "MapSettings", {}, sol::no_constructor);
         bind_struct<Data::Display>(lua, "DisplaySettings", {}, sol::no_constructor);
 
         lua.new_usertype<SettingsAccess>("Settings", sol::no_constructor,
@@ -86,6 +89,8 @@ namespace ms::screens {
                 [](const SettingsAccess& access) -> Data::Audio& { return access.game->getSettings()->audio; }),
             "gameplay", sol::readonly_property(
                 [](const SettingsAccess& access) -> Data::Gameplay& { return access.game->getSettings()->gameplay; }),
+            "map", sol::readonly_property(
+                [](const SettingsAccess& access) -> Data::Map& { return access.game->getSettings()->map; }),
             "display", sol::readonly_property(
                 [](const SettingsAccess& access) -> Data::Display& { return access.game->getSettings()->display; }),
             "apply_graphics", [](const SettingsAccess& access) { access.game->applyGraphicsSettings(); },

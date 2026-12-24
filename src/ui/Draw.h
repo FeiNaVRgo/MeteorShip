@@ -46,6 +46,10 @@ namespace ms::ui::draw {
     void rect(nk_command_buffer* canvas, struct nk_rect area, nk_color color);
     void outline(nk_command_buffer* canvas, struct nk_rect area, nk_color color, float thickness = 2.f);
     void dashed(nk_command_buffer* canvas, struct nk_rect area, nk_color color, float thickness = 2.f);
+    // Round shapes, built from rows `pixel` tall so they stay pixel art: a filled circle, and
+    // its edge only, `thickness` wide inwards from `radius`
+    void disc(nk_command_buffer* canvas, float x, float y, float radius, nk_color color, float pixel = 2.f);
+    void ring(nk_command_buffer* canvas, float x, float y, float radius, nk_color color, float thickness = 2.f, float pixel = 2.f);
     // `area` with its top-left and bottom-right corners cut in two steps of `step`
     void stepped(nk_command_buffer* canvas, struct nk_rect area, nk_color color, float step);
     // a stepped box: border, then the inside, dithered with `dither` (a repeating texture)

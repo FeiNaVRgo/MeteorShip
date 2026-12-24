@@ -1,5 +1,6 @@
 // installRunApi: see lua_run_bindings.h
 #include "game/Scenes/lua_run_bindings.h"
+#include "game/Scenes/lua_map_bindings.h"
 
 #include <optional>
 #include <string>
@@ -136,6 +137,7 @@ namespace ms::scenes {
         api.set_function("restart", [&run] { run.requests.menu = MenuAction::Restart; });
         api.set_function("main_menu", [&run] { run.requests.menu = MenuAction::MainMenu; });
         installReactorApi(lua, api, run, inventory, ui, world);
+        installMapApi(lua, api, run, world);
     }
 
     void removeRunApi(sol::state& lua) { lua["run"] = sol::lua_nil; }
